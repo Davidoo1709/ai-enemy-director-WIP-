@@ -3,9 +3,10 @@
 -- its own leg endpoints. The scout reads pollution only at its own position and
 -- at probe points 32 tiles out, inside its vision, and knows turrets only from
 -- its own sightings and from what its base told it as it left. A defended line
--- it cannot pass is probed for weak points. A base remembers the headings of
--- its lost routes: a new trail avoids them, and two losses close together send
--- the next scout with an escort. It also remembers its filed gaps: a new trail
+-- it cannot pass is probed for weak points, and where the scout sees that it
+-- ends it goes round the end and on from behind it. A base remembers the
+-- headings of its lost routes: a new trail avoids them, and two losses close
+-- together send the next scout with an escort. It also remembers its filed gaps: a new trail
 -- first looks again through one near its heading. Where water blocks the way
 -- the trail follows the shore for a few legs.
 local bases=require('field.bases')
@@ -57,6 +58,8 @@ local step,steps_per_side,span_min,weak_guard=16,8,24,8
 -- scout off its station by more than 8 tiles first settles at reach + 8 from
 -- the line; a station moves out by at most 16 tiles where the line bends away.
 local stray,aligned,bends,cluster=48,8,16,6
+-- A trip and a book keep the 16 newest line ends.
+trail.kept_ends=16
 -- Rounding room for a walk that runs exactly at reach + 8 tiles.
 local slack=1e-6
 
@@ -115,6 +118,15 @@ local function steer(t,heading)
   local r=math.rad(heading)
   t.heading=heading
   t.mean.x,t.mean.y=t.mean.x+math.cos(r),t.mean.y+math.sin(r)
+end
+
+-- A planned leg: it counts for the trip and turns its course. flat is the number of
+-- legs without a gain in a row, with this one.
+local function depart(t,p,heading,flat)
+  steer(t,heading)
+  t.walk={kind='leg',flat=t.flat}
+  t.flat,t.out,t.side=flat,t.out+1,nil
+  return p
 end
 
 -- Half of the trip's legs lie behind the scout; one it is still on does not
@@ -503,6 +515,39 @@ local function note_turrets(turrets,defenses)
   return joined
 end
 
+-- The line goes on at a filed end: a turret stands ahead of it, or the line turns a corner
+-- there. Both are looked for as far as the scout saw the ground ahead open when it filed
+-- the end. A turret of the last one's cluster is no other, and one abreast of the end with
+-- another as deep behind it belongs to a second row that ends there too. With since only
+-- a turret seen after that tick carries a line on.
+local function goes_on(turrets,e,since)
+  local r=math.rad(e.heading)
+  local dir={x=math.cos(r),y=math.sin(r)}
+  local behind,abreast={},{}
+  for _,turret in ipairs(turrets) do
+    local d={x=turret.position.x-e.position.x,y=turret.position.y-e.position.y}
+    local d2,u,w=dot(d,d),dot(d,dir),d.x*dir.y-d.y*dir.x
+    if u<-cluster then behind[#behind+1]=w
+    elseif d2>=cluster^2 and d2<=e.open^2 and (not since or turret.seen>since) then
+      if u>cluster then return true end
+      abreast[#abreast+1]=w
+    end
+  end
+  for _,w in ipairs(abreast) do
+    local row=false
+    for _,other in ipairs(behind) do row=row or math.abs(other-w)<=cluster end
+    if not row then return true end
+  end
+  return false
+end
+
+-- The ends at which one of the turrets carries the line on leave the list.
+local function drop_ends(list,turrets)
+  for i=#(list or {}),1,-1 do
+    if goes_on(turrets,list[i]) then table.remove(list,i) end
+  end
+end
+
 -- A trip that stayed as far off a turret near its own nest as off any other would
 -- find no way out or back: within 36 tiles of the nest it keeps half the margin,
 -- and from no turret more than the nest itself lies off. A wave on the march has
@@ -510,6 +555,7 @@ end
 function trail.sight(notes,defenses,home)
   local t=notes.trail
   note_turrets(t.turrets,defenses)
+  if #defenses>0 then drop_ends(notes.line_ends,t.turrets) end
   if not home then return end
   for i=1,#defenses do
     local turret=t.turrets[i]
@@ -535,7 +581,7 @@ end
 -- plain walk. From there the trip plans its way anew, by what it sees.
 function trail.forget_reaches(t)
   t.turrets,t.reopened={},true
-  t.perimeter,t.revisit,t.filed=nil,nil,nil
+  t.perimeter,t.revisit,t.round,t.filed=nil,nil,nil,nil
   if t.walk and t.walk.kind~='leg' then t.walk=nil end
 end
 
@@ -661,6 +707,14 @@ function trail.meets_water(t,from,to)
   return segment_gap2(from,to,t.water.position)<=shore_width^2
 end
 
+-- A leg of the way round the end of a line (side_over): each one ends nearer to the place
+-- behind the last turret. Nil once the scout has come as near as a group walk brings it
+-- (look_range), or when no clear leg leads nearer.
+local function round_leg(t,unit,length)
+  if dist2(unit.position,t.round.position)<=look_range^2 then return end
+  return toward_gap(t,unit,t.round,length,function(_,p) return not failed(t,p) end)
+end
+
 -- The next leg from the scout's position. The highest probe within 90 degrees
 -- of the mean outbound heading sets the heading when it gains on the reading
 -- here (ties: the smaller turn, then the left one); two legs without a gain
@@ -670,8 +724,9 @@ end
 -- Only a planned leg counts as a leg and as one without a gain. length, 32
 -- tiles by default, is the probe distance and the leg length. A trail on its
 -- way to a filed gap walks there first; with no leg that leads nearer it
--- follows the pollution from where it stands. Without a gain, where the leg
--- would end in water, the trail follows the shore: a detour leg is judged by
+-- follows the pollution from where it stands; a trail on its way round the end
+-- of a line does the same. Without a gain, where the leg would end in water,
+-- the trail follows the shore: a detour leg is judged by
 -- no gain and leaves the heading as it is, so the trail goes on as before once
 -- land leads on. A leg the scout could not walk is not offered again on the
 -- trip. At its end the third result is the water ahead.
@@ -681,15 +736,14 @@ function trail.plan_leg(notes,unit,length)
   if t.out>=max_legs then return nil,'budget' end
   local mean=course(t)
   local function ahead(heading,p) return gap(heading,mean)<=90 and not failed(t,p) end
-  local function depart(p,heading,flat)
-    steer(t,heading)
-    t.walk={kind='leg',flat=t.flat}
-    t.flat,t.out,t.side=flat,t.out+1,nil
-    return p
+  if t.round then
+    local p,heading=round_leg(t,unit,length)
+    if p then return depart(t,p,heading,0) end
+    t.round=nil
   end
   if t.revisit then
     local p,heading=toward_gap(t,unit,t.revisit,length,ahead)
-    if p then return depart(p,heading,0) end
+    if p then return depart(t,p,heading,0) end
     t.revisit=nil
   end
   local here=unit.surface.get_pollution(unit.position)
@@ -718,7 +772,7 @@ function trail.plan_leg(notes,unit,length)
   end
   local p,h=turned(t,unit,heading,length,ahead)
   if not p then p,h=hearsay_leg(t,unit,heading,length),heading end
-  if p then return depart(p,h,flat) end
+  if p then return depart(t,p,h,flat) end
   return nil,'blocked'
 end
 
@@ -838,11 +892,25 @@ end
 
 -- The book's gaps (spec 5.7.3): each stays for 36,000 ticks after it was
 -- seen, or until a unit saw it covered, by a turret seen after it that no
--- unit saw gone since. Only a report can show one covered.
+-- unit saw gone since. Only a report can show one covered. The ends of lines
+-- stay as long.
 function trail.expire_gaps(book,tick)
-  local list=book.weak_points or {}
+  for _,list in ipairs{book.weak_points or {},book.line_ends or {}} do
+    for i=#list,1,-1 do
+      if tick-list[i].seen>bases.memory_ticks then table.remove(list,i) end
+    end
+  end
+end
+-- A filed line end goes once a turret seen after it, that no unit saw gone since, carries
+-- the line on.
+function trail.close_ends(book)
+  local list,standing=book.line_ends or {},{}
+  if #list==0 then return end
+  for _,d in ipairs(book.defenses) do
+    if bases.standing(d) then standing[#standing+1]=d end
+  end
   for i=#list,1,-1 do
-    if tick-list[i].seen>bases.memory_ticks then table.remove(list,i) end
+    if goes_on(standing,list[i],list[i].seen) then table.remove(list,i) end
   end
 end
 function trail.close_gaps(book)
@@ -1020,14 +1088,9 @@ function trail.viewed(notes,unit)
   if probe and notes.stage=='out' then view(probe,unit.position) end
 end
 
--- The line ahead is seen out once the scout's own views have covered reach +
--- 8 + 48 tiles past the last seen turret along the side's direction, with no
--- further turret in them: the line has ended or turned out of view. A view
--- covers the line as far ahead as the scout's sight reaches it across; a view
--- at sight or farther across from the line saw none of it and covers nothing.
--- Turrets the scout only heard of count while it has seen none itself: one of
--- another line would keep it walking.
-local function seen_out(t,probe,unit)
+-- The last turret of the line along the side's direction. Turrets the scout only heard of
+-- count while it has seen none itself: one of another line would keep it walking.
+local function last_seen(t,probe)
   local d,last=probe.dir
   for _,turret in ipairs(t.turrets) do
     local u,heard=dot(turret.position,d),turret.seeded or false
@@ -1035,15 +1098,25 @@ local function seen_out(t,probe,unit)
       last={u=u,turret=turret,heard=heard}
     end
   end
+  return last and last.turret
+end
+
+-- The line ahead is seen out once the scout's own views have covered reach +
+-- 8 + 48 tiles past the last seen turret along the side's direction, with no
+-- further turret in them: the line has ended or turned out of view. A view
+-- covers the line as far ahead as the scout's sight reaches it across; a view
+-- at sight or farther across from the line saw none of it and covers nothing.
+local function seen_out(t,probe,unit)
+  local d,last=probe.dir,last_seen(t,probe)
   if not last then return true end
   local sight,covered=units.sight(unit),-math.huge
-  local a=last.turret.position
+  local a=last.position
   for _,v in ipairs(probe.views or {}) do
     local x,y=v.x-a.x,v.y-a.y
     local across=x*d.y-y*d.x
     if across*across<sight*sight then covered=math.max(covered,x*d.x+y*d.y+math.sqrt(sight*sight-across*across)) end
   end
-  return covered>=last.turret.reach+t.margin+stray
+  return covered>=last.reach+t.margin+stray
 end
 
 -- The next station 16 tiles along the line, until the scout has seen the
@@ -1099,12 +1172,63 @@ local function walk_back(t,probe,unit)
   end
 end
 
+-- A stretch the probe filed on either side, with ground at its middle, is
+-- one to look through: the scout saw it when it filed it, and may have
+-- fallen behind it or walked on to the other side since. One the trail looked
+-- through on its way is none.
+local function lookable(t,w)
+  local filed=w.span>0 and t.filed and t.filed[w.id]
+  return filed and filed.ground and not filed.looked
+end
+
+-- A side is over. Where the scout has seen the line out past a turret it saw itself, and
+-- the line turns no corner there, the line ends: the trip files the end. The trail then
+-- takes over from the probe, once per trip, and goes round the end to the place behind the
+-- last turret, as far from the line as the scout walked before it, and on from there by
+-- the pollution. A gap the probe filed and has yet to look through comes first. Nil when
+-- the probe goes on. A side that ended for any other reason, its eight steps, water or a
+-- walk too near a turret, says nothing about the line.
+local function side_over(notes,probe,unit,tick)
+  local t=notes.trail
+  local last=last_seen(t,probe)
+  if not last or last.seeded or not seen_out(t,probe,unit) then return end
+  probe.seen_out=probe.seen_out or {}
+  probe.seen_out[probe.side<0 and 'left' or 'right']=true
+  local p=last.position
+  local row={id=string.format('%d,%d',math.floor(p.x+.5),math.floor(p.y+.5)),position=point(p),
+    heading=math.deg(math.atan2(probe.dir.y,probe.dir.x))%360,open=last.reach+t.margin+stray,seen=tick}
+  if goes_on(t.turrets,row) then return end
+  local list=notes.line_ends or {}
+  notes.line_ends=list
+  for i=#list,1,-1 do
+    if list[i].id==row.id then table.remove(list,i) end
+  end
+  table.insert(list,1,row)
+  if #list>trail.kept_ends then table.remove(list) end
+  if t.rounded or t.out>=max_legs then return end
+  for _,w in ipairs(notes.weak_points) do
+    if lookable(t,w) then return end
+  end
+  local behind={origin=p,axis=probe.dir,normal={x=-probe.side*probe.dir.y,y=probe.side*probe.dir.x},base=last.reach+t.margin}
+  t.round={position=station(t,behind,0)}
+  local goal,heading=round_leg(t,unit,leg)
+  if not goal then
+    t.round=nil
+    return
+  end
+  t.rounded,t.perimeter=probe,nil
+  return depart(t,goal,heading,0)
+end
+
 -- The walk on along the line: settling at the station first, then the next
--- step; when a side is over, back past the probe's start to the other side.
-local function advance(t,probe,unit)
+-- step; when a side is over, round the end of the line if it ends there, else
+-- back past the probe's start to the other side.
+local function advance(notes,probe,unit,tick)
+  local t=notes.trail
   if probe.back then return walk_back(t,probe,unit) end
   local p=align(t,probe,unit)
   if p==nil then p=next_step(t,probe,unit) end
+  p=p or side_over(notes,probe,unit,tick)
   if p then return p end
   if probe.switched then return end
   probe.switched,probe.side,probe.steps,probe.dir=true,-probe.side,0,{x=-probe.dir.x,y=-probe.dir.y}
@@ -1115,18 +1239,7 @@ local function advance(t,probe,unit)
     return walk_back(t,probe,unit)
   end
   probe.at=nil
-  p=align(t,probe,unit)
-  if p==nil then p=next_step(t,probe,unit) end
-  return p or nil
-end
-
--- A stretch the probe filed on either side, with ground at its middle, is
--- one to look through: the scout saw it when it filed it, and may have
--- fallen behind it or walked on to the other side since. One the trail looked
--- through on its way is none.
-local function lookable(t,w)
-  local filed=w.span>0 and t.filed and t.filed[w.id]
-  return filed and filed.ground and not filed.looked
+  return advance(notes,probe,unit,tick)
 end
 
 -- The first filed stretch the scout can walk to from outside every seen
@@ -1141,9 +1254,9 @@ end
 
 -- The next perimeter point. The scout backs out of a seen turret's reach + 8,
 -- looks through the first open stretch it can reach, or walks on along the
--- line: at most 8 walks to a side, then back past its start to the other
--- side. Nil when the probe is over; the reason says whether it found a weak
--- point. With the budget spent the probe is over, unless a look walk is open
+-- line: at most 8 walks to a side, then round the end of the line where it ends
+-- there, else back past its start to the other side. Nil when the probe is
+-- over; the reason says whether it found a weak point. With the budget spent the probe is over, unless a look walk is open
 -- and the trip has had fewer than its extensions: the reason is then
 -- 'look_extension', and the trip notes record how many were granted and the
 -- tick of the last. A trip of a 0.20 save holds the tick of its only one.
@@ -1173,7 +1286,7 @@ function trail.perimeter_step(notes,unit,tick,over,extensions)
     t.extensions,t.extended=granted+1,tick
     return point(w.position),'look_extension'
   end
-  return advance(t,probe,unit) or nil,result
+  return advance(notes,probe,unit,tick),result
 end
 
 -- The straight way from a to b keeps reach + 8 tiles from every seen turret.
@@ -1426,7 +1539,8 @@ end
 -- or on the way out a spent budget (judged every 60 ticks), ends where the
 -- scout stands. A defended line turns the trail into a perimeter probe; once
 -- a turret of it turned out to be gone, the trail goes on if it now can, and
--- with none left the probe is over. The first damage turns it home at once.
+-- with none left the probe is over. Where the line ends the probe ends in a leg
+-- round it. The first damage turns it home at once.
 function trail.step(s,op,unit,tick,arrived,rules)
   local notes=op.field_notes
   local t=notes.trail

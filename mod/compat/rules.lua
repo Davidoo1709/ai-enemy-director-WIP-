@@ -61,12 +61,12 @@ local function retained_card(card)
 end
 
 -- What a trip or a wave saw and judged by the old weapons: its cards keep their date and
--- lose their surroundings, its turret sightings and weak points go.
+-- lose their surroundings, its turret sightings, weak points and line ends go.
 local function forget_sightings(notes)
   local kept={}
   for _,card in ipairs(notes.cards) do kept[#kept+1]=retained_card(card) end
   notes.cards=kept
-  notes.defenses,notes.weak_points={},nil
+  notes.defenses,notes.weak_points,notes.line_ends={},nil,nil
 end
 
 local function forget_shooter(danger)
@@ -109,7 +109,7 @@ function rules.install(next_profile,existing)
       end
     end
     -- Preserve the sighting and its age. A removed prototype cannot be a target.
-    -- Weak points and dated defense sightings were measured with the old
+    -- Weak points, line ends and dated defense sightings were measured with the old
     -- weapon reaches, and the repair and fire rates of their classes with the
     -- old weapons; lost routes are only headings and stay, and so do the traps
     -- unless the turrets themselves changed. Hits still carried
@@ -117,7 +117,7 @@ function rules.install(next_profile,existing)
     for _,book in ipairs(bases.books(combat)) do
       forget_shooter(book.danger)
       book.routes,book.approved,book.industry,book.opening,book.returning_hits=nil,nil,nil,nil,nil
-      book.weak_points,book.defenses=nil,{}
+      book.weak_points,book.line_ends,book.defenses=nil,nil,{}
       book.repair,book.fire=nil,nil
       if not prior or not prior.turrets or prior.turrets~=next_profile.turrets then book.traps,book.lost_ways=nil,nil end
       for i=#book.cards,1,-1 do

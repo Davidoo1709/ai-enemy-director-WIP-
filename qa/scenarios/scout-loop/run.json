@@ -8,6 +8,7 @@
   {"name":"perimeter-gap","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium","fed-dynamic-pauses":false}},
   {"name":"gap-wave","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium","fed-dynamic-pauses":false}},
   {"name":"trail-home","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium","fed-dynamic-pauses":false}},
+  {"name":"line-end","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium","fed-dynamic-pauses":false}},
   {"name":"stock-starvation","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium","fed-dynamic-pauses":false}},
   {"name":"hatch-ground","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium","fed-dynamic-pauses":false}},
   {"name":"whole-run","inMod":true,"ticks":64000,"seconds":1800},

@@ -29,7 +29,7 @@ local kept_vanished=32
 intel.trip_cards,intel.trip_defenses=trip_cards,trip_defenses
 -- Dated notebook lists keep their newest records within these limits.
 local dated={{'defenses',book_defenses},{'visits',12},{'radars',8},{'overdue_scouts',4},
-  {'weak_points',8},{'lost_routes',8}}
+  {'weak_points',8},{'line_ends',trail.kept_ends},{'lost_routes',8}}
 local kept={}
 for _,list in ipairs(dated) do kept[list[1]]=list[2] end
 local directions = {{x=1,y=0},{x=0,y=1},{x=-1,y=0},{x=0,y=-1}}
@@ -934,6 +934,7 @@ local function deliver_field(s,op,book,cards,from,tick,learn,held)
   for _,card in ipairs(cards) do deaths.look(book,contacts.sector(card.position),card.seen) end
   for _,row in ipairs(notes.gone or {}) do intel.mark_gone(book,row.id,row.mark,row.tick) end
   trail.close_gaps(book)
+  trail.close_ends(book)
   if notes.breaches then intel.file_breaches(book,notes.breaches) end
   intel.close_breaches(book,notes)
   trail.open_traps(book)
@@ -959,6 +960,7 @@ function intel.file_sightings(s,nest,cards,defenses,tick)
   local book,base=bases.book(s,nest)
   deliver_sightings(s,nest,book,cards,defenses,base.anchor,tick,learning(),'wave')
   trail.close_gaps(book)
+  trail.close_ends(book)
 end
 
 local function deliver_home(s,book,anchor,notes,op,tick,learn)
@@ -984,6 +986,11 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
         filed[row]=true
       end
     end
+  end
+  -- The ends of lines go in before the sightings too.
+  if notes.line_ends then
+    book.line_ends=book.line_ends or {}
+    for i=#notes.line_ends,1,-1 do record(book.line_ends,notes.line_ends[i],kept.line_ends) end
   end
   for _,card in ipairs(notes.cards) do
     local w=card.weak_point and trail.find_weak_point(book.weak_points or {},card.weak_point)

@@ -46,7 +46,7 @@ local radar={name='radar',kind='radar',id=12,seen=23,position={x=55,y=2},front=p
 local gone={name='removed-gun',kind='electric-turret',front=plasma}
 local book={cards={radar,gone},routes={{shape='old'}},approved={shape='old'},
   industry={checks={{pole=5,struck=20}},effects={{seen=20}},sites={}},
-  weak_points={{id='1,1',position={x=1,y=1},span=30,seen=20}},defenses={{id=5,reach=18,seen=20}},
+  weak_points={{id='1,1',position={x=1,y=1},span=30,seen=20}},line_ends={{id='1,9',seen=20}},defenses={{id=5,reach=18,seen=20}},
   lost_routes={{heading=30,seen=20}},danger={position={x=2,y=2},seen=20,turret_seen=true,source_class='gun'}}
 book.opening={seen=23,facility='old-machine'}
 book.repair,book.fire={gun={rate=90,tick=20}},{gun={rate=50,tick=20}}
@@ -56,7 +56,7 @@ storage.fed_combat.origin_reports={{id=1,seen=23}}
 storage.fed_combat.bases={{id=1,anchor={x=0,y=0},surface=1,members={},book=book}}
 local trip={id=52,spec={kind='scout',payload=gone},sector=colony.sector,cost=1,group={valid=false},
   field_notes={stage='home',cards={{id=21,seen=30,name='radar',kind='radar',front=plasma,risk=0,guns=0,approach_guns=0}},
-    approach={shape='old'},defenses={{id=5,reach=18,seen=20}},weak_points={{id='1,1',seen=20}},
+    approach={shape='old'},defenses={{id=5,reach=18,seen=20}},weak_points={{id='1,1',seen=20}},line_ends={{id='1,9',seen=20}},
     trail={turrets={{id=5,reach=18}},walk={kind='leg',flat=0},revisit={id='1,1'},filed={['1,1']={}},perimeter={steps=1}}}}
 prototypes={entity={radar={}}}
 storage.fed_colonies={sites={},claims={},protected={},missions={[51]=colony}}
@@ -66,7 +66,7 @@ assert(rules.install(a))
 assert(#book.cards==1 and radar.id==12 and radar.seen==23 and radar.position.x==55 and not radar.front,
   'dated radar stays but its removed plasma cover must be scouted again')
 assert(not book.routes and not book.approved and not book.industry and not trip.field_notes.approach)
-assert(not book.weak_points and #book.defenses==0 and #book.lost_routes==1,
+assert(not book.weak_points and not book.line_ends and #book.defenses==0 and #book.lost_routes==1,
   'a weapons change kept reach-based weak points or defense sightings, or dropped lost routes')
 assert(not book.repair and not book.fire and not next(told.repair) and not told.fire and told.deaths['1,1'].physical==2,
   'a weapons change kept the rates of the old turrets, or a wave forgot its dead')
@@ -77,7 +77,7 @@ assert(#carried==1 and carried[1].id==21 and not carried[1].front and not carrie
   and not trip.spec.payload,
   'a returning scout or a relay cannot republish the old weapon layout')
 local way=trip.field_notes.trail
-assert(#trip.field_notes.defenses==0 and not trip.field_notes.weak_points and #way.turrets==0 and way.reopened
+assert(#trip.field_notes.defenses==0 and not trip.field_notes.weak_points and not trip.field_notes.line_ends and #way.turrets==0 and way.reopened
   and not way.revisit and not way.filed and not way.perimeter and way.walk.kind=='leg',
   'a trail under way kept what it judged by the old reaches, or lost the leg it walks')
 assert(trip.legacy_profile,'a trip under way forgot that it began under older rules')

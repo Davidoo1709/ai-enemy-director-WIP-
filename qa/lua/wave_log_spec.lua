@@ -279,8 +279,8 @@ print('PASS a wave ends once, with its place')
 -- The 16 newest trail trips.
 do
   storage={}
-  local function trip(base,reason,perimeter)
-    return {base=base,nest={valid=true,position={x=-300.4,y=80.6}},field_notes={weak_points={{},{}},cards={{},{},{}},
+  local function trip(base,reason,perimeter,ends)
+    return {base=base,nest={valid=true,position={x=-300.4,y=80.6}},field_notes={weak_points={{},{}},cards={{},{},{}},line_ends=ends,
       trail={legs={{x=1.2,y=2.2},{x=-40.5,y=60.4}},perimeter=perimeter}}}
   end
   log.trail(trip(2,'perimeter',{steps=3,path={{},{},{}},side=-1,start_side=-1,switched=nil}),'perimeter',4000)
@@ -297,12 +297,29 @@ do
   equal(row.cards,3,'trail cards')
   equal(row.steps.left,3,'steps of the first side')
   equal(row.steps.right,0,'steps of the other side')
+  equal(row.line_ends,0,'line ends of a probe that found none')
+  assert(row.seen_out.left==false and row.seen_out.right==false,'a side that was not seen out')
   json(row)
   -- Both sides when the probe switched; the first side's steps are its stations.
   log.trail(trip(2,'perimeter',{steps=2,path={{},{},{},{},{}},side=1,start_side=-1,switched=true}),'perimeter',4100)
   row=log.rows().trails[2]
   equal(row.steps.left,4,'steps of the first side after the switch')
   equal(row.steps.right,2,'steps of the second side')
+  -- A trip that went round the end of a line keeps no probe; the row shows the one that led it there.
+  local left={steps=3,path={{},{},{}},side=-1,start_side=-1,seen_out={left=true}}
+  local gone_round=trip(2,'objective',nil,{{},{}})
+  gone_round.field_notes.trail.rounded=left
+  log.trail(gone_round,'objective',4150)
+  row=table.remove(log.rows().trails)
+  equal(row.line_ends,2,'trail line ends')
+  assert(row.seen_out.left==true and row.seen_out.right==false,'the side seen out')
+  equal(row.steps.left,3,'steps before the way round')
+  json(row)
+  -- A probe of another line shows itself.
+  gone_round.field_notes.trail.perimeter={steps=1,path={},side=1}
+  log.trail(gone_round,'perimeter',4160)
+  row=table.remove(log.rows().trails)
+  assert(row.steps.right==1 and row.seen_out.left==false,'the older probe hides the newer')
   -- A first side with no step, then the other.
   log.trail(trip(2,'budget',{steps=5,path={},side=1,switched=true}),'budget',4200)
   row=log.rows().trails[3]
@@ -318,6 +335,7 @@ do
   equal(row.nest,nil,'a nest that is gone has no place')
   equal(row.at,nil,'a trail without a leg has no place')
   equal(row.steps,nil,'a trail without a probe has no steps')
+  equal(row.seen_out,nil,'a trail without a probe saw no side out')
   for i=1,20 do log.trail(trip(i,'budget'),'budget',5000+i) end
   local rows=log.rows().trails
   equal(#rows,16,'trail ring')

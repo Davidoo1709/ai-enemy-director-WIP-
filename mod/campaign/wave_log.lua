@@ -180,14 +180,24 @@ local function sides(probe)
   return {left=late,right=early}
 end
 
+-- The sides of the line the probe saw out.
+local function out_of(probe)
+  if not probe then return end
+  local seen=probe.seen_out or {}
+  return {left=seen.left==true,right=seen.right==true}
+end
+
 -- A trail trip that ends (trail.finish): the nest it left, the legs it walked and where it
--- turned, with the reason.
+-- turned, with the reason, and what its probe found. A trip that went round the end of a
+-- line shows the probe that led it there, unless it probes another line.
 function log.trail(op,reason,tick)
   local notes=op.field_notes
   local t=notes.trail
+  local probe=t.perimeter or t.rounded
   local nest=op.nest and op.nest.valid and op.nest.position
   push(ring('fed_trail_log'),{base=op.base,nest=tile(nest),tick=tick,legs=#t.legs,['end']=reason,at=tile(t.legs[#t.legs]),
-    steps=sides(t.perimeter),weak_points=#(notes.weak_points or {}),cards=#(notes.cards or {})},TRAILS)
+    steps=sides(probe),seen_out=out_of(probe),weak_points=#(notes.weak_points or {}),line_ends=#(notes.line_ends or {}),
+    cards=#(notes.cards or {})},TRAILS)
 end
 
 -- The rows for the report: the waves and the trails, oldest first. Reading creates nothing.
