@@ -220,6 +220,31 @@ do
 end
 print('PASS a donor keeps its garrison')
 
+-- The units of a Director clutch were paid for the next attack: they neither go nor count for
+-- the garrison. In the defense of their own nest they fight.
+do
+  local units=require('campaign.brood_units')
+  for difficulty,expected in pairs{medium=5,hard=4} do
+    local w=scene({{0,1},{20,0},{30,12}},difficulty)
+    local stock,donor={},w.nests[2]
+    storage.fed_brood={stock=stock,local_count={},stock_size=12,assault_jobs={},scout_jobs={}}
+    for _=1,12 do
+      local u=w.f.guard(donor,'small-biter')
+      u.commandable.spawner=nil
+      stock[u.unit_number]={unit=u,origin=donor.unit_number,home=donor,clutch=true}
+      units.wait_at_nest(u)
+    end
+    for _=1,7 do w.f.guard(donor,'small-biter') end
+    w.fight(615,735)
+    local by,parties=w.help(750)
+    equal(by[2],expected,difficulty..': the units the donor hatched itself')
+    equal(by[3],difficulty=='medium' and 3 or 9,difficulty..': the clutch took the place of other helpers')
+    for _,u in ipairs(parties[1].group.members) do assert(not stock[u.unit_number],'a unit the bank paid for left as a helper') end
+    equal(recruitment.capacity(donor,48,1),18-expected,'the clutch does not defend its own nest')
+  end
+end
+print('PASS the units of a clutch wait for their attack')
+
 -- The donors per call, and those of one decision: at most eight nests are looked at.
 do
   local w=scene({{0,1},{10,4},{12,4},{14,4}},'medium')
@@ -235,6 +260,34 @@ do
   equal(w.help(810)[11],6,'the ninth nest was not asked in the next decision')
 end
 print('PASS a call has its number of donors, a decision its number of looks')
+
+-- Empty nests nearby, however many, do not hide a full one behind them, and the looks of one
+-- fight do not starve another.
+do
+  local nests={{0,1}}
+  for i=1,45 do nests[#nests+1]={2+i*.8,1,(i%6)*3} end
+  nests[#nests+1]={60,12}
+  local w=scene(nests)
+  local helped
+  for tick=615,1815,60 do
+    w.hit(tick)
+    if not helped and w.help(tick+15)[#nests] then helped=tick+15 end
+  end
+  assert(helped and helped<=750+5*60,'45 empty nests hid the full one: '..tostring(helped))
+
+  nests={{0,1},{1000,1},{1030,12}}
+  for i=1,60 do nests[#nests+1]={2+i,1,(i%6)*3} end
+  w=scene(nests,'nightmare')
+  local other=w.f.entity('character','character',1008,0,w.f.player)
+  helped=nil
+  for tick=615,1815,60 do
+    w.hit(tick)
+    w.hit(tick,w.nests[2],other)
+    if not helped and w.help(tick+15)[3] then helped=tick+15 end
+  end
+  assert(helped and helped<=810,'one fight took the looks of the other: '..tostring(helped))
+end
+print('PASS every nest in the radius and every fight has its turn')
 
 -- The units, the donors and the wave of a call count over all its decisions, for 1,800 ticks.
 do
@@ -363,6 +416,15 @@ do
   recruitment.capacity=function() error('a nest was looked at for a call that is refused anyway') end
   equal(total((w.help(735))),0,'units went where eight had died')
   recruitment.capacity=scan
+  -- The killing ground does not end at the line of a sector: the fight goes on at a nest
+  -- beside it. Two sectors away it does.
+  for place,expected in pairs{['nauvis/0,0']=0,['nauvis/2,-1']=0,['nauvis/0,-1']=0,['nauvis/2,1']=0,['nauvis/3,0']=8,['nauvis/1,2']=8} do
+    w=scene({{28,1},{36,1},{50,12}},'medium')
+    local by_side=w.f.entity('character','character',40,10,w.f.player)
+    deaths.record(combat.state(),1,place,nil,30,700)
+    for tick=615,735,60 do w.hit(tick,w.nests[2],by_side) end
+    equal(total((w.help(750))),expected,'30 dead in '..place..', the fight in nauvis/1,0')
+  end
 end
 print('PASS nobody is sent to a killing ground')
 
@@ -419,6 +481,16 @@ do
 end
 print('PASS helpers stay for the fight, walk home and are free units again')
 
+-- Without helpers on the map a hit asks nothing of its cause: the event comes for every hit of
+-- every unit.
+do
+  local w=party_of()
+  help.suspend()
+  local cause=setmetatable({},{__index=function(_,key) error('read '..key..' of the cause of a hit') end})
+  combat.battle_damage{entity=w.units[1][1],cause=cause,tick=800}
+end
+print('PASS a hit costs nothing while nobody helps')
+
 -- The deadline ends the help while the fight goes on; a walk that fails for good, a dead
 -- nest, a lost group and a peaceful map dissolve the party.
 do
@@ -445,6 +517,17 @@ do
   w.nests[2].valid=false
   help.tend(1500)
   assert(next(w.s.helpers)==nil and not w.group.valid,'a party without a home was not dissolved')
+
+  -- With another nest of their base they go there, whichever base they help.
+  w=party_of{{0,1},{90,1},{70,9},{64,1}}
+  assert(w.party.nest==w.nests[3] and w.party.base~=w.party.home,'the scene has one base')
+  w.nests[3].valid=false
+  help.tend(1500)
+  assert(w.party.phase=='home' and w.party.nest==w.nests[4] and math.abs(w.group.command.destination.x-64)<=12,
+    'the party of a dead nest did not walk to the next one of its base')
+  w.complete('success',2000)
+  help.tend(2010)
+  assert(next(w.s.helpers)==nil and not w.group.valid)
 
   w=party_of()
   local first=w.group.members[1]
