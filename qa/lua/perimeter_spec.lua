@@ -1558,6 +1558,31 @@ do
   equal(#ends(op),1,"line ends")
   assert(not notes.trail.rounded and notes.trail.walk.kind=="back","The scout left a gap it filed for the end of the line")
 end
+-- Turrets the base only told of end no line.
+do
+  local s,u,op,tick=at_end()
+  for _,turret in ipairs(op.field_notes.trail.turrets) do turret.seeded=true end
+  reach(s,op,u,tick+1)
+  equal(#ends(op),0,"line ends at a turret the scout never saw")
+end
+-- An end seen again is the same one, with its new date.
+do
+  local s,u,op,tick=at_end()
+  op.field_notes.line_ends={{id="85,0",position=point(line_x,0),heading=90,open=74,seen=1}}
+  reach(s,op,u,tick+1)
+  assert(#ends(op)==1 and ends(op)[1].seen==tick+1,"An end seen again was filed twice or kept its old date")
+end
+-- A group walk stops up to 14 tiles short: so near, the way round is done, and the trail
+-- goes on by the pollution.
+do
+  local s,u,op,tick=at_end()
+  reach(s,op,u,tick+1)
+  local t=op.field_notes.trail
+  local p=t.round.position
+  u.position=point(p.x-2,p.y+10)
+  step(s,op,u,tick+2,true)
+  assert(not t.round and op.destination.x>p.x+14,"The scout went on to a place it already looked from")
+end
 -- A trip out of legs turns home as it did.
 do
   local s,u,op,tick=at_end()
@@ -1618,7 +1643,7 @@ end
 do
   local function row(i,seen) return {id="e"..i,position=point(i*500),heading=90,open=74,seen=seen} end
   local book={line_ends={row(1,100),row(2,100)},defenses={{id=1,position=point(500,30),reach=18,seen=90},
-    {id=2,position=point(1000,30),reach=18,seen=101}}}
+    {id=2,position=point(1000,30),reach=18,seen=101},{id=3,position=point(1000,-20),reach=18,seen=90}}}
   trail.close_ends(book)
   assert(#book.line_ends==1 and book.line_ends[1].id=="e1","The book kept an end at which the line goes on, or dropped the other")
   book.defenses[1].seen,book.defenses[1].destroyed=101,102
@@ -1638,5 +1663,19 @@ do
   home(s,op,u,10)
   local list=bases.book(s,n).line_ends
   assert(#list==16 and list[1].id=="e99","The book does not keep the 16 newest line ends")
+end
+-- A delivery, of a trip or a wave, drops an end at which its turrets carry the line on.
+for _,by in ipairs{"trip","wave"} do
+  local s,u,op=fixture()
+  local gun=turret("gun",60,20)
+  local book=bases.book(s,n)
+  book.line_ends={{id="60,-10",position=point(60,-10),heading=90,open=74,seen=0}}
+  reach(s,op,u,1)
+  equal(op.field_notes.defenses[1].id,gun.unit_number,"the gun seen on the trip")
+  if by=="trip" then
+    op.destination=trail.return_home(s,op,u,"budget").position
+    home(s,op,u,10)
+  else intel.file_sightings(s,n,{},op.field_notes.defenses,10) end
+  equal(#book.line_ends,0,"ends the line grew past, told by a "..by)
 end
 print("PASS the book drops a line end the line grew past and keeps 16 newest")
