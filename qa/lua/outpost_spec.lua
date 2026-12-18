@@ -84,7 +84,7 @@ local function vanilla(x,y,count)
   local members={}
   for i=1,count do
     local u=f.entity('unit','small-biter',x,y,f.enemy)
-    u.prototype={vision_distance=30,speed=.2,collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}
+    u.prototype={vision_distance=30,speed=.2,attack_parameters={range=1,cooldown=0},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}
     u.commandable={set_command=function(c) u.commandable.command=c end}
     members[i]=u
   end

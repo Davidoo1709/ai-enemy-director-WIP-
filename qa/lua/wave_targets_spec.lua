@@ -55,7 +55,7 @@ local function vanilla(x,y,count,vision)
   local members={}
   for i=1,count or 3 do
     local u=f.entity('unit','small-biter',x,y,f.enemy)
-    u.prototype={vision_distance=vision or 30,speed=.2,collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}
+    u.prototype={vision_distance=vision or 30,speed=.2,attack_parameters={range=1,cooldown=0},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}
     u.commandable={set_command=function(c) u.commandable.command=c end}
     members[i]=u
   end
@@ -423,7 +423,7 @@ do
     local g=vanilla(x,y,3,36)
     for _,u in ipairs(g.members) do
       u.name='medium-biter'
-      u.prototype.attack_parameters={cooldown=35,ammo_type={action={{action_delivery={{type='instant',
+      u.prototype.attack_parameters={cooldown=35,range=1,ammo_type={action={{action_delivery={{type='instant',
         target_effects={{type='damage',damage={amount=15,type='physical'}}}}}}}}}
     end
     local wave=gathered(g,10)

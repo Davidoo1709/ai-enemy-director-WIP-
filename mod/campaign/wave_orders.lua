@@ -149,6 +149,27 @@ function orders.walk(wave,to,distraction)
   return steps
 end
 
+-- Whether what is left of the wave's walk leads into a reach its base does not know, of a
+-- line it knows in part: the reach of a turret the members found touches that of one it
+-- holds. A wave that meets a line nobody knew sees it from so near that it loses as much on
+-- the way round as in the attack (scene blind of engine-calls).
+function orders.met(s,wave)
+  local path,held,found={wave.group.position},{},{}
+  for i=wave.step,#wave.steps do path[#path+1]=wave.steps[i].to or wave.steps[i].destination end
+  local line=targets.seen(s,wave.base)
+  for _,t in ipairs(line) do held[t.id]=true end
+  for _,t in ipairs(order.seen(s,wave)) do
+    if not held[t.id] then found[#found+1]=t end
+  end
+  if not path[2] or trail.exposure(found,path)==0 then return false end
+  for _,t in ipairs(found) do
+    for _,k in ipairs(line) do
+      if dist(t.position,k.position)<=t.reach+k.reach then return true end
+    end
+  end
+  return false
+end
+
 -- The walk of a wave that moves off to the point without fighting. Its centre
 -- comes all the way: a group that stops short of the point, as a walk ends,
 -- stands on the side it left.
@@ -199,25 +220,33 @@ function orders.strike(wave,attack,way)
   return steps
 end
 
--- The strike at the goal: attack_area (radius 16, by_enemy) as in R81.
-function orders.strike_at(goal)
-  return {type='attack_area',destination={x=goal.x,y=goal.y},radius=ATTACK_RADIUS,distraction='by_enemy',strike=true}
+-- The wave's strike at the goal: attack_area (by_enemy, radius 16 as in R81, less beside a
+-- seen reach: target_order.strike_radius). The card is what stands there, by default the
+-- wave's own when that is its place.
+function orders.strike_at(wave,goal,card)
+  local own=wave.target and wave.target.card
+  card=card or own and contacts.on_spot(own.position,goal) and own
+  return {type='attack_area',destination={x=goal.x,y=goal.y},radius=order.strike_radius(storage.fed_combat,wave,goal,card),
+    distraction='by_enemy',strike=true}
 end
 
 -- A strike of the wave's plan.
-local function planned(goal)
-  local step=orders.strike_at(goal)
+local function planned(wave,goal,card)
+  local step=orders.strike_at(wave,goal,card)
   step.plan=true
   return step
 end
 
 -- The walk to the corridor's staging point: the legs to the corners before it, where it
--- goes round something, and the step to it (by_damage, radius 8).
+-- goes round something, and the step to it (by_damage, radius 8). All of it is part of the
+-- plan.
 local function to_staging(wave,corridor)
   local corners=places_to(wave,corridor.staging)
   corners[#corners]=nil
-  return legs_over(wave,corners,'by_damage'),
-    {type='go_to',destination={x=corridor.staging.x,y=corridor.staging.y},radius=WALK_RADIUS,distraction='by_damage'}
+  local steps=legs_over(wave,corners,'by_damage')
+  for _,step in ipairs(steps) do step.plan=true end
+  return steps,
+    {type='go_to',destination={x=corridor.staging.x,y=corridor.staging.y},radius=WALK_RADIUS,distraction='by_damage',plan=true}
 end
 
 -- The dispatch: one compound return_last order, a go_to the corridor's
@@ -228,7 +257,7 @@ local function dispatch_steps(wave,corridor,goal)
   local commands={last}
   local w=corridor.weak_point
   if w then commands[2]={type='attack_area',destination=w.position,radius=w.radius,distraction='by_enemy'} end
-  commands[#commands+1]=orders.strike_at(goal)
+  commands[#commands+1]=orders.strike_at(wave,goal)
   steps[#steps+1]={type='compound',commands=commands,plan=true}
   return steps
 end
@@ -253,7 +282,7 @@ local function round_steps(wave,corridor,focus)
   if focus then
     steps=legs_through(wave,places)
     for _,step in ipairs(orders.focus_steps(wave,corridor)) do steps[#steps+1]=step end
-  else steps=orders.strike(wave,planned(corridor.path[#corridor.path]),places) end
+  else steps=orders.strike(wave,planned(wave,corridor.path[#corridor.path]),places) end
   for _,step in ipairs(steps) do step.plan=true end
   return steps
 end
@@ -262,8 +291,8 @@ end
 -- exposed flank (ties to the left), or the way round where the group comes near fewer turrets
 -- on it, so that it need not walk along the line from one to the other; nil when none exists.
 -- A turret that only the wave's own notes hold, seen on its march, counts as well.
-function orders.approach(s,wave)
-  local c=staging.corridors(s,wave.base,wave.target.goal,roster.largest(wave),order.seen(s,wave),roster.spread(wave))
+function orders.approach(s,wave,tick)
+  local c=order.approaches(s,wave,order.seen(s,wave),tick)
   local corridor=c.direct
   if not corridor then
     corridor=c.left
@@ -371,7 +400,7 @@ end
 -- T37-9). An attack_area is one round of attacks: the engine ends it when the members
 -- have struck once (both engines, 60 to 120 ticks), whatever still stands, while an
 -- attack on an entity goes on round by round until that is gone. So the wave attacks
--- each target within the strike's 16 tiles that a member sees standing: the building at
+-- each target within the strike's radius that a member sees standing: the building at
 -- its own goal, then the cards of its base and of its own notes, in the order of the
 -- razing. The members turn on a turret or a player that comes into their reach
 -- (by_enemy) as in the strike, and then on the building again; with no distraction
@@ -382,7 +411,7 @@ function orders.left_standing(s,wave,step)
   local goal,rows,known=wave.target and wave.target.goal,{},{}
   local function add(sighting)
     local d=dist(sighting.position,strike.destination)
-    if d<=ATTACK_RADIUS and not known[sighting.id] then
+    if d<=strike.radius and not known[sighting.id] then
       known[sighting.id]=true
       rows[#rows+1]={card=sighting,d=d,goal=goal~=nil and contacts.on_spot(sighting.position,goal)}
     end
@@ -432,7 +461,7 @@ function orders.further(s,wave,tick)
   if not option then return end
   if option.held then take_back(wave,rows) end
   option.kind='peripheral'
-  if option.corridor.estimate.band=='low' then option.steps={planned(option.target.goal)}
+  if option.corridor.estimate.band=='low' then option.steps={planned(wave,option.target.goal,option.target.card)}
   else option.steps=orders.plan_steps(wave,option) end
   set_aside(wave,{id=option.target.card.id})
   return option
@@ -456,7 +485,7 @@ function orders.focus_steps(wave,corridor)
     steps[#steps+1]={type='attack_area',destination={x=w.position.x,y=w.position.y},radius=w.radius,distraction='by_enemy',
       plan=true,through=true}
   end
-  steps[#steps+1]=planned(corridor.path[#corridor.path])
+  steps[#steps+1]=planned(wave,corridor.path[#corridor.path],corridor.objective)
   return steps
 end
 
@@ -544,19 +573,31 @@ function orders.take_over(wave)
   wave.steps[wave.step]={type='compound',commands=commands,plan=true}
 end
 
--- What the wave on a way round has still before it, from where it stands.
+-- What the wave has still before it on its corridor, from where it stands. A way round has
+-- its limit from its search; any other way may become twice the straight line long as well.
 local function ahead(s,wave)
   local old,p=wave.corridor,wave.group.position
   local path={{x=p.x,y=p.y},{x=p.x,y=p.y}}
   for i=wave.step,#wave.steps do
     local step=wave.steps[i]
-    if step.through then path[#path+1]=step.to or step.destination end
+    if step.type=='go_to' then path[#path+1]=step.to or step.destination
+    elseif step.type=='compound' and not past_staging(wave,old) then path[#path+1]=old.staging end
   end
   path[#path+1]=old.path[#old.path]
   local c=staging.corridor(bases.get(s,wave.base),path,order.seen(s,wave),roster.spread(wave))
-  c.kind,c.route='around',old.route
-  c.limit=math.min(old.limit,old.limit-deadlines.length(old.path)+deadlines.length(path))
+  c.kind,c.route=old.kind,old.route
+  local limit=old.limit or route.detour*dist(old.path[1],old.path[#old.path])
+  c.limit=math.min(limit,limit-deadlines.length(old.path)+deadlines.length(path))
   return c
+end
+
+-- The wave on an attack plan may still leave its way for one round what it meets. A way
+-- through a hole stands, and so does one to a target it went on to; a wave in a fight, by
+-- its order or under fire, fights on.
+local function turns(s,wave,step)
+  local kind=wave.corridor.kind
+  return step.type~='attack' and kind~='weak' and kind~='peripheral' and wave.target.kind~='further'
+    and not trail.in_reach(order.seen(s,wave),wave.group.position)
 end
 
 -- The group comes near a turret on its way that it did not on the old one.
@@ -573,9 +614,10 @@ end
 -- takes its own corridor worked out again as it counts the turrets now. Returns
 -- the steps that replace its plan from the given step on, or nil when no
 -- standing turret joined the corridor's set: then the plan stands. They are the focus
--- steps. A wave on its way round looks for another way first, no longer than what is left of
--- the limit: so it follows a line it did not know the end of outward, and crosses it at
--- the weakest place it has seen once that is farther than it may go. With a low
+-- steps. A wave that learned of a turret near the way it has still before it looks for
+-- another way first, no longer than what is left of the limit, whatever the kind of its
+-- corridor (turns): so it follows a line it did not know the end of outward, and crosses it
+-- at the weakest place it has seen once that is farther than it may go. With a low
 -- chance it stands too for a wave that is inside or went on to a further
 -- target: it goes on for what it can destroy (ruling T37-11). In place of the
 -- compound dispatch (a direct strike, or a breach without a set) the wave first
@@ -583,13 +625,17 @@ end
 function orders.replan(s,wave,step,tick)
   local known,old={},wave.corridor
   for _,t in ipairs(old.set) do known[t.id]=true end
-  local round=old.kind=='around'
-  local corridor=order.refresh(s,wave,round and ahead(s,wave) or old,tick)
+  -- At the place where its way goes through a line it has no corner left before it and
+  -- keeps the turrets it chose there.
+  local round=old.kind=='around' and step.through
+  local rest=ahead(s,wave)
+  local corridor=order.refresh(s,wave,round and rest or old,tick)
   wave.corridor=corridor
-  local walks=round and step.through and not wave.inside
-  if walks and closer(old,corridor) then
-    local other=order.way_round(s,wave,tick,corridor.limit)
-    if other and order.ahead(other,corridor) then
+  local walks=round and not wave.inside
+  if (walks or not wave.inside and turns(s,wave,step)) and closer(old,rest) then
+    corridor.near=rest.near
+    local other=order.way_round(s,wave,tick,rest.limit)
+    if other and order.ahead(other,round and corridor or order.refresh(s,wave,rest,tick)) then
       wave.corridor=other
       return orders.plan_steps(wave,{kind='suppress',corridor=other})
     end
@@ -598,7 +644,7 @@ function orders.replan(s,wave,step,tick)
   if walks then
     steps=legs_through(wave,corners(wave,corridor,true))
     for _,leg in ipairs(steps) do leg.plan=true end
-  elseif step.type=='compound' and not past_staging(wave,corridor) then
+  elseif (step.type=='compound' or step.type=='go_to' and not step.through) and not past_staging(wave,corridor) then
     local last
     steps,last=to_staging(wave,corridor)
     steps[#steps+1]=last

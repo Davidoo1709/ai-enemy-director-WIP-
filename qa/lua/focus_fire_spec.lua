@@ -70,6 +70,7 @@ local weapons=require('compat.weapons')
 local orders=require('campaign.wave_orders')
 local deadlines=require('field.deadlines')
 local work=require('campaign.work_phases')
+local trail=require('field.trail')
 local s=engagements.state()
 
 local home=f.entity('unit-spawner','biter-spawner',0,0,f.enemy)
@@ -86,7 +87,7 @@ local function units(x,y,count)
     local u=f.entity('unit','small-biter',x,y,f.enemy)
     u.health,u.commandable=300,{}
     u.prototype.speed=.25
-    u.prototype.attack_parameters={cooldown=30,damage_modifier=1,ammo_type={action=damage(60,'physical')}}
+    u.prototype.attack_parameters={cooldown=30,range=1,damage_modifier=1,ammo_type={action=damage(60,'physical')}}
     list[i]=u
   end
   return list
@@ -1504,7 +1505,7 @@ do
   g=vanilla(80,0,8)
   wave=waves.register(g,nil,0)
   wave.phase,wave.sent,wave.target='dispatched',true,{kind='trail',card=seen_now,sector='s',goal={x=100,y=0}}
-  wave.steps,wave.step={orders.strike_at(wave.target.goal)},1
+  wave.steps,wave.step={orders.strike_at(wave,wave.target.goal)},1
   waves.advance(wave,0)
   given=play(g,wave,60)
   assert(given=='strike 100,0; kill 100,0; strike 130,0; kill 130,0','a wave without a base goes on with '..given)
@@ -1918,7 +1919,8 @@ end
 print('PASS a wave that is inside goes on to the end')
 
 -- T37-15: an attack that makes no headway over 1,200 ticks of fighting is given up. A
--- new lowest health of anything a member hit is headway, and so is its end.
+-- new lowest health of anything a member hit is headway, and so is its end; walls alone
+-- only for the stale time (below).
 do
   local D=defines.group_state
   local function hit(g,id,health,tick)
@@ -2219,3 +2221,351 @@ do
   assert(#g.log==before and not wave.replan,'a leg to the same corner was given again')
 end
 print('PASS a re-planned way round starts at once')
+
+-- The wave walks the way round to the end of the line at 72 from a place before it.
+local function under_way()
+  local wave,g=on_the_way()
+  move(g,{x=230,y=60})
+  wave.steps,wave.step=orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}),1
+  waves.advance(wave,2000)
+  return wave,g
+end
+local function targets_of(wave)
+  local list={}
+  for i=wave.step,#wave.steps do list[#list+1]=wave.steps[i].target_id end
+  return list
+end
+
+-- Its base is gone by then: the wave still goes round what it sees, and knows of no trap.
+do
+  local wave=under_way()
+  s.bases[base.id]=nil
+  local ok,err=pcall(function()
+    sightings[wave.id]=wall(-600,120)
+    waves.poll(2145,{})
+    assert(wave.corridor.kind=='around' and #targets_of(wave)==0 and corners(wave.steps)[1].y>120,'the wave without a base walks on into the line')
+    sightings[wave.id]=wall(136,1000,168)
+    waves.poll(2415,{})
+    assert(#targets_of(wave)>0 and wave.steps[#wave.steps].strike,'the wave without a base does not cross the line')
+  end)
+  s.bases[base.id]=base
+  assert(ok,err)
+end
+print('PASS a wave whose base is gone re-plans its way round')
+
+-- Drawn off its way by 290 tiles, it stands farther from its goal than it may still walk.
+do
+  local wave,g=under_way()
+  for hop=0,2 do
+    local tick=2145+hop*135
+    sightings[wave.id]=wall(88+hop*48,120+hop*48)
+    waves.poll(tick,{})
+    local to=corners(wave.steps)[1]
+    if to then move(g,{x=to.x-5,y=to.y-25}) end
+  end
+  wave.corridor.limit=deadlines.length(wave.corridor.path)
+  local p,to=g.position,corners(wave.steps)[1]
+  move(g,{x=p.x-260,y=p.y+130})
+  p=g.position
+  local post=turret(5000,'gun-turret',(p.x+to.x)/2,(p.y+to.y)/2+3)
+  sightings[wave.id]={post}
+  waves.poll(2700,{})
+  assert(deadlines.length{p,{x=344,y=0}}>wave.corridor.limit,'the wave may still walk to its goal')
+  assert(targets_of(wave)[1]==post.id,'without a way round the wave does not attack what stands on its way')
+end
+print('PASS a wave that may not walk as far as its goal any more takes the way it has')
+
+-- At its last corner, and on any plan whose way it did not know closed, the wave still goes
+-- round a line it meets: a second one 42 tiles behind that corner, across its way to a goal
+-- at 560, or the line itself, when its base knew only the gun at the goal at 400. A wave that stands under
+-- the line by then, or is inside, fights on.
+do
+  local function met(knows,case)
+    reset()
+    f.awaited()
+    local post=turret(9,'gun-turret',400,10)
+    book({card(50,knows and 560 or 400,0,3)},knows and wall(-600,72) or {post})
+    local g=vanilla(5,0,20)
+    local wave=gathered(g,0)
+    while wave.phase=='staging' do arrive(g,game.tick+100) end
+    if knows then
+      while wave.steps[wave.step].through do
+        move(g,wave.steps[wave.step].to or wave.steps[wave.step].destination)
+        complete(g,game.tick+200)
+      end
+    else
+      move(g,{x=262,y=0})
+      wave.steps,wave.step=orders.plan_steps(wave,{kind='suppress',corridor=wave.corridor}),1
+      waves.advance(wave,2000)
+    end
+    assert(wave.phase=='dispatched' and not wave.steps[wave.step].through and wave.corridor.kind==(knows and 'around' or 'direct'),
+      'the wave has a corner before it')
+    local x=g.position.x+42
+    if case=='under fire' then move(g,knows and {x=x-12,y=g.position.y} or {x=290,y=0}) end
+    if case=='inside' then wave.inside={position={x=0,y=0},tick=1} end
+    local line=wall(-600,72)
+    if knows then
+      line={}
+      for y=-600,120,16 do line[#line+1]=turret(300000+y,'gun-turret',x,y) end
+    end
+    sightings[wave.id]=line
+    waves.poll(2145,{})
+    return wave,line
+  end
+  for _,knows in ipairs{true,false} do
+    local wave,line=met(knows)
+    assert(wave.corridor.kind=='around' and corners(wave.steps)[1],'the wave attacks the line it met: '..ahead(wave))
+    assert(trail.exposure(line,wave.corridor.path)==0,'the way leads into the line')
+    for _,id in ipairs(targets_of(wave)) do assert(id==9,'it attacks a turret of the line') end
+    assert(wave.corridor.limit<=(knows and 1120 or 800) and deadlines.length(wave.corridor.path)<=wave.corridor.limit,'the wave walks farther than it may')
+    for _,case in ipairs{'under fire','inside'} do
+      wave=met(knows,case)
+      assert(wave.corridor.kind==(knows and 'around' or 'direct') and not wave.steps[wave.step].through and (targets_of(wave)[2] or not knows),'a wave '..case..' leaves the line it fights: '..ahead(wave))
+    end
+  end
+end
+print('PASS a wave that meets a line behind its last corner goes round it')
+
+-- A wave on its way through a gap its base filed keeps it: a turret it meets there dies
+-- first, also where a way round that turret is open.
+do
+  reset()
+  f.awaited()
+  local line={}
+  for _,t in ipairs(wall(-600,600)) do
+    if math.abs(t.position.y)>=48 then line[#line+1]=t end
+  end
+  book({card(50,400,0,3)},line)
+  base.book.weak_points={{id='300,0',position={x=300,y=0},span=60,seen=0}}
+  local g=vanilla(5,0,20)
+  local wave=gathered(g,0)
+  while wave.phase=='staging' do arrive(g,game.tick+100) end
+  wave.corridor=order.corridors(s,wave,game.tick)[1]
+  for _,c in ipairs(order.corridors(s,wave,game.tick)) do
+    if c.kind=='weak' then wave.corridor=c end
+  end
+  assert(wave.corridor.kind=='weak','the gap is no way')
+  move(g,{x=240,y=0})
+  wave.steps,wave.step=orders.plan_steps(wave,{kind='breach',corridor=wave.corridor}),1
+  waves.advance(wave,2000)
+  -- It has not been through the line yet, wherever this spec put it before.
+  wave.inside,wave.track=nil,nil
+  local post=turret(9,'gun-turret',345,0)
+  sightings[wave.id]={post}
+  waves.poll(2145,{})
+  assert(not wave.inside and wave.corridor.kind=='weak' and targets_of(wave)[1]==9,'the wave leaves the gap: '..ahead(wave))
+end
+print('PASS a wave on its way through a gap keeps it')
+
+-- A line without an end: at its weakest place, one gun at 200 instead of two, the wave has no
+-- corner before it. Another turret it sees there changes nothing about the place.
+do
+  reset()
+  f.awaited()
+  book({card(50,400,0,3)},wall(-600,600,200))
+  local g=vanilla(5,0,20)
+  local wave=gathered(g,0)
+  while wave.phase=='staging' do arrive(g,game.tick+100) end
+  while wave.steps[wave.step].type=='go_to' do
+    move(g,wave.steps[wave.step].to or wave.steps[wave.step].destination)
+    complete(g,game.tick+200)
+  end
+  local chosen=table.concat(targets_of(wave),',')
+  assert(#targets_of(wave)==#wave.corridor.set and #wave.corridor.set<=4,'the wave does not stand at the weakest place')
+  local far=turret(7,'gun-turret',g.position.x-29,g.position.y)
+  far.reach=1
+  sightings[wave.id]={far}
+  waves.poll(game.tick+500,{})
+  assert(table.concat(targets_of(wave),',')==chosen,'the wave turns on the strong part of the line: '..ahead(wave))
+end
+print('PASS a wave at the weakest place of a line stays there whatever else it sees')
+
+-- A leg that is no corner itself, on the long way to one: a slow wave. The line goes on, the
+-- leg leads elsewhere, and the wave takes the new one at once.
+do
+  reset()
+  f.awaited()
+  local line={}
+  for y=-1400,760,16 do line[#line+1]=turret(200000+y,'gun-turret',700,y) end
+  local known,new={},{}
+  for _,t in ipairs(line) do table.insert(t.position.y<=600 and known or new,t) end
+  book({card(50,1300,0,3)},known)
+  local g=vanilla(5,0,20)
+  for _,u in ipairs(g.members) do u.prototype.speed=.08 end
+  local wave=gathered(g,0)
+  while wave.phase=='staging' do arrive(g,game.tick+100) end
+  move(g,{x=300,y=200})
+  wave.steps,wave.step=orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}),1
+  waves.advance(wave,5000)
+  wave.completed=5000
+  assert(wave.corridor.kind=='around' and not wave.steps[1].to,'the first leg leads to a corner itself')
+  sightings[wave.id]=new
+  waves.poll(5200,{})
+  local leg=wave.steps[wave.step].destination
+  assert(g.command.destination.x==leg.x and g.command.destination.y==leg.y,'the wave walks on on the old leg')
+end
+print('PASS a re-planned leg on the way to a corner starts at once')
+
+-- A save of the version before: what a wave weighed goes, what it walks stays its plan and
+-- is planned again like any other.
+do
+  local wave=under_way()
+  wave.planned={tick=0,target=wave.target,corridors={}}
+  wave.corridor.near=nil
+  wave.siege={step=wave.steps[wave.step],from=2000,last=2000,lows={}}
+  waves.migrate()
+  assert(wave.planned==nil and not wave.siege and wave.corridor.kind=='around','the migration keeps what the wave weighed')
+  sightings[wave.id]=wall(88,120)
+  waves.poll(2145,{})
+  assert(corners(wave.steps)[1].y>120,'the migrated wave does not plan again')
+end
+print('PASS the migration drops the corridors a wave weighed')
+
+-- On its walk to the staging point. The base knows the line as far as y = 0 and a way round
+-- that end: the line goes on to 72 across the walk, and the wave stages anew beyond it, at
+-- most twice; then it walks on to the same point round what it knows. A called clutch does
+-- that at once. Nothing changes for a turret off the walk, nor for a line the base knew
+-- nothing of: the wave attacks that one (scene blind of engine-calls).
+do
+  local function walking(known)
+    reset()
+    f.awaited()
+    book({card(50,400,0,3)},known)
+    local g=vanilla(5,0,20)
+    local wave=gathered(g,0)
+    assert(wave.phase=='staging','the wave does not walk to a staging point')
+    return wave,g
+  end
+  local function walk(wave)
+    local path={wave.group.position}
+    for i=wave.step,#wave.steps do path[#path+1]=wave.steps[i].to or wave.steps[i].destination end
+    return path
+  end
+  local line=wall(-600,0)
+  local wave,g=walking(line)
+  local old=wave.staging
+  assert(old.y>0 and old.y<72,'the first corner lies at '..old.y)
+  move(g,{x=old.x-30,y=old.y-10})
+  local before=#g.log
+  sightings[wave.id]={turret(7,'gun-turret',320,-40)}
+  waves.poll(1000,{})
+  assert(#g.log==before and wave.staging==old,'a turret of the line off the walk moves the staging point')
+  local rest=wall(16,72)
+  sightings[wave.id]=rest
+  waves.poll(1135,{})
+  assert(wave.phase=='staging' and wave.restaged==1 and #g.log==before+1 and wave.staging.y>=72+18+12,
+    'the wave walks on to the old staging point: '..wave.staging.y)
+  assert(trail.exposure(rest,walk(wave))==0,'its new walk leads into the line')
+  -- Moved twice already, and a called clutch: a new walk to the same point.
+  for _,case in ipairs{'moved twice','clutch'} do
+    wave,g=walking(wall(-600,0))
+    old=wave.staging
+    move(g,{x=old.x-60,y=old.y-10})
+    if case=='clutch' then wave.clutch={} else wave.restaged=2 end
+    before=#g.log
+    sightings[wave.id]=wall(16,72)
+    waves.poll(1000,{})
+    assert(wave.staging==old and wave.restaged==(case~='clutch' and 2 or nil),'the '..case..' wave chooses another point')
+    local path=walk(wave)
+    assert(#g.log==before+1 and path[#path].x==old.x and path[#path].y==old.y,'the '..case..' wave does not look at its walk again')
+  end
+  -- A line nobody knew.
+  wave,g=walking({})
+  move(g,{x=262,y=0})
+  before=#g.log
+  sightings[wave.id]=wall(-600,72)
+  waves.poll(1000,{})
+  assert(#g.log==before and not wave.restaged,'a wave that knew nothing of the line turns before it')
+end
+print('PASS a wave stages anew when a line its base knows goes on across its walk')
+
+-- The strike at the goal keeps out of the fire beside it: its radius ends at the nearest
+-- seen reach, but never holds less than the building and the member that comes nearest to
+-- it. A goal under fire itself is fought for with all 16 tiles, and so is one far from any.
+-- What it left standing is razed within the same radius.
+do
+  prototypes.entity['assembling-machine-1']={name='assembling-machine-1',type='assembling-machine',radius=1.5}
+  local function strike(defenses,ranges)
+    reset()
+    f.awaited()
+    local goal=card(50,200,0,3)
+    book({goal},defenses)
+    local g=vanilla(5,0,#ranges)
+    for i,u in ipairs(g.members) do u.prototype.attack_parameters.range=ranges[i] end
+    local wave=gathered(g,0)
+    return orders.strike_at(wave,{x=200,y=0}).radius,wave,goal
+  end
+  for _,case in ipairs{{{},{1},16},{{turret(1,'gun-turret',200,50)},{1},16},{{turret(1,'gun-turret',200,27)},{1},9},
+      {{turret(1,'gun-turret',200,27),turret(2,'gun-turret',226,0)},{1},8},{{turret(1,'gun-turret',200,19)},{1},3},
+      {{turret(1,'gun-turret',200,19)},{13,1},3},{{turret(1,'gun-turret',200,19)},{13},15},
+      {{turret(1,'gun-turret',200,17)},{1},16},{{turret(1,'gun-turret',200,17),turret(2,'gun-turret',200,27)},{1},16}} do
+    local radius=strike(case[1],case[2])
+    assert(radius==case[3],'a strike of '..radius..' tiles, not '..case[3])
+  end
+  -- Every strike of a plan, and what it leaves.
+  local _,wave=strike({turret(1,'gun-turret',200,27)},{1,1,1})
+  for _,option in ipairs(order.options(s,wave,0)) do
+    if option.kind~='merge' then
+      local steps=orders.plan_steps(wave,option)
+      local last=steps[#steps].commands and steps[#steps].commands[#steps[#steps].commands] or steps[#steps]
+      assert(last.strike and last.radius==9,option.kind..': the plan strikes with '..tostring(last.radius))
+    end
+  end
+  local looked={}
+  local look=contacts.look
+  contacts.look=function(_,sighting) looked[sighting.id]=true return false end
+  base.book.cards[2],base.book.cards[3]=card(51,206,0,1),card(52,212,0,1)
+  orders.left_standing(s,wave,orders.strike_at(wave,{x=200,y=0}))
+  contacts.look=look
+  assert(looked[50] and looked[51] and not looked[52],'the wave razes what lies outside its strike')
+end
+print('PASS a strike at the goal keeps out of the reach beside it')
+
+-- A fight at nothing but walls goes stale like a walk: after 3,600 ticks the next order
+-- follows, and the second time in a row the wave goes home. A group that digs its way in
+-- fights on while its walls fall; a building or a turret that takes harm gives the time
+-- again, and every wall that falls 300 ticks.
+do
+  local D=defines.group_state
+  -- The wave scratches at walls from 915 on, one after another down by so much in a slot; at
+  -- 3000 it harms something else. Returns the tick its order changed, and the wave.
+  local function dig(by,kind)
+    reset()
+    f.awaited()
+    book({card(50,200,0,3)},{})
+    local g=vanilla(5,0,6)
+    local wave=gathered(g,0)
+    wave.phase,wave.sent,wave.arrival='dispatched',true,nil
+    wave.steps,wave.step={orders.strike_at(wave,{x=200,y=0}),orders.strike_at(wave,{x=240,y=0})},1
+    waves.advance(wave,900)
+    wave.completed=900
+    local health,id,fell,first=350,7000,0
+    for tick=915,18000,15 do
+      -- A fight that is called off goes on in a new group.
+      wave.group.state=D.attacking_target
+      health=health-by
+      waves.hit{cause=wave.group.members[1],entity={valid=true,unit_number=id,type=id%2==0 and 'wall' or 'gate',prototype={}},
+        final_damage_amount=by,final_health=health,tick=tick}
+      if health<=0 then health,id,fell=350,id+1,fell+1 end
+      if kind and tick==3000 then
+        waves.hit{cause=wave.group.members[1],entity={valid=true,unit_number=6000,type=kind,prototype={}},final_damage_amount=10,final_health=50,tick=tick}
+      end
+      waves.poll(tick,{})
+      if not first and wave.step>1 then first=tick end
+      if wave.phase=='home' then return first,wave,fell,tick end
+    end
+    return first,wave,fell
+  end
+  local first,wave,_,home=dig(1)
+  -- The first of those walls falls in the second order's time.
+  assert(first==915+3600 and home==first+15+3600+300 and wave.stale==2,'scratching at a wall holds the wave until '..tostring(first)..' and '..tostring(home))
+  -- A wall every 1,755 ticks: two fall in time, and put it off by 300 each.
+  local put_off,_,fell=dig(3)
+  assert(put_off==915+3600+600 and fell>=2,'two walls that fall put it off until '..tostring(put_off))
+  for _,kind in ipairs{'assembling-machine','ammo-turret'} do
+    assert((dig(1,kind))==3000+3600+300,'harm to a '..kind..' does not count')
+  end
+  first,wave=dig(40)
+  assert(not first and wave.phase=='dispatched','a wave that digs its way in was called off at '..tostring(first))
+end
+print('PASS a fight at walls alone goes stale, one that gets through them does not')

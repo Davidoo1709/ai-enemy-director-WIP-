@@ -4,10 +4,11 @@
 -- * Grid. Cells of 16 tiles over the box of both ends and of the circles that can matter,
 --   with 64 tiles around it for a way round water, at most 48 by 48: a longer box has
 --   larger cells. A circle is {position, reach}, a seen
---   turret or a trap of the base. It covers a cell whose centre lies within its reach, 12
+--   turret or a trap of the base. It covers a cell whose centre lies within its reach, 15
 --   tiles and the spread of the group (wave_roster.spread): the way is walked by the group's
---   centre, its members stand around that, and a leg may end up to 4 tiles aside for ground
---   (wave_roster.ground_search).
+--   centre and its members stand around that. A step across a corner takes 3 of the 15 and
+--   ground beside the place up to 4 (wave_roster.ground_search), so every member keeps the 8
+--   outside a reach that count as free (route.edge).
 -- * Cost. A step to a free cell costs its length, to a covered one 7 times that, and 12 times
 --   more for each circle whose own reach holds the centre. So a way goes round a line
 --   wherever it ends, and where it does not through it at the place where the fewest turrets
@@ -26,8 +27,9 @@
 --   tiles together where fewer turrets fire then: the weakest place of a line may lie
 --   between two rows of cells.
 -- * One search from a base answers for all its targets (route.field, route.to), without the
---   ground. The four newest are kept by everything they were worked out from, so a peer that
---   has none of them gets the same ways and only takes longer. The work counters take a kept
+--   ground. The four newest are kept by everything they were worked out from, and with each
+--   the ways cut from it, so a peer that has none of them gets the same ways and only takes
+--   longer. Whether a way leads over land is looked up each time: the ground can change. The work counters take a kept
 --   field like a new one: a count of the misses would differ between peers.
 --
 -- Costs and lengths are whole numbers inside the search, and equal costs are taken in the
@@ -36,7 +38,7 @@ local exposure=require('field.walk_exposure')
 local work=require('campaign.work_phases')
 -- edge: how far outside a reach every member of a group stays on a walk that counts as free:
 -- the engine lets some stray from the others by a few tiles.
-local route={cell=16,cells=48,margin=12,room=64,edge=8,covered=6,fired=12,detour=2,kept=4}
+local route={cell=16,cells=48,margin=15,room=64,edge=8,covered=6,fired=12,detour=2,kept=4}
 
 local CELL,CELLS,MARGIN,ROOM,DETOUR=route.cell,route.cells,route.margin,route.room,route.detour
 local COVERED,FIRED=route.covered,route.fired
@@ -321,9 +323,11 @@ end
 -- The least exposed way over land from the start to the goal for a group of the spread, at
 -- most as long as the limit: {way={start, corner.., goal}, length=, straight=the length of
 -- the straight line, cells=the cells of the grid, expanded=those the search looked at}; nil
--- when there is none.
+-- when there is none, as with a limit shorter than the straight line.
 function route.find(start,goal,circles,spread,limit)
-  limit=limit or DETOUR*dist(start,goal)
+  local straight=dist(start,goal)
+  limit=limit or DETOUR*straight
+  if limit<straight then return end
   local wide=between(widened(circles,spread),start,goal,limit)
   local g=grid_of(within(box_of({start,goal},wide,ROOM),start,goal,limit))
   local from,to=cell_at(g,start),cell_at(g,goal)
@@ -344,7 +348,7 @@ function route.find(start,goal,circles,spread,limit)
   -- The straight stretches may lead over cells that the search kept clear of as water.
   local way=way_over(g,cover,reached,start,goal,to,wide)
   if not all_over_land(way,on_land) then way=way_over(g,cover,reached,start,goal,to,wide,on_land) end
-  return {way=way,length=length_of(way),straight=dist(start,goal),cells=(g.columns-2)*(g.rows-2),expanded=looked}
+  return {way=way,length=length_of(way),straight=straight,cells=(g.columns-2)*(g.rows-2),expanded=looked}
 end
 
 -- The fields kept, the newest first.
@@ -367,7 +371,7 @@ function route.field(start,goals,circles,spread)
   end
   local cover=covers(g,wide)
   local reached,looked=search(g,cover,cell_at(g,start))
-  local field={key=key,grid=g,cover=cover,reached=reached,looked=looked,circles=wide,start={x=start.x,y=start.y}}
+  local field={key=key,grid=g,cover=cover,reached=reached,looked=looked,circles=wide,start={x=start.x,y=start.y},ways={}}
   table.insert(kept,1,field)
   kept[route.kept+1]=nil
   count(looked)
@@ -377,10 +381,18 @@ end
 -- The way of the field to one of its goals, {way=, length=}; nil when it is longer than
 -- twice the straight line or leads over water.
 function route.to(field,goal)
-  local way=way_over(field.grid,field.cover,field.reached,field.start,{x=goal.x,y=goal.y},cell_at(field.grid,goal),field.circles)
-  local length=length_of(way)
-  if length>DETOUR*dist(field.start,goal) then return end
-  return all_over_land(way,land) and {way=way,length=length} or nil
+  local name=string.format('%.17g,%.17g',goal.x,goal.y)
+  local known=field.ways[name]
+  if not known then
+    local way=way_over(field.grid,field.cover,field.reached,field.start,{x=goal.x,y=goal.y},cell_at(field.grid,goal),field.circles)
+    known={way=way,length=length_of(way)}
+    field.ways[name]=known
+  end
+  if known.length>DETOUR*dist(field.start,goal) or not all_over_land(known.way,land) then return end
+  -- The caller's own: what it does with the places must not reach the kept way.
+  local way={}
+  for i,p in ipairs(known.way) do way[i]={x=p.x,y=p.y} end
+  return {way=way,length=known.length}
 end
 
 return route

@@ -171,7 +171,7 @@ local targets={radar(101,21),radar(102,29)}
 local units={}
 for i=1,12 do units[i]={valid=true,type='unit',name='small-biter',unit_number=i+10,force=enemy,active=true,
   commandable={spawner=nest,set_command=function() end},ai_settings={join_attacks=true},surface=surface,position={x=2,y=0},
-  prototype={speed=0.2,vision_distance=30,collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}} end
+  prototype={speed=0.2,vision_distance=30,attack_parameters={range=1,cooldown=0},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}} end
 local cars={}
 surface.find_entities_filtered=function(q)
   if q.type=='radar' then return targets elseif q.type=='unit' then return units elseif q.type=='car' then return cars end

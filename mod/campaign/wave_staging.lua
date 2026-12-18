@@ -177,9 +177,11 @@ local function beside(base,goal,degrees,near,far,seen,holds,fire)
   return best or rotate(goal,at(far),degrees)
 end
 
--- The exposure of the walk along the path, and its tiles in traps of the base.
+-- The exposure of the walk along the path, and its tiles in traps of the base. Without a
+-- base nobody knows of a trap.
 function staging.exposure(base,path,seen)
-  local lost,trapped=traps.exposure(base.book,path)
+  local lost,trapped=0,0
+  if base then lost,trapped=traps.exposure(base.book,path) end
   return trail.exposure(seen,path)+lost,trapped
 end
 
