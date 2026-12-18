@@ -46,6 +46,17 @@ do
   assert(of('hard',given(own))=='7 0 151 8 12 40 60 40 12 0.75 0.75 3600 true 1',of('hard',given(own)))
   assert(of('nightmare',given(own))=='15 0 202 8 12 40 60 40 16 1 1.3 1200 true 2',of('nightmare',given(own)))
   assert(budget.rules{difficulty='nightmare',economy=given{active_limit=300}}.brood_stock==300,'the limit of active animals does not raise the brood')
+  -- The setting of exploring is a ceiling over the difficulty.
+  local function explores(level,setting)
+    local r=budget.rules{difficulty=level,exploring=setting}
+    return (r.roam and r.roam.legs..'/'..r.roam.after or '-')..' '..tostring(r.own_cycle)
+  end
+  for _,row in ipairs{{'easy','- false','- false','- false'},{'medium','- false','6/216000 false','6/216000 false'},
+    {'hard','- false','9/108000 false','9/108000 true'},{'nightmare','- false','12/54000 false','12/54000 true'}} do
+    for i,setting in ipairs{'off','scouts','scouts-and-attacks'} do
+      assert(explores(row[1],setting)==row[i+1],row[1]..' with '..setting..': '..explores(row[1],setting))
+    end
+  end
   for level,radius in pairs{hard=144,nightmare=320} do
     assert(budget.rules{difficulty=level}.relay_radius==radius,level..': a messenger walks another way')
   end

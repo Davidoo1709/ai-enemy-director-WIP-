@@ -617,7 +617,7 @@ function intel.record_loss(s,op,tick)
   table.insert(book.lost_routes,1,{heading=heading,sector=contacts.sector(goal),seen=tick,escorted=escorted or nil})
   if #book.lost_routes>kept.lost_routes then table.remove(book.lost_routes) end
   funnel.count("lost_routes",1,v.kind)
-  if not alive and (v.kind=='scout' or v.kind=='trail') then
+  if not alive and (v.kind=='scout' or v.kind=='trail' or v.kind=='roam') then
     book.overdue_scouts=book.overdue_scouts or {}
     record(book.overdue_scouts,{id=key(goal),seen=tick},kept.overdue_scouts)
   end
@@ -773,6 +773,19 @@ function intel.trail_unlaunched(s,v,tick)
   if entry and entry.nest==v.nest then entry.trail_held_until=tick+budget.income_period end
 end
 
+-- A scout roams from the nest the budget chose (budget.roam_nursery), one on the whole map at a
+-- time. The trip carries the turn of its base: the direction of the compass it is due for.
+local function roam(s,n,book,tick,rules)
+  local director=storage and storage.fed_director
+  if not (rules.roam and director) or budget.roam_nursery(director,s,tick,rules)~=n or not brood.take_scout(n) then return end
+  for _,trip in pairs(s.missions or {}) do if trip.spec.kind=='roam' then return end end
+  local entry=s.nests[s.index[n.unit_number]]
+  if entry.trail_held_until and tick<entry.trail_held_until then return end
+  local v=spec(n,'roam',n.position,'turn:'..(book.roams or 0))
+  v.turn,v.legs,v.pursuit=book.roams or 0,rules.roam.legs,'roam'
+  return v
+end
+
 -- Every member offers what its base knows from the same origin and under the
 -- same identity, so a draft holds each base mission once. A goal the base
 -- already pursues is not offered again.
@@ -847,6 +860,8 @@ function intel.propose(s,n,tick,rules,memo)
     end
     result[#result+1]=v
   end
+  local roaming=roam(s,n,book,tick,rules)
+  if roaming then result[#result+1]=roaming end
   if memo then memo.proposals[n.unit_number]=result end
   return result
 end
@@ -918,6 +933,7 @@ function intel.begin(s,op,tick)
   -- leaves carries it.
   if start.outcome and book then intel.file_sightings(s,op.nest,{},seen,tick) end
   if first and not start.outcome then first.escorted,second.escorted=true,true end
+  if op.spec.kind=='roam' and book and not start.outcome then book.roams=start.next_turn or op.spec.turn+1 end
   return start
 end
 

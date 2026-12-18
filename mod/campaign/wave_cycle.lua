@@ -230,7 +230,7 @@ local function proceed(s,base_id,row,purchase,tick,rules)
     local da,db=dist2(a.position,from),dist2(b.position,from)
     return da<db or (da==db and a.unit_number<b.unit_number)
   end)
-  local nursery=budget.scout_nursery(director,s,tick)
+  local nursery=budget.scout_nursery(director,s,tick,rules)
   local by=services.hold_deadline(rules,tick)
   local room,most=brood.places(nests,nursery,by-tick,rules)
   local free,places,slots=0,0,0

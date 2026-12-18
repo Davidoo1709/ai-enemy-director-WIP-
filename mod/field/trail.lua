@@ -11,7 +11,9 @@
 -- along a line, or round its end, the base remembers the place, and a later trail goes
 -- on there. It also remembers its filed gaps: a new trail with no such place
 -- first looks again through one near its heading. Where water blocks the way
--- the trail follows the shore for a few legs.
+-- the trail follows the shore for a few legs. A scout that roams looks for a factory whose
+-- smoke reaches no nest: it walks straight out in a direction of the compass, and once the
+-- air reads pollution it follows that like any trail.
 local bases=require('field.bases')
 local deadlines=require('field.deadlines')
 local traps=require('field.traps')
@@ -147,7 +149,7 @@ end
 -- count.
 function trail.halfway(t,arrived)
   local underway=t.walk and t.walk.kind=='leg' and not arrived
-  return t.out-(underway and 1 or 0)>=max_legs/2
+  return t.out-(underway and 1 or 0)>=(t.roam or max_legs)/2
 end
 
 -- Squared distance from q to the segment a-b.
@@ -382,6 +384,24 @@ local function escort_heading(unit,heading,length)
   end
 end
 
+-- A roaming scout leaves in the compass direction whose turn it is, or the next one that has
+-- ground and no recent loss, or any with ground when all have one. Its row as of a probe,
+-- with the turn after it.
+local compass=8
+local function roam_heading(unit,turn,length,recent)
+  local spare
+  for i=0,compass-1 do
+    local h=(turn+i)%compass*360/compass
+    local p,reading=probe(unit,h,length)
+    if p then
+      local row={heading=h,reading=reading,position=p,next_turn=turn+i+1}
+      if not lost(recent,h) then return row end
+      spare=spare or row
+    end
+  end
+  return spare
+end
+
 -- The filed gap a new trail looks through first (spec 5.7.3): within 45
 -- degrees of its heading, 36,000 ticks old at most, within the trip's legs,
 -- under no known turret, no trap and not toward an avoided heading. Of several the
@@ -495,7 +515,9 @@ end
 -- absorb the plume: the trip leaves on the open heading nearest the centre of
 -- the chunk that air comes from (an escort keeps its own heading). Where the
 -- nest's air is clean too there is nothing to follow: the trip ends at once as
--- no_gain, as it would after two flat legs, instead of leaving on the first heading.
+-- no_gain, as it would after two flat legs, instead of leaving on the first heading. A
+-- scout that roams (kind roam, spec.turn and spec.legs) follows pollution that a probe
+-- reads, and where none does it leaves in the direction whose turn it is.
 function trail.begin(op,routes,tick,length,book,seen)
   length=length or leg
   local unit=op.scout
@@ -518,7 +540,9 @@ function trail.begin(op,routes,tick,length,book,seen)
     end
   end
   if not best then return {outcome='failure',reason='No ground around the nest to follow a trail'} end
-  if not scent then
+  local roam=op.spec.kind=='roam' and not scent and roam_heading(unit,op.spec.turn,length,recent)
+  if roam then best=roam
+  elseif not scent then
     local source,air
     if op.nest and op.nest.valid then source,air=contacts.air_source(op.nest) end
     if not (air and air>0) then return {outcome='no_gain',reason='No pollution around the nest to follow a trail'} end
@@ -532,7 +556,8 @@ function trail.begin(op,routes,tick,length,book,seen)
   end
   local here=unit.position
   local home=op.nest and op.nest.position or here
-  local t={legs={},flat=0,out=1,walk={kind='leg',flat=0},mean={x=0,y=0},margin=open and margin or wide_margin}
+  local t={legs={},flat=0,out=1,walk={kind='leg',flat=0},mean={x=0,y=0},margin=open and margin or wide_margin,
+    roam=roam and op.spec.legs or nil}
   local standing=seen and seen.standing or {}
   t.turrets=known(book and book.defenses,tick,unit,t.margin,standing)
   local told={}
@@ -574,7 +599,7 @@ function trail.begin(op,routes,tick,length,book,seen)
   t.leaving=retreat or nil
   steer(t,heading)
   op.field_notes.trail=t
-  return {position=point(p)}
+  return {position=point(p),next_turn=roam and roam.next_turn or nil}
 end
 
 -- Every newly seen turret joins a caution list with its reach; the newest
@@ -842,7 +867,9 @@ end
 -- the trail follows the shore: a detour leg is judged by
 -- no gain and leaves the heading as it is, so the trail goes on as before once
 -- land leads on. A leg the scout could not walk is not offered again on the
--- trip. At its end the third result is the water ahead.
+-- trip. A scout that roams (trail.roam, the legs it may walk) goes on without a gain, until
+-- the first one makes its trip a trail like any other. At its end the third result is the
+-- water ahead.
 function trail.plan_leg(notes,unit,length,probing)
   length=length or leg
   local t=notes.trail
@@ -865,7 +892,7 @@ function trail.plan_leg(notes,unit,length,probing)
     if p then return p end
     t.resume=nil
   end
-  if t.out-(t.led or 0)>=max_legs then return nil,'budget' end
+  if t.out-(t.led or 0)>=(t.roam or max_legs) then return nil,'budget' end
   if t.revisit then
     local p,heading=toward_gap(t,unit,t.revisit,length,ahead)
     if p then return depart(t,p,heading,0) end
@@ -885,7 +912,7 @@ function trail.plan_leg(notes,unit,length,probing)
   local heading,flat=t.heading,0
   local gain=here+math.max(0.5,0.01*here)
   if best and best.reading>=gain then
-    heading=best.heading
+    heading,t.roam=best.heading,nil
   elseif at_shore(unit,t.heading,length) then
     local p,way=shore_leg(t,unit,length)
     if not p then return nil,way,way=='water' and toward(unit.position,t.heading,length) or nil end
@@ -898,7 +925,7 @@ function trail.plan_leg(notes,unit,length,probing)
   local p,h=turned(t,unit,heading,length,ahead)
   local straight=toward(unit.position,heading,length)
   local closed=probing and not t.leaving and not (p and gap(h,heading)<=45) and not clear(t,unit.position,straight)
-  if flat>=2 and not closed then return nil,'no_gain' end
+  if flat>=2 and not (closed or t.roam) then return nil,'no_gain' end
   local aside
   if closed then
     local past,line=closing(t,unit.position,straight)

@@ -100,8 +100,14 @@ local function scent_origin(account,s,tick,sighting,rules)
   end
 end
 
--- Give a recent industry sighting and the next polluted nest one place each
--- in the normal four-nest window. The other places continue rotating, and an
+-- The nest from which scouts roam, where there is no polluted one.
+local function roam_origin(account,s,tick,rules)
+  local nest=budget.roam_nursery(account,s,tick,rules)
+  return nest and s.nests[s.index[nest.unit_number]]
+end
+
+-- Give a recent industry sighting and the next polluted nest, or the one scouts roam from,
+-- one place each in the normal four-nest window. The other places continue rotating, and an
 -- unvisited origin gives no negative evidence about an otherwise live promise.
 local function origins(s,tick,rules)
   local entries={}
@@ -109,8 +115,8 @@ local function origins(s,tick,rules)
   local sighting
   if not rules.front_gate then sighting=origin_reports.take(s,tick) end
   if sighting then entries[#entries+1]=sighting end
-  local scent=scent_origin(storage.fed_director,s,tick,sighting,rules)
-  if scent then entries[#entries+1]=scent end
+  local scent=scent_origin(storage.fed_director,s,tick,sighting,rules) or roam_origin(storage.fed_director,s,tick,rules)
+  if scent and scent~=sighting then entries[#entries+1]=scent end
   for _=1,math.min(4,#s.nests) do
     if #entries==4 then break end
     local e=s.nests[s.offer]
@@ -120,12 +126,8 @@ local function origins(s,tick,rules)
   return entries,sighting~=nil
 end
 
-local function scout_nursery(s,tick)
-  return budget.scout_nursery(storage.fed_director,s,tick)
-end
-
-function planner.scout_nursery(tick)
-  return scout_nursery(engagements.state(),tick)
+function planner.scout_nursery(tick,rules)
+  return budget.scout_nursery(storage.fed_director,engagements.state(),tick,rules)
 end
 
 -- The turn of a place of the drafts of a window, or of the whole map, from 1.
@@ -168,7 +170,7 @@ end
 -- has drafted before, and on a map of many nests the probes, which stand last, would
 -- never leave.
 local function draft(s,offer,tick)
-  local recon,trails,probes,building={},{},{},{}
+  local recon,trails,probes,roams,building={},{},{},{},{}
   local memo=intelligence.draft_memo()
   local review=review_window(s,tick)
   review.scans=review.scans+1
@@ -211,7 +213,8 @@ local function draft(s,offer,tick)
             -- A trail or an escort carries the stocked scout its proposal
             -- required; other reconnaissance a stocked scout or a spare unit
             -- of the member it leaves from.
-            if kinds.follows_trail(spec.kind) then trails[#trails+1]=spec
+            if spec.kind=='roam' then roams[#roams+1]=spec
+            elseif kinds.follows_trail(spec.kind) then trails[#trails+1]=spec
             elseif spare(spec.nest) or brood.take_scout(spec.nest) then
               local pool=spec.kind=='probe' and probes or recon
               pool[#pool+1]=spec
@@ -230,7 +233,9 @@ local function draft(s,offer,tick)
   end
   local round=turn(window,'draft_round')
   local scouting=#trails>0 and trails or searches_first(s,recon)
-  for _,spec in ipairs(probes) do scouting[#scouting+1]=spec end
+  for _,last in ipairs{probes,roams} do
+    for _,spec in ipairs(last) do scouting[#scouting+1]=spec end
+  end
   local list={}
   list[1]=pick(scouting,s,'recon_turn')
   for pass=0,math.min(#building,3-#list)-1 do list[#list+1]=building[(round+pass-1)%#building+1] end
@@ -274,7 +279,7 @@ function planner.launch(offer,tick,gate)
     end
   end
   -- Breeding scouts is paid from recon credits and takes no slot.
-  brood.top_up_scouts(tick,offer,planner.scout_nursery(tick))
+  brood.top_up_scouts(tick,offer,planner.scout_nursery(tick,offer))
 end
 
 -- Reference play only defends its nests, on Hard and above as ever: idle units are never

@@ -36,6 +36,10 @@ data:extend{
     default_value = true, order = 'b-b'
   },
   {
+    type = 'string-setting', name = 'fed-exploring', setting_type = 'runtime-global',
+    default_value = 'scouts-and-attacks', allowed_values = {'off', 'scouts', 'scouts-and-attacks'}, order = 'b-c'
+  },
+  {
     type = 'bool-setting', name = 'fed-experience', setting_type = 'runtime-global',
     default_value = true, order = 'b-d'
   },

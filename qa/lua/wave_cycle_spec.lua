@@ -722,9 +722,10 @@ print('PASS the short wait asks for a target the base may attack')
 -- A base that knows a target and never had a native group starts its own cycle on Hard and
 -- Nightmare: it buys a clutch, as large as a wave of the difficulty asks, and that goes
 -- alone like any other. Without a target, a bank, or in a pause it starts none.
-for _,case in ipairs{'nightmare','hard','medium','easy','blind','pause','bankless'} do
-  local level=budget.rules({difficulty=case}).difficulty
-  level=(case=='blind' or case=='pause' or case=='bankless') and 'nightmare' or level
+for _,case in ipairs{'nightmare','hard','medium','easy','scouts','blind','pause','bankless'} do
+  local level=({nightmare='nightmare',hard='hard',medium='medium',easy='easy'})[case] or 'nightmare'
+  -- The setting that lets the colonies scout only.
+  settings.global['fed-exploring'].value=case=='scouts' and 'scouts' or 'scouts-and-attacks'
   reset{difficulty=level,evolution=.2,credits=100}
   f.awaited()
   if case=='blind' then base.book.cards={} end
@@ -752,6 +753,7 @@ for _,case in ipairs{'nightmare','hard','medium','easy','blind','pause','bankles
     assert(gathered(vanilla(5,0,5),game.tick+10).slots==19 and not row().clutch,case..': the native group left the clutch behind')
   else assert(not started and eggs()==0,case..': the base started a cycle of its own') end
 end
+settings.global['fed-exploring'].value='scouts-and-attacks'
 print('PASS a base that knows a target starts its own cycle without a native group')
 
 -- The least clutch: after a wave of the whole target size it is half of it on Medium, three
