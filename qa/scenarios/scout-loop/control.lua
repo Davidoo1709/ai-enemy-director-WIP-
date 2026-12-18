@@ -971,18 +971,21 @@ function gap_wave.setup(tick)
 end
 -- Distance from p to the reach of a seen turret (negative inside it).
 local function outside_reach(p,t) return distance(p,t.position)-t.reach end
--- An unscouted turret with one magazine, 22 tiles ahead of the wave and five to the side,
--- away from the laser beside the gap.
+-- An unscouted turret with one magazine, 22 tiles ahead of the wave on its way over its
+-- staging point and through the gap to the objective, and five to the side, away from the
+-- laser beside the gap. The staging point may lie close before the gap.
 local function place_picket(q,wave,tick)
-  local from,to=wave.group.position,wave.corridor.staging
-  local left=distance(from,to)
-  if left<40 then
-    from,to=to,wave.corridor.weak_point.position
-    left=distance(from,to)
-  end
+  local c=wave.corridor
+  local way,ahead,left={wave.group.position,c.staging,c.weak_point.position,c.path[#c.path]},22,0
+  for i=1,#way-1 do left=left+distance(way[i],way[i+1]) end
   check(left>=40,'the way of the wave has no room for the unscouted turret',{left=left})
-  local ux,uy=(to.x-from.x)/left,(to.y-from.y)/left
-  local p=game.surfaces.nauvis.find_non_colliding_position('gun-turret',{x=from.x+ux*22+uy*5,y=from.y+uy*22-ux*5},8,1)
+  local i=1
+  while distance(way[i],way[i+1])<ahead do i,ahead=i+1,ahead-distance(way[i],way[i+1]) end
+  local from,to=way[i],way[i+1]
+  local length=distance(from,to)
+  local ux,uy=(to.x-from.x)/length,(to.y-from.y)/length
+  local p=game.surfaces.nauvis.find_non_colliding_position('gun-turret',
+    {x=from.x+ux*ahead+uy*5,y=from.y+uy*ahead-ux*5},8,1)
   check(p,'no ground for the unscouted turret')
   q.picket=build(game.surfaces.nauvis,'gun-turret',p,'player')
   q.picket.insert{name='firearm-magazine',count=1}
