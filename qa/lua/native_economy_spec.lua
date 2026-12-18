@@ -187,9 +187,10 @@ priced(55)
 apply('easy')
 priced(55)
 options.native_pathing=false
+assert(pacing.engaged(options),'a yielded path penalty is no longer watched')
 apply('hard')
 priced(55)
-assert(storage.fed_native_pathing==nil)
+assert(storage.fed_native_pathing==nil and not pacing.engaged(options))
 options.native_pathing=true
 apply('hard')
 priced(100)
