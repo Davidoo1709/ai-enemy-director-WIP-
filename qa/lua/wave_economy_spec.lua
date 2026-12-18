@@ -224,6 +224,23 @@ for cycle=1,5 do
 end
 assert(maximum==12 and settled==6,'revenge must be bounded and return to baseline')
 
+-- Who clears the nests leaves a poorer colony, on Nightmare too: without spare units at
+-- living nests two thirds of the base income are gone after ten minutes, and the bank
+-- shrinks to its opening size.
+do
+  local cleared=budget.new(0,rules)
+  cleared.maturity,cleared.credits=100,360
+  assert(budget.cap(cleared,rules)==360)
+  local first
+  for period=1,20 do
+    advance(cleared,rules,period*1800,{nests={},index={}})
+    first=first or cleared.last_income
+  end
+  assert(first==17 and cleared.last_income==6,'the income of a cleared colony: '..first..', '..cleared.last_income)
+  assert(budget.cap(cleared,rules)==12 and cleared.credits==12,'a cleared colony keeps its bank')
+end
+print('PASS a colony without its nests grows poor')
+
 local legacy=budget.new(0)
 legacy.booked[7]=true;legacy.credits=4;legacy.spent=5
 budget.release_missing(legacy,{[7]=3})
