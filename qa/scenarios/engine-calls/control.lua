@@ -19,6 +19,7 @@
 --   alone   the clutches of a base to which no engine group comes, and an open hole
 --   razed   a small wave at an outpost without a defense, and the guarded group beyond it
 --   inside  a wave that breaks a wall line, and the buildings behind it
+--   round   a wave that knows a walled line of turrets and the open side beyond its end
 --   trap    a gap with hidden guns that kills two waves, and the waves after them
 --   far     a trap near the nest and the target far behind it
 --   hole    a wall a wave opens, the next wave, and the one after it is closed
@@ -899,11 +900,13 @@ function walled.update(q,tick)
   finish(q)
 end
 
--- A group of the named units beside the nest that the product adopts: it takes
--- the engine's own groups alone, so this one passes for such a group.
-local function adopted(q,name,count,tick)
+-- A group of the named units beside the nest that the product adopts, and of as many
+-- small spitters as given: it takes the engine's own groups alone, so this one passes for
+-- such a group.
+local function adopted(q,name,count,tick,spitters)
   local list={}
   for i=1,count do list[i]=name end
+  for _=1,spitters or 0 do list[#list+1]='small-spitter' end
   local group=group_at(q.s,at(q.o,24,0),list)
   local eligible=adoption.eligible
   adoption.eligible=function() return true end
@@ -1494,6 +1497,70 @@ function line.update(q,tick)
   finish(q)
 end
 
+-- round ---------------------------------------------------------------------
+
+-- The operator's line: a wall with a pair of guns every 16 tiles, one gun alone in one
+-- place, and the factory behind it. The wall ends 48 tiles south of the straight way. The
+-- base knows every gun. The wave, an attack chain, walks round the end: until the target
+-- has fallen no unit of it comes into a reach, and wall and guns are whole.
+local round_end={limit=12000}
+variants.round=round_end
+local LINE={from=-200,to=48,single=8,x=176}
+
+function round_end.setup(q)
+  q.o={x=4000,y=4000}
+  q.s=prepare(q.o,-64,-256,320,192)
+  q.base=base_with_card(q,232)
+  q.target=q.s.find_entities_filtered{name='assembling-machine-1'}[1]
+  q.line,q.guns,q.base.book.defenses={},{},{}
+  for y=LINE.from,LINE.to do q.line[#q.line+1]=build(q.s,'stone-wall',at(q.o,LINE.x+0.5,y+0.5)) end
+  for y=LINE.from+8,LINE.to,16 do
+    for x=LINE.x+4,LINE.x+(y==LINE.single and 4 or 7),3 do
+      local gun=build(q.s,'gun-turret',at(q.o,x,y))
+      gun.insert{name='firearm-magazine',count=50}
+      q.line[#q.line+1],q.guns[#q.guns+1]=gun,gun
+      q.base.book.defenses[#q.guns]={id=gun.unit_number,name=gun.name,type=gun.type,
+        position={x=gun.position.x,y=gun.position.y},reach=18,seen=game.tick}
+    end
+  end
+  q.wave=adopted(q,'medium-biter',16,game.tick,8)
+  q.units,q.far,q.near,q.m.phases,q.m.track={},-math.huge,math.huge,{},{}
+  for i,u in ipairs(q.wave.group.members) do q.units[i]=u end
+end
+
+function round_end.update(q,tick)
+  local wave,m=q.wave,q.m
+  if m.phases[#m.phases]~=wave.phase then m.phases[#m.phases+1]=wave.phase end
+  if wave.corridor then m.corridor=wave.corridor.kind end
+  m.chain=m.chain or wave.support~=nil
+  if wave.group.valid and (tick-q.start)%300==0 then
+    m.track[#m.track+1]=math.floor(wave.group.position.x-q.o.x)..','..math.floor(wave.group.position.y-q.o.y)
+  end
+  local living=0
+  for _,u in ipairs(q.units) do
+    if u.valid then
+      living=living+1
+      if math.abs(u.position.x-q.o.x-LINE.x)<2 then q.far=math.max(q.far,u.position.y-q.o.y) end
+      for _,gun in ipairs(q.guns) do
+        if gun.valid then q.near=math.min(q.near,math.sqrt((u.position.x-gun.position.x)^2+(u.position.y-gun.position.y)^2)) end
+      end
+    end
+  end
+  if q.target.valid and waves.state().records[wave.id] then return end
+  local hurt=0
+  for _,e in ipairs(q.line) do
+    if not e.valid or e.health<e.max_health then hurt=hurt+1 end
+  end
+  m.ended,m.living,m.hurt,m.nearest,m.passed=tick-q.start,living,hurt,round(q.near),round(q.far)
+  expect(q,not q.target.valid,'the target behind the line stands')
+  expect(q,m.corridor=='around' and m.chain,'the wave went by '..tostring(m.corridor)..(m.chain and '' or ' without a support group'))
+  expect(q,hurt==0,hurt..' walls and guns of the line are damaged')
+  expect(q,living==#q.units,(#q.units-living)..' units died on the way')
+  expect(q,q.near>18,'a unit came '..round(q.near)..' tiles near a gun')
+  expect(q,q.far>LINE.to+18,'the wave passed the line at '..round(q.far)..', not beyond its end')
+  finish(q)
+end
+
 -- trap ----------------------------------------------------------------------
 
 -- The base knows an assembler with one turret, and a gap in the wall on its way there.
@@ -1620,8 +1687,9 @@ local function walls_of(q) return q.s.find_entities_filtered{name='stone-wall'} 
 local function hole_next(q)
   local book=q.base.book
   book.cards,book.defenses={},{}
-  q.goal=card(q,208,0,1,0)
-  -- Nearer than 24 tiles they would stand at the hole again, and it would be none.
+  q.goal=card(q,202,0,1,0)
+  -- Nearer than 24 tiles they would stand at the hole again, and it would be none. They
+  -- cover the target, so that no way round them is under less fire.
   for i,y in ipairs{-16,16} do
     local p=at(q.o,LINE+20,y)
     local turret=q.s.find_entity('gun-turret',p) or build(q.s,'gun-turret',p)
