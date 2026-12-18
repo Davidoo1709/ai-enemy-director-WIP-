@@ -117,11 +117,12 @@ end
 
 -- A scout can walk away from the nest over its ground. Ground does not close
 -- once open; closed ground is read again with the census lifetime, so
--- landfill can open an island.
-local function leaves(entry,tick)
+-- landfill can open an island. known holds the islands this census has read: the
+-- nests on one island read its tiles once between them.
+local function leaves(entry,tick,known)
   local ground=entry.ground
   if not (ground and (ground.open or current(ground,tick))) then
-    ground={tick=tick,open=open_ground.leaves(entry.nest)}
+    ground={tick=tick,open=open_ground.leaves(entry.nest,known)}
     entry.ground=ground
   end
   return ground.open
@@ -140,10 +141,10 @@ local function rank_scent(state,registry,sampled,rows,tick)
     if a.value~=b.value then return a.value>b.value end
     return a.id<b.id
   end)
-  local kept={}
+  local kept,known={},{}
   for _,row in ipairs(rows) do
     if #kept==scent_rows then break end
-    if leaves(scent_entry(registry,row,tick),tick) then kept[#kept+1]=row end
+    if leaves(scent_entry(registry,row,tick),tick,known) then kept[#kept+1]=row end
   end
   state.scent=kept
   local nursery=kept[1] and kept[1].id
