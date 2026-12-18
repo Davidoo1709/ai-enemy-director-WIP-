@@ -75,10 +75,10 @@ local function walled(card)
   return walls~=nil and tonumber(walls)>0
 end
 
--- The base's picture of the approach to the target, with the turrets given as
--- seen standing.
+-- The base's picture of the approach to the target, on the way its score was counted on
+-- (wave_targets), with the turrets given as seen standing.
 function composition.approach(s,home,target,turrets,tick)
-  local sector,path=target.sector,{home.anchor,target.goal}
+  local sector,path=target.sector,target.way or {home.anchor,target.goal}
   local p={turrets={},exposure=0,walls=false,water=false,
     deaths=deaths.count(s,home.id,sector,tick),kills=deaths.by_type(s,home.id,sector,tick)}
   for _,d in ipairs(turrets) do

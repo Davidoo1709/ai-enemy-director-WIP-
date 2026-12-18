@@ -22,7 +22,11 @@
 --    id. Its score is the seen turrets whose reach the walk from the anchor to
 --    that card enters (trail.exposure over the book's defense sightings not
 --    marked destroyed) + 0.5 x the sector's recent deaths (death memory), or the
---    slots lost in the traps the walk enters when those are more, - 2
+--    slots lost in the traps the walk enters when those are more. The walk is the straight
+--    one, or the way round (field/route) where fewer turrets fire on that: a card behind the
+--    open end of a line counts none of its turrets. The traps of the straight walk count
+--    either way. One search from the anchor answers for all the cards of the base, and only
+--    where a turret fires on a straight walk. - 2
 --    when a filed weak point leads to the card: the scout's weak point the
 --    card was seen through, or a breach the book holds as a weak point
 --    within 24 tiles of the walk, neither a trap (ruling T37-12). The lowest score goes
@@ -36,7 +40,8 @@
 --    pollution trail (wave_trail).
 --
 -- A target is {kind="breach"|"sector"|"trail"|"further", card=, sector=, goal=,
--- score=, seen_turrets=, deaths=, last="lured"|"unreachable"|nil}; a breach
+-- score=, seen_turrets=, deaths=, last="lured"|"unreachable"|nil, way=the way round its
+-- score was counted on, nil for the straight walk}; a breach
 -- target holds its queue entry's id in entry=, a further one is where a wave goes on
 -- after its plan (wave_orders.further), and a trail target before any
 -- sighting only its kind. At the end of a march it may be a turret's place:
@@ -50,6 +55,7 @@ local contacts=require('field.contact_map')
 local deaths=require('campaign.death_memory')
 local breach=require('field.breach')
 local traps=require('field.traps')
+local route=require('field.route')
 local targets={card_ticks=36000,unreachable_ticks=18000,death_weight=0.5,weak_point=2,outpost_gap=64,outpost_chain=32}
 
 local CARD_TICKS,DEATH_WEIGHT,WEAK_POINT=targets.card_ticks,targets.death_weight,targets.weak_point
@@ -171,13 +177,33 @@ local function representatives(base,tick)
   return rows
 end
 
-local function score(s,base,row,turrets,tick)
+-- The ways from the base's anchor round its seen turrets and traps to the cards of the rows,
+-- searched at the first call: way(card) is the way to the card, or nil. They are those of a
+-- lone unit, so that waves of every size share a search; the plan of a wave counts its own.
+local function ways(base,rows,turrets)
+  local field
+  return function(card)
+    if not field then
+      local goals,circles={},traps.circles(base.book)
+      for _,row in pairs(rows) do goals[#goals+1]=row.card.position end
+      for _,t in ipairs(turrets) do circles[#circles+1]=t end
+      field=route.field(base.anchor,goals,circles,0)
+    end
+    local found=route.to(field,card.position)
+    return found and found.way
+  end
+end
+
+local function score(s,base,row,turrets,tick,way)
   local card,book,walk=row.card,base.book,{base.anchor,row.card.position}
-  local seen=trail.exposure(turrets,walk)
+  local seen,lost=trail.exposure(turrets,walk),(traps.exposure(book,walk))
+  local round=seen>0 and way(card)
+  local fewer=round and trail.exposure(turrets,round)
+  if fewer and fewer<seen then row.way,seen,lost=round,fewer,math.max(lost,(traps.exposure(book,round))) end
   local dead=deaths.count(s,base.id,row.sector,tick)
   local gap=card.weak_point and trail.find_weak_point(book.weak_points or {},card.weak_point)
   local weak=gap and not traps.at(book,gap.position) or breach.weak_points(book,base.anchor,card.position,tick)[1]
-  row.seen,row.dead,row.loss=seen,dead,math.max(dead,(traps.exposure(book,walk)))
+  row.seen,row.dead,row.loss=seen,dead,math.max(dead,lost)
   row.score=seen+DEATH_WEIGHT*row.loss-(weak and WEAK_POINT or 0)
 end
 
@@ -193,9 +219,10 @@ function targets.candidates(s,base_id,tick,slots)
   local base=bases.get(s,base_id)
   if not base then return {} end
   local turrets=standing(base.book)
-  local rows={}
-  for _,row in pairs(representatives(base,tick)) do
-    score(s,base,row,turrets,tick)
+  local rows,found={},representatives(base,tick)
+  local way=ways(base,found,turrets)
+  for _,row in pairs(found) do
+    score(s,base,row,turrets,tick,way)
     row.first=slots~=nil and not (row.lured or row.unreachable) and open(row.loss,slots) and outpost(base.book,row.card,tick,turrets)
     rows[#rows+1]=row
   end
@@ -203,7 +230,7 @@ function targets.candidates(s,base_id,tick,slots)
   local list={}
   for i,row in ipairs(rows) do
     list[i]={kind='sector',card=row.card,sector=row.sector,goal=point(row.card.position),score=row.score,
-      seen_turrets=row.seen,deaths=row.dead,loss=row.loss,last=row.unreachable and 'unreachable' or row.lured and 'lured' or nil}
+      seen_turrets=row.seen,deaths=row.dead,loss=row.loss,way=row.way,last=row.unreachable and 'unreachable' or row.lured and 'lured' or nil}
   end
   return list
 end

@@ -281,11 +281,11 @@ do
   dofile('qa/lua/host_contract.lua')(packet.options,'wave menu','wave')
   -- No target worse than the one it came for is offered: more seen turrets on the way or
   -- more losses there. A wave without another choice is asked nothing.
-  local north={gun(1,60,5),gun(2,5,-60),gun(3,5,-100)}
+  local north={gun(1,200,5),gun(2,5,-200),gun(3,5,-205)}
   world{defenses=north}
   decisions.at_staging(s,wave(914,10),tick)
   assert(not link.pending['operation:wave:914'],'a better defended sector was offered')
-  world{defenses={gun(1,60,5),gun(2,5,-60)}}
+  world{defenses={gun(1,200,5),gun(2,5,-200)}}
   decisions.at_staging(s,wave(915,10),tick)
   equal(ids(sent('wave:915').options),'wave:915:go:'..EAST..',wave:915:go:'..NORTH,'menu of two sectors alike')
   deaths.record(s,3,NORTH,'physical',12,tick)
@@ -298,12 +298,12 @@ do
   decisions.at_staging(s,wave(917,10),tick)
   assert(not link.pending['operation:wave:917'],'an outpost with more losses was offered')
   -- What the wave itself saw counts too, and the slots lost in a known trap on the way.
-  world{defenses={gun(1,60,5),gun(2,5,-60)}}
+  world{defenses={gun(1,200,5),gun(2,5,-200)}}
   local scouted=wave(918,10)
-  scouted.notes={defenses={gun(3,5,-100)}}
+  scouted.notes={defenses={gun(3,5,-205)}}
   decisions.at_staging(s,scouted,tick)
   assert(not link.pending['operation:wave:918'],'a sector the wave saw better defended was offered')
-  world{defenses={gun(1,60,5),gun(2,5,-60)}}
+  world{defenses={gun(1,200,5),gun(2,5,-200)}}
   require('field.traps').file(base.book,{x=5,y=-150},4,tick)
   decisions.at_staging(s,wave(919,10),tick)
   assert(not link.pending['operation:wave:919'],'a sector behind a known trap was offered')
@@ -649,7 +649,7 @@ do
   local lines={}
   for class,name in ipairs{'gun-turret','laser-turret','flamethrower-turret','railgun-turret','tesla-turret'} do
     for i=1,12 do
-      for n,at in ipairs{{60+i,5},{5,-60-i},{5,60+i}} do
+      for n,at in ipairs{{194+i,5},{5,-194-i},{5,294+i}} do
         lines[#lines+1]={id=class*1000+n*100+i,name=name,type=class==1 and 'ammo-turret' or class==3 and 'fluid-turret' or 'electric-turret',
           position={x=at[1],y=at[2]},reach=18,seen=0}
       end

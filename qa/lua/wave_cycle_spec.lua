@@ -455,7 +455,7 @@ do
   -- is the outpost in the north, which no turret covers; with losses of more than half
   -- the wave there it is the sector in the east, whose guns weigh as much as those losses.
   for _,kind in ipairs{'go','outpost'} do
-    ask_model(kind=='outpost' and {gun(1,180,0),gun(2,180,8)} or nil)
+    ask_model(kind=='outpost' and {gun(1,195,0),gun(2,195,8)} or nil)
     if kind=='outpost' then base.book.deaths[contacts.sector({x=0,y=-200})]={count=4,tick=3000,by_type={}} end
     staged(5,3000)
     local from=wave.target.card.id
@@ -466,6 +466,8 @@ do
     minute(3180)
     assert(wave.phase=='staging' and wave.target.card.id==other and #g.log==orders+1,'the answer did not turn the wave to card '..other)
     arrive(g,3400)
+    -- The walk from the east to the north goes round the guns.
+    if wave.phase=='staging' then arrive(g,3700) end
     assert(wave.phase=='dispatched' and wave.target.card.id==other,'the turned wave did not go at its new staging point')
   end
   -- The chosen sector has no staging point, so the wave stages elsewhere
@@ -772,9 +774,10 @@ for _,case in ipairs{'leaves','arrives late','moves','turns','another','gone'} d
       case..': the clutch does not walk back')
   end
   if case=='moves' then
-    base.book.defenses[2]=gun(2,150,10)
+    local old=wave.staging
+    base.book.defenses[2]=gun(2,old.x,old.y+10)
     minute(tick+60)
-    assert(wave.phase=='staging' and wave.staging.x<150 and clutch.phase=='staging' and clutch.staging.x==wave.staging.x,
+    assert(wave.phase=='staging' and (wave.staging.x-old.x)^2+(wave.staging.y-old.y-10)^2>=30^2 and clutch.phase=='staging' and clutch.staging.x==wave.staging.x,
       'the clutch did not follow its wave to another staging point')
   elseif case=='turns' then
     base.book.cards={card(67,0,-200)}
@@ -825,7 +828,8 @@ print('PASS a called clutch follows its wave, or returns to its nests without on
 -- The two go for the wave's target.
 for _,case in ipairs{'turned, clutch first','turned, wave first','another'} do
   for _,size in ipairs{2,9} do
-    reset()
+    -- Without a turret each stages at its card.
+    reset{defenses={}}
     gathered(vanilla(5,0,5),0)
     local clutch,wave=called{size=size,walks=case=='another'}
     local tick=game.tick
@@ -1247,7 +1251,7 @@ do
   storage.fed_director.maturity,storage.fed_director.credits,storage.fed_director.grace_until=100,40,720
   minute(660)
   assert(row().owed and chosen==2,'a base chose in the pause')
-  base.book.defenses={gun(1,180,0),gun(2,170,0)}
+  base.book.defenses={gun(1,195,0),gun(2,205,0)}
   minute(720)
   clutch=row().clutch
   assert(clutch and clutch.preset=='nests' and clutch.front and clutch.bought==0 and chosen==3 and not row().owed,
