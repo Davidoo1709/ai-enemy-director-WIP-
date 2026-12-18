@@ -1508,9 +1508,10 @@ end
 -- base knows every gun. The wave, an attack chain, walks round the end: until the target
 -- has fallen no unit of it comes into a reach, and wall and guns are whole.
 -- Where the base knows the line only as far as the straight way (half), or not at all (blind),
--- these are measurements: the wave sees the rest from 30 tiles at most, and on both engines
--- it is beaten at the line and the target stands. They log the losses; half expects that the
--- wave turns to the way round at all.
+-- these are measurements: the wave sees the rest from 30 tiles at most and is beaten at the
+-- line. They log what it loses and whether what is left of it destroys the target (razed:
+-- on 2.1.25 its spitters do in half). They expect that this rest does not stand at the line
+-- to the end, and half that the wave turns to the way round at all.
 local round_end={limit=12000}
 variants.round=round_end
 variants.half=setmetatable({known=0},{__index=round_end})
@@ -1543,7 +1544,10 @@ end
 function round_end.update(q,tick)
   local wave,m=q.wave,q.m
   if m.phases[#m.phases]~=wave.phase then m.phases[#m.phases+1]=wave.phase end
-  if wave.corridor then m.corridor=wave.corridor.kind end
+  if wave.corridor then
+    m.corridor=wave.corridor.kind
+    m.turned=m.turned or m.corridor=='around'
+  end
   m.chain=m.chain or wave.support~=nil
   if wave.group.valid and (tick-q.start)%300==0 then
     m.track[#m.track+1]=math.floor(wave.group.position.x-q.o.x)..','..math.floor(wave.group.position.y-q.o.y)..' '..table_size(wave.members)
@@ -1570,7 +1574,8 @@ function round_end.update(q,tick)
   m.ended,m.living,m.hurt,m.nearest,m.passed=tick-q.start,living,hurt,round(q.near),round(q.far)
   if variants[q.variant].known then
     m.razed=not q.target.valid
-    expect(q,q.variant~='half' or m.corridor=='around','the wave looked for no way round the rest of the line')
+    expect(q,tick-q.start<round_end.limit-1,'the rest of the wave stands at the line to the end')
+    expect(q,q.variant~='half' or m.turned,'the wave looked for no way round the rest of the line')
     return finish(q)
   end
   expect(q,not q.target.valid,'the target behind the line stands')
@@ -1775,10 +1780,13 @@ function hole.update(q,tick)
   expect(q,#holes(q,book.breaches)>0,'the base knows no hole after wave '..n)
   if n==1 then
     expect(q,row.fell>0 and not row.way,'the first wave found a way in')
-    q.first=holes(q,book.breaches)[1]
+    q.open={}
+    for i,b in ipairs(holes(q,book.breaches)) do q.open[i]=b.position.y-q.o.y end
   elseif n==2 then
-    expect(q,row.way and math.abs(row.way-(q.first.position.y-q.o.y))<=4,'the second wave was not sent through the hole')
-    expect(q,row.inside and math.abs(row.inside.y-(q.first.position.y-q.o.y))<=4,'the second wave did not come in through it')
+    local known=false
+    for _,y in ipairs(q.open) do known=known or row.way and math.abs(row.way-y)<=4 end
+    expect(q,known,'the second wave was not sent through a hole the first one opened')
+    expect(q,row.inside and row.way and math.abs(row.inside.y-row.way)<=4,'the second wave did not come in through it')
     for _,p in ipairs(q.all) do
       if not q.s.find_entity('stone-wall',p) then build(q.s,'stone-wall',p) end
     end
