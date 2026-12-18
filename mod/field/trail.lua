@@ -145,11 +145,16 @@ local function depart(t,p,heading,flat)
   return p
 end
 
--- Half of the trip's legs lie behind the scout; one it is still on does not
--- count.
-function trail.halfway(t,arrived)
+-- A roaming scout has come as far from where it left as its trip leads, to half a leg: a walk
+-- of a group ends up to 14 tiles short of its point, so its legs tell nothing.
+local function roamed(roam,position,share) return dist2(position,roam.from)>=(roam.tiles*share-leg/2)^2 end
+
+-- Half of the trip's legs, or of the way of a roaming scout, lie behind the scout at the
+-- position; a leg it is still on does not count.
+function trail.halfway(t,arrived,position)
+  if t.roam then return roamed(t.roam,position,.5) end
   local underway=t.walk and t.walk.kind=='leg' and not arrived
-  return t.out-(underway and 1 or 0)>=(t.roam or max_legs)/2
+  return t.out-(underway and 1 or 0)>=max_legs/2
 end
 
 -- Squared distance from q to the segment a-b.
@@ -516,7 +521,7 @@ end
 -- the chunk that air comes from (an escort keeps its own heading). Where the
 -- nest's air is clean too there is nothing to follow: the trip ends at once as
 -- no_gain, as it would after two flat legs, instead of leaving on the first heading. A
--- scout that roams (kind roam, spec.turn and spec.legs) follows pollution that a probe
+-- scout that roams (kind roam, spec.turn and spec.tiles) follows pollution that a probe
 -- reads, and where none does it leaves in the direction whose turn it is.
 function trail.begin(op,routes,tick,length,book,seen)
   length=length or leg
@@ -557,7 +562,7 @@ function trail.begin(op,routes,tick,length,book,seen)
   local here=unit.position
   local home=op.nest and op.nest.position or here
   local t={legs={},flat=0,out=1,walk={kind='leg',flat=0},mean={x=0,y=0},margin=open and margin or wide_margin,
-    roam=roam and op.spec.legs or nil}
+    roam=roam and {from=point(here),tiles=op.spec.tiles} or nil}
   local standing=seen and seen.standing or {}
   t.turrets=known(book and book.defenses,tick,unit,t.margin,standing)
   local told={}
@@ -867,9 +872,9 @@ end
 -- the trail follows the shore: a detour leg is judged by
 -- no gain and leaves the heading as it is, so the trail goes on as before once
 -- land leads on. A leg the scout could not walk is not offered again on the
--- trip. A scout that roams (trail.roam, the legs it may walk) goes on without a gain, until
--- the first one makes its trip a trail like any other. At its end the third result is the
--- water ahead.
+-- trip. A scout that roams (trail.roam, from where and how far) goes on without a gain, until
+-- the first one makes its trip a trail like any other, whose legs count from there; the
+-- trip's budget bounds both. At its end the third result is the water ahead.
 function trail.plan_leg(notes,unit,length,probing)
   length=length or leg
   local t=notes.trail
@@ -892,7 +897,7 @@ function trail.plan_leg(notes,unit,length,probing)
     if p then return p end
     t.resume=nil
   end
-  if t.out-(t.led or 0)>=(t.roam or max_legs) then return nil,'budget' end
+  if t.roam and roamed(t.roam,unit.position,1) or not t.roam and t.out-(t.led or 0)>=max_legs then return nil,'budget' end
   if t.revisit then
     local p,heading=toward_gap(t,unit,t.revisit,length,ahead)
     if p then return depart(t,p,heading,0) end
@@ -912,7 +917,8 @@ function trail.plan_leg(notes,unit,length,probing)
   local heading,flat=t.heading,0
   local gain=here+math.max(0.5,0.01*here)
   if best and best.reading>=gain then
-    heading,t.roam=best.heading,nil
+    heading=best.heading
+    if t.roam then t.roam,t.led=nil,t.out end
   elseif at_shore(unit,t.heading,length) then
     local p,way=shore_leg(t,unit,length)
     if not p then return nil,way,way=='water' and toward(unit.position,t.heading,length) or nil end

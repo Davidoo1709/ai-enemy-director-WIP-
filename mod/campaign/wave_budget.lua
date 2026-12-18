@@ -6,13 +6,13 @@ local director = {}
 -- relay: how far a messenger carries a report to a nest of another base, where units defend
 -- their nests (reserve). On Nightmare the bases around a factory hear of it from the first
 -- one that found it.
--- roam: how many legs of 32 tiles a scout walks out to look for a factory whose smoke reaches
--- no nest, and from which tick of the map on. Easy colonies do not.
+-- roam: how many tiles a scout walks out to look for a factory whose smoke reaches no nest,
+-- and from which tick of the map on. Easy colonies do not.
 local difficulty = {
   easy =      {fronts=1, recon=1, recon_cap=4,  scouts=1, recovery=120, route=false, reserve=false},
-  medium =    {fronts=1, recon=2, recon_cap=6,  scouts=2, recovery=90,  route=true,  reserve=false, roam={legs=6, after=216000}, help={radius=0,   donors=2, units=8}},
-  hard =      {fronts=2, recon=2, recon_cap=8,  scouts=2, recovery=60,  route=true,  reserve=true,  relay=144, roam={legs=9, after=108000}, help={radius=96,  donors=4, units=16}},
-  nightmare = {fronts=3, recon=3, recon_cap=10, scouts=3, recovery=30,  route=true,  reserve=true,  relay=320, roam={legs=12,after=54000},  help={radius=160, donors=6, units=32}}
+  medium =    {fronts=1, recon=2, recon_cap=6,  scouts=2, recovery=90,  route=true,  reserve=false, roam={tiles=192, after=216000}, help={radius=0,   donors=2, units=8}},
+  hard =      {fronts=2, recon=2, recon_cap=8,  scouts=2, recovery=60,  route=true,  reserve=true,  relay=144, roam={tiles=288, after=108000}, help={radius=96,  donors=4, units=16}},
+  nightmare = {fronts=3, recon=3, recon_cap=10, scouts=3, recovery=30,  route=true,  reserve=true,  relay=320, roam={tiles=384, after=54000},  help={radius=160, donors=6, units=32}}
 }
 
 -- What the difficulty makes of the alien economy. The fed-wave-* settings of the map are the

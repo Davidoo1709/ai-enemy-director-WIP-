@@ -49,10 +49,10 @@ do
   -- The setting of exploring is a ceiling over the difficulty.
   local function explores(level,setting)
     local r=budget.rules{difficulty=level,exploring=setting}
-    return (r.roam and r.roam.legs..'/'..r.roam.after or '-')..' '..tostring(r.own_cycle)
+    return (r.roam and r.roam.tiles..'/'..r.roam.after or '-')..' '..tostring(r.own_cycle)
   end
-  for _,row in ipairs{{'easy','- false','- false','- false'},{'medium','- false','6/216000 false','6/216000 false'},
-    {'hard','- false','9/108000 false','9/108000 true'},{'nightmare','- false','12/54000 false','12/54000 true'}} do
+  for _,row in ipairs{{'easy','- false','- false','- false'},{'medium','- false','192/216000 false','192/216000 false'},
+    {'hard','- false','288/108000 false','288/108000 true'},{'nightmare','- false','384/54000 false','384/54000 true'}} do
     for i,setting in ipairs{'off','scouts','scouts-and-attacks'} do
       assert(explores(row[1],setting)==row[i+1],row[1]..' with '..setting..': '..explores(row[1],setting))
     end

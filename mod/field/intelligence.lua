@@ -782,7 +782,7 @@ local function roam(s,n,book,tick,rules)
   local entry=s.nests[s.index[n.unit_number]]
   if entry.trail_held_until and tick<entry.trail_held_until then return end
   local v=spec(n,'roam',n.position,'turn:'..(book.roams or 0))
-  v.turn,v.legs,v.pursuit=book.roams or 0,rules.roam.legs,'roam'
+  v.turn,v.tiles,v.pursuit=book.roams or 0,rules.roam.tiles,'roam'
   return v
 end
 
@@ -1195,7 +1195,7 @@ local function follow_trail(s,op,unit,tick,arrived,rules)
     if defenses.blind then return trail.return_home(s,op,unit,'blind') end
     local worth=worthwhile(news(book,cards,tick),defenses,t.turrets)
     if #worth>0 then
-      if trail.halfway(t,arrived) or no_decoy(worth,seen) then return trail.return_home(s,op,unit,'objective') end
+      if trail.halfway(t,arrived,unit.position) or no_decoy(worth,seen) then return trail.return_home(s,op,unit,'objective') end
       if not t.passed_decoy then
         t.passed_decoy=true
         funnel.count('trail_end_lure_continue',1,op.spec.kind)

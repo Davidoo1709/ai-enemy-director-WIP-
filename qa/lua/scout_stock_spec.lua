@@ -343,7 +343,7 @@ do
     for _,v in ipairs(intel.propose(w.s,nest,tick,w.rules)) do if v.kind=='roam' then return v end end
   end
   local v=offered(w.nests[1],late+660)
-  assert(v and v.turn==0 and v.legs==6 and v.pursuit=='roam','no scout roams')
+  assert(v and v.turn==0 and v.tiles==192 and v.pursuit=='roam','no scout roams')
   assert(not offered(w.nests[2],late+660),'another base sends a scout out of its turn')
   w.s.missions={[1]={base=2,spec={kind='roam',id='x',pursuit='roam'}}}
   assert(not offered(w.nests[1],late+660),'two scouts roam at once')
