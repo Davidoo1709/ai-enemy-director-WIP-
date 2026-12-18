@@ -11,6 +11,7 @@ local brood = require("campaign.brood")
 local planner = require("campaign.operation_planner")
 local cycle = require("campaign.wave_cycle")
 local waves = require("campaign.waves")
+local wave_log = require("campaign.wave_log")
 local wave_notes = require("campaign.wave_notes")
 local engagements = require("field.engagements")
 local session = require("inference.map_session")
@@ -61,6 +62,7 @@ local function initialize()
   -- The bases stand now, so the old brood joins theirs.
   cycle.migrate()
   waves.migrate()
+  wave_log.migrate()
   storage.fed_reference_active=nil
   local profile=compatibility.describe(script.active_mods,settings.startup)
   profile.profiles,profile.turrets=weapons.summary(),compatibility.turrets()
@@ -435,6 +437,7 @@ remote.add_interface("factorio-enemy-director", {
     result.colonies=colonies.status()
     result.brood=brood.status(nil,nil,game.tick)
     result.waves=waves.status()
+    result.wave_log=wave_log.rows()
     result.questions=decisions.status()
     result.work=work.status()
     local profile=storage.fed_compatibility

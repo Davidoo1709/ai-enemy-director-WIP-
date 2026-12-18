@@ -234,8 +234,13 @@ do
     local outside=wave_at(10,radius+4,3,base.id)
     kill(t,100,w.group.members[1])
     inside.dispatch_slots=9
+    storage.fed_wave_log=nil
+    require('campaign.wave_log').sent(inside,nil,{},nil,nil,100)
     waves.field(120,rules(name))
     assert(inside.phase=='breach' and inside.redirected==120,name..': a wave within the call radius was not called')
+    local called=require('campaign.wave_log').rows().waves[1].events
+    assert(called and #called==1 and called[1].what=='called' and called[1].tick==120 and called[1].at.x==10 and called[1].at.y==8,
+      name..': the wave log does not know that the wave was called')
     assert(inside.dispatch_slots==9,name..': a call dispatched a wave already sent again')
     assert(outside.phase=='dispatched' and not outside.breach,name..': a wave beyond the call radius was called')
     local own=notes.of(inside)

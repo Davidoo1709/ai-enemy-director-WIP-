@@ -83,6 +83,7 @@ local seen_turret=require('field.seen_turret')
 local order=require('campaign.target_order')
 local roster=require('campaign.wave_roster')
 local chain=require('campaign.wave_chain')
+local wave_log=require('campaign.wave_log')
 local waves={limit=256,poll_budget=4,stale_ticks=3600,stale_limit=2}
 
 local LIMIT,BUDGET,STALE,STALE_LIMIT=waves.limit,waves.poll_budget,waves.stale_ticks,waves.stale_limit
@@ -369,6 +370,16 @@ local function dispatched(wave)
   funnel.count('waves_dispatched',1)
 end
 
+-- The support report's row of a wave as it is sent (wave_log): its target, the candidates its
+-- base held for it, the corridors it weighed and the plan it took. Before the wave splits,
+-- which clears the corridors it weighed.
+local function log_sent(wave,tick)
+  if wave.sent then return end
+  local planned=wave.planned
+  wave_log.sent(wave,wave.target,targets.candidates(storage.fed_combat,wave.base,tick,wave.slots),planned and planned.corridors,
+    {kind=wave.plan,corridor=wave.corridor},tick)
+end
+
 -- The wave leaves on its current step, as a chain when it has melee and
 -- ranged members, with a head start of its support group.
 local function leave(wave,tick)
@@ -383,7 +394,10 @@ end
 inside=function(wave,tick,leaves)
   if not wave.inside and SENT[wave.phase] then
     wave.inside=breach.passed(storage.fed_combat,wave,tick,leaves)
-    if wave.inside then wave.track=nil end
+    if wave.inside then
+      wave.track=nil
+      wave_log.event(wave,'inside',wave.inside.position,nil,tick)
+    end
   end
   return wave.inside~=nil
 end
@@ -416,9 +430,11 @@ onward=function(wave,tick)
   if option then
     wave.phase,wave.breach,wave.breach_sector='dispatched',nil,nil
     wave.steps,wave.step=orders.take(wave,option),1
+    wave_log.event(wave,'further',option.target.goal,nil,tick)
   else
     local order=breach.enter(storage.fed_combat,wave,tick)
     if not order then return walk_home(wave,tick) end
+    wave_log.event(wave,'breach',order.position,nil,tick)
     wave.phase='breach'
     wave.steps,wave.step=breach_steps(wave,order),1
   end
@@ -437,6 +453,7 @@ end
 -- group 60 ticks behind on the same steps and the same breach. The base's next cycle
 -- starts under the rules.
 local function launch(wave,tick,rules)
+  log_sent(wave,tick)
   local w=wave.corridor and wave.corridor.weak_point
   if w and not wave.breach then wave.way={position={x=w.position.x,y=w.position.y}}
   elseif wave.corridor and not wave.breach then
@@ -471,6 +488,7 @@ end
 local function attack(wave,target,tick)
   wave.target,wave.phase,wave.dispatch_slots=target,'dispatched',wave.slots
   wave.steps,wave.step={orders.strike_at(target.goal)},1
+  log_sent(wave,tick)
   leave(wave,tick)
 end
 
@@ -628,6 +646,7 @@ local function to_breach(wave,order,tick,rules)
   if clutch then clutch.clutch=nil end
   take_breach(wave,order)
   if wave.sent then leave(wave,tick) else launch(wave,tick,rules) end
+  wave_log.event(wave,'called',order.position,nil,tick)
   if not clutch then return end
   take_breach(clutch,breach.join(clutch,entry,tick))
   clutch.dispatch_slots=clutch.slots
@@ -668,6 +687,7 @@ local function march(wave,result,tick)
     wave.phase='dispatched'
     wave.steps,wave.step={orders.leg(wave,result.position,'by_damage')},1
     if first then
+      log_sent(wave,tick)
       dispatched(wave)
       cycle.on_dispatch(storage.fed_combat,wave,tick,rules_now(tick))
     end
@@ -739,6 +759,7 @@ local function restage(wave,tick)
   wave.aim,wave.restaged=nil,kept and (wave.restaged or 0)+1 or 0
   wave.staging,wave.phase,wave.arrival=point,'staging','staging'
   wave.steps,wave.step=orders.withdraw(wave,point),1
+  wave_log.event(wave,'restage',point,wave.restaged,tick)
   waves.advance(wave,tick)
   return true
 end
@@ -941,6 +962,7 @@ local function give_up(wave,tick)
     wave.staging,wave.restaged,wave.arrival={x=p.x,y=p.y},RESTAGES,nil
     return decide_here(wave,tick,rules_now(tick))
   end
+  wave_log.event(wave,'gave_up',wave.group.position,nil,tick)
   orders.give_up(wave,wave.steps[wave.step])
   if cut_off(wave) then bases.note_unreachable(notes.of(wave),wave.target.sector,tick) end
   next_step(wave,tick)
@@ -1221,6 +1243,7 @@ local function replan(wave,tick)
   local old=wave.steps[first]
   for i=#wave.steps,first,-1 do wave.steps[i]=nil end
   for _,step in ipairs(steps) do wave.steps[#wave.steps+1]=step end
+  wave_log.event(wave,'replan',wave.group.position,#steps,tick)
   if first==wave.step and (old.type~=steps[1].type or old.target_id~=steps[1].target_id) then waves.advance(wave,tick) end
 end
 
@@ -1263,6 +1286,7 @@ local function lift(wave,tick)
   if target and target.sector and not wave.breach and not (focus and focus.raze and not (target.card and target.card.id==focus.id)) then
     bases.note_unreachable(notes.of(wave),target.sector,tick)
   end
+  wave_log.event(wave,'gave_up',wave.group.position,nil,tick)
   stale(wave,tick,true)
 end
 

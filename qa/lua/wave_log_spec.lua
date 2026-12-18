@@ -1,0 +1,358 @@
+-- The support report's wave and trail log (update 0.33, topic G): the 16 newest waves that were
+-- sent with their target, why, their approach, staging point, way and end, and the 16 newest
+-- trail trips. Plain data in storage, bounded, rounded to tiles.
+package.path='mod/?.lua;'..package.path
+storage={}
+local log=require('campaign.wave_log')
+local canonical=dofile('qa/lua/canonical.lua')
+
+local function equal(v,w,label) assert(v==w,(label or '')..': expected '..tostring(w)..' got '..tostring(v)) end
+
+-- What helpers.table_to_json writes: it refuses what a save refuses (a function, an engine
+-- object, a number that is no number) and tells a list from an object.
+local function json(value)
+  local kind=type(value)
+  if kind=='boolean' then return tostring(value) end
+  if kind=='number' then
+    assert(value==value and value~=math.huge and value~=-math.huge,'a number JSON has no word for')
+    return string.format('%.14g',value)
+  end
+  if kind=='string' then return '"'..value:gsub('[%c"\\]',function(c) return string.format('\\u%04x',c:byte()) end)..'"' end
+  assert(kind=='table','the log holds a '..kind)
+  assert(value.valid==nil,'the log holds an engine object')
+  if next(value)==nil then return '[]' end
+  local rows,count={},0
+  for _ in pairs(value) do count=count+1 end
+  if #value==count then
+    for i,child in ipairs(value) do rows[i]=json(child) end
+    return '['..table.concat(rows,',')..']'
+  end
+  local keys={}
+  for key in pairs(value) do
+    assert(type(key)=='string','a key that is no string in an object')
+    keys[#keys+1]=key
+  end
+  table.sort(keys)
+  for i,key in ipairs(keys) do rows[i]=json(key)..':'..json(value[key]) end
+  return '{'..table.concat(rows,',')..'}'
+end
+
+-- A wave record as the wave layer holds it: units and a group are engine objects.
+local function unit(name,number) return {valid=true,unit_number=number,name=name} end
+local function wave_of(id,names)
+  local members,slots={},0
+  for i,name in ipairs(names or {'small-biter','small-biter','medium-biter','small-spitter'}) do
+    members[100*id+i]=unit(name,100*id+i)
+    slots=slots+1
+  end
+  return {id=id,base=2,slots=slots,members=members,group={valid=true,unique_id=id,position={x=10.4,y=20.6}},
+    staging={x=151.5,y=-30.5}}
+end
+local function turret(name,id) return {id=id,name=name,position={x=1,y=2},reach=18} end
+local function target(sector)
+  return {kind='sector',sector=sector or 'nauvis/6,-1',goal={x=200.4,y=-0.5},score=2.25,seen_turrets=2,deaths=0.5,loss=0.5,
+    card={id=50,kind='assembling-machine',purpose_rank=3,position={x=200.4,y=-0.5}}}
+end
+local function corridor(kind,set,cost)
+  return {kind=kind,exposure=4.4,cost=cost,set=set or {},staging={x=150,y=-30},
+    path={{x=0,y=0},{x=150,y=-30},{x=200.4,y=-0.5}},estimate={killable=true,band='medium'}}
+end
+
+local function sent(wave,at,choice,candidates,corridors)
+  log.sent(wave,choice or target(),candidates or {},corridors or {},{kind='suppress',corridor=(corridors or {})[1]},at or 600)
+end
+
+-- A world before the log: reading shows nothing and writes nothing.
+do
+  local rows=log.rows()
+  assert(#rows.waves==0 and #rows.trails==0,'a fresh world has rows')
+  assert(next(storage)==nil,'reading the log wrote storage')
+  log.migrate()
+  assert(storage.fed_wave_log and storage.fed_trail_log and #storage.fed_wave_log==0,'a migrated world has no empty lists')
+  local list=storage.fed_wave_log
+  list[1]={id=9}
+  log.migrate()
+  assert(storage.fed_wave_log==list and #list==1,'a second migrate cleared the log')
+  storage={}
+end
+print('PASS the log is read without writing, and migrates empty')
+
+-- One wave: the row says which target it took, why, the approach, where it staged and the way.
+do
+  storage={}
+  local wave=wave_of(7)
+  wave.restaged=2
+  local c1,c2,c3=corridor('direct',{turret('gun-turret',1),turret('gun-turret',2),turret('flamethrower-turret',3)},31.6),
+    corridor('left',{},nil),corridor('around',{},88)
+  c1.route={cells=412,expanded=980,length=215.6,straight=170.2,entered=false,junk={1,2},handle=wave.group}
+  local candidates={target('nauvis/6,-1'),target('nauvis/-4,3'),target('nauvis/9,9'),target('nauvis/1,1'),target('nauvis/2,2')}
+  candidates[2].last='lured'
+  candidates[2].score=3.5
+  log.sent(wave,candidates[1],candidates,{c1,c2,c3},{kind='suppress',corridor=c1},900)
+  local rows=log.rows().waves
+  equal(#rows,1,'rows')
+  local row=rows[1]
+  equal(row.id,7,'id')
+  equal(row.base,2,'base')
+  equal(row.tick,900,'tick')
+  equal(row.slots,4,'slots')
+  equal(row.units['small-biter'],2,'units')
+  equal(row.units['medium-biter'],1,'units')
+  equal(row.target.kind,'sector','target kind')
+  equal(row.target.sector,'nauvis/6,-1','target sector')
+  equal(row.target.goal.x,200,'goal rounds to a tile')
+  equal(row.target.goal.y,0,'goal rounds to a tile')
+  equal(row.target.card_kind,'assembling-machine','card kind')
+  equal(row.target.purpose_rank,3,'purpose rank')
+  equal(row.target.score,2.3,'score')
+  equal(row.target.seen_turrets,2,'seen turrets')
+  equal(row.target.loss,0.5,'loss')
+  equal(#row.candidates,3,'candidates are bounded')
+  equal(row.candidates[1].chosen,true,'the chosen candidate is marked')
+  equal(row.candidates[2].chosen,nil,'only the chosen candidate is marked')
+  equal(row.candidates[2].last,'lured','a lured candidate says so')
+  equal(row.candidates[2].sector,'nauvis/-4,3','candidate sector')
+  equal(row.candidates[2].score,3.5,'candidate score')
+  equal(#row.corridors,3,'corridors')
+  equal(row.corridors[1].kind,'direct','corridor kind')
+  equal(row.corridors[1].set,3,'corridor set size')
+  equal(row.corridors[1].exposure,4,'corridor exposure rounds to a tile')
+  equal(row.corridors[1].cost,32,'corridor cost')
+  equal(row.corridors[1].killable,true,'corridor killable')
+  equal(row.corridors[1].band,'medium','corridor band')
+  equal(row.corridors[2].cost,nil,'a corridor without a cost has none')
+  equal(row.corridors[3].kind,'around','a kind of another block is taken as it is')
+  equal(row.plan.option,'suppress','plan option')
+  equal(row.plan.corridor,'direct','plan corridor')
+  equal(row.plan.staging.x,152,'staging rounds to a tile')
+  equal(row.plan.staging.y,-30,'staging rounds to a tile')
+  equal(row.plan.restaged,2,'the times the wave moved its staging point')
+  equal(#row.plan.way,3,'plan way')
+  equal(row.plan.way[3].x,200,'plan way point')
+  equal(row.plan.set['gun-turret'],2,'plan set counts by name')
+  equal(row.plan.set['flamethrower-turret'],1,'plan set counts by name')
+  equal(row.route.cells,412,'route cells')
+  equal(row.route.expanded,980,'route expanded')
+  equal(row.route.length,216,'route length')
+  equal(row.route.straight,170,'route straight')
+  equal(row.route.entered,false,'route entered')
+  equal(row.route.junk,nil,'a route field nobody listed')
+  equal(row.route.handle,nil,'a route field nobody listed')
+  equal(row.events,nil,'no events yet')
+  equal(row.outcome,nil,'no outcome yet')
+  json(row)
+  -- Without a route (every corridor of today) there is none in the row.
+  sent(wave_of(8),950,nil,candidates,{c2})
+  equal(log.rows().waves[2].route,nil,'a corridor without a route gave one')
+  -- A wave sent twice has one row.
+  sent(wave,960)
+  equal(#log.rows().waves,2,'one wave has two rows')
+  -- A trail wave has a target kind and nothing else of a plan.
+  log.sent(wave_of(9),{kind='trail'},{},nil,nil,970)
+  local trail_row=log.rows().waves[3]
+  equal(trail_row.target.kind,'trail','trail target')
+  equal(trail_row.plan,nil,'a trail has no plan')
+  equal(trail_row.corridors,nil,'a trail has no corridors')
+  equal(trail_row.candidates,nil,'a trail has no candidates')
+  -- A wave a breach called before it chose a target has none.
+  log.sent(wave_of(10),nil,candidates,nil,nil,980)
+  local called=log.rows().waves[4]
+  equal(called.target,nil,'a wave without a target has one')
+  equal(called.candidates[1].chosen,nil,'a candidate was chosen for a wave without a target')
+end
+print('PASS a sent wave is logged with its target, candidates, corridors, plan and route')
+
+-- Every ring and every list in a row is bounded; the row carries no engine object.
+do
+  storage={}
+  local names,set,path,corridors={}, {},{},{}
+  for i=1,12 do names[i]='unit-'..string.format('%02d',i) end
+  local wave=wave_of(1,names)
+  for i=1,12 do path[i]={x=i*10,y=-i*10} end
+  for i=1,12 do set[i]=turret('turret-'..string.format('%02d',i),i) end
+  for i=1,10 do
+    local c=corridor('kind-'..i,set,i)
+    c.path=path
+    corridors[i]=c
+  end
+  local candidates={}
+  for i=1,6 do candidates[i]=target('nauvis/'..i..',0') end
+  log.sent(wave,candidates[1],candidates,corridors,{kind='suppress',corridor=corridors[1]},100)
+  local row=log.rows().waves[1]
+  local function size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
+  equal(size(row.units),8,'unit names')
+  equal(row.units['unit-01'],1,'the unit names kept are the same on every peer')
+  equal(row.units['unit-09'],nil,'the unit names kept are the same on every peer')
+  -- Whatever order the units were counted in.
+  for turn=1,12 do
+    storage={}
+    local shifted={}
+    for i=1,12 do shifted[i]=names[(i+turn-2)%12+1] end
+    log.sent(wave_of(turn,shifted),candidates[1],candidates,corridors,{kind='suppress',corridor=corridors[1]},100)
+    local kept=log.rows().waves[1].units
+    equal(size(kept),8,'unit names after a turn of '..turn)
+    equal(kept['unit-08'],1,'unit names after a turn of '..turn)
+    equal(kept['unit-09'],nil,'unit names after a turn of '..turn)
+  end
+  storage={}
+  log.sent(wave,candidates[1],candidates,corridors,{kind='suppress',corridor=corridors[1]},100)
+  row=log.rows().waves[1]
+  equal(#row.candidates,3,'candidates')
+  equal(#row.corridors,7,'corridors')
+  equal(#row.plan.way,8,'way')
+  equal(row.plan.way[8].x,120,'a long way keeps its goal')
+  equal(row.plan.way[7].x,70,'a long way keeps its first points')
+  equal(size(row.plan.set),8,'set names')
+  for i=1,20 do log.event(wave,'replan',{x=i,y=i},i,100+i) end
+  row=log.rows().waves[1]
+  equal(#row.events,8,'events')
+  equal(row.events[1].n,13,'the oldest events go first')
+  equal(row.events[8].what,'replan','event kind')
+  equal(row.events[8].at.x,20,'event place')
+  equal(row.events[8].tick,120,'event tick')
+  local dump=canonical(storage)
+  assert(not dump:find('<',1,true),'an engine object in the log: '..tostring(dump:match('<[^>]*>')))
+  -- The most one row can weigh.
+  for i=1,6 do log.event(wave,'gave_up',{x=-1234,y=-1234},999,99999999) end
+  log.ended(wave,'dissolved',999999999)
+  local heaviest=#json(log.rows().waves[1])
+  assert(heaviest<=2200,'a full row is '..heaviest..' bytes')
+  print('INFO a full wave row is '..heaviest..' bytes')
+end
+print('PASS every list of a row is bounded and the row is plain data')
+
+-- The ring keeps the 16 newest waves; a row is found by its wave's id.
+do
+  storage={}
+  for id=1,17 do sent(wave_of(id),id*10) end
+  local rows=log.rows().waves
+  equal(#rows,16,'ring')
+  equal(rows[1].id,2,'the 17th wave drops the first')
+  equal(rows[16].id,17,'the newest wave is last')
+  log.event(wave_of(1),'replan',{x=0,y=0},nil,500)
+  assert(rows[1].events==nil,'an event of a wave out of the ring landed in another')
+  log.event(wave_of(99),'replan',{x=0,y=0},nil,500)
+  for _,row in ipairs(rows) do assert(row.events==nil,'an event of a wave never sent landed in a row') end
+  log.ended(wave_of(1),'done',500)
+  log.ended(wave_of(99),'done',500)
+  for _,row in ipairs(rows) do assert(row.outcome==nil,'an outcome of a wave not in the ring landed in a row') end
+  local rest={}
+  for i=1,16 do rest[i]=wave_of(1+i,{}) end
+  log.event(rest[3],'inside',{x=3.6,y=4.4},nil,600)
+  equal(rows[3].events[1].what,'inside','event')
+  equal(rows[3].events[1].at.x,4,'event place')
+  equal(rows[3].events[1].at.y,4,'event place')
+  equal(rows[3].events[1].n,nil,'event number')
+end
+print('PASS the log keeps the 16 newest waves and files events by wave')
+
+-- The outcome is the wave's end: its kind, tick, slots left and place; the first end stays.
+do
+  storage={}
+  local wave=wave_of(3)
+  sent(wave,100)
+  wave.slots=2
+  log.ended(wave,'destroyed',777)
+  local out=log.rows().waves[1].outcome
+  equal(out.what,'destroyed','outcome')
+  equal(out.tick,777,'outcome tick')
+  equal(out.slots_left,2,'slots left')
+  equal(out.at.x,10,'outcome place is where the group stands')
+  equal(out.at.y,21,'outcome place is where the group stands')
+  log.ended(wave,'done',900)
+  equal(log.rows().waves[1].outcome.what,'destroyed','a second end replaced the first')
+  -- A group that is gone leaves the place of its last order.
+  local lost=wave_of(4)
+  sent(lost,100)
+  lost.group={valid=false}
+  lost.command_point={x=55.2,y=66.7}
+  log.ended(lost,'destroyed',800)
+  equal(log.rows().waves[2].outcome.at.x,55,'a wave without a group ends where it was going')
+  local nowhere=wave_of(5)
+  sent(nowhere,100)
+  nowhere.group={valid=false}
+  log.ended(nowhere,'done',800)
+  equal(log.rows().waves[3].outcome.at,nil,'a place nobody knows is none')
+end
+print('PASS a wave ends once, with its place')
+
+-- The 16 newest trail trips.
+do
+  storage={}
+  local function trip(base,reason,perimeter)
+    return {base=base,nest={valid=true,position={x=-300.4,y=80.6}},field_notes={weak_points={{},{}},cards={{},{},{}},
+      trail={legs={{x=1.2,y=2.2},{x=-40.5,y=60.4}},perimeter=perimeter}}}
+  end
+  log.trail(trip(2,'perimeter',{steps=3,path={{},{},{}},side=-1,start_side=-1,switched=nil}),'perimeter',4000)
+  local row=log.rows().trails[1]
+  equal(row.base,2,'trail base')
+  equal(row.nest.x,-300,'trail nest')
+  equal(row.nest.y,81,'trail nest')
+  equal(row.tick,4000,'trail tick')
+  equal(row.legs,2,'trail legs')
+  equal(row['end'],'perimeter','trail end')
+  equal(row.at.x,-40,'trail last place')
+  equal(row.at.y,60,'trail last place')
+  equal(row.weak_points,2,'trail weak points')
+  equal(row.cards,3,'trail cards')
+  equal(row.steps.left,3,'steps of the first side')
+  equal(row.steps.right,0,'steps of the other side')
+  json(row)
+  -- Both sides when the probe switched; the first side's steps are its stations.
+  log.trail(trip(2,'perimeter',{steps=2,path={{},{},{},{},{}},side=1,start_side=-1,switched=true}),'perimeter',4100)
+  row=log.rows().trails[2]
+  equal(row.steps.left,4,'steps of the first side after the switch')
+  equal(row.steps.right,2,'steps of the second side')
+  -- A first side with no step, then the other.
+  log.trail(trip(2,'budget',{steps=5,path={},side=1,switched=true}),'budget',4200)
+  row=log.rows().trails[3]
+  equal(row.steps.left,0,'a first side without a step')
+  equal(row.steps.right,5,'a first side without a step')
+  -- No probe, no nest, no base, no leg.
+  local plain=trip(nil,'timeout')
+  plain.nest={valid=false}
+  plain.field_notes.trail.legs={}
+  log.trail(plain,'timeout',4300)
+  row=log.rows().trails[4]
+  equal(row.base,nil,'trail base')
+  equal(row.nest,nil,'a nest that is gone has no place')
+  equal(row.at,nil,'a trail without a leg has no place')
+  equal(row.steps,nil,'a trail without a probe has no steps')
+  for i=1,20 do log.trail(trip(i,'budget'),'budget',5000+i) end
+  local rows=log.rows().trails
+  equal(#rows,16,'trail ring')
+  equal(rows[1].base,5,'the oldest trail goes first')
+  equal(rows[16].base,20,'the newest trail is last')
+  json(rows)
+  local one=#json(rows[16])
+  assert(one<=400,'a trail row is '..one..' bytes')
+  print('INFO a trail row is '..one..' bytes')
+end
+print('PASS the log keeps the 16 newest trail trips')
+
+-- A realistic report section: the review guessed 10 KB for sixteen waves, a row measures about 1.25 KB.
+do
+  storage={}
+  local set={turret('gun-turret',1),turret('gun-turret',2),turret('flamethrower-turret',3)}
+  local corridors={corridor('direct',set,31),corridor('left',set,40),corridor('right',{},22),corridor('weak',set,55)}
+  local candidates={target('nauvis/6,-1'),target('nauvis/-4,3'),target('nauvis/9,9')}
+  for id=1,16 do
+    local wave=wave_of(id)
+    log.sent(wave,candidates[1],candidates,corridors,{kind='suppress',corridor=corridors[1]},id*1000)
+    log.event(wave,'replan',{x=100,y=-100},nil,id*1000+120)
+    log.event(wave,'inside',{x=150,y=-120},nil,id*1000+400)
+    log.event(wave,'further',{x=190,y=-130},nil,id*1000+600)
+    log.ended(wave,'done',id*1000+900)
+  end
+  local waves=#json(log.rows().waves)
+  assert(waves<=22000,'sixteen waves are '..waves..' bytes')
+  print('INFO sixteen typical waves are '..waves..' bytes')
+  for id=1,16 do
+    log.trail({base=1,nest={valid=true,position={x=-300,y=80}},field_notes={weak_points={{}},cards={{},{}},
+      trail={legs={{x=1,y=2},{x=-40,y=60},{x=-90,y=100}},perimeter={steps=3,path={{},{},{}},side=1}}}},'perimeter',id*1000)
+  end
+  local trails=#json(log.rows().trails)
+  assert(trails<=4000,'sixteen trails are '..trails..' bytes')
+  print('INFO sixteen typical trails are '..trails..' bytes')
+end
+print('PASS sixteen typical waves and trails weigh 20 KB and 2 KB at most')

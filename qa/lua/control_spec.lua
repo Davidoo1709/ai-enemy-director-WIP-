@@ -129,6 +129,8 @@ assert(iface.status().status=='waiting','unproven host handshake activated map')
 h=prove(h)
 deliver(ready(h))
 assert(iface.status().status=='ready','live role readiness unavailable')
+assert(storage.fed_wave_log and storage.fed_trail_log,'a new world has no wave or trail log')
+assert(#iface.status().wave_log.waves==0 and #iface.status().wave_log.trails==0,'the status lacks the wave and trail log')
 handlers.on_gui_click{player_index=1,element=buttons.enemy_director_open}
 local panel=assert(player.gui.screen.enemy_director_panel)
 local toggle=assert(panel.live_rules.fields['fed-native-map-pacing'],'native map pacing checkbox missing')

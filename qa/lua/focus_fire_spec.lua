@@ -51,6 +51,16 @@ local live={}
 f.placed=function() return live end
 
 local waves=require('campaign.waves')
+-- The first event of the kind in the wave's row of the support report's log.
+local function happened(wave,what)
+  for _,row in ipairs(require('campaign.wave_log').rows().waves) do
+    if row.id==wave.id then
+      for _,event in ipairs(row.events or {}) do
+        if event.what==what then return event end
+      end
+    end
+  end
+end
 local order=require('campaign.target_order')
 local engagements=require('field.engagements')
 local bases=require('field.bases')
@@ -406,6 +416,8 @@ do
   assert(wave.corridor.kind==corridor.kind and wave.corridor.path==corridor.path and #wave.corridor.set==4,
     'the suppressing wave changed its corridor')
   assert(#g.log==before and g.command.target==live[30],'the re-plan gave the running attack again')
+  local replan=happened(wave,'replan')
+  assert(replan and replan.tick==3715 and replan.n==#focus+1,'the re-plan is not in the wave log')
   sightings[wave.id]={turret(41,'light-turret',196,14,240)}
   waves.poll(3730,{})
   for i=wave.step,#wave.steps do assert(wave.steps[i].target_id~=41,'a second re-plan came within 120 ticks') end
@@ -1602,6 +1614,8 @@ do
     complete(g,960)
     order.refresh=refresh
     assert(wave.target.kind=='further' and n==estimates,'at '..places..' places the look estimated '..n)
+    local further=happened(wave,'further')
+    assert(further and further.at.x==math.floor(wave.target.goal.x+.5),'the wave log does not know where the wave went on')
   end
 end
 print('PASS a wave goes on to the targets around it until nothing is left')
@@ -1624,8 +1638,10 @@ do
   -- Inside from the first look behind the hole: of the base's book, its own notes, the
   -- scouts' gaps, or the breach it was called to; not before it, beside it, at a hole
   -- that is closed or an open target, nor in focus fire.
+  local passer
   local function passes(x,y,setup)
     local g,wave=behind({goal},nil,12,false)
+    passer=wave
     setup(wave)
     move(g,{x=x,y=y})
     waves.poll(1000,{})
@@ -1635,6 +1651,8 @@ do
   local function gap(span) return function() base.book.weak_points={{id='g',position={x=170,y=0},span=span,seen=900}} end end
   local way=passes(200,0,known(170,0))
   assert(way and way.position.x==170 and way.position.y==0 and way.tick==1000 and way.slots==12 and not way.razed,'a wave behind a hole its base knows is not inside')
+  local inside=happened(passer,'inside')
+  assert(inside and inside.at.x==170 and inside.at.y==0 and inside.tick==1000,'the wave log does not know that the wave is inside')
   -- It files the breach it came in through anew, as the one it was (ruling T37-13), but
   -- no scout's gap.
   local function through(setup)
@@ -1986,6 +2004,7 @@ do
   assert(wave.focus and wave.focus.id==30)
   fights(g,3715,4930,function(tick) hit(g,77,100,tick) end)
   assert(wave.focus and wave.focus.id==20 and notes.of(wave).unreachable[target],'the wall won and the wave fights on: '..ahead(wave))
+  assert(happened(wave,'gave_up'),'the wave log does not know that the wave gave an attack up')
   fights(g,4945,6160,function(tick) hit(g,77,100,tick) end)
   assert(wave.phase=='dispatched' and wave.focus.id==10,'the wave did not go on to the next: '..ahead(wave))
 

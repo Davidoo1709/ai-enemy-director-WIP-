@@ -12,6 +12,7 @@ local bases=require('field.bases')
 local deadlines=require('field.deadlines')
 local traps=require('field.traps')
 local funnel=require('field.funnel')
+local wave_log=require('campaign.wave_log')
 local units=require('campaign.brood_units')
 local work=require('campaign.work_phases')
 local contacts=require('field.contact_map')
@@ -1377,6 +1378,7 @@ function trail.finish(op,reason)
   if t.ended then return end
   t.ended=reason
   funnel.count('trail_end_'..ends[reason],1,op.spec.kind)
+  wave_log.trail(op,reason,game.tick)
 end
 
 -- The scout turns back along its own trail and remembers why. Where it turns

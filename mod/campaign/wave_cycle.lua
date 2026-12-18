@@ -85,6 +85,7 @@ local contacts=require('field.contact_map')
 local ordered=require('field.ordered')
 local roster=require('campaign.wave_roster')
 local funnel=require('field.funnel')
+local wave_log=require('campaign.wave_log')
 local work=require('campaign.work_phases')
 local cycle={}
 
@@ -464,6 +465,7 @@ end
 -- and a wave with a chosen composition records its trial at that composition's
 -- front, once. One that was never sent has ordered no clutch for the next cycle.
 function cycle.on_outcome(s,wave,outcome,tick)
+  wave_log.ended(wave,outcome,tick)
   local outcomes=state().outcomes
   outcomes[outcome]=(outcomes[outcome] or 0)+1
   if not wave.sent then owe(wave.base,wave.slots,tick) end

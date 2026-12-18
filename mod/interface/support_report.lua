@@ -32,7 +32,7 @@ end
 function diagnostics.export(player)
   local status = remote.call('factorio-enemy-director', 'status')
   local report = {
-    schema_version = 3,
+    schema_version = 4,
     mod_version = script.active_mods[script.mod_name],
     factorio_version = script.active_mods.base,
     map_mode = status.status,
@@ -77,6 +77,8 @@ function diagnostics.export(player)
     report.recruitment_flow=status.recruitment_flow
     report.funnel=live_funnel(status.funnel)
     report.waves=status.waves
+    report.wave_log=status.wave_log and status.wave_log.waves
+    report.trail_log=status.wave_log and status.wave_log.trails
     report.questions=question_counts(status.questions)
     report.work=status.work
     report.colonies=status.colonies
