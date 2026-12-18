@@ -16,6 +16,11 @@ for _,role in ipairs{'tank','runner','swarm','artillery','spitter','mirror','cer
 local every_role=allowed
 package.loaded['campaign.brood_technology']={allowed=function() return allowed end}
 local composition=require('campaign.composition')
+-- The guns of these cases stand along the straight way with nothing beside them. The last
+-- case takes the way round.
+local route=require('field.route')
+local ways=route.to
+route.to=function() end
 local trials=require('campaign.brood_trials')
 local deaths=require('campaign.death_memory')
 local contacts=require('field.contact_map')
@@ -299,3 +304,14 @@ do
   assert(trials.evidence(3,SECTOR,300).samples==0 and trials.evidence(99,SECTOR,300).samples==0)
 end
 print('PASS outcomes and the rotation hold without past experience, for known presets and bases only')
+
+-- A wave that goes round the guns meets none of them: the picture is that of its way.
+do
+  route.to=ways
+  front{defenses={gun(1,60),gun(2,80),gun(3,100)}}
+  local p=composition.picture(s,3,SECTOR,100)
+  assert(p.exposure==0 and not p.turrets.gun,'the picture counts guns the way goes round: '..p.exposure)
+  front{defenses={gun(1,190),gun(2,200),gun(3,210)}}
+  assert(composition.picture(s,3,SECTOR,100).exposure==3,'the picture misses the guns at the target')
+end
+print('PASS the front picture is that of the way round')

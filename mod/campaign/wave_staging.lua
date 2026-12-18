@@ -3,7 +3,10 @@
 -- wave stages out of their reach + 12 tiles and attacks from there.
 --
 -- * Direct: on the straight line from the base anchor to the goal, the point
---   nearest the goal that lies outside every seen reach + 12 (to a tile),
+--   nearest the goal that lies outside every seen reach + 12 (to a tile) and that the walk
+--   from the base comes to through as few reaches as to any such point: none, unless one
+--   reaches the anchor. A goal far behind a defended line is such a point itself, but a wave
+--   sent there to stage would walk through the line. It is
 --   moved onto ground the wave's largest unit can stand on
 --   (find_non_colliding_position, radius 8) in a generated chunk and still
 --   outside reach + 12. Where that search finds no ground (the point lies in
@@ -24,17 +27,28 @@
 --   the steps are longer: at most 16 stand-offs are looked at on one side. So a trap far
 --   before the goal does not make the way round it longer than it must be, and no
 --   approach is longer than twice the straight line. A flank exists only on standable
---   ground and when its approach (anchor, flank, goal) is less exposed than the direct
---   one: it enters fewer seen turrets' reach, or as many with fewer tiles in traps; or
---   when there is no direct staging point.
+--   ground that the walk from the base comes to through no more reaches than to the direct
+--   staging point, and when its approach (anchor, flank, goal) is less exposed than the
+--   direct one: it enters fewer seen turrets' reach, or as many with fewer tiles in traps;
+--   or when there is no direct staging point.
+-- * Around: the least exposed way to the goal that field/route finds, round the end of a
+--   defended line, or through it at the weakest place it can come to within twice the
+--   straight line. It is looked for only where the direct approach is exposed, or leads a
+--   group of the wave's spread past a reach with less than 8 tiles to spare, and kept when it is less exposed
+--   than that. It stages at its first corner, before the first turret it goes round: from
+--   there on the wave is on its attack plan and plans again for what it sees on the way.
 -- * The way home (ruling T37-16) goes round by a flank of the same kind: the line from
 --   the base to where the wave stands, rotated around the wave, up to its whole length.
 --   Seen turrets count there as traps do.
--- * A corridor is {staging=, path=, exposure=, trapped=the tiles in traps}.
+-- * A corridor is {staging=, path=, exposure=, trapped=the tiles in traps, near=the ids of
+--   the seen turrets to whose reach a member of the group comes nearer than 8 tiles, limit=how long a way
+--   round may be, route=what its search came to, for the support report}.
 local bases=require('field.bases')
 local trail=require('field.trail')
 local traps=require('field.traps')
 local exposure=require('field.walk_exposure')
+local route=require('field.route')
+local roster=require('campaign.wave_roster')
 local staging={stand_off=12,search=8,flank=60,step_back=8,steps=16}
 staging.searches=1+staging.steps+2
 
@@ -87,19 +101,36 @@ local function ahead(base)
   return list
 end
 
+-- How far from the goal a point of the line lies at least that the walk from the anchor
+-- comes to through as few of the reaches as to the point at the distance.
+local function before(seen,anchor,goal,length,far)
+  local open=0
+  for _,t in ipairs(seen) do
+    local entry=exposure.entry(t,{anchor,goal})
+    local d=entry and length-entry
+    if d and d<=far then open=math.max(open,d) end
+  end
+  return open
+end
+
 -- The direct staging point (or nil) and the distances from the goal of the line's clear
--- point, before every trap, and of its point outside every seen reach + 12 alone, both
--- checked a tile apart. From the clear point it steps back toward the base until a
--- search finds ground.
-local function direct(base,goal,unit_name,seen)
+-- point, before every trap and every reach, and of its point outside every seen reach + 12
+-- alone, both checked a tile apart. From the clear point it steps back toward the base until
+-- a search finds ground. With off the point lies at least that far before the goal.
+local function direct(base,goal,unit_name,seen,off)
   local anchor,shut=base.anchor,ahead(base)
   local length,at=line(anchor,goal)
-  local near
-  for d=0,math.floor(length) do
+  local last,far=math.floor(length)
+  for d=last,0,-1 do
+    if clear(seen,at(d)) then far=d break end
+  end
+  if not far then return end
+  local open,near=math.max(before(seen,anchor,goal,length,far),math.min(off or 0,far))
+  for d=0,far do
     local p=at(d)
     if clear(seen,p) then
       near=near or d
-      if exposure.length(shut,{anchor,p})==0 then
+      if d>=open and exposure.length(shut,{anchor,p})==0 then
         for step=0,STEPS do
           if d+step*STEP_BACK>length then break end
           local q=standable(unit_name,at(d+step*STEP_BACK),seen)
@@ -152,10 +183,12 @@ function staging.exposure(base,path,seen)
   return trail.exposure(seen,path)+lost,trapped
 end
 
-local function corridor(base,point,goal,seen,holds)
-  local path=way(base,holds,point,goal)
+-- The corridor along the path for a group of the spread, which stages at its second point.
+function staging.corridor(base,path,seen,spread)
   local exposed,trapped=staging.exposure(base,path,seen)
-  return {staging=point,path=path,exposure=exposed,trapped=trapped}
+  local near={}
+  for i,t in ipairs(trail.near_walk(seen,path,spread+route.edge)) do near[i]=t.id end
+  return {staging=path[2],path=path,exposure=exposed,trapped=trapped,near=near}
 end
 
 -- True when the one corridor is less exposed than the other.
@@ -164,27 +197,77 @@ function staging.safer(a,b)
   return a.trapped<b.trapped
 end
 
--- The direct staging point toward the goal, or nil.
-function staging.point(s,base_id,goal,unit_name,seen)
-  local base=bases.get(s,base_id)
-  return base and (direct(base,goal,unit_name,seen))
+-- True when the one is safer, or as safe and comes near the reach of fewer turrets.
+function staging.clearer(a,b)
+  return staging.safer(a,b) or not staging.safer(b,a) and #a.near<#b.near
 end
 
--- The direct, left and right corridors that exist.
-function staging.corridors(s,base_id,goal,unit_name,seen)
+-- The direct staging point toward the goal, or nil; with off at least that far before it.
+function staging.point(s,base_id,goal,unit_name,seen,off)
+  local base=bases.get(s,base_id)
+  return base and (direct(base,goal,unit_name,seen,off))
+end
+
+-- The way round for a group of the spread from the place to the goal, at most as long as the
+-- limit, as {place, corner.., goal}, its corners on ground the unit can stand on where there
+-- is any within 4 tiles; nil when there is none or it has no corner. Second what the
+-- search found (route.find).
+function staging.round(base,from,goal,unit_name,seen,spread,limit)
+  local circles={}
+  for i,t in ipairs(seen) do circles[i]=t end
+  for _,c in ipairs(base and traps.circles(base.book) or {}) do circles[#circles+1]=c end
+  local found=route.find(from,goal,circles,spread,limit)
+  if not found or #found.way<3 then return end
+  local way=found.way
+  local surface=game.surfaces.nauvis
+  for i=2,#way-1 do
+    local q=surface.find_non_colliding_position(unit_name,way[i],roster.ground_search,1)
+    if q and generated(surface,q) then way[i]={x=q.x,y=q.y} end
+  end
+  return way,found
+end
+
+-- The corridor round to the goal from the base's anchor, or from where the wave stands with
+-- what its way may still be long; nil when there is none, or no unit can stand at its first
+-- corner.
+function staging.way_round(base,from,goal,unit_name,seen,spread,limit)
+  from,limit=from or base.anchor,limit or route.detour*math.sqrt(dist2(base.anchor,goal))
+  local path,found=staging.round(base,{x=from.x,y=from.y},{x=goal.x,y=goal.y},unit_name,seen,spread,limit)
+  -- A way that starts inside a reach has its first corners there.
+  while path and path[4] and not clear(seen,path[2]) do table.remove(path,2) end
+  local first=path and standable(unit_name,path[2],seen)
+  if not first then return end
+  path[2]=first
+  local c=staging.corridor(base,path,seen,spread)
+  c.limit=limit
+  c.route={cells=found.cells,expanded=found.expanded,length=found.length,straight=found.straight,
+    entered=trail.exposure(seen,path)}
+  return c
+end
+
+-- The direct, left, right and around corridors that exist for a group of the spread.
+function staging.corridors(s,base_id,goal,unit_name,seen,spread)
   local base=bases.get(s,base_id)
   local result={}
   if not base then return result end
+  spread=spread or 0
   local point,far,near=direct(base,goal,unit_name,seen)
-  if not far then return result end
-  if point then result.direct=corridor(base,point,goal,seen) end
+  local function walked(p) return trail.exposure(seen,{base.anchor,p}) end
+  if point then result.direct=staging.corridor(base,way(base,nil,point,goal),seen,spread) end
   local holds=(base.book.traps or {})[1] and point
-  for _,side in ipairs{{'left',FLANK},{'right',-FLANK}} do
+  local least=walked(point or goal)
+  for _,side in ipairs(far and {{'left',FLANK},{'right',-FLANK}} or {}) do
     local q=standable(unit_name,beside(base,goal,side[2],near,far,seen,holds),seen)
-    if q then
-      local c=corridor(base,q,goal,seen,holds)
+    if q and walked(q)<=least then
+      local c=staging.corridor(base,way(base,holds,q,goal),seen,spread)
+      c.staging=q
       if not result.direct or staging.safer(c,result.direct) then result[side[1]]=c end
     end
+  end
+  local own=result.direct
+  if not own or own.exposure>0 or own.trapped>0 or own.near[1] then
+    local c=staging.way_round(base,nil,goal,unit_name,seen,spread)
+    if c and (not own or staging.clearer(c,own)) then result.around=c end
   end
   return result
 end
@@ -199,7 +282,7 @@ function staging.around(base,from,unit_name,seen)
   for _,degrees in ipairs{FLANK,-FLANK} do
     local p=beside(base,from,degrees,STEP_BACK,length,seen,nil,seen)
     local q=standable(unit_name,p,seen)
-    local c=q and corridor(base,q,from,seen)
+    local c=q and staging.corridor(base,{base.anchor,q,from},seen,0)
     if c and c.exposure<best.exposure then best=c end
   end
   return best.staging and best

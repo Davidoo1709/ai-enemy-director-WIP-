@@ -706,11 +706,11 @@ do
     book.traps=nil
     return open_score..' '..shut_score..' '..open_ways..' / '..shut_ways
   end
-  assert(filed({gap(100,5)})=='-2 0 100,5 direct / direct left right',filed({gap(100,5)}))
-  assert(filed(nil,{hole(100,5)})=='-2 0 100,5 direct / direct left right',filed(nil,{hole(100,5)}))
+  assert(filed({gap(100,5)})=='-2 0 100,5 direct / around direct left right',filed({gap(100,5)}))
+  assert(filed(nil,{hole(100,5)})=='-2 0 100,5 direct / around direct left right',filed(nil,{hole(100,5)}))
   goal.weak_point=nil
   -- A gap its card was not seen through gives a corridor, not a bonus.
-  assert(filed({gap(100,5)})=='0 0 100,5 direct / direct left right',filed({gap(100,5)}))
+  assert(filed({gap(100,5)})=='0 0 100,5 direct / around direct left right',filed({gap(100,5)}))
   book.weak_points,book.breaches=nil,nil
 
   -- The scouts: a new trail looks through a filed gap again, not through a trap, and a

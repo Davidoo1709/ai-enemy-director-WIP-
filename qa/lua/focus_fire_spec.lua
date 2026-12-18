@@ -68,6 +68,8 @@ local contacts=require('field.contact_map')
 local notes=require('campaign.wave_notes')
 local weapons=require('compat.weapons')
 local orders=require('campaign.wave_orders')
+local deadlines=require('field.deadlines')
+local work=require('campaign.work_phases')
 local s=engagements.state()
 
 local home=f.entity('unit-spawner','biter-spawner',0,0,f.enemy)
@@ -475,7 +477,11 @@ print('PASS a re-plan keeps the running attack while its first target is unchang
 -- but not the left flank (173.5,-45.9), so the wave strikes directly along
 -- the flank, one compound order. A turret its members then see covering the
 -- objective turns the order into focus fire: on the way to the flank the
--- wave walks on to it first, past it the wave attacks the turret at once.
+-- wave walks on to it first, past it the wave attacks the turret at once. Without a way
+-- round, which would be as free as the flank.
+local route=require('field.route')
+local find=route.find
+route.find=function() end
 local function open_outpost(count)
   reset()
   book({card(50,200,0,3)},{turret(10,'gun-turret',175,13)})
@@ -743,7 +749,9 @@ for _,ground in ipairs{true,false} do
   waves.decide(360,{difficulty='medium'})
   f.map.find_non_colliding_position=find
   if ground then
-    assert(wave.phase=='staging' and wave.target.card.id==60 and wave.staging.y==0 and wave.staging.x<from.x and wave.restaged==1,
+    local p,off=wave.staging,math.huge
+    for _,t in ipairs(base.book.defenses) do off=math.min(off,math.sqrt((p.x-t.position.x)^2+(p.y-t.position.y)^2)-t.reach) end
+    assert(wave.phase=='staging' and wave.target.card.id==60 and (p.x~=from.x or p.y~=from.y) and off>=12 and wave.restaged==1,
       'the wave does not stage again for the target it came for: '..wave.target.card.id)
   else
     assert(wave.phase=='dispatched' and wave.target.card.id==70,'the wave did not go with the strike')
@@ -2088,3 +2096,126 @@ do
   assert(g.command.target==e,'an end is no headway')
 end
 print('PASS an attack that makes no headway for 1,200 ticks is given up')
+
+-- On a way round the wave re-plans the way (wave_staging, around). Gun pairs every 16 tiles
+-- on x = 300; the wave knows the line as far as 72 and walks round that end. What it sees
+-- on the way of a line that goes on moves the way outward; a turret that stands off it
+-- changes nothing; and once the end is farther than the wave may walk it takes the place
+-- with one gun instead of two, turret by turret.
+local function wall(from,to,single)
+  local list={}
+  for y=from,to,16 do
+    for x=300,y==single and 300 or 302,2 do
+      local id=100000+(y+1000)*10+x-300
+      list[#list+1]=turret(id,'gun-turret',x,y)
+    end
+  end
+  return list
+end
+route.find=find
+local function on_the_way()
+  reset()
+  f.awaited()
+  book({card(50,344,0,3)},wall(-600,72))
+  local g=vanilla(5,0,20)
+  local wave=gathered(g,0)
+  while wave.phase=='staging' do arrive(g,game.tick+100) end
+  assert(wave.phase=='dispatched' and wave.corridor.kind=='around' and wave.steps[wave.step].through,'the wave is on no way round')
+  return wave,g
+end
+local function corners(steps)
+  local list={}
+  for _,step in ipairs(steps) do
+    if step.through and step.to then list[#list+1]=step.to end
+  end
+  return list
+end
+do
+  local wave,g=on_the_way()
+  -- It left for the end of the line from a place before it.
+  move(g,{x=230,y=60})
+  wave.steps,wave.step=orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}),1
+  local old,step=wave.corridor,wave.steps[wave.step]
+  local limit=2*344
+  assert(math.abs(old.limit-limit)<1e-6)
+  -- A turret far off the way.
+  local function searches() return work.status().route_searches end
+  local searched=searches()
+  notes.of(wave).defenses={turret(7,'gun-turret',100,300)}
+  assert(orders.replan(s,wave,step,1000)==nil and wave.corridor.kind=='around','a turret off the way re-plans it')
+  assert(searches()==searched,'a turret off the way is searched a way for')
+  -- The line goes on to 120.
+  for _,t in ipairs(wall(88,120)) do table.insert(notes.of(wave).defenses,t) end
+  local steps=orders.replan(s,wave,step,1120)
+  local way=corners(steps)
+  local out=0
+  for _,p in ipairs(way) do out=math.max(out,p.y) end
+  assert(out>=120+18+9,'the wave does not go round the new end: '..out)
+  assert(#wave.corridor.set==0 and steps[#steps].strike and steps[1].plan and wave.corridor.path[1].x==g.position.x)
+  for _,p in ipairs(way) do
+    for _,t in ipairs(order.seen(s,wave)) do
+      assert(math.sqrt((p.x-t.position.x)^2+(p.y-t.position.y)^2)-t.reach>=12+1.4*math.sqrt(20)-3,'a corner lies too near to a turret')
+    end
+  end
+  -- What it walked is gone from what it may walk.
+  assert(wave.corridor.limit<limit-200 and wave.corridor.limit>=deadlines.length(wave.corridor.path),'the wave may still walk '..wave.corridor.limit)
+  -- Behind the end it goes in, also when more is seen: nothing new is on its way.
+  wave.steps,wave.step=steps,1
+  assert(orders.replan(s,wave,steps[1],1240)==nil,'the same turrets re-plan the way again')
+  finite(wave.corridor,'corridor')
+  -- The line has no end it may walk to: it goes through where one gun stands.
+  for _,t in ipairs(wall(136,1000,168)) do table.insert(notes.of(wave).defenses,t) end
+  steps=orders.replan(s,wave,steps[1],1360)
+  assert(steps and wave.corridor.kind=='around' and #wave.corridor.set>0,'the wave goes on into the line')
+  local killed,crossed={},nil
+  for i,st in ipairs(steps) do
+    if st.type=='attack' then killed[#killed+1]=st.target_id end
+    if st.type=='go_to' then assert(#killed==0,'the wave walks on before the turrets are dead') end
+  end
+  local path=wave.corridor.path
+  for i=1,#path-1 do
+    if path[i].x<=300 and path[i+1].x>300 then crossed=path[i].y+(path[i+1].y-path[i].y)*(300-path[i].x)/(path[i+1].x-path[i].x) end
+  end
+  assert(math.abs(crossed-168)<=12,'the wave crosses at '..crossed)
+  assert(#killed==#wave.corridor.set and steps[#steps].strike,'the turrets that cover the crossing are not killed first')
+  assert(deadlines.length(path)<=wave.corridor.limit+1e-6,'the wave walks farther than it may')
+  -- A wave that is inside goes on.
+  wave.inside={tick=1}
+  wave.steps,wave.step=steps,1
+  table.insert(notes.of(wave).defenses,turret(8,'gun-turret',path[2].x+5,path[2].y))
+  searched=searches()
+  orders.replan(s,wave,steps[1],1480)
+  assert(searches()==searched,'a wave that is inside looks for a way round')
+end
+print('PASS a wave on its way round follows a line it sees go on, and takes its weakest place once the end is too far')
+
+-- The wave layer gives the new way at once: the leg under way leads into the line.
+do
+  local wave,g=on_the_way()
+  move(g,{x=230,y=60})
+  wave.steps,wave.step=orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}),1
+  waves.advance(wave,2000)
+  local before=#g.log
+  sightings[wave.id]={turret(7,'gun-turret',100,300)}
+  waves.poll(2015,{})
+  assert(#g.log==before,'a turret off the way gave the leg again')
+  sightings[wave.id]=wall(88,120)
+  waves.poll(2145,{})
+  local first=corners(wave.steps)[1]
+  assert(#g.log==before+1 and wave.steps[wave.step].to==first and g.command.type==defines.command.go_to_location and wave.corridor.path[2].x==first.x
+    and wave.corridor.path[2].y==first.y,'the wave walks on to the old corner')
+  -- The support report knows what the search came to.
+  local row=wave.corridor.route
+  assert(row.cells>row.expanded and row.expanded>0 and row.length>=row.straight and row.entered==0,'the route of the corridor')
+  -- A new plan whose first leg leads to the same corner leaves the order as it is.
+  wave.steps,wave.step=orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}),1
+  waves.advance(wave,2400)
+  before=#g.log
+  local replan=orders.replan
+  orders.replan=function() return orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}) end
+  wave.replan=true
+  waves.poll(2415,{})
+  orders.replan=replan
+  assert(#g.log==before and not wave.replan,'a leg to the same corner was given again')
+end
+print('PASS a re-planned way round starts at once')

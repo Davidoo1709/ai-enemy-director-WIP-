@@ -105,11 +105,11 @@ end
 do
   local work=require('campaign.work_phases')
   storage={}
-  local keys={'nests_observed','waves_polled','breach_entries','follow_steps'}
-  local function is(a,b,c,d)
+  local keys={'nests_observed','waves_polled','breach_entries','follow_steps','route_searches','route_cells'}
+  local function is(a,b,c,d,e,f)
     local status=work.status()
-    assert(table_size(status)==4,'the work status holds other counts')
-    for i,n in ipairs{a,b,c,d} do assert(status[keys[i]]==n,keys[i]..' is '..tostring(status[keys[i]])..', not '..n) end
+    assert(table_size(status)==#keys,'the work status holds other counts')
+    for i,n in ipairs{a,b,c,d,e or 0,f or 0} do assert(status[keys[i]]==n,keys[i]..' is '..tostring(status[keys[i]])..', not '..n) end
   end
   is(0,0,0,0)
   assert(next(storage)==nil,'reading the counts wrote to the save')
@@ -120,7 +120,8 @@ do
   for _=1,1000 do work.count('follow_steps',2) end
   is(11,4,1,2000)
   work.status().waves_polled=99
-  is(11,4,1,2000)
+  work.count('route_searches',1) work.count('route_cells',400)
+  is(11,4,1,2000,1,400)
   print('PASS the declared work counts add up, and the store holds nothing else')
 end
 

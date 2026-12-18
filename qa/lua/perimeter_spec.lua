@@ -94,7 +94,7 @@ local function trip(s,tick)
   return u,op
 end
 local function fixture(field,routes)
-  game={forces={enemy=enemy,player=player,neutral={}}}
+  game={surfaces={nauvis=surface},forces={enemy=enemy,player=player,neutral={}}}
   prototypes=dofile('qa/lua/roles_fixture.lua').install{entity={['small-biter']={collision_mask={layers={player=true}}}},
     item={['firearm-magazine']={type='ammo'}}}
   defines={entity_status={working=1},command={attack=1,go_to_location=2}}

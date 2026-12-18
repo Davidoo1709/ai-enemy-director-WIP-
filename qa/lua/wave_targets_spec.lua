@@ -132,10 +132,11 @@ local function sector_score(sector,tick)
 end
 -- Cards older than 36,000 ticks are ignored. The lowest sector score wins:
 -- 1 seen turret beats 3; 6 recent deaths in the 1-turret sector (score
--- 1 + 0.5 x 6 = 4) flip the choice; a filed weak point subtracts 2.
+-- 1 + 0.5 x 6 = 4) flip the choice; a filed weak point subtracts 2. The turrets stand at
+-- the cards, so no way leads round them.
 do
   local east,south,north=card(1,100,0,30000),card(2,0,100,30000),card(3,0,-100,0,5)
-  reset_book({east,south,north},{gun(11,40,5),gun(12,60,5),gun(13,80,5),gun(14,5,50)})
+  reset_book({east,south,north},{gun(11,95,5),gun(12,100,5),gun(13,105,5),gun(14,5,100)})
   local wave={base=base.id,group={position={x=0,y=0}}}
   assert(targets.choose(s,wave,36000,rules()).card==north,'a card seen 36,000 ticks ago was not current')
   local target=targets.choose(s,wave,36001,rules())
@@ -182,7 +183,7 @@ print('PASS ties go to purpose rank, then the nearer goal, then the lower card i
 -- Heavy losses at every sector: a wave still goes, at the least-bad one.
 do
   local east,south=card(1,100,0,10),card(2,0,100,10)
-  reset_book({east,south},{gun(11,40,5),gun(12,60,5),gun(13,80,5),gun(14,5,50)})
+  reset_book({east,south},{gun(11,95,5),gun(12,100,5),gun(13,105,5),gun(14,5,100)})
   deaths.record(s,base.id,contacts.sector(east.position),'physical',8,20)
   deaths.record(s,base.id,contacts.sector(south.position),'physical',6,20)
   assert(targets.choose(s,{base=base.id,group={position={x=0,y=0}}},20,rules()).card==south,'a wave does not go at the least-bad sector')
@@ -609,3 +610,41 @@ do
   waves.dissolve_all('disabled')
 end
 print('PASS a trail at water turns home and is never ordered onto water')
+
+-- The score counts the turrets on the way round where fewer fire there: with a line of gun
+-- pairs that ends at 72 a card deep behind its open end is guarded by nothing, and goes
+-- before one whose own place a turret covers. A line that ends nowhere near counts as ever.
+do
+  local function wall(from,to)
+    local list={}
+    for y=from,to,16 do
+      list[#list+1]=gun(3000+#list,300,y,18)
+      list[#list+1]=gun(3000+#list,302,y,18)
+    end
+    return list
+  end
+  local open,covered=card(81,400,60,0),card(82,316,0,0)
+  covered.purpose_rank=9
+  local function scores(defenses)
+    reset_book({open,covered},defenses)
+    local by,list={},targets.candidates(s,base.id,10)
+    for _,t in ipairs(list) do by[t.card.id]=t end
+    return by[81].score,by[82].score,list[1].card.id
+  end
+  local deep,close,first=scores(wall(-200,72))
+  assert(deep==0 and close>0 and first==81,'the cards score '..deep..' and '..close..', first '..first)
+  deep,close=scores(wall(-900,900))
+  assert(deep==4 and close>=4,'a closed line counts '..deep)
+  -- What died there weighs on as before.
+  deaths.record(s,base.id,contacts.sector(open.position),'physical',6,10)
+  assert((scores(wall(-200,72)))==0,'the book was not reset')
+  reset_book({open,covered},wall(-200,72))
+  deaths.record(s,base.id,contacts.sector(open.position),'physical',6,10)
+  assert(targets.candidates(s,base.id,10)[1].score==3,'the deaths behind the end of the line do not count')
+  -- So do the waves that went into a trap on the straight walk, though a way leads round it.
+  reset_book({open,covered},wall(-200,72))
+  require('field.traps').file(base.book,{x=150,y=22},8,10)
+  assert(targets.candidates(s,base.id,10)[1].score==4,'a trap on the straight walk is forgotten')
+  base.book.traps=nil
+end
+print('PASS a card behind the open end of a line counts no turret of it')

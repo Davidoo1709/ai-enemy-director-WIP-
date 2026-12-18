@@ -25,6 +25,8 @@
 --                   commanded waves, of which there are at most 256
 --   follow_steps    follow steps of the chains, in phase 3 and, while the front
 --                   attacks its focused turret, in every slot's poll
+--   route_searches  ways asked for round the turrets (field/route), and
+--   route_cells     the cells of at most 2,304 each took to find
 --
 -- The profiler (spec 5.10.4) writes the script time of each slot to the log
 -- while it is on. Its flag is in storage, so every peer, a joining one too,
@@ -34,7 +36,7 @@
 -- storage.fed_work = {counts={[key]=n}, profiling=true or nil}
 local work={}
 
-local KEYS={'nests_observed','waves_polled','breach_entries','follow_steps'}
+local KEYS={'nests_observed','waves_polled','breach_entries','follow_steps','route_searches','route_cells'}
 local DECLARED={}
 for _,key in ipairs(KEYS) do DECLARED[key]=true end
 

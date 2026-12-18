@@ -82,17 +82,20 @@
 --   win chance. What fires there nobody may have seen.
 -- * Destroyed value: the witnessed targets in the objective area, the
 --   objective twice, once the band is medium or high; 0 when low.
--- * Corridors: the direct, left and right approaches (wave_staging) and one
+-- * Corridors: the direct, left, right and around approaches (wave_staging) and one
 --   corridor per filed weak point leading to the target, each through its
---   weak point from the nearest staging point. The weak points are the one
+--   weak point from its own staging point: the direct one toward the weak point, at least
+--   12 tiles before it. The weak points are the one
 --   the target card was seen through, then every scout-filed weak point of
 --   the book (5.7.3) within 24 tiles of the walk from the anchor to the goal
 --   that no seen turret covers (trail.covered), then every breach that
 --   still counts as a weak point within those 24 tiles; one per section
 --   (the position to a tile), at most 4. Killable corridors come first,
 --   sorted by suppression cost: the time to kill of the set plus the walk
---   inside reach, which is the time under fire; ties to direct, left,
---   right, then the weak points in that order.
+--   inside reach, which is the time under fire; ties to the one on which the group comes
+--   near the reach of fewer turrets, then to direct, left, right, around, then
+--   the weak points in that order. A way round that is under fire no less than a way
+--   through a weak point is none: a hole the base knows keeps its rank.
 -- * A wave's corridors are worked out again at once for another target,
 --   or changed repair rates in its notes, and for a changed set of seen
 --   turrets at most once per 120 ticks (wave.planned); otherwise the plan
@@ -110,9 +113,10 @@
 --   kills the same set in the same time, only unfocused, so it takes more
 --   damage, and a tie goes to the suppression, the first option.
 --
--- A corridor is {kind="direct"|"left"|"right"|"weak"|"peripheral",
--- staging=, path=, exposure=, weak_point={position, radius}, section=,
--- objective=, protection=, set=, estimate=, cost=}; weak_point and section
+-- A corridor is {kind="direct"|"left"|"right"|"around"|"weak"|"peripheral",
+-- staging=, path=, exposure=, near=, limit=, weak_point={position, radius}, section=,
+-- objective=, protection=, set=, estimate=, cost=}; limit is how long a way round may be
+-- (wave_staging); weak_point and section
 -- only through a weak point, objective (the card) only for a peripheral
 -- strike, whose path runs straight from where the wave stands.
 local bases=require('field.bases')
@@ -138,7 +142,7 @@ local FURTHER,CROWD=order.further_places,order.further_turrets
 -- The win chances, best first.
 local BANDS={high=1,medium=2,low=3}
 local INF=math.huge
-local KINDS={direct=1,left=2,right=3,weak=4}
+local KINDS={direct=1,left=2,right=3,around=4,weak=5}
 -- The prototype types whose final attack result the runtime reads.
 local FINAL={projectile=true,['artillery-projectile']=true}
 -- The deliveries whose damage the runtime exposes reliably.
@@ -702,18 +706,20 @@ function order.weak_points(base,wave,target,seen,tick)
   return list
 end
 
--- The corridor through the weak point from the nearest staging point of the
--- first n corridors, the approaches (ties in their order).
-local function through(list,n,base,p,goal,seen)
-  local from,nearest
-  for i=1,n do
-    local c=list[i]
-    local d=dist2(c.staging,p)
-    if not from or d<nearest then from,nearest=c,d end
+-- The corridor through the weak point from its own staging point before it, else from the
+-- nearest one of the approaches (ties in their order).
+local function through(s,list,base,p,goal,unit_name,seen,spread)
+  local from=staging.point(s,base.id,p,unit_name,seen,staging.stand_off)
+  if not from then
+    local nearest
+    for _,c in ipairs(list) do
+      local d=dist2(c.staging,p)
+      if not nearest or d<nearest then from,nearest=c.staging,d end
+    end
   end
-  local path={point(base.anchor),from.staging,point(p),point(goal)}
-  return {kind='weak',section=section(p),staging=from.staging,
-    weak_point={position=point(p),radius=order.through_radius(p,seen)},path=path,exposure=(staging.exposure(base,path,seen))}
+  local c=staging.corridor(base,{point(base.anchor),from,point(p),point(goal)},seen,spread)
+  c.kind,c.section,c.weak_point='weak',section(p),{position=point(p),radius=order.through_radius(p,seen)}
+  return c
 end
 
 -- The weakest turret the wave's own members saw that it still counts as
@@ -729,25 +735,42 @@ function order.weakest(s,wave,tick)
   return in_focus_order(set,(times_to_kill(view,set)),order.protection(set,view.cards,{}))[1]
 end
 
+-- Whether the one estimated corridor goes before the other: killable first, then by
+-- suppression cost, then the one on which the group comes near fewer turrets. Nil
+-- when they are alike.
+function order.ahead(a,b)
+  local ka,kb=a.estimate.killable,b.estimate.killable
+  if ka~=kb then return ka end
+  if ka and a.cost~=b.cost then return a.cost<b.cost end
+  if #a.near~=#b.near then return #a.near<#b.near end
+end
+
 local function plan(s,wave,tick)
   local base=bases.get(s,wave.base)
   local target=wave.target
   if not (base and target and target.goal) then return {} end
   local view=view_of(s,wave,tick)
   local seen=view.seen
-  local found=staging.corridors(s,wave.base,target.goal,roster.largest(wave),seen)
-  local list={}
-  for _,kind in ipairs{'direct','left','right'} do
+  local name,spread=roster.largest(wave),roster.spread(wave)
+  local found=staging.corridors(s,wave.base,target.goal,name,seen,spread)
+  local list,weak={},{}
+  for _,kind in ipairs{'direct','left','right','around'} do
     local c=found[kind]
     if c then
       c.kind=kind
       list[#list+1]=c
     end
   end
-  local approaches=#list
-  if approaches>0 then
-    for _,p in ipairs(order.weak_points(base,wave,target,seen,tick)) do list[#list+1]=through(list,approaches,base,p,target.goal,seen) end
+  if list[1] then
+    for i,p in ipairs(order.weak_points(base,wave,target,seen,tick)) do
+      weak[i]=through(s,list,base,p,target.goal,name,seen,spread)
+    end
   end
+  for _,c in ipairs(weak) do
+    -- The way round, the last approach, beside another one.
+    if list[2] and list[#list]==found.around and c.exposure<=found.around.exposure then list[#list]=nil end
+  end
+  for _,c in ipairs(weak) do list[#list+1]=c end
   local protection=order.protection(seen,view.cards,list,target.card)
   local rows={}
   for i,c in ipairs(list) do
@@ -759,9 +782,8 @@ local function plan(s,wave,tick)
     rows[i]={corridor=c,index=i}
   end
   table.sort(rows,function(a,b)
-    local ka,kb=a.corridor.estimate.killable,b.corridor.estimate.killable
-    if ka~=kb then return ka end
-    if ka and a.corridor.cost~=b.corridor.cost then return a.corridor.cost<b.corridor.cost end
+    local first=order.ahead(a.corridor,b.corridor)
+    if first~=nil then return first end
     if KINDS[a.corridor.kind]~=KINDS[b.corridor.kind] then return KINDS[a.corridor.kind]<KINDS[b.corridor.kind] end
     return a.index<b.index
   end)
@@ -833,6 +855,18 @@ end
 -- given back over the ticks. Returns the turret's class and the rate per second.
 function order.repair(entity,health,ticks)
   return weapons.profile(entity.prototype,entity.name,entity.type).class,health*60/ticks
+end
+
+-- The way round from where the wave stands to its target's goal, at most as long as the
+-- limit, worked out like a corridor of its plan; nil when there is none.
+function order.way_round(s,wave,tick,limit)
+  local base,goal=bases.get(s,wave.base),wave.target and wave.target.goal
+  if not (base and goal) then return end
+  local view=view_of(s,wave,tick)
+  local c=staging.way_round(base,wave.group.position,goal,roster.largest(wave),view.seen,roster.spread(wave),limit)
+  if not c then return end
+  c.kind='around'
+  return order.refresh(s,wave,c,tick,view)
 end
 
 -- The straight way to the target from where the wave stands.

@@ -28,7 +28,10 @@
 --   group's living members less 2 tiles, at most back at the start of the
 --   approach. While the front fights (attacking_target or
 --   attacking_distraction) it attacks the area there instead (radius the
---   stand-off, by_enemy). In a focus step (5.2.14) it makes the same attack
+--   stand-off, by_enemy). Where the straight walk to its place would bring it into
+--   the reach of a seen turret that the way of the wave goes round, its order is a leg to
+--   the farthest corner of that way it can walk straight to, and the next one follows
+--   there: the engine would lead it through the line by the shortest way. In a focus step (5.2.14) it makes the same attack
 --   once the front attacks the turret inside its reach, so the front still
 --   arrives first, and keeps to it while the turret stands.
 -- * An order that changes nothing is not given again: the same attack, an
@@ -48,8 +51,10 @@
 -- left for an attack, step=the last order given (a wave_orders step with
 -- aim=the point it was worked out for; nil once it failed), issued=its
 -- command's type, followed=the last follow step's tick, failed=the tick an
--- order last failed, or nil}. A step of the wave with head=true is a stop
+-- order last failed, or nil, passed=the last corner of the way it came to}. A step of the wave with head=true is a stop
 -- of the head start.
+local trail=require('field.trail')
+local route=require('field.route')
 local roster=require('campaign.wave_roster')
 local orders=require('campaign.wave_orders')
 local order=require('campaign.target_order')
@@ -227,14 +232,44 @@ local function ground_ahead(wave,name,ahead)
   end
 end
 
+-- The corner of the wave's way that the support group walks to first on its way to the
+-- place: the farthest before it to which the straight walk brings its units within 8 tiles of
+-- the reach of no seen turret that the way over the corners keeps clear of. Nil when that is so for
+-- the place itself.
+local function corner_before(wave,ranged,to)
+  local points=way(wave)
+  if not points then return end
+  local support,list,length=wave.support,{},0
+  local from=place(support.group)
+  local walked,goal=locate(points,from),locate(points,to)
+  for i=2,#points-1 do
+    length=length+dist(points[i-1],points[i])
+    if support.passed and dist(points[i],support.passed)==0 then list={}
+    elseif length>walked+WALK_RADIUS and length<goal then list[#list+1]=points[i] end
+  end
+  if not list[1] then return end
+  list[#list+1]=to
+  local seen,margin=order.seen(storage.fed_combat,wave),roster.spread_of(#ranged)+route.edge
+  local function free(n)
+    local over,round={from},{}
+    for i=1,n do over[i+1]=list[i] end
+    for _,t in ipairs(trail.near_walk(seen,over,margin)) do round[t.id]=true end
+    for _,t in ipairs(trail.near_walk(seen,{from,list[n]},margin)) do
+      if not round[t.id] then return false end
+    end
+    return true
+  end
+  for n=#list,1,-1 do
+    if free(n) then return n<#list and list[n] or nil end
+  end
+end
+
 -- The order that follows the front as it stands now; nil when either group
 -- is gone. The point is ground the wave's largest unit can stand on, else
 -- the front's own position. Also returns the ticks until the front opens the
 -- way on, when the support group waits before a reach.
-local function following(wave)
+local function follow_up(wave,ranged)
   local front,support=wave.group,wave.support
-  local ranged=units_in(wave,support.group)
-  if #ranged==0 or #units_in(wave,front)==0 then return end
   local state=front.state
   local fights=state==defines.group_state.attacking_target or state==defines.group_state.attacking_distraction
   local ahead,opens=lead(wave,ranged)
@@ -257,6 +292,19 @@ local function following(wave)
   local destination={x=q.x,y=q.y}
   if fights then return {type='attack_area',destination=destination,aim=p,radius=d,distraction='by_enemy'} end
   return {type='go_to',destination=destination,aim=p,radius=ahead and LEAD_RADIUS or WALK_RADIUS,distraction='by_damage'},opens
+end
+
+-- The same order, or first the leg to the corner of the way before it.
+local function following(wave)
+  local support=wave.support
+  local ranged=units_in(wave,support.group)
+  if #ranged==0 or #units_in(wave,wave.group)==0 then return end
+  local step,opens=follow_up(wave,ranged)
+  local corner=corner_before(wave,ranged,step.destination or step.position)
+  if not corner then return step,opens end
+  local leg=orders.leg({group=support.group,members=wave.members},corner,'by_damage')
+  leg.aim=leg.to
+  return leg
 end
 
 -- True when the second step would change nothing about the first.
@@ -330,7 +378,7 @@ function chain.depart(s,wave,tick)
   local formed=chain.split(s,wave,tick)
   if not wave.support then return false end
   if not formed then
-    wave.support.from=place(wave.group)
+    wave.support.from,wave.support.passed=place(wave.group),nil
     chain.follow(s,wave,tick)
   end
   head_start(wave)
@@ -367,6 +415,8 @@ function chain.completed(wave,event)
   if not support.group.valid then return false end
   local current=support.group.command
   if current and current.type==support.issued then return false end
+  local done=support.step
+  if done and done.to and not current and event.result==defines.behavior_result.success then support.passed=done.to end
   local tick,step,opens=event.tick,following(wave)
   if step and (current or not same(support.step,step)) then
     give(support,step)
