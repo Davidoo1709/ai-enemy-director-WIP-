@@ -128,8 +128,13 @@ function waves.state()
   return s
 end
 
+-- The corridors a wave weighed go: the version before may have chosen them by other rules.
+-- The one it walks stays its plan; that of 0.32 does not say which turrets it comes near.
 function waves.migrate()
-  waves.state()
+  for _,wave in pairs(waves.state().records) do
+    wave.planned=nil
+    if wave.corridor then wave.corridor.near=wave.corridor.near or {} end
+  end
   breach.state()
 end
 
@@ -1241,7 +1246,8 @@ local function replan(wave,tick)
   local steps=first and orders.replan(storage.fed_combat,wave,wave.steps[first],tick)
   if not steps then return end
   local old,new=wave.steps[first],steps[1]
-  local elsewhere=old.to and new.to and (old.to.x~=new.to.x or old.to.y~=new.to.y)
+  local from,to=old.to or old.destination,new.to or new.destination
+  local elsewhere=old.type=='go_to' and new.type=='go_to' and (from.x~=to.x or from.y~=to.y)
   for i=#wave.steps,first,-1 do wave.steps[i]=nil end
   for _,step in ipairs(steps) do wave.steps[#wave.steps+1]=step end
   wave_log.event(wave,'replan',wave.group.position,#steps,tick)

@@ -120,6 +120,19 @@ do
 end
 print('PASS a line without an end within twice the straight way is crossed at its weakest place')
 
+-- No way is shorter than the straight line: with less left to walk there is none.
+do
+  local goal={x=330,y=40}
+  local straight=dist(home,goal)
+  for _,limit in ipairs{0,straight/2,straight-1,-5} do
+    for _,guns in ipairs{{},line(-200,72,40)} do
+      assert(route.find(home,goal,guns,9,limit)==nil,'a way of '..limit..' tiles over '..straight)
+    end
+  end
+  assert(text(route.find(home,{x=330,y=0},{},9,400).way)=='0,0 > 330,0')
+end
+print('PASS a limit below the straight line gives no way')
+
 -- Equal inputs in another order give the same way, also for a search that answers for many.
 do
   local goals={{x=330,y=0},{x=400,y=60},{x=330,y=130}}

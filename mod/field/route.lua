@@ -321,9 +321,11 @@ end
 -- The least exposed way over land from the start to the goal for a group of the spread, at
 -- most as long as the limit: {way={start, corner.., goal}, length=, straight=the length of
 -- the straight line, cells=the cells of the grid, expanded=those the search looked at}; nil
--- when there is none.
+-- when there is none, as with a limit shorter than the straight line.
 function route.find(start,goal,circles,spread,limit)
-  limit=limit or DETOUR*dist(start,goal)
+  local straight=dist(start,goal)
+  limit=limit or DETOUR*straight
+  if limit<straight then return end
   local wide=between(widened(circles,spread),start,goal,limit)
   local g=grid_of(within(box_of({start,goal},wide,ROOM),start,goal,limit))
   local from,to=cell_at(g,start),cell_at(g,goal)
@@ -344,7 +346,7 @@ function route.find(start,goal,circles,spread,limit)
   -- The straight stretches may lead over cells that the search kept clear of as water.
   local way=way_over(g,cover,reached,start,goal,to,wide)
   if not all_over_land(way,on_land) then way=way_over(g,cover,reached,start,goal,to,wide,on_land) end
-  return {way=way,length=length_of(way),straight=dist(start,goal),cells=(g.columns-2)*(g.rows-2),expanded=looked}
+  return {way=way,length=length_of(way),straight=straight,cells=(g.columns-2)*(g.rows-2),expanded=looked}
 end
 
 -- The fields kept, the newest first.

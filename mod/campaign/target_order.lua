@@ -858,12 +858,12 @@ function order.repair(entity,health,ticks)
 end
 
 -- The way round from where the wave stands to its target's goal, at most as long as the
--- limit, worked out like a corridor of its plan; nil when there is none.
+-- limit, worked out like a corridor of its plan; nil when there is none. It needs no base.
 function order.way_round(s,wave,tick,limit)
-  local base,goal=bases.get(s,wave.base),wave.target and wave.target.goal
-  if not (base and goal) then return end
+  local goal=wave.target and wave.target.goal
+  if not goal then return end
   local view=view_of(s,wave,tick)
-  local c=staging.way_round(base,wave.group.position,goal,roster.largest(wave),view.seen,roster.spread(wave),limit)
+  local c=staging.way_round(view.base,wave.group.position,goal,roster.largest(wave),view.seen,roster.spread(wave),limit)
   if not c then return end
   c.kind='around'
   return order.refresh(s,wave,c,tick,view)
