@@ -620,58 +620,140 @@ end
 print('PASS a passed alarm is answered by nobody')
 
 -- Fire from beyond the sight of the nest: the base learns where the gun stands, as a card its
--- next wave takes by the usual order, once in 600 ticks. Nothing else files one.
-do
-  local targets=require('campaign.wave_targets')
-  local w=scene({{0,1},{20,1}},'medium')
-  local s=combat.state()
-  local base=bases.of(s,w.nests[1])
-  local function gun(kind,x)
-    local e=w.f.entity(kind,kind,x,0,w.f.player)
+-- next wave takes by the usual order. Nothing else files one.
+local targets=require('campaign.wave_targets')
+local function shelling(nests)
+  local w=scene(nests or {{0,1},{20,1}},'medium')
+  w.s=combat.state()
+  w.base=bases.of(w.s,w.nests[1])
+  w.book=w.base.book
+  function w.gun(kind,x,y)
+    local e=w.f.entity(kind,kind,x,y or 0,w.f.player)
     e.force.index=1
     return e
   end
-  local function shell(cause,tick,nest)
+  function w.shell(cause,tick,nest)
     local event={entity=nest or w.nests[1],cause=cause,final_damage_amount=50,tick=tick}
     assert(combat.on_damage(event)==false,'a shot from out of sight is an alarm')
-    intel.shelled(s,event)
+    intel.shelled(w.s,event)
   end
-  local first=gun('artillery-turret',200)
-  shell(nil,600)
-  shell(gun('character',50),600)
-  shell(gun('spider-vehicle',50),600)
-  equal(#base.book.cards,0,'a shooter that is no building, or an unknown one, is a card')
-  shell(first,600)
-  shell(gun('artillery-turret',230),600,w.nests[2])
-  shell(gun('artillery-wagon',260),1199)
-  equal(#base.book.cards,1,'the cards of one base within 600 ticks')
-  local card=base.book.cards[1]
+  function w.labs(count,x,risk,rank)
+    for i=1,count do
+      w.book.cards[#w.book.cards+1]={id=-i,name='lab',kind='lab',position={x=x+20*i,y=0},seen=600,delivered=600,risk=risk,
+        purpose_rank=rank,guns=1,hops=0,trail={}}
+    end
+  end
+  -- The guns the base knows of, and its other cards.
+  function w.known()
+    local guns,others={},0
+    for _,card in ipairs(w.book.cards) do
+      if card.shelled then guns[#guns+1]=card else others=others+1 end
+    end
+    return guns,others
+  end
+  return w
+end
+do
+  local w=shelling()
+  local first=w.gun('artillery-turret',200)
+  w.shell(nil,600)
+  w.shell(w.gun('character',50),600)
+  w.shell(w.gun('spider-vehicle',50),600)
+  equal(#w.book.cards,0,'a shooter that is no building, or an unknown one, is a card')
+  w.shell(first,600)
+  w.shell(w.gun('artillery-turret',230),600,w.nests[2])
+  equal(#w.book.cards,1,'the cards of one base')
+  local card=w.book.cards[1]
   assert(card.id==first.unit_number and card.position.x==200 and card.purpose_rank==5 and card.seen==600 and card.delivered==600,
     'the card of the gun')
   for _,v in pairs(card) do assert(type(v)~='table' or not v.valid,'a card keeps an entity') end
-  shell(gun('artillery-wagon',260),1200)
-  equal(#base.book.cards,2,'a wagon is no card')
-  local target=targets.candidates(s,base.id,1200,8)[1]
-  assert(target and target.card.purpose_rank==5,'the next wave does not know the gun')
-  -- A gun within sight is an alarm, and no card; one that is gone or stands with the enemy is nothing.
-  intel.shelled(s,{entity=w.nests[1],cause=gun('ammo-turret',30),final_damage_amount=5,tick=3000})
-  local gone=gun('artillery-turret',300)
+  local target=targets.candidates(w.s,w.base.id,1200,8)[1]
+  assert(target and target.card==card,'the next wave does not know the gun')
+  -- The same gun renews it once in 600 ticks, where it stands now.
+  w.shell(first,1199)
+  equal(w.book.cards[1].seen,600,'a card renewed within 600 ticks')
+  first.position={x=210,y=0}
+  w.shell(first,1200)
+  assert(#w.book.cards==1 and w.book.cards[1].seen==1200 and w.book.cards[1].position.x==210,'the gun did not renew its card')
+
+  -- A wagon is one too. A gun within sight is an alarm, and no card; one that is gone or stands
+  -- with the enemy is nothing.
+  w=shelling()
+  intel.shelled(w.s,{entity=w.nests[1],cause=w.gun('ammo-turret',30),final_damage_amount=5,tick=600})
+  local gone=w.gun('artillery-turret',300)
   gone.valid=false
-  intel.shelled(s,{entity=w.nests[1],cause=gone,final_damage_amount=5,tick=3000})
-  local own=gun('turret',300)
+  intel.shelled(w.s,{entity=w.nests[1],cause=gone,final_damage_amount=5,tick=600})
+  local own=w.gun('turret',300)
   own.force=w.f.enemy
-  intel.shelled(s,{entity=w.nests[1],cause=own,final_damage_amount=5,tick=3000})
-  equal(#base.book.cards,2,'a shooter in sight, gone or of the nest\'s own side is a card')
+  intel.shelled(w.s,{entity=w.nests[1],cause=own,final_damage_amount=5,tick=600})
+  equal(#w.book.cards,0,'a shooter in sight, gone or of the nest\'s own side is a card')
   -- A book full of scouted cards has room for it: the base was told by a shell.
-  for i=1,12 do
-    base.book.cards[i]={id=-i,name='lab',kind='lab',position={x=-300-40*i,y=0},seen=3000,risk=2,purpose_rank=3,guns=0}
-  end
-  shell(first,3000)
-  local kept
-  for _,c in ipairs(base.book.cards) do kept=kept or c.id==first.unit_number end
-  assert(kept,'the gun fell out of a full book')
+  w.labs(12,-600,2,3)
+  local wagon=w.gun('artillery-wagon',260)
+  w.shell(wagon,600)
+  local guns,others=w.known()
+  assert(#guns==1 and guns[1].id==wagon.unit_number and others==11,'the gun fell out of a full book')
 end
 print('PASS a base learns where fire from out of sight comes from')
+
+-- One gun per base. Set down again and again it does not push the factory out of the book, and
+-- two that fire in turns do not turn a wave round on its way.
+do
+  local w=shelling()
+  w.labs(8,150,3,4)
+  local first=w.gun('artillery-turret',-200,-60)
+  w.shell(first,1000)
+  for i=1,12 do w.shell(w.gun('artillery-turret',-200,-60-3*i),1000+200*i) end
+  local guns,others=w.known()
+  assert(#guns==1 and others==8,'twelve shells left '..#guns..' guns and '..others..' of 8 buildings')
+  equal(guns[1].id,first.unit_number,'the gun the base goes for changed while its card stood')
+
+  -- A unit that sees nothing at the spot takes the card out, and the next gun files its own.
+  intel.forget_cards(w.book,{[first.unit_number]=3500})
+  equal(#(w.known()),0,'a gun that was seen gone stays')
+  local next_gun=w.gun('artillery-wagon',-300)
+  w.shell(next_gun,3600)
+  equal(w.known()[1].id,next_gun.unit_number,'the next gun is no card')
+end
+print('PASS a base holds one gun, whatever fires')
+
+-- 3,600 ticks after its last shot the card goes; what a unit saw of the same building stays.
+do
+  local w=shelling()
+  w.labs(1,150,3,4)
+  local gun=w.gun('artillery-wagon',-200)
+  w.shell(gun,1000)
+  w.shell(gun,2000)
+  help.update(5599,w.rules,false)
+  equal(#(w.known()),1,'the card went before its time')
+  help.update(5600,w.rules,false)
+  local guns,others=w.known()
+  assert(#guns==0 and others==1 and not w.base.shelled,'a gun that fell silent stays, or took another card along')
+  w.shell(gun,5700)
+  equal(#(w.known()),1,'a gun that fires again is no card')
+  w.known()[1].shelled=nil
+  help.update(20000,w.rules,false)
+  equal(#w.book.cards,2,'a card a unit brought home went with the shots')
+end
+print('PASS a gun that falls silent is forgotten')
+
+-- The gun is a sector as any other and never an outpost, which goes before all: nobody knows
+-- what guards it. The building behind no turret goes first when it counts for more.
+do
+  local w=shelling()
+  w.labs(1,150,1,4)
+  w.shell(w.gun('artillery-turret',-200,-60),1000)
+  local guns=w.known()
+  assert(not targets.outpost(w.book,guns[1],1100),'the gun is an outpost')
+  guns[1].shelled=nil
+  assert(targets.outpost(w.book,guns[1],1100),'the scene has no outpost without the mark')
+  guns[1].shelled=true
+  -- Dead units at the gun count against it as at every sector.
+  deaths.record(w.s,w.base.id,require('field.contact_map').sector(guns[1].position),nil,1,1100)
+  local list=targets.candidates(w.s,w.base.id,1100,20)
+  assert(#list==2 and list[1].card.kind=='lab' and list[2].card.shelled,'the gun goes before every sector')
+end
+print('PASS a gun is no outpost')
 
 -- A save from 0.32 counted the hits per nest, and its alarm held them: both load, the count goes.
 do

@@ -26,6 +26,7 @@
 --   to the nearest one of its base. Without a nest to go to, or when the walk fails, it is
 --   dissolved where it stands.
 local engagements=require('field.engagements')
+local intelligence=require('field.intelligence')
 local recruitment=require('field.recruitment')
 local contacts=require('field.contact_map')
 local bases=require('field.bases')
@@ -189,9 +190,10 @@ end
 
 -- Every 60 ticks: the fights that call are answered in the order of their bases' ids, in each
 -- decision another one first (s.help_turn). A fight that is over is forgotten with its last
--- call. commanding: the Director commands waves.
+-- call, and so are the guns that fell silent. commanding: the Director commands waves.
 function help.update(tick,rules,commanding)
   local s=engagements.state()
+  intelligence.forget_shooters(s,tick)
   local looks=LOOKS
   for _,id in ipairs(in_turn(s)) do
     local fight,base=s.fights[id],bases.get(s,id)

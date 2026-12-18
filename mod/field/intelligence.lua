@@ -456,22 +456,48 @@ end
 
 -- A building shot at the nest from beyond its sight (a hit at a nest from nearer by is an
 -- alarm): the base learns where the shot came from, as a card of the first purpose that its
--- next wave takes in the usual order. Once in 600 ticks per base, however many nests a
--- shell hits. The gun itself is all the risk the nest knows of.
-local shelled_ticks,shelled_rank=600,5
+-- next wave takes in the usual order. The gun itself is all the risk the nest knows of, so
+-- the card is marked (shelled) and never an outpost, which would go before every sector.
+-- * A base holds one such card, however many guns fire and however often one is set down
+--   again: the factory stays in the book, and guns that fire in turns do not turn a wave
+--   round on its way. The same gun renews its card, where it stands now, once in 600 ticks.
+--   Another gun takes its place when that card is gone.
+-- * It goes when a unit saw nothing at its spot, as every card, and 3,600 ticks after the last
+--   shot (intel.forget_shooters). A relay does not carry it: the base that is shot at answers.
+-- base.shelled={id=,tick=} names the gun and its last noted shot.
+local shelled_ticks,shelled_rank,shelled_life=600,5,3600
 local shooters={['artillery-wagon']=true}
 for _,kind in ipairs(weapons.turrets) do shooters[kind]=true end
+
+local function shooter_card(base)
+  local card=get(base.book.cards,base.shelled.id)
+  return card and card.shelled and card
+end
+
 function intel.shelled(s,event)
   local n,gun,tick=event.entity,event.cause,event.tick
   if not (gun and gun.valid and shooters[gun.type] and gun.unit_number and live(n) and contacts.hostile(n,gun))
     or contacts.at_nest(n,gun) or not registry.remember(s,n,tick) then return end
   local book,base=bases.book(s,n)
-  if not book or base.shelled and tick-base.shelled<shelled_ticks then return end
-  base.shelled=tick
+  if not book then return end
+  local last=base.shelled
+  if last and (tick-last.tick<shelled_ticks or last.id~=gun.unit_number and shooter_card(base)) then return end
+  base.shelled={id=gun.unit_number,tick=tick}
   file_card(book,{id=gun.unit_number,name=gun.name,kind=gun.type,impact=true,position=point(gun.position),health=gun.health,
     max_health=gun.max_health,force_index=gun.force.index,purpose_rank=shelled_rank,purpose='fire on a nest',risk=1,
-    seen=tick,delivered=tick,origin=n.unit_number,hops=0,trail={n.unit_number}},base.anchor,tick)
+    shelled=true,seen=tick,delivered=tick,origin=n.unit_number,hops=0,trail={n.unit_number}},base.anchor,tick)
   registry.witness(s,n.unit_number,tick)
+end
+
+-- The guns that shot at no nest for 3,600 ticks leave the books.
+function intel.forget_shooters(s,tick)
+  for _,base in pairs(s.bases or {}) do
+    if base.shelled and tick-base.shelled.tick>=shelled_life then
+      local card=shooter_card(base)
+      if card then intel.drop_cards(base.book.cards,{[card.id]=card.seen}) end
+      base.shelled=nil
+    end
+  end
 end
 
 local function migrate_hits(entry,book,anchor,n,tick)
@@ -649,7 +675,7 @@ end
 -- copy of the gap as it stands (ruling R6).
 local function relay(s,base,book,tick,memo)
   local reports={}
-  for _,card in ipairs(book.cards) do if tick-card.seen<=report_ticks and card.hops<2 then reports[#reports+1]=card end end
+  for _,card in ipairs(book.cards) do if tick-card.seen<=report_ticks and card.hops<2 and not card.shelled then reports[#reports+1]=card end end
   if #reports==0 then return end
   local links=memo and memo.links[base.id]
   if not links then
