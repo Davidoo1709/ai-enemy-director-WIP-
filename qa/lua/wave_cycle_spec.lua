@@ -2384,15 +2384,15 @@ do
 end
 print('PASS a wave waits at its base for the next group, which leaves with it')
 
--- It waits for three hold windows at the most, then goes as it is, in the minute and in
+-- It waits for three hold windows at the most, two on Hard and one on Nightmare, then goes as it is, in the minute and in
 -- a completion, on every difficulty and whatever the size it would need by then. One
 -- that another joined keeps the longer wait.
-for _,case in ipairs{'minute','completion','joined','nightmare'} do
-  reset{credits=0,difficulty=case=='nightmare' and 'nightmare' or nil}
+for _,case in ipairs{'minute','completion','joined','hard','nightmare'} do
+  reset{credits=0,difficulty=(case=='hard' or case=='nightmare') and case or nil}
   f.awaited()
   local g=vanilla(5,0,2)
   local wave=musters(g,100)
-  local window=case=='nightmare' and 7200 or 3600
+  local most=case=='nightmare' and 7200 or 10800
   if case=='joined' then
     local other=vanilla(5,0,4)
     assert(musters(other,5000) and not waves.state().records[wave.id],'the smaller wave did not join the larger one')
@@ -2400,13 +2400,13 @@ for _,case in ipairs{'minute','completion','joined','nightmare'} do
     assert(wave.gathers==100 and wave.slots==6 and #units_out()==1,'the wait began anew')
   end
   evolution=.5
-  for tick=600,100+3*window-1,600 do
+  for tick=600,100+most-1,600 do
     complete(g,tick)
     waves.poll(tick+15,{})
-    minute(tick+60>100+3*window-1 and tick or tick+60)
+    minute(tick+60>100+most-1 and tick or tick+60)
   end
   assert(wave.phase=='gathering',case..': the wave left before its wait was over')
-  if case=='completion' then complete(g,100+3*window) else minute(60*math.ceil((100+3*window)/60)) end
+  if case=='completion' then complete(g,100+most) else minute(60*math.ceil((100+most)/60)) end
   assert(wave.phase=='staging' and wave.slots==(case=='joined' and 6 or 2),case..': the wave waits for ever')
   -- In front of the defence nobody is on the way to it: it goes as it arrives.
   arrive(g,game.tick+600)
@@ -2422,7 +2422,7 @@ do
   arrive(g,2000)
   assert(wave.phase=='staging' and wave.target.card.id==67 and wave.hold_from==60 and wave.hold_deadline==3660,'a turn began the hold anew')
 end
-print('PASS no wave waits at its base for longer than three hold windows')
+print('PASS no wave waits at its base for longer than its hold windows')
 
 -- The clutch of the base joins the wave that waits there when it is ready, also the wave
 -- that bought it, and the wave leaves with it. The wave carries its composition.

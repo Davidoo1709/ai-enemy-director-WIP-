@@ -10,7 +10,7 @@
 --   ticks), the way home, or destroy(). The poll is only a safety net.
 -- * Mass (5.2.4, ruling WS-1): a wave below 0.8 of its target size waits at its base
 --   (phase gathering, since wave.gathers) for the next group or clutch of the base, which
---   leaves with it, at most three hold windows. An open hole in reach ends the wait. In
+--   leaves with it, at most three hold windows, fewer on Hard and Nightmare. An open hole in reach ends the wait. In
 --   front of the defence a wave waits only while another of its base is on its way to it.
 -- * Death: the last tracked member dying or leaving marks the wave, and the
 --   next 15-tick check finds it dead outside the poll budget.
@@ -102,10 +102,11 @@ local HOME_REISSUES=1
 -- Waves the Director has sent at a target; the oldest goes first above the bound.
 local SENT={dispatched=true,breach=true}
 -- Target size base B and hold window by difficulty (5.2.4). A wave below MASS of the
--- target size waits at its base for at most GATHER_WINDOWS hold windows.
+-- target size waits at its base for at most GATHER_WINDOWS hold windows: on Hard and
+-- Nightmare the bank pays the clutch that fills it up, which hatches within one.
 local BASE_SLOTS={easy=8,medium=12,hard=16,nightmare=20}
 local HOLD_TICKS={easy=1800,medium=3600,hard=5400,nightmare=7200}
-local MASS,GATHER_WINDOWS=0.8,3
+local MASS,GATHER_WINDOWS=0.8,{easy=3,medium=3,hard=2,nightmare=1}
 -- No completed order for 18,000 ticks makes a wave stale even while it fights.
 local STALE_CEILING=18000
 -- A wave on its way home came nearer when it gained 16 tiles.
@@ -876,7 +877,7 @@ end
 local function gathers(wave,tick,rules)
   local s=storage.fed_combat
   return bases.get(s,wave.base)~=nil and wave.slots<MASS*waves.target_slots(rules,evolution())
-    and tick<wave.gathers+GATHER_WINDOWS*HOLD_TICKS[rules.difficulty]
+    and tick<wave.gathers+GATHER_WINDOWS[rules.difficulty]*HOLD_TICKS[rules.difficulty]
     and not breach.open_near(s,wave.base,wave.group.position,tick,rules)
 end
 

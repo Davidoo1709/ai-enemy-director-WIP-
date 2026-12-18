@@ -302,9 +302,9 @@ class ReplicaTest(unittest.TestCase):
                                                   (5000, "tick%225==0 and 2 or 0", ""))]
         reached = {key for key, value in machines[0].globals().reached.items() if value}
         self.assertLessEqual({"gathering", "staging", "holding", "merged", "dispatched", "chain", "split", "called", "home",
-                              "breach", "defending", "help help", "help home", "wave answered", "wave late", "clutch wave", "pause", "trip probe", "probe home"}, reached)
+                              "breach", "defending", "help help", "help home", "wave answered", "wave late", "clutch wave", "pause", "trip probe", "probe home", "own cycle", "joint strike"}, reached)
         runs = [list(m.globals().checkpoints.values()) for m in machines]
-        self.assertEqual(len(runs[0]), 29)
+        self.assertEqual(len(runs[0]), 45)
         for name in ("fed_waves", "fed_breaches", "fed_director", "fed_brood", "fed_combat", "fed_cycle", "fed_questions"):
             self.assertIn(f'"{name}"={{', runs[0][-1])
         for other in runs[1:]:

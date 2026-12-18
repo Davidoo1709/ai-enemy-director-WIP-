@@ -104,8 +104,8 @@ local NESTS='nests'
 -- goes alone (ruling WS-6). Its hatchlings keep their places in the brood's stock, which
 -- every base shares, for as long as they wait: bases that get no native group
 -- any more would hold the whole stock and the other bases could buy no clutch. A base that
--- still gets groups never meets the limit: a wave waits for size at most three hold
--- windows, 21,600 ticks, and takes the clutch along.
+-- still gets groups never meets the limit: a wave waits for size at most 10,800 ticks and
+-- takes the clutch along.
 local ALONE_AFTER=36000
 -- At most 4 bases that owe a clutch look for it in one update, in turns. A look counts
 -- the room of all their nests and the whole stock, and a large map has dozens of them:
