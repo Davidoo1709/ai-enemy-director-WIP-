@@ -4,8 +4,8 @@
 --   to the next. The first cycle starts when the base's first wave is
 --   adopted: the base buys the clutch that serves its second wave; the first
 --   wave goes with its nests' own mix. On Hard and Nightmare (rules.own_cycle) a base that
---   knows a target it may attack and never had a wave starts its first cycle itself. Every later dispatch (the first leg of a
---   trail march included) orders the next cycle's clutch, unless the base's
+--   knows a target it may attack and never had a wave starts its first cycle itself. Every
+--   later dispatch (the first leg of a trail march included) orders the next cycle's clutch, unless the base's
 --   clutch still waits for its wave. A base has at most one clutch at a time.
 --   Its composition (5.5.3) is chosen when it can be bought. The clutch counts
 --   as bought in the tick the cycle ordered it, so a wave adopted while it is
@@ -68,8 +68,8 @@
 --   the base bought it before, and the hole closes sooner than a pause ends.
 --   One exception (ruling WS-6): a clutch that no native group of its base took along
 --   within ALONE_AFTER ticks of its being ready goes alone, a wave like any other, once
---   the budget does not pause. Its places in the stock
---   are free again once its units are spent. On Hard and Nightmare a clutch whose base knows
+--   the budget does not pause. Its places in the stock are free again once its units are
+--   spent. On Hard and Nightmare a clutch whose base knows
 --   a target it may attack waits only the ticks of the difficulty (rules.alone_ticks), so
 --   that a full bank becomes an attack without any pollution. A young colony waits longer
 --   (YOUNG).

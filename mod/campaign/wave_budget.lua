@@ -24,9 +24,9 @@ local difficulty = {
 -- share: a clutch is at least this part of a wave's target size. One that will go alone needs
 --   the mass of a whole wave.
 -- deposit: the credits the bank must hold for it, for each slot of the target size. A slot
---   costs 1 credit while small biters hatch and about 1.7 from evolution 0.5 on. Waves of
---   less than 40 slots died at the walls of the war map and destroyed next to nothing, so a
---   rich colony saves for a large one.
+--   costs 1 credit while small biters hatch and about 1.7 from evolution 0.5 on. On the war
+--   map without smoke, waves of less than 40 slots destroyed next to nothing, so a rich
+--   colony saves for a large one.
 -- alone: the ticks a ready clutch waits for a native group before it goes alone, in a colony
 --   that is no longer young (wave_cycle).
 -- own_cycle: a base that knows a target buys its first clutch without a native group. With
