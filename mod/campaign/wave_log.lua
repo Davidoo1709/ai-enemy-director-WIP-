@@ -163,11 +163,12 @@ function log.event(wave,what,at,n,tick)
   end
 end
 
--- A wave took another's units before either was sent: their events are one list, by tick.
+-- A wave took another's units: their events are one list, by tick, in the row of the wave when
+-- it was sent before.
 function log.join(wave,other)
   if not other.early then return end
-  local events={}
-  for _,list in ipairs{wave.early or {},other.early} do
+  local row,events=find(wave.id),{}
+  for _,list in ipairs{row and row.events or wave.early or {},other.early} do
     for _,event in ipairs(list) do
       local at=#events+1
       while at>1 and events[at-1].tick>event.tick do at=at-1 end
@@ -175,7 +176,8 @@ function log.join(wave,other)
     end
   end
   while #events>EVENTS do table.remove(events,1) end
-  wave.early,other.early=events,nil
+  if row then row.events=events else wave.early=events end
+  other.early=nil
 end
 
 -- Where the wave is, else where its last order sent it.

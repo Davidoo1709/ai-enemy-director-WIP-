@@ -48,8 +48,9 @@
 --   stop, the lowest unique_id first. From the moment it stands behind a hole of a
 --   defense line it is inside (wave.inside, breach.passed): no breach calls it away.
 -- * At home (update 0.33, topic E): a wave that gathers answers a fight at a nest near it
---   (nest_help, waves.defend_home; phase defending). It attacks around the fight for at most
---   1,800 ticks, walks back to where it waited and waits on. Its wait runs on meanwhile: a
+--   (nest_help, waves.defend_home; phase defending). It attacks around the fight for
+--   1,800 ticks, and for as long again while that goes on and it would only wait at home, then
+--   walks back to where it waited and waits on. Its wait runs on meanwhile: a
 --   wave whose time is over, or that has its mass, leaves from the fight or the walk back,
 --   so whoever pokes a nest holds a wave back by 1,800 ticks at most, however often he does.
 --   A breach call takes it out of the fight like out of its wait. A wave on its way to its
@@ -903,10 +904,17 @@ end
 
 -- The wave that answered a fight has something to do there: a nest of the base was hit
 -- lately, or a member hit something, and its time is not over. The state of the group
--- says nothing: it reads as attacking now and then on an area where nobody is.
+-- says nothing: it reads as attacking now and then on an area where nobody is. When its
+-- time is over and it would only wait at home, it stays for as long again: the way back and
+-- forth would cost the nest a third of its help. A wave that lost half of what it came with
+-- does not: nobody is fed to a killing ground (nest_help).
 local function defends(wave,tick)
   local d=wave.defense
-  return tick<d.from+DEFEND_TICKS and (engagements.fight(d.base,tick)~=nil or d.struck~=nil and tick-d.struck<=LULL_TICKS)
+  if not (engagements.fight(d.base,tick) or d.struck and tick-d.struck<=LULL_TICKS) then return false end
+  if tick<d.from+DEFEND_TICKS then return true end
+  if 2*wave.slots<=d.slots or not gathers(wave,tick,rules_now(tick)) then return false end
+  d.from,d.slots=tick,wave.slots
+  return true
 end
 
 -- It leaves the fight for the place where it waited, or goes where it stands when it does
@@ -946,7 +954,7 @@ function waves.defend_home(base,around,fight,dead,tick)
     end
   end
   if not best then return end
-  best.phase,best.defense='defending',{base=base.id,sector=fight.sector,from=tick,post=point(best.group.position)}
+  best.phase,best.defense='defending',{base=base.id,sector=fight.sector,from=tick,slots=best.slots,post=point(best.group.position)}
   best.steps,best.step=orders.strike(best,defense_at(fight.at)),1
   waves.advance(best,tick)
   wave_log.event(best,'defend',fight.at,best.slots,tick)

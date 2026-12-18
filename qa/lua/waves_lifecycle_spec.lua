@@ -733,13 +733,29 @@ do
     'the wave does not wait on, or its wait began anew')
   -- 1,800 ticks after its call it may be called again.
   assert(not waves.defend_home(base,{base},fight(40,2790),0,2799) and waves.defend_home(base,{base},fight(40,2790),0,2800)==wave)
-  -- Its time at the fight is 1,800 ticks, whatever goes on there.
+  -- Its time at the fight is 1,800 ticks, and as long again while that goes on and the wave
+  -- would only wait at home.
   fight(40,4599)
   wave.fought=4599
   waves.decide(4599,rules)
   assert(wave.defense.base==1)
   waves.decide(4600,rules)
-  assert(not wave.defense.base,'the wave defends for longer than 1,800 ticks')
+  assert(wave.defense.base==1 and wave.defense.from==4600,'the wave walks home from a fight that goes on')
+  quiet(4601)
+  waves.decide(4601,rules)
+  assert(not wave.defense.base,'the wave stays without a fight')
+  -- One that lost half of what it came with goes: its nest is a killing ground.
+  for _,lost in ipairs{1,2} do
+    local d,slots=wave.defense,wave.slots
+    d.base,d.from,d.slots=1,2800,slots
+    wave.slots=slots-lost
+    fight(40,4600)
+    waves.decide(4600,rules)
+    assert((d.base==1)==(2*wave.slots>slots),'a wave of '..slots..' that lost '..lost..' at the fight: '..tostring(d.base))
+    wave.slots=slots
+  end
+  quiet(4601)
+  wave.defense.base=nil
   -- The support report shows both calls once the wave is sent.
   quiet(10800)
   complete(g,'success',4900)
@@ -764,7 +780,7 @@ do
       waves.decide(tick,rules)
       if held.phase~='gathering' and held.phase~='defending' then left=tick break end
     end
-    assert(given>=2 and left and left<=10800+1800+60,'a wave called '..given..' times left at '..tostring(left))
+    assert(given>=1 and left and left<=10800+1800+60,'a wave called '..given..' times left at '..tostring(left))
   end
 
   -- A wave whose wait is over, or with its mass, goes from the fight, not back first.

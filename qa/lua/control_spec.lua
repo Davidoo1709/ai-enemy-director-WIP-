@@ -737,8 +737,12 @@ do
     'the help is not counted')
   configure()
   assert(s.helpers[id] and party.group.valid,'a configuration change dissolved the helpers')
-  -- 600 ticks after the last hit they go home.
+  -- Once they were there they go home 600 ticks after the last hit.
   step(1335)
+  assert(party.phase=='help','the helpers turned round on their way')
+  party.group.command=nil
+  handlers.on_ai_command_completed{unit_number=id,result=defines.behavior_result.success,tick=game.tick}
+  step(1350)
   assert(party.phase=='home' and party.group.command.type==defines.command.go_to_location,'the helpers stayed after the fight')
 
   local gun={unit_number=700,valid=true,type='artillery-turret',name='artillery-turret',health=2000,destructible=true,position={x=0,y=200},

@@ -512,6 +512,30 @@ do
 end
 print('PASS helpers stay for the fight, walk home and are free units again')
 
+-- A party goes all the way: the fight may be over before it is there, and whoever fought is
+-- often at the next nest by then.
+do
+  local w=party_of()
+  help.tend(1500)
+  assert(w.party.phase=='help' and w.group.command.type==defines.command.attack_area,'the party turned round on its way')
+  w.hit(1560)
+  w.complete('success',1600)
+  help.tend(1605)
+  assert(w.party.phase=='help' and w.group.command,'the party left a fight that began again')
+  w=party_of()
+  w.complete('success',1600)
+  help.tend(1605)
+  equal(w.party.phase,'home','a party that found nobody did not turn home')
+  -- Whoever it meets on the way counts as the fight.
+  w=party_of()
+  combat.battle_damage{entity=w.group.members[1],cause=w.attacker,tick=1400}
+  help.tend(1515)
+  equal(w.party.phase,'help','a party in a fight on its way turned home')
+  help.tend(1521)
+  equal(w.party.phase,'home','a party that beat off somebody on its way walks on to a fight that is over')
+end
+print('PASS helpers reach the fight before they turn home')
+
 -- Without helpers on the map a hit asks nothing of its cause: the event comes for every hit of
 -- every unit.
 do
@@ -546,6 +570,7 @@ do
 
   w=party_of()
   w.nests[2].valid=false
+  w.complete('success',1400)
   help.tend(1500)
   assert(next(w.s.helpers)==nil and not w.group.valid,'a party without a home was not dissolved')
 
@@ -553,6 +578,7 @@ do
   w=party_of{{0,1},{90,1},{70,9},{64,1}}
   assert(w.party.nest==w.nests[3] and w.party.base~=w.party.home,'the scene has one base')
   w.nests[3].valid=false
+  w.complete('success',1400)
   help.tend(1500)
   assert(w.party.phase=='home' and w.party.nest==w.nests[4] and math.abs(w.group.command.destination.x-64)<=12,
     'the party of a dead nest did not walk to the next one of its base')
@@ -585,6 +611,7 @@ do
     table.remove(w.group.members,1)
   end
   equal(w.party.deaths,3,'the dead of the party')
+  w.complete('success',1330)
   help.tend(1336)
   equal(w.party.phase,'home','the party after the fight')
   equal(deaths.count(w.s,1,'nauvis/0,0',1336),3,'the dead the base learns of')

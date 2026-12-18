@@ -395,6 +395,16 @@ do
   equal(#b.early,8,'a wave without events takes the other\'s')
   log.join(b,a)
   equal(#b.early,8,'joining a wave without events')
+  -- A wave that was sent before shows them in its row.
+  local away,late=wave_of(33),wave_of(34)
+  sent(away,50)
+  log.event(away,'restage',{x=1,y=0},nil,60)
+  log.event(late,'defend',{x=2,y=0},4,55)
+  log.join(away,late)
+  local events=log.rows().waves[1].events
+  assert(#events==2 and events[1].tick==55 and events[2].tick==60 and not away.early and not late.early,
+    'the events of a wave that joined one that was sent')
+  storage={}
   sent(b,1200)
   log.event(b,'further',{x=1,y=1},nil,1300)
   local row=log.rows().waves[1]

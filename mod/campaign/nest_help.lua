@@ -20,8 +20,9 @@
 --   would come in its sector or in one beside it (campaign.death_memory). What helpers lost
 --   is filed in its sector when they leave the fight.
 -- * The party. The units of one donor are a group of their own in s.helpers, by its
---   unique_id, pledged to it while it stands. It attacks around the fight as long as that
---   goes on there or it fights itself, at most until its deadline, then walks home and is
+--   unique_id, pledged to it while it stands. It goes all the way to the fight, though that
+--   may be over by then: whoever destroys one nest is often at the next one. There it attacks
+--   as long as the fight goes on or it fights itself, at most until its deadline, then walks home and is
 --   dissolved: its members are free units of their nest again. When that nest is dead they go
 --   to the nearest one of its base. Without a nest to go to, or when the walk fails, it is
 --   dissolved where it stands.
@@ -239,7 +240,9 @@ function help.tend(tick)
         if over or party.walk_completed then finish(s,party,tick) end
       else
         local fight=engagements.fight(party.base,tick)
-        if over or not (fight or party.fought and tick-party.fought<=FOUGHT_TICKS) then go_home(s,party,tick)
+        -- There once it ended a round of its attack or met somebody on the way.
+        party.arrived=party.arrived or party.walk_completed or party.fought~=nil
+        if over or party.arrived and not (fight or party.fought and tick-party.fought<=FOUGHT_TICKS) then go_home(s,party,tick)
         elseif party.walk_completed then
           -- The engine ends an attack on an area after one round of it.
           if fight then party.command_point={x=fight.at.x,y=fight.at.y} end
