@@ -19,6 +19,7 @@ local ordered=optional('field.ordered')
 local work=optional('campaign.work_phases')
 local waves=optional('campaign.waves')
 local adoption=optional('campaign.wave_adoption')
+local targets=optional('campaign.wave_targets')
 
 local NAME='scout-loop'
 local directions={[0]={x=1,y=0},{x=0,y=1},{x=-1,y=0},{x=0,y=-1}}
@@ -589,14 +590,15 @@ local function reach(name)
 end
 -- The defended line of 6b and 6c: a nest and a turret line 112 tiles north, with one undefended 30-tile stretch and the objective behind it. A gun
 -- line closes the east, and the plume draws the trail into that corner: no leg within 90
--- degrees of its way leads on, so it probes the line. The corner stands where the eight
--- walks of a side pass every tested stretch and see the gap west of them. With
+-- degrees of its way leads on, so it probes the line. The corner stands where the
+-- scout meets the line in sight of the first tested stretch and follows it west past the
+-- others to the gap. With
 -- `aside` the objective stands that many tiles east of the gap's middle, and the base was
 -- founded by a nest further east: its straight way to the objective leads through the
 -- reach of the laser beside the gap. That nest stands a chunk row south of the nest, so
 -- the air around it stays below the nest's: the nest is the most polluted, where the brood
 -- keeps its scouts and the trail leaves (rulings R1, R2).
-local function defended_line(o,names,aside)
+local function defended_line(o,names,aside,first)
   local s=prepare(o,-240,-212,128,48)
   local line,corner=-112,80
   if aside then build(s,'biter-spawner',at(o,24,20),'enemy') end
@@ -622,7 +624,7 @@ local function defended_line(o,names,aside)
   local x=corner-16
   local tested={}
   for i,name in ipairs(names) do
-    local from=i==1 and 40 or x-8
+    local from=i==1 and (first or 40) or x-8
     tested[#tested+1]=segment(name,from,x)
     x=from-8
   end
@@ -663,7 +665,8 @@ end
 function perimeter_gap.setup(tick)
   local names={'flamethrower-turret','laser-turret'}
   if prototypes.entity['rocket-turret'] then names[#names+1]='rocket-turret' end
-  local q,s=defended_line({x=3856,y=3888},names)
+  -- The first stretch begins 8 tiles farther west, where the scout meets the line.
+  local q,s=defended_line({x=3856,y=3888},names,nil,32)
   -- Behind every tested stretch: a marker the scout must never see, and,
   -- where the visible depth 40 - (reach + 8) exceeds 3 tiles, a marker it may
   -- see inside that depth (none behind the flamethrower stretch, depth 2).
@@ -755,6 +758,80 @@ function perimeter_gap.update(q,tick)
     pass{weak_point={x=gap.position.x-q.o.x,span=gap.span},objective=behind.id,depths=depths,
       gun_depth='Lua spec only',rocket_depth=rocket,ended=notes.trail.ended,ticks=tick-q.start}
   end
+end
+
+-- 6e. The end of a line (finding of 2026-12-06): the walled gun line of 6b closes the east
+-- and the north, and west of its last turret the ground is open. The scout follows the line
+-- west, goes round its end outside every reach, sees the panels behind the line, which no
+-- place in front of it shows, and comes home: they are targets of its base.
+local line_end={}
+function line_end.setup(tick)
+  local o={x=3216,y=-3184}
+  local s=prepare(o,-240,-212,128,48)
+  local line,corner,last=-112,80,-8
+  local nest,cluster=nest_with(s,o,0)
+  local turrets={}
+  local function gun(x,y,direction)
+    local t=build(s,'gun-turret',at(o,x,y),'player',{direction=direction})
+    t.insert{name='firearm-magazine',count=50}
+    turrets[#turrets+1]=t
+  end
+  for x=last,corner-8,8 do gun(x,line,defines.direction.south) end
+  for y=line,-32,8 do gun(corner,y,defines.direction.west) end
+  for x=last-2,corner-6 do build(s,'stone-wall',at(o,x,line+4)) end
+  local goals={}
+  for i=0,2 do goals[#goals+1]=build(s,'solar-panel',at(o,last+14+i*6,line-46)) end
+  local cx,cy=math.floor(o.x/32),math.floor(o.y/32)
+  local cells={}
+  for i=-2,4 do
+    for j=-6,1 do
+      -- As in 6b: the mean way points northeast, and the probe walks west first.
+      local across=j<=-2 and i==0 and 1 or i
+      cells[#cells+1]={x=cx+i,y=cy+j,value=math.max(5,200-25*math.sqrt((3*(across-1.4))^2+(j+4)^2))}
+    end
+  end
+  stock_scouts(nest,2)
+  return {nest=nest,cluster=cluster,o=o,line=line,last=last,turrets=turrets,goals=goals,stage='recon',cells=cells,path={}}
+end
+function line_end.update(q,tick)
+  local s=engagements.state()
+  plume(game.surfaces.nauvis,q.cells)
+  if q.stage=='recon' then
+    if sent(q,'trail') then q.stage='trip' end
+    return
+  end
+  local notes=q.op.field_notes
+  if follow(q) then
+    if not q.scout.valid then return end
+    local p=q.scout.position
+    if tick%60==0 then q.path[#q.path+1]={math.floor(p.x-q.o.x),math.floor(p.y-q.o.y)} end
+    for _,t in ipairs(q.turrets) do
+      local d=distance(p,t.position)
+      if d<reach('gun-turret') and not q.inside then q.inside={distance=d,at={p.x-q.o.x,p.y-q.o.y},tick=tick} end
+    end
+    if p.y<q.o.y+q.line and p.x<q.o.x+q.last then q.passed=true end
+    return
+  end
+  local status=counts()
+  local trip=notes.trail
+  note('path',{path=q.path,ended=trip.ended,line_ends=notes.line_ends,log=storage.fed_trail_log[#storage.fed_trail_log]})
+  check(not q.inside,'the scout walked inside a turret reach',q.inside)
+  check(q.scout.valid and not notes.hit,'the scout did not survive the way round the line',{hit=notes.hit})
+  check(kind_count(status,'recon_returned','trail')==1,'the scout did not return home',status)
+  check(trip.rounded and q.passed,'the scout did not go round the end of the line',{ended=trip.ended})
+  local book,base=bases.book(s,q.nest)
+  local filed=book.line_ends and book.line_ends[1]
+  check(filed and distance(filed.position,at(q.o,q.last,q.line))<2,'the base does not know where the line ends',book.line_ends)
+  local wanted={}
+  for _,goal in ipairs(q.goals) do wanted[goal.unit_number]=true end
+  local target
+  for _,t in ipairs(targets.candidates(s,base.id,tick)) do
+    if t.card and wanted[t.card.id] then target=t end
+  end
+  check(target,'nothing behind the line is a target of the base',book.cards)
+  local row=storage.fed_trail_log[#storage.fed_trail_log]
+  check(row and row.line_ends==1 and (row.seen_out.left or row.seen_out.right),'the report does not show the end',row)
+  pass{ended=trip.ended,legs=trip.out,seen_turrets=target.seen_turrets,log=row,ticks=tick-q.start}
 end
 
 -- 6d. The way home keeps the margin (R95) and ends in movement (R96): on the
@@ -1379,6 +1456,7 @@ local variants={
   ['perimeter-gap']={perimeter_gap,16000},
   ['gap-wave']={gap_wave,30000},
   ['trail-home']={trail_home,16000},
+  ['line-end']={line_end,16000},
   ['stock-starvation']={stock_starvation,16000},
   ['hatch-ground']={hatch_ground,8000},
   ['whole-run']={whole,RUN+1000},
