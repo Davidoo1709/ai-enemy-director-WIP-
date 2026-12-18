@@ -755,14 +755,15 @@ end
 print('PASS a base that knows a target starts its own cycle without a native group')
 
 -- The least clutch: after a wave of the whole target size it is half of it on Medium, three
--- quarters on Hard and the whole on Nightmare, and the bank must hold a credit for each slot.
-for _,case in ipairs{{'medium',12,6},{'hard',16,12},{'nightmare',20,20}} do
-  local level,size,least=case[1],case[2],case[3]
+-- quarters on Hard and the whole on Nightmare, and the bank must hold the deposit for it: half
+-- a credit for each slot of the target size, 0.75 and 1.3.
+for _,case in ipairs{{'medium',12,6,6},{'hard',16,12,12},{'nightmare',20,20,26}} do
+  local level,size,least,deposit=case[1],case[2],case[3],case[4]
   local _,remove=another_nest(20,0)
-  reset{difficulty=level,credits=least-1}
+  reset{difficulty=level,credits=deposit-1}
   local wave=gathered(vanilla(5,0,size),0)
   assert(wave.slots==size and row().owed and eggs()==0,level..': a clutch was bought with too little in the bank')
-  storage.fed_director.credits=100
+  storage.fed_director.credits=deposit
   minute(60)
   assert(eggs()==least,level..': the clutch is '..eggs()..' slots')
   remove()
@@ -2111,7 +2112,7 @@ print('PASS a larger wave takes a clutch in with its own deadline, and the units
 -- T10 re-review (split-half edge): the half a buyer above 150 slots splits
 -- off in its purchase tick is the buyer; the clutch never meets it.
 do
-  reset{difficulty='nightmare',evolution=1,credits=100}
+  reset{difficulty='nightmare',evolution=1,credits=200}
   local wg=vanilla(5,0,76,'big-biter')
   local w=gathered(wg,0)
   arrive(wg,100)

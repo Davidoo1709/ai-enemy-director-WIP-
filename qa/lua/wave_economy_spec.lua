@@ -30,21 +30,21 @@ do
   local function of(level,economy)
     local r=budget.rules{difficulty=level,economy=economy or {}}
     return table.concat({r.income,r.pollution_income,r.credit_cap,r.loss_income,r.start_credits,r.active_limit,r.recruit_max,
-      r.brood_stock,r.brood_clutches,r.clutch_share,r.alone_ticks,tostring(r.own_cycle),r.joint_strikes},' ')
+      r.brood_stock,r.brood_clutches,r.clutch_share,r.clutch_deposit,r.alone_ticks,tostring(r.own_cycle),r.joint_strikes},' ')
   end
   local function given(changes)
     local e={}
     for _,option in ipairs(require('campaign.wave_settings')) do e[option.key]=changes and changes[option.key] or option.default end
     return e
   end
-  assert(of('easy',given())=='2 12 180 8 12 180 60 96 8 0.5 36000 false 1',of('easy',given()))
-  assert(of('medium',given())=='2 12 180 8 12 180 60 96 8 0.5 36000 false 1',of('medium',given()))
-  assert(of('hard',given())=='3 18 270 8 12 180 60 144 12 0.75 3600 true 1',of('hard',given()))
-  assert(of('nightmare',given())=='6 24 360 8 12 180 60 180 16 1 1200 true 3',of('nightmare',given()))
+  assert(of('easy',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 36000 false 1',of('easy',given()))
+  assert(of('medium',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 36000 false 1',of('medium',given()))
+  assert(of('hard',given())=='3 18 270 8 12 180 60 144 12 0.75 0.75 3600 true 1',of('hard',given()))
+  assert(of('nightmare',given())=='6 36 360 8 12 180 60 180 16 1 1.3 1200 true 3',of('nightmare',given()))
   local own={income=5,pollution_income=0,credit_cap=101,active_limit=40,max_fronts=2}
-  assert(of('medium',given(own))=='5 0 101 8 12 40 60 40 8 0.5 36000 false 1',of('medium',given(own)))
-  assert(of('hard',given(own))=='7 0 151 8 12 40 60 40 12 0.75 3600 true 1',of('hard',given(own)))
-  assert(of('nightmare',given(own))=='15 0 202 8 12 40 60 40 16 1 1200 true 2',of('nightmare',given(own)))
+  assert(of('medium',given(own))=='5 0 101 8 12 40 60 40 8 0.5 0.5 36000 false 1',of('medium',given(own)))
+  assert(of('hard',given(own))=='7 0 151 8 12 40 60 40 12 0.75 0.75 3600 true 1',of('hard',given(own)))
+  assert(of('nightmare',given(own))=='15 0 202 8 12 40 60 40 16 1 1.3 1200 true 2',of('nightmare',given(own)))
   assert(budget.rules{difficulty='nightmare',economy=given{active_limit=300}}.brood_stock==300,'the limit of active animals does not raise the brood')
   for level,radius in pairs{hard=144,nightmare=320} do
     assert(budget.rules{difficulty=level}.relay_radius==radius,level..': a messenger walks another way')
@@ -178,7 +178,7 @@ do
     for t=15,18000,15 do budget.advance(s,rules,t,indexed) end
     return s.last_income
   end
-  assert(peak(1)==30 and peak(120)==30,'pollution disappeared when the census aligned with payday')
+  assert(peak(1)==42 and peak(120)==42,'pollution disappeared when the census aligned with payday')
 end
 
 -- A nest that went without its death event (a script's destroy(), the map editor)

@@ -167,13 +167,11 @@ end
 
 local function evolution() return game.forces.enemy.get_evolution_factor(game.surfaces.nauvis) end
 local function target_slots(rules) return wave_services().target_slots(rules,evolution()) end
--- The least slots of a clutch.
-local function least_slots(rules) return math.ceil(target_slots(rules)*rules.clutch_share) end
 
--- The credits the bank must hold for a purchase (rulings N-11 and N-12): the least slots of
--- a clutch at the tier-1 price of one credit, at most what the bank can hold.
+-- The credits the bank must hold for a purchase (rulings N-11 and N-12): the difficulty's
+-- deposit for each slot of the target size, at most what the bank can hold.
 local function enough(director,rules)
-  return math.min(least_slots(rules),budget.cap(director,rules))
+  return math.min(math.ceil(target_slots(rules)*rules.clutch_deposit),budget.cap(director,rules))
 end
 
 -- No other base has waited longer for the bank (ties to the lowest id). row.waits is
@@ -261,7 +259,7 @@ local function proceed(s,base_id,row,purchase,tick,rules)
     return proceed(s,base_id,row,purchase,tick,rules)
   end
   row.waits=nil
-  local gap=math.max(target-purchase.last,least_slots(rules))
+  local gap=math.max(target-purchase.last,math.ceil(target*rules.clutch_share))
   local preset,front=purchase.chosen,purchase.front
   if not buy(base_id,nests,gap,mix,nursery,by,tick,rules) then
     if not (mix and buy(base_id,nests,gap,nil,nursery,by,tick,rules)) then return end
