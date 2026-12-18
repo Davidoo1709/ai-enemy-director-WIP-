@@ -1227,7 +1227,7 @@ end
 -- focus steps replace its plan from the first plan step not yet done. A
 -- running step is replaced by a new order only when the first focus step is
 -- another one: an attack on the same turret runs on, its repair watch
--- included.
+-- included, and a leg to the same corner of a way round does as well.
 local function replan(wave,tick)
   if not wave.replan or (wave.replanned and tick-wave.replanned<REPLAN_TICKS) then return end
   wave.replan,wave.replanned=nil,tick
@@ -1240,11 +1240,12 @@ local function replan(wave,tick)
   end
   local steps=first and orders.replan(storage.fed_combat,wave,wave.steps[first],tick)
   if not steps then return end
-  local old=wave.steps[first]
+  local old,new=wave.steps[first],steps[1]
+  local elsewhere=old.to and new.to and (old.to.x~=new.to.x or old.to.y~=new.to.y)
   for i=#wave.steps,first,-1 do wave.steps[i]=nil end
   for _,step in ipairs(steps) do wave.steps[#wave.steps+1]=step end
   wave_log.event(wave,'replan',wave.group.position,#steps,tick)
-  if first==wave.step and (old.type~=steps[1].type or old.target_id~=steps[1].target_id) then waves.advance(wave,tick) end
+  if first==wave.step and (old.type~=new.type or old.target_id~=new.target_id or elsewhere) then waves.advance(wave,tick) end
 end
 
 -- The engine's state of a valid group: it attacks its target or what

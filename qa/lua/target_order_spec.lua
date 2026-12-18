@@ -373,9 +373,9 @@ do
 end
 print('PASS an unknown attacker counts its prototype damage and a turret without resistances resists nothing')
 
--- Point 2 corridors: direct, left, right and the filed weak points leading
+-- Point 2 corridors: direct, left, right, around and the filed weak points leading
 -- to the target, each with its suppression set and estimate, sorted by
--- suppression cost (ties to direct, left, right, then the weak points);
+-- suppression cost (ties to direct, left, right, around, then the weak points);
 -- worked out at most once per 120 ticks per wave and target.
 do
   local objective={id=1,name='assembling-machine-1',kind='assembling-machine',position={x=200,y=0},seen=0,purpose_rank=3}
@@ -392,19 +392,20 @@ do
     assert(c.cost==c.estimate.time_under_fire,'the cost is not the time under fire')
     if i>1 then assert(list[i-1].cost<=c.cost,'the corridors are not sorted by suppression cost') end
   end
-  assert(table.concat(kinds,',')=='left,right,weak,direct','the corridors are '..table.concat(kinds,','))
-  local direct,weak=list[4],list[3]
-  assert(ids(list[1].set)=='991','the flank set is not the one turret covering it')
+  assert(table.concat(kinds,',')=='around,left,right,weak,direct','the corridors are '..table.concat(kinds,','))
+  local direct,weak=list[5],list[4]
+  assert(ids(list[1].set)=='991' and ids(list[2].set)=='991','the set of a way beside the line is not the one turret covering it')
   assert(#direct.set==2,'the direct set is not the two turrets covering it')
   assert(direct.protection[991]==6 and direct.protection[992]==0,'the objective is not worth twice its rank')
-  assert(weak.weak_point.position.x==130 and weak.weak_point.radius==10 and weak.staging==direct.staging,
-    'the weak point corridor does not pass the breach from the nearest staging point')
+  assert(weak.weak_point.position.x==130 and weak.weak_point.radius==10
+    and weak.staging.x<=130-12*math.cos(math.atan2(20,130)) and weak.staging==weak.path[2] and weak.path[3].x==130,
+    'the weak point corridor does not pass the breach from a place before it')
   -- The plan stands while the seen turrets stay the same; a newly seen
   -- turret re-plans, at most once per 120 ticks; another target at once.
   assert(order.corridors(s,wave,500)==list,'the corridors were worked out again with the same seen turrets')
   book.defenses[#book.defenses+1]=gun(993,-300,-300)
   local again=order.corridors(s,wave,510)
-  assert(again~=list and #again==4,'a newly seen turret did not re-plan')
+  assert(again~=list and #again==5,'a newly seen turret did not re-plan')
   book.defenses[#book.defenses+1]=gun(994,-300,300)
   assert(order.corridors(s,wave,629)==again,'a second new turret re-planned within 120 ticks')
   local third=order.corridors(s,wave,630)
@@ -449,14 +450,14 @@ do
   local list=order.corridors(s,wave,100)
   local kinds={}
   for i,c in ipairs(list) do kinds[i]=c.kind..(c.estimate.killable and '' or '!') end
-  assert(table.concat(kinds,',')=='left,right,direct!','the unkillable corridor is not last: '..table.concat(kinds,','))
-  assert(list[3].cost==nil and list[3].estimate.ttk[992]==nil,'an unkillable corridor has a cost')
+  assert(table.concat(kinds,',')=='around,left,right,direct!','the unkillable corridor is not last: '..table.concat(kinds,','))
+  assert(list[4].cost==nil and list[4].estimate.ttk[992]==nil,'an unkillable corridor has a cost')
   finite(wave.planned,'planned')
   -- No DPS at all: members without an attack.
   book.repair=nil
   local idle=wave_of(units(10,'odd-biter',50,0),{kind='sector',card=objective,goal={x=200,y=0}})
   list=order.corridors(s,idle,100)
-  assert(#list==3 and not list[1].estimate.killable,'a wave without damage can kill a turret')
+  assert(#list==4 and not list[1].estimate.killable,'a wave without damage can kill a turret')
   finite(idle.planned,'planned')
 end
 print('PASS an unkillable turret leaves no infinite number in the plan')
@@ -641,3 +642,75 @@ do
   assert(ids(order.seen(s,wave))=='1004','a turret the base knows destroyed came back from the notes')
 end
 print('PASS a wave counts the book\'s turrets with what its own notes saw')
+
+-- Guns in pairs every 16 tiles on x = 300, from one place to another but for a gap.
+local function wall(from,to,gap)
+  local list={}
+  for y=from,to,16 do
+    if not (gap and math.abs(y-gap)<48) then
+      list[#list+1]=gun(5000+#list,300,y)
+      list[#list+1]=gun(5000+#list,302,y)
+    end
+  end
+  return list
+end
+local function ways(cards,defenses,goal,count)
+  reset(cards,defenses)
+  return function(weak)
+    book.weak_points=weak
+    local wave=wave_of(units(count or 40,'small-biter',-10,0),{kind='sector',card=cards[1],goal=goal})
+    local by,kinds={},{}
+    for i,c in ipairs(order.corridors(s,wave,100)) do by[c.kind],kinds[i]=c,c.kind end
+    local options,chosen=order.options(s,wave,100,true)
+    return by,table.concat(kinds,','),chosen,wave
+  end
+end
+
+-- H2: the base knows a gap 200 tiles beside the straight way, and the card lies deep behind
+-- it, clear of every turret. The wave stages before the gap and goes through it: the hole
+-- its base filed goes before a way round that is under fire no less.
+do
+  local goal={x=400,y=-150}
+  local card=panel(9,goal.x,goal.y)
+  card.weak_point={id='300,-200',position={x=300,y=-200},seen=0}
+  local plans=ways({card},wall(-408,200,-200),goal)
+  local by,kinds,chosen=plans({{id='300,-200',position={x=300,y=-200},span=44,seen=0}})
+  assert(by.weak and by.weak.path[2].x<=291 and by.weak.staging==by.weak.path[2] and by.weak.exposure==0 and #by.weak.set==0,
+    'the way through the gap does not start before it: '..by.weak.path[2].x..' '..by.weak.exposure)
+  assert(kinds:find('^weak') and not by.around and chosen.kind=='breach' and chosen.corridor==by.weak,'the gap is not taken: '..kinds..' '..chosen.kind)
+  assert(by.direct.staging.x<272 and #by.direct.set>=2,'the direct way stages behind the line')
+  -- Without the sighting of the gap the way round finds the open ground by itself.
+  card.weak_point=nil
+  by,kinds,chosen=plans()
+  assert(not by.weak and by.around and by.around.exposure==0 and chosen.corridor==by.around,'the open ground is not found: '..kinds)
+end
+print('PASS a filed gap beside the way is gone through from a place before it')
+
+-- A weak point under fire does not hold back a way round that is not.
+do
+  local goal={x=400,y=0}
+  local card=panel(9,goal.x,goal.y)
+  card.weak_point={id='300,0',position={x=300,y=0},seen=0}
+  local by,kinds,chosen=ways({card},wall(-200,72),goal)({{id='300,0',position={x=300,y=0},span=8,seen=0}})
+  assert(by.weak and by.weak.exposure>0 and by.around and chosen.corridor==by.around,'the wave goes into the line: '..kinds)
+end
+print('PASS a way round goes before a weak point under fire')
+
+-- Of two ways under as little fire the group takes the one on which no member comes into a
+-- reach, and the direct one when they are alike.
+do
+  local goal={x=200,y=0}
+  local by,kinds,chosen=ways({panel(1,200,0)},{gun(1,100,22)},goal)()
+  assert(by.direct.cost==0 and by.around and by.around.cost==0 and chosen.corridor==by.around,'the group walks past the reach: '..kinds)
+  by,kinds,chosen=ways({panel(1,200,0)},{gun(1,100,60)},goal)()
+  assert(kinds=='direct' and chosen.corridor==by.direct,'a free straight way has others beside it: '..kinds)
+end
+print('PASS a group keeps its edge out of reach where it can')
+
+-- The goal in front of the line, under its guns: no way round helps, and none is kept that
+-- is as exposed.
+do
+  local by,kinds=ways({panel(1,300,0)},{gun(1,300,0)},{x=300,y=0})()
+  assert(kinds=='direct' and #by.direct.set==1,'the ways are '..kinds)
+end
+print('PASS a way round no less exposed than the direct one is none')
