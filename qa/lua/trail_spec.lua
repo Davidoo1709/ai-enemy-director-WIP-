@@ -282,6 +282,24 @@ do
     else assert(p and p.x>u.position.x+16 and t.heading==0 and not t.aside,"The trail did not go on past the lone turret") end
   end
 end
+-- A scout that leaves from inside a margin takes turned legs until it is out; the twelve legs
+-- are those that follow the pollution, without the ones to a place the trail was led to.
+do
+  local s,u,op=fixture(function(p) return p.x end)
+  local notes=op.field_notes
+  local t=notes.trail
+  u.position=point(110)
+  t.turrets={{id=1,position=point(148),reach=18},{id=2,position=point(148,-16),reach=18},{id=3,position=point(148,16),reach=18}}
+  t.aside,t.leaving={heading=0,mean=point(1),way=270,past=point(148)},true
+  observer=u
+  assert(trail.plan_leg(notes,u,32,true),"A scout on its way out of a margin probed")
+  t.turrets,t.aside,t.leaving,t.out,t.led={},nil,nil,13,8
+  assert(trail.plan_leg(notes,u,32,true),"Legs the trail was led on ended the trip")
+  t.out,t.led=13,1
+  local p,reason=trail.plan_leg(notes,u,32,true)
+  observer=nil
+  assert(not p and reason=="budget","The trail followed the pollution for more than twelve legs")
+end
 print("PASS a turned leg takes the side with more pollution, and a detour tells a lone turret from a line")
 
 -- Every heading within 90 degrees of the mean passes the turret line: the

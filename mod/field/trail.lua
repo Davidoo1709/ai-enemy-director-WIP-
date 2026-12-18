@@ -34,8 +34,6 @@ trail.escorts=4
 -- What stands within 36 tiles of the nest is near home.
 trail.near_home=36
 local probes={-60,-30,0,30,60}
--- Behind the end of a line the trail looks to every side it may go.
-local wide_probes={-90,-60,-30,0,30,60,90}
 local turns={0,-30,30,-60,60,-90,90}
 -- Along a shore a leg turns by 60, 90 or 120 degrees from the mean outbound
 -- heading, for at most four legs of the trip. The ends 30 degrees beside a leg
@@ -821,7 +819,7 @@ end
 -- on from behind it: inward and back along the line.
 local function go_round(t,stop)
   local r=math.rad(stop.round.heading)
-  t.round,t.gone,t.fresh,t.aside=stop.round,stop,true,nil
+  t.round,t.gone,t.aside=stop.round,stop,nil
   t.heading,t.mean=stop.round.heading,{x=math.cos(r),y=math.sin(r)}
 end
 
@@ -840,8 +838,7 @@ end
 -- aside by 60 degrees or more is a detour: it leaves the course as it is, and from its end
 -- the trail goes on past a turret that stood alone. Does another turret close the way there,
 -- or is no turn open at all, it is a line: the trail is blocked, whatever the air reads, and the
--- probe looks for gaps and for the end. Behind an end the trail looks to every side within 90
--- degrees of its course (go_round). Without a gain, where the leg would end in water,
+-- probe looks for gaps and for the end. Without a gain, where the leg would end in water,
 -- the trail follows the shore: a detour leg is judged by
 -- no gain and leaves the heading as it is, so the trail goes on as before once
 -- land leads on. A leg the scout could not walk is not offered again on the
@@ -876,7 +873,7 @@ function trail.plan_leg(notes,unit,length,probing)
   end
   local here=unit.surface.get_pollution(unit.position)
   local best
-  for _,angle in ipairs(t.fresh and wide_probes or probes) do
+  for _,angle in ipairs(probes) do
     local heading=(t.heading+angle)%360
     if gap(heading,mean)<=90 then
       local p,reading=probe(unit,heading,length)
@@ -910,7 +907,7 @@ function trail.plan_leg(notes,unit,length,probing)
   end
   if not p then p,h=hearsay_leg(t,unit,heading,length),heading end
   if not p then return nil,'blocked' end
-  t.aside,t.fresh=aside,nil
+  t.aside=aside
   return depart(t,p,h,flat)
 end
 
@@ -980,16 +977,15 @@ end
 -- margin out from the anchor's line, farther out where a seen turret needs it. One whose
 -- cover lies beyond the point, on the scout's own side, does not.
 local function station(t,f,along)
-  local across,moved=f.base
-  repeat
-    moved=false
-    for _,turret in ipairs(t.turrets) do
-      local u,w=frame(f,turret.position)
-      local r=turret.reach+t.margin
-      local half=math.abs(along-u)<r and math.sqrt(r*r-(along-u)^2) or 0
-      if across>w-half+slack and across<w+half-slack then across,moved=w+half,true end
+  local across=f.base
+  for _,turret in ipairs(t.turrets) do
+    local u,w=frame(f,turret.position)
+    local r=turret.reach+t.margin
+    if math.abs(along-u)<r then
+      local half=math.sqrt(r*r-(along-u)^2)
+      if across>w-half then across=math.max(across,w+half) end
     end
-  until not moved
+  end
   return place(f,along,across)
 end
 
@@ -999,7 +995,8 @@ end
 -- behind or in front of the line is not taken for it (ties: the lower unit
 -- number). Without such a neighbor the line runs across the bearing. The
 -- scout first follows the side whose next perimeter point reads the higher
--- pollution (tie: clockwise around the defended side), or the one its detour led along. A trip that came to go
+-- pollution (tie: clockwise around the defended side), or the one its detour led along
+-- while the way goes on there: in a corner it does not. A trip that came to go
 -- on where an earlier one stopped follows that side, and no other.
 local function enter(t,unit)
   local here=unit.position
@@ -1037,7 +1034,7 @@ local function enter(t,unit)
     if standing(unit,p) then return unit.surface.get_pollution(p) end
     return -math.huge
   end
-  if t.aside then
+  if t.aside and clear(t,here,toward(here,t.aside.way,leg),true) then
     turn(dot(axis,ray(t.aside.way))<0 and -1 or 1)
     return probe
   end
@@ -1711,8 +1708,8 @@ function trail.file_stops(book,notes)
   while #book.stops>kept_stops do table.remove(book.stops,1) end
 end
 
--- A trip that turns home for an unguarded building it sees behind the line, on its way round
--- the end, has seen the way in as well: the straight way there is open.
+-- A trip that turns home on its way round the end of a line has seen the way in all the same
+-- when it knows a building behind the line and the straight way there is open.
 local function seen_in(notes,unit)
   local t=notes.trail
   local e,behind=t.round.line_end,t.round.position
@@ -1730,7 +1727,7 @@ function trail.return_home(s,op,unit,reason)
   local t=notes.trail
   local last=t.legs[#t.legs]
   if not last or dist2(unit.position,last)>passed^2 and not inside(t,unit.position) then t.legs[#t.legs+1]=point(unit.position) end
-  if t.round and reason=='objective' then seen_in(notes,unit) end
+  if t.round then seen_in(notes,unit) end
   trail.finish(op,reason)
   notes.stage,t.back,t.leaving='back',#t.legs+1,nil
   return homeward(s,op,unit)
