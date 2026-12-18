@@ -40,11 +40,11 @@ do
   assert(of('easy',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 36000 false 1',of('easy',given()))
   assert(of('medium',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 36000 false 1',of('medium',given()))
   assert(of('hard',given())=='3 18 270 8 12 180 60 144 12 0.75 1.25 3600 true 1',of('hard',given()))
-  assert(of('nightmare',given())=='6 36 360 8 12 180 60 180 16 1 1 1200 true 3',of('nightmare',given()))
+  assert(of('nightmare',given())=='8 36 360 8 12 180 60 180 16 1 1 1200 true 3',of('nightmare',given()))
   local own={income=5,pollution_income=0,credit_cap=101,active_limit=40,max_fronts=2}
   assert(of('medium',given(own))=='5 0 101 8 12 40 60 40 8 0.5 0.5 36000 false 1',of('medium',given(own)))
   assert(of('hard',given(own))=='7 0 151 8 12 40 60 40 12 0.75 1.25 3600 true 1',of('hard',given(own)))
-  assert(of('nightmare',given(own))=='15 0 202 8 12 40 60 40 16 1 1 1200 true 2',of('nightmare',given(own)))
+  assert(of('nightmare',given(own))=='20 0 202 8 12 40 60 40 16 1 1 1200 true 2',of('nightmare',given(own)))
   assert(budget.rules{difficulty='nightmare',economy=given{active_limit=300}}.brood_stock==300,'the limit of active animals does not raise the brood')
   -- The setting of exploring is a ceiling over the difficulty.
   local function explores(level,setting)
@@ -189,7 +189,7 @@ do
     for t=15,18000,15 do budget.advance(s,rules,t,indexed) end
     return s.last_income
   end
-  assert(peak(1)==42 and peak(120)==42,'pollution disappeared when the census aligned with payday')
+  assert(peak(1)==44 and peak(120)==44,'pollution disappeared when the census aligned with payday')
 end
 
 -- A nest that went without its death event (a script's destroy(), the map editor)
@@ -233,7 +233,7 @@ for cycle=1,5 do
   if cycle==1 then maximum=loss.credits else assert(loss.credits<=maximum) end
   settled=loss.credits
 end
-assert(maximum==12 and settled==6,'revenge must be bounded and return to baseline')
+assert(maximum==12 and settled==8,'revenge must be bounded and return to baseline')
 
 -- Who clears the nests leaves a poorer colony, on Nightmare too: without spare units at
 -- living nests two thirds of the base income are gone after ten minutes, and the bank
@@ -247,7 +247,7 @@ do
     advance(cleared,rules,period*1800,{nests={},index={}})
     first=first or cleared.last_income
   end
-  assert(first==17 and cleared.last_income==6,'the income of a cleared colony: '..first..', '..cleared.last_income)
+  assert(first==23 and cleared.last_income==8,'the income of a cleared colony: '..first..', '..cleared.last_income)
   assert(budget.cap(cleared,rules)==12 and cleared.credits==12,'a cleared colony keeps its bank')
 end
 print('PASS a colony without its nests grows poor')

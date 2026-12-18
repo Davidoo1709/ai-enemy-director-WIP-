@@ -36,7 +36,7 @@ local economy = {
   easy =      {income=1,   pollution=1,   bank=1,   stock=96,  clutches=8,  share=.5,  deposit=.5,  alone=36000, own_cycle=false, joint=false},
   medium =    {income=1,   pollution=1,   bank=1,   stock=96,  clutches=8,  share=.5,  deposit=.5,  alone=36000, own_cycle=false, joint=false},
   hard =      {income=1.5, pollution=1.5, bank=1.5, stock=144, clutches=12, share=.75, deposit=1.25, alone=3600,  own_cycle=true,  joint=false},
-  nightmare = {income=3,   pollution=3,   bank=2,   stock=720, clutches=16, share=1,   deposit=1,    alone=1200,  own_cycle=true,  joint=true}
+  nightmare = {income=4,   pollution=3,   bank=2,   stock=720, clutches=16, share=1,   deposit=1,    alone=1200,  own_cycle=true,  joint=true}
 }
 -- What the setting fed-exploring lets the difficulty do at most.
 local exploring = {
