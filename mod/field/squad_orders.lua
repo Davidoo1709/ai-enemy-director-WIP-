@@ -30,7 +30,7 @@ end
 function orders.candidates(op, scout, tick, rules)
   local extra,exclusive=battle.candidates(op,scout,tick,rules)
   if exclusive then return extra end
-  if not observations.hostile(scout,op.objective) or not rules.reserve or not observations.is_nest(op.nest) or
+  if not observations.hostile(scout,op.objective) or not rules.help or not observations.is_nest(op.nest) or
     not observations.at_nest(op.nest,op.objective) then return {} end
   extra[#extra+1]={phase=op.kind, entity=op.objective, id=op.kind.."/"..op.objective_id}
   return extra

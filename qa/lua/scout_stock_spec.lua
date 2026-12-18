@@ -382,7 +382,7 @@ do
   w.step(1200)
   equal(#brood.scouts(nest),2,'the scene has no stocked scouts')
   local attacker=w.f.entity('character','character',6,0,w.f.player)
-  local id,count=combat.defend(combat.state(),{recruit_limit=12,reserve=true,front_limit=1},1260,nest,attacker,true)
+  local id,count=combat.defend(combat.state(),{recruit_limit=12,reserve=true,help={},front_limit=1},1260,nest,attacker,true)
   assert(id and count>0,'the defense did not launch')
   for _,u in ipairs(brood.scouts(nest)) do assert(not u.commandable.parent_group,'a defense recruited a scout') end
 end

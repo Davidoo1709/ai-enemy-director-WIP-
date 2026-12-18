@@ -89,9 +89,10 @@ end
 
 -- The sector the wave was sent to by its last order (ruling T37-3): the breach
 -- it was called to, also on its way back from there, the target it stages for
--- while it holds, whatever its plan strikes, else its target. Nil while it
--- marches a trail.
+-- while it holds, whatever its plan strikes, else its target. For a wave that defends a
+-- nest it is the sector of that. Nil while it marches a trail.
 local function sent_to(wave)
+  if wave.phase=='defending' then return wave.defense.sector end
   local target=wave.phase=='holding' and wave.aim or wave.target
   return wave.breach_sector or target and target.sector
 end

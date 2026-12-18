@@ -47,6 +47,14 @@
 --   home. One wave looks around in a tick; the others wait for their turn in a short
 --   stop, the lowest unique_id first. From the moment it stands behind a hole of a
 --   defense line it is inside (wave.inside, breach.passed): no breach calls it away.
+-- * At home (update 0.33, topic E): a wave that gathers answers a fight at a nest near it
+--   (nest_help, waves.defend_home; phase defending). It attacks around the fight for at most
+--   1,800 ticks, walks back to where it waited and waits on. Its wait runs on meanwhile: a
+--   wave whose time is over, or that has its mass, leaves from the fight or the walk back,
+--   so whoever pokes a nest holds a wave back by 1,800 ticks at most, however often he does.
+--   A breach call takes it out of the fight like out of its wait. A wave on its way to its
+--   staging point, there, or sent keeps its order, whatever happens at home, and so does a
+--   called clutch; one that waits at its nests is among the units a nest sends.
 -- * Attack chain (5.6, wave_chain): a wave that leaves with melee and ranged
 --   members has a support group that follows its front. wave.members and
 --   wave.slots count both groups. The wave's orders go to the front; the
@@ -77,6 +85,7 @@ local decisions=require('campaign.wave_decisions')
 local cycle=require('campaign.wave_cycle')
 local funnel=require('field.funnel')
 local breach=require('field.breach')
+local engagements=require('field.engagements')
 local crossing=require('field.line_crossing')
 local contacts=require('field.contact_map')
 local seen_turret=require('field.seen_turret')
@@ -116,8 +125,13 @@ local SIEGE_TICKS,SIEGE_LOWS=1200,64
 local TURN_TICKS=5
 -- A wave that loses its group twice within 600 ticks goes on no more.
 local REFORM_TICKS=600
+-- A wave at home fights for a nest for at most 1,800 ticks, and answers only where it can
+-- be within half of that.
+local DEFEND_TICKS=1800
 -- Re-plan (5.2.14 point 6) at most once per 120 ticks.
 local REPLAN_TICKS=order.replan_ticks
+
+local function point(p) return {x=p.x,y=p.y} end
 
 function waves.state()
   local s=storage.fed_waves
@@ -308,6 +322,11 @@ end
 local function breach_steps(wave,order)
   if order.kind=='push' then return orders.strike(wave,orders.strike_at(order.position),order.way) end
   return orders.strike(wave,{type='attack_area',destination=order.position,radius=breach.widen_radius,distraction='by_damage'})
+end
+
+-- The attack around a fight at a nest.
+local function defense_at(p)
+  return {type='attack_area',destination=point(p),radius=engagements.help_radius,distraction='by_enemy'}
 end
 
 local onward,inside
@@ -832,6 +851,7 @@ local function merge(wave,other,tick)
   if not donor.group.valid or next(donor.members)==nil then
     host.hold_from,host.gathers,host.sent=holds,gathers,host.sent and donor.sent
     notes.absorb(storage.fed_combat,host,donor)
+    wave_log.join(host,donor)
     take_mix(host,donor)
     donor.phase='merged'
     funnel.count('waves_merged',1)
@@ -871,6 +891,57 @@ local function gather(wave,tick,rules,renew)
   wave.phase='gathering'
   wave.steps,wave.step={{type='stop',ticks=orders.hold_ticks,distraction='by_enemy'}},1
   waves.advance(wave,tick)
+end
+
+-- The wave that answered a fight has something to do there: a nest of the base was hit
+-- lately, or it fights, and its time is not over.
+local function defends(wave,tick)
+  local d=wave.defense
+  return tick<d.from+DEFEND_TICKS and (engagements.fight(d.base,tick)~=nil or wave.fought~=nil and tick-wave.fought<=LULL_TICKS)
+end
+
+-- It leaves the fight for the place where it waited, or goes where it stands when it does
+-- not wait any longer.
+local function turn_back(wave,tick)
+  wave.defense.base=nil
+  local rules=rules_now(tick)
+  if not gathers(wave,tick,rules) then return gather(wave,tick,rules,true) end
+  wave.steps,wave.step=orders.walk(wave,wave.defense.post,'by_damage'),1
+  waves.advance(wave,tick)
+end
+
+-- The steps of a defending wave are done: the engine ends an attack on an area after one
+-- round of it, so it attacks again, where the fight is now; back at its place it waits on.
+local function defend_on(wave,tick)
+  if not wave.defense.base then return gather(wave,tick,rules_now(tick),true) end
+  if not defends(wave,tick) then return turn_back(wave,tick) end
+  local fight=engagements.fight(wave.defense.base,tick)
+  local last=wave.steps[#wave.steps]
+  wave.steps,wave.step={fight and defense_at(fight.at) or last},1
+  waves.advance(wave,tick)
+end
+
+-- A fight at the base: of the waves that gather at the bases around it, the one that is
+-- there first comes (ties to the lowest unique_id), if it can be in half its time and the
+-- dead of the sector are fewer than half its slots. The wave, or nil.
+function waves.defend_home(base,around,fight,dead,tick)
+  local s,near=waves.state(),{}
+  for _,b in ipairs(around) do near[b.id]=true end
+  local best,soonest
+  for _,id in ipairs(ordered.keys(s.records)) do
+    local wave=s.records[id]
+    if wave.phase=='gathering' and near[wave.base] and wave.group.valid and not wave.release_due and next(wave.members)~=nil
+        and not (wave.defense and tick-wave.defense.from<DEFEND_TICKS) and 2*dead<wave.slots then
+      local ticks=walk_ticks(wave.group.members,wave.group.position,fight.at)
+      if ticks<=DEFEND_TICKS/2 and (not best or ticks<soonest) then best,soonest=wave,ticks end
+    end
+  end
+  if not best then return end
+  best.phase,best.defense='defending',{base=base.id,sector=fight.sector,from=tick,post=point(best.group.position)}
+  best.steps,best.step=orders.strike(best,defense_at(fight.at)),1
+  waves.advance(best,tick)
+  wave_log.event(best,'defend',fight.at,best.slots,tick)
+  return best
 end
 
 -- Arrived at the staging point. A wave of the base holding there for the same
@@ -914,6 +985,7 @@ local function proceed(wave,tick)
   if wave.release_due then return waves.release(wave,wave.release_due) end
   if wave.march then return march(wave,wave_trail.step(storage.fed_combat,wave,tick),tick) end
   if wave.phase=='gathering' then return gather(wave,tick,rules_now(tick),true) end
+  if wave.phase=='defending' and not wave.steps[wave.step+1] then return defend_on(wave,tick) end
   if wave.phase=='holding' and wave.clutch then return follow(wave,tick,true) end
   if wave.phase=='holding' and wave.hold_deadline then
     local rules=rules_now(tick)
@@ -961,6 +1033,10 @@ local function give_up(wave,tick)
     local p=wave.group.position
     wave.staging,wave.restaged,wave.arrival={x=p.x,y=p.y},RESTAGES,nil
     return decide_here(wave,tick,rules_now(tick))
+  end
+  if wave.phase=='defending' then
+    if wave.defense.base then return turn_back(wave,tick) end
+    return gather(wave,tick,rules_now(tick),true)
   end
   wave_log.event(wave,'gave_up',wave.group.position,nil,tick)
   orders.give_up(wave,wave.steps[wave.step])
@@ -1442,7 +1518,8 @@ end
 
 -- Decisions due every 60 ticks, under the current difficulty and evolution: a wave that
 -- waits at its base or in front of the defence goes once it waits no longer, and a
--- holding one under a turret moves off. A called clutch follows its wave. One whose
+-- holding one under a turret moves off. One that defends a nest leaves the fight once that
+-- is over, and its way back once it waits no longer. A called clutch follows its wave. One whose
 -- group is gone waits for its check.
 function waves.decide(tick,rules)
   local s=waves.state()
@@ -1450,6 +1527,10 @@ function waves.decide(tick,rules)
     local wave=s.records[id]
     if wave and wave.clutch and STAYING[wave.phase] and wave.group.valid then follow(wave,tick)
     elseif wave and wave.phase=='gathering' and wave.group.valid and not wave.release_due then gather(wave,tick,rules)
+    elseif wave and wave.phase=='defending' and wave.group.valid and not wave.release_due then
+      if wave.defense.base then
+        if not defends(wave,tick) then turn_back(wave,tick) end
+      elseif not gathers(wave,tick,rules) then gather(wave,tick,rules,true) end
     elseif wave and wave.phase=='holding' and wave.group.valid then
       refresh(wave,rules)
       if wave.hold_deadline then

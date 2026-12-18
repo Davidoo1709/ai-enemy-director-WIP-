@@ -127,7 +127,7 @@ local SIGHT=36
 local LOOKS,OFF=3,crossing.off
 local TURRETS={'turret','ammo-turret','electric-turret','fluid-turret'}
 local WALLS={wall=true,gate=true}
-local CALLED={gathering=true,staging=true,holding=true,dispatched=true,breach=true}
+local CALLED={gathering=true,defending=true,staging=true,holding=true,dispatched=true,breach=true}
 local SENT={dispatched=true,breach=true}
 
 local function dist2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
@@ -814,7 +814,8 @@ function breach.enter(s,wave,tick)
   return {kind='push',position=inward(wave.breach)}
 end
 
--- The wave can take an order of the breach entry now: waiting at its base, on its way
+-- The wave can take an order of the breach entry now: waiting at its base or defending a
+-- nest of it, on its way
 -- to or at its staging point or out at a target, not inside, not in focus fire, and not
 -- redirected within 1,800 ticks.
 function breach.callable(wave,entry,tick)

@@ -11,6 +11,7 @@ script.on_event(defines.events.on_tick, function(event)
     assert(rules.front_limit == ({1, 1, 2, 3})[index], "wrong front limit: " .. tier)
     assert(rules.reserve == (index >= 3), "wrong nest reserve: " .. tier)
     assert(rules.alternate_route == (index >= 2), "wrong route permission: " .. tier)
+    assert((rules.help ~= nil) == (index >= 2), "wrong defense of nests: " .. tier)
   end
 
   local hard = director.rules(options("hard", true))

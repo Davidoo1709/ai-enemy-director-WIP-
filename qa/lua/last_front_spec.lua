@@ -1,4 +1,4 @@
--- Colony jobs leave the last front to the defense (spec 5.9.3): on Hard and above an
+-- Colony jobs leave the last front to the defense (spec 5.9.3): on Medium and above an
 -- attack on a nest is answered while the colonies build, with the real colonies, the
 -- real planner and the real ledger. Reconnaissance, clutches and fights are left out.
 local fixture=dofile('qa/lua/front_fixture.lua')
@@ -65,7 +65,8 @@ local function play(difficulty,count,economy)
     local offer,gate=budget.offer(state,rules,tick,table_size(live),combat.has_alarm(tick),0)
     local id,size,class=planner.launch(offer,tick,gate)
     if id then
-      assert(class=='front' and budget.book(state,id,size,tick,offer),'a party the ledger refuses left')
+      if class=='defense' then assert(budget.book_defense(state,id,size,tick,offer.defense),'a defense the ledger refuses left')
+      else assert(class=='front' and budget.book(state,id,size,tick,offer),'a party the ledger refuses left') end
       if s.operations[id] then
         fighting[id]=tick+600
         answered=answered+1
@@ -83,6 +84,13 @@ for _,case in ipairs{{'hard',2,1},{'hard',4,1},{'nightmare',4,2}} do
   assert(jobs>=6 and most==share,label..jobs..' colony jobs started, at most '..most..' at once')
 end
 print('PASS an attack is answered while the colonies build')
+
+-- On Medium the colonies do not build: its one front serves the defense.
+do
+  local attacks,answered,jobs=play('medium',2)
+  assert(attacks==12 and answered==attacks and jobs==0,'Medium: '..answered..' of '..attacks..' answered, '..jobs..' jobs')
+end
+print('PASS an attack is answered on Medium')
 
 -- With one front in all there is none to share.
 do

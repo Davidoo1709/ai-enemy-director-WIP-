@@ -454,6 +454,26 @@ function intel.impact(s,n,target,tick)
   registry.witness(s,n.unit_number,tick)
 end
 
+-- A building shot at the nest from beyond its sight (a hit at a nest from nearer by is an
+-- alarm): the base learns where the shot came from, as a card of the first purpose that its
+-- next wave takes in the usual order. Once in 600 ticks per base, however many nests a
+-- shell hits. The gun itself is all the risk the nest knows of.
+local shelled_ticks,shelled_rank=600,5
+local shooters={['artillery-wagon']=true}
+for _,kind in ipairs(weapons.turrets) do shooters[kind]=true end
+function intel.shelled(s,event)
+  local n,gun,tick=event.entity,event.cause,event.tick
+  if not (gun and gun.valid and shooters[gun.type] and gun.unit_number and live(n) and contacts.hostile(n,gun))
+    or contacts.at_nest(n,gun) or not registry.remember(s,n,tick) then return end
+  local book,base=bases.book(s,n)
+  if not book or base.shelled and tick-base.shelled<shelled_ticks then return end
+  base.shelled=tick
+  file_card(book,{id=gun.unit_number,name=gun.name,kind=gun.type,impact=true,position=point(gun.position),health=gun.health,
+    max_health=gun.max_health,force_index=gun.force.index,purpose_rank=shelled_rank,purpose='fire on a nest',risk=1,
+    seen=tick,delivered=tick,origin=n.unit_number,hops=0,trail={n.unit_number}},base.anchor,tick)
+  registry.witness(s,n.unit_number,tick)
+end
+
 local function migrate_hits(entry,book,anchor,n,tick)
   local old=entry.contacts
   if not old then return end

@@ -279,10 +279,12 @@ for _,party in ipairs{'wave','trip','defense'} do
       -- It is home again and its nest calls it.
       fighter.position=save.at(12,6)
       save.standing(fighter)
+      -- One unit stays at a nest that defends itself.
+      f.guard(save.east,'small-biter')
       local attacker=f.entity('character','character',20,10,f.player)
       local rules=require('campaign.wave_budget').rules(require('campaign.map_rules').get())
-      rules.recruit_limit,rules.reserve=1,1
-      local id=engagements.defend(storage.fed_combat,rules,game.tick,save.east,attacker,false,0)
+      rules.recruit_limit=1
+      local id=engagements.defend(storage.fed_combat,rules,game.tick,save.east,attacker,false)
       local op=assert(id and storage.fed_combat.operations[id],'the nest does not defend itself')
       assert(op.recruits[fighter.unit_number],'the fighter does not defend its nest')
       f.bury(attacker)

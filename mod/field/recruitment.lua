@@ -2,13 +2,14 @@ local groups = {}
 local brood=require("campaign.brood_units")
 local tech=require("campaign.brood_technology")
 
--- The live party (operation, mission or colony job) the unit is pledged to,
+-- The live party (operation, mission, helpers of a nest or colony job) the unit is pledged to,
 -- or nil. A unit is pledged to at most one party.
 function groups.pledged(id)
   local s=storage and storage.fed_combat
   if s then
     for _,op in pairs(s.operations or {}) do if op.recruits and op.recruits[id] then return op end end
     for _,trip in pairs(s.missions or {}) do if trip.recruits and trip.recruits[id] then return trip end end
+    for _,party in pairs(s.helpers or {}) do if party.recruits[id] then return party end end
   end
   local colonies=storage and storage.fed_colonies
   for _,m in pairs(colonies and colonies.missions or {}) do if m.members and m.members[id] then return m end end

@@ -1,13 +1,19 @@
--- An attack on a nest (spec 5.9.3): code answers it in the next decision, without a
--- model. Every unit the nest can spare meets the attacker; once it hit twice and the
--- nest has none to spare, the nearest nest that sees it too sends its surplus.
+-- An attack on a nest (spec 5.9.3; update 0.33, topic E): code answers it in the next
+-- decision, without a model and without a credit. Every unit the nest can spare meets the
+-- attacker, and once the fight goes on the nests around send their surplus.
 local fixture=dofile('qa/lua/front_fixture.lua')
+function table_size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local combat=require('field.engagements')
 local budget=require('campaign.wave_budget')
 local planner=require('campaign.operation_planner')
 local bridge=require('inference.map_session')
 local intel=require('field.intelligence')
 local colonies=require('campaign.colonies')
+local help=require('campaign.nest_help')
+local bases=require('field.bases')
+local deaths=require('campaign.death_memory')
+local retry=require('field.command_retry')
+local recruitment=require('field.recruitment')
 
 intel.propose=function() return {} end
 colonies.propose=function() return {} end
@@ -18,6 +24,8 @@ bridge.request=function(role) assert(role=='tactic','the '..role..' model was as
 -- Nests at the given x, each with its free units; the attacker stands at 8.
 local function scene(nests,difficulty)
   local f=fixture()
+  defines.behavior_result={fail=1,success=2,deleted=3}
+  defines.group_state={gathering=0,moving=1,attacking_distraction=2,attacking_target=3,finished=4}
   f.enemy.get_evolution_factor=function() return 0 end
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,
     entity={['small-biter']={collision_mask={layers={player=true}}}}}
@@ -25,21 +33,22 @@ local function scene(nests,difficulty)
   local options={difficulty=difficulty or 'hard',experience=false,
     economy={start_credits=40,credit_cap=40,recruit_max=30}}
   local rules=budget.rules(options)
+  rules.model_missions=true
   storage.fed_director=budget.new(0,rules)
   storage.fed_director.maturity=100
   guards={}
-  local w={f=f,nests={},units={}}
+  local w={f=f,nests={},units={},rules=rules}
   for i,row in ipairs(nests) do
-    local n=f.entity('unit-spawner','biter-spawner',row[1],0,f.enemy)
+    local n=f.entity('unit-spawner','biter-spawner',row[1],row[3] or 0,f.enemy)
     n.health=350
     combat.on_spawned{spawner=n}
     w.nests[i],w.units[i]=n,{}
     for k=1,row[2] do w.units[i][k]=f.guard(n,'small-biter') end
   end
   w.attacker=f.entity('character','character',8,0,f.player)
-  function w.hit(tick,nest)
+  function w.hit(tick,nest,attacker)
     game.tick=tick
-    return combat.on_damage{entity=nest or w.nests[1],cause=w.attacker,final_damage_amount=5,tick=tick}
+    return combat.on_damage{entity=nest or w.nests[1],cause=attacker or w.attacker,final_damage_amount=5,tick=tick}
   end
   -- The decision at the tick: the units sent, by the nest that sent them.
   function w.decide(tick,live)
@@ -47,88 +56,426 @@ local function scene(nests,difficulty)
     local offer=budget.offer(storage.fed_director,rules,tick,live or 0,combat.has_alarm(tick))
     local id,count,class=planner.launch(offer,tick)
     if not id then return end
-    assert(class=='front','a defense is booked as '..tostring(class))
+    assert(class=='defense','a defense is booked as '..tostring(class))
     local op=combat.state().operations[id]
     assert(op and op.kind=='defend' and op.objective==w.attacker,'what left is no defense against the attacker')
-    for i,n in ipairs(w.nests) do if op.nest==n then return count,i end end
+    for i,n in ipairs(w.nests) do if op.nest==n then return count,i,id,offer end end
+  end
+  -- The nests around answer at the tick: the units each nest sent in all, and the parties.
+  function w.help(tick)
+    game.tick=tick
+    help.update(tick,rules,false)
+    local parties,by={},{}
+    for id,party in pairs(combat.state().helpers or {}) do
+      parties[#parties+1]=party
+      for i,n in ipairs(w.nests) do if party.nest==n then by[i]=(by[i] or 0)+#party.group.members end end
+    end
+    table.sort(parties,function(a,b) return a.id<b.id end)
+    return by,parties
+  end
+  -- The nest is hit every 60 ticks from the first tick to the last.
+  function w.fight(from,to,nest)
+    for tick=from,to,60 do w.hit(tick,nest) end
   end
   return w
 end
 local function sent(count,nest,units,from,label)
   assert(count==units and nest==from,label..': '..tostring(count)..' units of nest '..tostring(nest))
 end
+local function equal(v,want,label) assert(v==want,label..': expected '..tostring(want)..', got '..tostring(v)) end
+local function funnel(key) return (storage.fed_funnel or {})[key] or 0 end
+local function total(by) local n=0 for _,units in pairs(by) do n=n+units end return n end
 
 -- The first hit is answered by all units but the one that stays, at once.
-do
-  local w=scene{{0,6}}
+for _,difficulty in ipairs{'medium','hard','nightmare'} do
+  local w=scene({{0,6}},difficulty)
   assert(w.decide(600)==nil,'units left without an attack')
   assert(w.hit(615))
   local count,nest=w.decide(630)
-  sent(count,nest,5,1,'the defense is not every unit the nest can spare')
+  sent(count,nest,5,1,difficulty..': the defense is not every unit the nest can spare')
   assert(not combat.has_alarm(630),'an answered attack still counts as one')
   assert(w.decide(690)==nil,'one attack was answered twice')
   assert(storage.fed_campaign_orders[1].selected=='defend:'..w.nests[1].unit_number..':'..w.attacker.unit_number,
     'the defense is not recorded')
   assert(combat.state().raid_reviews[1].emergency_defense==1,'the defense is not counted')
+  combat.update(705,w.rules)
+  assert(table_size(combat.state().operations)==1,difficulty..': the defense ended in its first update')
 end
-print('PASS the nest sends every unit it can spare at once')
+print('PASS on Medium and above the nest sends every unit it can spare at once')
 
--- The bank, the unit limit and the front gate bound the defense.
+-- The unit limit, the front gate and the pace of the fronts bound the defense; the bank
+-- does not, and is not touched (H4).
 do
   local w=scene{{0,12}}
-  storage.fed_director.credits=3
+  local state=storage.fed_director
+  state.credits=0
   w.hit(615)
-  sent((w.decide(630)),1,3,1,'a defense cost more than the bank holds')
+  local count,_,id,offer=w.decide(630)
+  equal(count,11,'a defense waited for credits')
+  assert(offer.front_gate=='no_credits' and not offer.building_open,'without credits a front opened for others')
+  assert(budget.book_defense(state,id,count,630,offer.defense),'the ledger refused the defense')
+  equal(state.credits,0,'the bank after a defense without credits')
+  assert(state.booked[id]==11 and state.next_wave==930 and state.operations==1,'the defense is no front')
+  assert(not budget.book_defense(state,id,count,930,offer.defense),'a defense was booked twice')
+  local _,gate=budget.offer(state,w.rules,690,1,true,2)
+  equal(gate,'no_credits','the gate beside a defense')
+
+  -- Three attacks in a row leave the bank as it was.
+  w=scene({{0,12},{300,12},{600,12}},'nightmare')
+  state=storage.fed_director
+  for i=1,3 do
+    local at=w.f.entity('character','character',300*(i-1)+8,0,w.f.player)
+    local tick=630+300*(i-1)
+    w.attacker=at
+    w.hit(tick-15,w.nests[i],at)
+    local n,_,party,o=w.decide(tick)
+    assert(n==11 and budget.book_defense(state,party,n,tick,o.defense),'attack '..i..' was not answered')
+    equal(state.credits,40,'the bank after attack '..i)
+  end
+  equal(budget.active_units(state),33,'the units of the defenses')
+
+  w=scene{{0,12}}
+  w.rules.active_limit=4
+  w.hit(615)
+  sent((w.decide(630)),1,4,1,'a defense went over the unit limit')
   w=scene{{0,12}}
   storage.fed_director.recon_credits=2
   w.hit(615)
   assert(w.decide(630,9)==nil,'a defense left although the fronts are full')
   sent((w.decide(690)),1,11,1,'an attack that met a full front was forgotten')
-end
-print('PASS the limits of the fronts bound a defense')
-
--- Below Hard the units of the nest fight on their own (the reserve of the difficulty).
-do
-  local w=scene({{0,12}},'medium')
+  w=scene{{0,12}}
+  storage.fed_director.next_wave=700
   w.hit(615)
-  assert(w.decide(630)==nil and w.f.count()==0,'units were called on Medium')
+  assert(w.decide(630)==nil,'a defense did not keep the pace of the fronts')
+  sent((w.decide(720)),1,11,1,'the defense did not leave once the pace allowed it')
 end
-print('PASS a defense is sent on Hard and above')
+print('PASS the fronts bound a defense and it costs no credit')
 
--- Relief: after the second hit, from the nearest nest that sees the attacker, above
--- its garrison of three and the guards of its colonies.
+-- On Easy the units of the nest fight on their own, and nobody helps.
 do
-  local w=scene{{0,1},{30,14},{-20,14},{25,14}}
-  w.hit(615)
-  assert(w.decide(630)==nil,'a single hit called a neighbor')
-  w.hit(645)
-  local count,nest=w.decide(690)
-  sent(count,nest,6,3,'the relief is not six units of the nearest nest')
-  w=scene{{0,1},{20,9}}
+  local w=scene({{0,12},{20,12}},'easy')
+  w.fight(615,855)
+  assert(w.decide(870)==nil and w.f.count()==0,'units were called on Easy')
+  w.help(870)
+  assert(w.f.count()==0 and funnel('help_calls')==0,'a nest called for help on Easy')
+  help.update(1800,w.rules,false)
+  assert(next(combat.state().fights)==nil,'a fight on Easy was never forgotten')
+  assert(not budget.defends('easy') and budget.defends('medium') and budget.defends('nightmare'))
+end
+print('PASS on Easy nobody is sent')
+
+-- What else hangs on the reserve of a difficulty stays as it was on Medium.
+do
+  local medium,hard=budget.rules{difficulty='medium'},budget.rules{difficulty='hard'}
+  assert(medium.reserve==false and hard.reserve==true and medium.front_limit==1 and medium.help and hard.help)
+  local state=budget.new(0,medium)
+  assert(budget.offer(state,medium,600,0,false).building_open,'the only front of Medium closed to building')
+end
+print('PASS the defense on Medium leaves the reserve rules alone')
+
+-- Help: once the fight has gone on for 120 ticks, from the nearest nests above a garrison of
+-- three and the guards of their colonies. A donor need not see the attacker.
+do
+  local w=scene{{0,1},{40,9},{-50,9},{62,9}}
+  w.hit(615) w.hit(660) w.hit(720)
+  assert(next((w.help(720)))==nil,'a fight of 105 ticks called for help')
+  w.hit(735)
+  local by,parties=w.help(750)
+  assert(by[2]==6 and by[4]==6 and by[3]==4 and total(by)==16,'the cap of Hard is not 16 units, nearest first')
+  assert(storage.fed_director.credits==40 and next(storage.fed_director.booked)==nil,'helpers were booked')
+  local party=parties[1]
+  local c=party.group.command
+  assert(c.type==defines.command.attack_area and c.radius==24 and c.distraction==defines.distraction.by_enemy
+    and c.destination.x==8 and c.destination.y==0,'the helpers do not attack around the fight')
+  assert(funnel('help_calls')==1 and funnel('help_donors')==3 and funnel('helpers_sent')==16,'the help is not counted')
+  for id in pairs(party.recruits) do assert(recruitment.pledged(id)==party,'a helper is not pledged to its party') end
+  -- The call is spent: nobody else goes for 1,800 ticks.
+  w.fight(760,2500)
+  equal(total((w.help(2549))),16,'the units of one call')
+end
+print('PASS a lasting fight calls the nests around, nearest first, within the cap')
+
+do
+  local w=scene{{0,1},{20,9}}
   guards[w.nests[2]]=2
-  w.hit(615) w.hit(630)
-  count,nest=w.decide(690)
-  sent(count,nest,4,2,'the relief took the garrison')
+  w.fight(615,735)
+  equal(total((w.help(750))),4,'the help took the garrison')
   w=scene{{0,1},{20,3}}
-  w.hit(615) w.hit(630)
-  assert(w.decide(690)==nil,'the relief left three units or fewer at home')
-  assert(combat.has_alarm(690),'an attack nobody could answer was forgotten')
-  -- Its units stand between the two and do see it.
-  w=scene{{0,1},{46,9}}
-  for _,u in ipairs(w.units[2]) do u.position={x=30,y=0} end
-  w.hit(615) w.hit(630)
-  assert(w.decide(690)==nil,'a neighbor met an attacker it does not see')
-  w=scene{{0,1},{-10,9},{20,9}}
-  w.attacker.position={x=30,y=0}
-  w.hit(615) w.hit(630)
-  count,nest=w.decide(690)
-  sent(count,nest,6,3,'a nearer neighbor that does not see the attacker kept the relief at home')
+  w.fight(615,735)
+  equal(total((w.help(750))),0,'the help left three units or fewer at home')
+  equal(funnel('help_donors'),0,'a nest without a spare unit is a donor')
+  -- It is asked again after 300 ticks, not before.
+  for _=1,4 do w.f.guard(w.nests[2],'small-biter') end
+  w.fight(795,1035)
+  equal(total((w.help(1049))),0,'an empty nest was asked again at once')
+  equal(total((w.help(1050))),4,'an empty nest was never asked again')
   w=scene{{0,1},{20,9}}
   w.nests[2].active=false
-  w.hit(615) w.hit(630)
-  assert(w.decide(690)==nil,'an inactive nest sent relief')
+  w.fight(615,735)
+  equal(total((w.help(750))),0,'an inactive nest sent help')
+  -- The garrison of Medium is two.
+  w=scene({{0,1},{20,9}},'medium')
+  w.fight(615,735)
+  equal(total((w.help(750))),7,'the help of a nest on Medium')
 end
-print('PASS the nearest nest that sees the attacker sends its surplus once it hit twice')
+print('PASS a donor keeps its garrison')
+
+-- The donors per call, and those of one decision: at most eight nests are looked at.
+do
+  local w=scene({{0,1},{10,4},{12,4},{14,4}},'medium')
+  w.fight(615,735)
+  local by=w.help(750)
+  assert(by[2]==2 and by[3]==2 and not by[4],'Medium called more than two donors')
+  local nests={{0,1}}
+  for i=1,10 do nests[#nests+1]={10+i,i==10 and 9 or 2} end
+  w=scene(nests)
+  w.fight(615,735)
+  equal(total((w.help(750))),0,'more than eight nests were looked at in one decision')
+  w.hit(795)
+  equal(w.help(810)[11],6,'the ninth nest was not asked in the next decision')
+end
+print('PASS a call has its number of donors, a decision its number of looks')
+
+-- The bases within the radius of the difficulty, measured between their anchors.
+do
+  local function helped(difficulty,x)
+    local w=scene({{0,1},{x,9}},difficulty)
+    assert(bases.of(combat.state(),w.nests[1])~=bases.of(combat.state(),w.nests[2]),'the scene has one base')
+    w.fight(615,735)
+    return total((w.help(750)))>0
+  end
+  assert(not helped('medium',40),'another base helped on Medium')
+  assert(helped('hard',96) and not helped('hard',97),'the help radius of Hard is not 96')
+  assert(helped('nightmare',160) and not helped('nightmare',161),'the help radius of Nightmare is not 160')
+  local w=scene({{0,1},{100,20},{130,20}},'nightmare')
+  w.fight(615,735)
+  local by=w.help(750)
+  assert(by[2]==17 and by[3]==15,'the cap of Nightmare is not 32 units')
+end
+print('PASS help comes from as far as the difficulty says')
+
+-- A donor answers once in 1,800 ticks, whoever calls, and not while it was hit itself within
+-- 900 ticks.
+do
+  local w=scene{{0,1},{40,20},{80,1}}
+  w.fight(615,735)
+  equal(w.help(750)[2],16,'the help of one donor')
+  for _,party in pairs(combat.state().helpers) do party.group.destroy() end
+  combat.state().helpers={}
+  local second=w.f.entity('character','character',84,0,w.f.player)
+  for tick=1000,1120,60 do w.hit(tick,w.nests[3],second) end
+  equal(total((w.help(1140))),0,'a donor answered two calls within 1,800 ticks')
+  for tick=2400,2530,60 do w.hit(tick,w.nests[3],second) end
+  equal(total((w.help(2549))),0,'a donor answered again before 1,800 ticks')
+  w.hit(2530,w.nests[3],second)
+  equal(w.help(2550)[2],16,'a donor did not answer after 1,800 ticks')
+
+  w=scene{{0,1},{40,9},{70,9}}
+  local other=w.f.entity('character','character',44,0,w.f.player)
+  w.hit(600,w.nests[2],other)
+  w.fight(1300,1480)
+  local by=w.help(1500)
+  assert(not by[2] and by[3]==6,'a nest that was hit 900 ticks before gave its units away')
+  for tick=1520,1700,60 do w.hit(tick) end
+  equal(w.help(1801)[2],6,'a nest helped nobody long after it was hit')
+end
+print('PASS a donor rests after its help and after its own alarm')
+
+-- A shot in passing, two shots far apart and an attack that is over call nobody; a fight
+-- that moves from nest to nest of a base does.
+do
+  local w=scene{{0,1},{20,9}}
+  w.fight(615,675)
+  assert(total((w.help(690)))==0 and total((w.help(750)))==0,'a shot in passing called for help')
+  w.hit(1276)
+  equal(total((w.help(1290))),0,'two shots 601 ticks apart are one fight')
+  w=scene{{0,1},{20,9}}
+  w.fight(615,735)
+  equal(total((w.help(856))),0,'a fight that is over called for help')
+  equal(funnel('help_calls'),0,'a call nobody made was counted')
+  w=scene{{0,1},{10,1},{20,9}}
+  w.hit(615)
+  w.f.bury(w.nests[1])
+  w.hit(740,w.nests[2])
+  equal(w.help(750)[3],6,'a base that loses nest after nest called nobody')
+end
+print('PASS only a fight that lasts calls for help')
+
+-- No feeding: nobody goes where half as many as would come have died lately, as any base
+-- around knows.
+do
+  for dead,expected in pairs{[3]=0,[2.9]=6} do
+    local w=scene{{0,1},{40,9}}
+    local s=combat.state()
+    deaths.record(s,bases.of(s,w.nests[2]).id,'nauvis/0,0',nil,dead,735)
+    w.fight(615,735)
+    equal(total((w.help(735))),expected,dead..' dead before six came')
+    equal(funnel('help_refused'),expected==0 and 1 or 0,'refused calls after '..dead..' dead')
+  end
+  local w=scene{{0,1},{40,9}}
+  local s=combat.state()
+  deaths.record(s,1,'nauvis/0,0',nil,8,735)
+  w.fight(615,735)
+  local scan=recruitment.capacity
+  recruitment.capacity=function() error('a nest was looked at for a call that is refused anyway') end
+  equal(total((w.help(735))),0,'units went where eight had died')
+  recruitment.capacity=scan
+end
+print('PASS nobody is sent to a killing ground')
+
+-- A party: it attacks again while the fight goes on, follows it to another nest, walks home
+-- once it is over and is dissolved there.
+local function party_of(nests,difficulty)
+  local w=scene(nests or {{0,1},{40,9}},difficulty)
+  w.fight(615,735)
+  local _,parties=w.help(750)
+  w.s,w.party=combat.state(),parties[1]
+  w.group=w.party.group
+  function w.complete(result,tick)
+    w.group.command=nil
+    retry.on_completed{unit_number=w.party.id,result=defines.behavior_result[result],tick=tick}
+  end
+  return w
+end
+do
+  local w=party_of()
+  equal(#w.group.members,6,'the party')
+  w.complete('success',800)
+  help.tend(810)
+  assert(w.group.command.type==defines.command.attack_area and w.party.phase=='help','the party stopped in the middle of a fight')
+  local second=w.f.entity('unit-spawner','biter-spawner',0,30,w.f.enemy)
+  combat.on_spawned{spawner=second}
+  w.hit(1000,second)
+  w.complete('success',1010)
+  help.tend(1020)
+  assert(w.group.command.destination.y>15,'the party did not follow the fight')
+  help.tend(1600)
+  equal(w.party.phase,'help','the party left before the fight was over')
+  -- A party that is shot at stays, whether a nest is hit or not.
+  combat.battle_damage{entity=w.group.members[1],cause=w.attacker,tick=1590}
+  help.tend(1605)
+  equal(w.party.phase,'help','a party in a fight turned home')
+  help.tend(1711)
+  local c=w.group.command
+  assert(w.party.phase=='home' and c.type==defines.command.go_to_location and math.abs(c.destination.x-40)<=12
+    and c.distraction==defines.distraction.by_damage,'the party did not walk home')
+  local members={}
+  for i,u in ipairs(w.group.members) do members[i]=u end
+  w.complete('success',2000)
+  help.tend(2010)
+  assert(next(w.s.helpers)==nil and not w.group.valid,'the party was not dissolved at home')
+  for _,u in ipairs(members) do
+    assert(not recruitment.pledged(u.unit_number) and recruitment.eligible(u,w.nests[2]),'a helper is no free unit again')
+    assert(u.commandable.command.type~=defines.command.stop,'a helper was left standing')
+  end
+  equal(deaths.count(w.s,1,'nauvis/0,0',2010),0,'deaths nobody died')
+end
+print('PASS helpers stay for the fight, walk home and are free units again')
+
+-- The deadline ends the help while the fight goes on; a walk that fails for good, a dead
+-- nest, a lost group and a peaceful map dissolve the party.
+do
+  local w=party_of()
+  local stop=w.party.deadline
+  assert(stop>750+1800 and stop<750+1800+1400,'the deadline of a walk of 32 tiles: '..stop)
+  w.hit(stop-60)
+  help.tend(stop-15)
+  equal(w.party.phase,'help','the party left before its deadline')
+  help.tend(stop)
+  equal(w.party.phase,'home','the party outlived its deadline')
+  help.tend(w.party.deadline)
+  assert(next(w.s.helpers)==nil and not w.group.valid,'a walk home without end')
+
+  w=party_of()
+  for i=1,3 do
+    w.complete('fail',800+100*i)
+    help.tend(870+100*i)
+  end
+  equal(w.party.phase,'home','a party that cannot get to the fight did not turn home')
+  equal(storage.fed_funnel.by_kind.command_failures.help,3,'the failures of helpers')
+
+  w=party_of()
+  w.nests[2].valid=false
+  help.tend(1500)
+  assert(next(w.s.helpers)==nil and not w.group.valid,'a party without a home was not dissolved')
+
+  w=party_of()
+  local first=w.group.members[1]
+  w.group.destroy()
+  help.tend(765)
+  assert(next(w.s.helpers)==nil and not recruitment.pledged(first.unit_number),'units stayed pledged to a lost group')
+
+  w=party_of()
+  w.f.map.peaceful_mode=true
+  help.tend(765)
+  assert(next(w.s.helpers)==nil and not w.group.valid,'helpers fought on a peaceful map')
+
+  w=party_of()
+  help.suspend()
+  assert(next(w.s.helpers)==nil and not w.group.valid,'helpers outlived the Director')
+end
+print('PASS every party of helpers ends')
+
+-- The attacked base learns whom its helpers lost, once.
+do
+  local w=party_of()
+  for i=1,3 do
+    combat.death(w.group.members[1])
+    table.remove(w.group.members,1)
+  end
+  equal(w.party.deaths,3,'the dead of the party')
+  help.tend(1336)
+  equal(w.party.phase,'home','the party after the fight')
+  equal(deaths.count(w.s,1,'nauvis/0,0',1336),3,'the dead the base learns of')
+  combat.death(w.group.members[1])
+  w.complete('success',1500)
+  help.tend(1500)
+  equal(deaths.count(w.s,1,'nauvis/0,0',1336),3,'the dead were filed twice')
+  -- All dead: the group is gone with them.
+  w=party_of()
+  for _,u in ipairs(w.group.members) do combat.death(u) end
+  w.group.members={}
+  help.tend(765)
+  equal(deaths.count(w.s,1,'nauvis/0,0',765),6,'a party that died to the last was not filed')
+  assert(next(w.s.helpers)==nil)
+end
+print('PASS the base learns what its helpers lost')
+
+-- The attacker may be gone by the time anybody looks: a vehicle that is mined, a turret that
+-- dies. A hit without a cause or from one without a number is no alarm.
+do
+  local w=scene{{0,1},{20,9}}
+  w.fight(615,735)
+  w.f.bury(w.attacker)
+  assert(w.decide(750)==nil and not combat.has_alarm(750),'a dead attacker is an alarm')
+  equal(total((w.help(750))),6,'the nests around read the dead attacker')
+  assert(combat.on_damage{entity=w.nests[1],final_damage_amount=5,tick=760}==false,'a hit without a cause')
+  local shell=w.f.entity('character','character',8,0,w.f.player)
+  shell.unit_number=nil
+  assert(combat.on_damage{entity=w.nests[1],cause=shell,final_damage_amount=5,tick=760}==false,'a cause without a number')
+end
+print('PASS an attacker that is gone changes nothing for the helpers')
+
+-- Two bases attacked in one tick are both answered, and the order in which the hits came
+-- does not matter.
+do
+  local function play(first,second)
+    local w=scene({{0,1},{300,1},{20,9},{320,9}})
+    local far=w.f.entity('character','character',308,0,w.f.player)
+    local who={w.attacker,far}
+    for tick=615,735,60 do
+      w.hit(tick,w.nests[first],who[first])
+      w.hit(tick,w.nests[second],who[second])
+    end
+    local by,parties=w.help(750)
+    assert(by[3]==6 and by[4]==6,'not both attacks were answered')
+    local ids={}
+    for i,party in ipairs(parties) do ids[i]=party.id..':'..party.nest.unit_number..':'..party.base end
+    return table.concat(ids,' ')
+  end
+  equal(play(1,2),play(2,1),'the parties depend on the order of the hits')
+end
+print('PASS attacks on two bases in one tick are both answered')
 
 -- An attacker gone out of sight, and an alarm older than 360 ticks, are answered by nobody.
 do
@@ -142,17 +489,56 @@ do
 end
 print('PASS a passed alarm is answered by nobody')
 
--- Two nests under fire in the same window keep their hits apart, and hits more than
--- 360 ticks apart are no series.
+-- Fire from beyond the sight of the nest: the base learns where the gun stands, as a card its
+-- next wave takes by the usual order, once in 600 ticks. Nothing else files one.
 do
-  local w=scene{{0,1},{20,1},{-20,9}}
-  w.hit(615) w.hit(620,w.nests[2])
-  assert(w.decide(630)==nil,'the hits on two nests were added up')
-  w.hit(650)
-  local count,nest=w.decide(690)
-  sent(count,nest,6,3,'the second hit on the first nest called no neighbor')
-  w=scene{{0,1},{-20,9}}
-  w.hit(615) w.hit(1000)
-  assert(w.decide(1050)==nil,'a hit long past counted with the new one')
+  local targets=require('campaign.wave_targets')
+  local w=scene({{0,1},{20,1}},'medium')
+  local s=combat.state()
+  local base=bases.of(s,w.nests[1])
+  local function gun(kind,x)
+    local e=w.f.entity(kind,kind,x,0,w.f.player)
+    e.force.index=1
+    return e
+  end
+  local function shell(cause,tick,nest)
+    local event={entity=nest or w.nests[1],cause=cause,final_damage_amount=50,tick=tick}
+    assert(combat.on_damage(event)==false,'a shot from out of sight is an alarm')
+    intel.shelled(s,event)
+  end
+  local first=gun('artillery-turret',200)
+  shell(nil,600)
+  shell(gun('character',50),600)
+  shell(gun('spider-vehicle',50),600)
+  equal(#base.book.cards,0,'a shooter that is no building, or an unknown one, is a card')
+  shell(first,600)
+  shell(gun('artillery-turret',230),600,w.nests[2])
+  shell(gun('artillery-wagon',260),1199)
+  equal(#base.book.cards,1,'the cards of one base within 600 ticks')
+  local card=base.book.cards[1]
+  assert(card.id==first.unit_number and card.position.x==200 and card.purpose_rank==5 and card.seen==600 and card.delivered==600,
+    'the card of the gun')
+  for _,v in pairs(card) do assert(type(v)~='table' or not v.valid,'a card keeps an entity') end
+  shell(gun('artillery-wagon',260),1200)
+  equal(#base.book.cards,2,'a wagon is no card')
+  local target=targets.candidates(s,base.id,1200,8)[1]
+  assert(target and target.card.purpose_rank==5,'the next wave does not know the gun')
+  -- A gun within sight is an alarm, and no card; one that is gone or stands with the enemy is nothing.
+  intel.shelled(s,{entity=w.nests[1],cause=gun('ammo-turret',30),final_damage_amount=5,tick=3000})
+  local gone=gun('artillery-turret',300)
+  gone.valid=false
+  intel.shelled(s,{entity=w.nests[1],cause=gone,final_damage_amount=5,tick=3000})
+  local own=gun('turret',300)
+  own.force=w.f.enemy
+  intel.shelled(s,{entity=w.nests[1],cause=own,final_damage_amount=5,tick=3000})
+  equal(#base.book.cards,2,'a shooter in sight, gone or of the nest\'s own side is a card')
+  -- A book full of scouted cards has room for it: the base was told by a shell.
+  for i=1,12 do
+    base.book.cards[i]={id=-i,name='lab',kind='lab',position={x=-300-40*i,y=0},seen=3000,risk=2,purpose_rank=3,guns=0}
+  end
+  shell(first,3000)
+  local kept
+  for _,c in ipairs(base.book.cards) do kept=kept or c.id==first.unit_number end
+  assert(kept,'the gun fell out of a full book')
 end
-print('PASS the hits of an attack are counted per nest and window')
+print('PASS a base learns where fire from out of sight comes from')
