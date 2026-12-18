@@ -87,6 +87,7 @@ f.placed=function() return visible end
 local waves=require('campaign.waves')
 local order=require('campaign.target_order')
 local exposure=require('field.walk_exposure')
+local orders=require('campaign.wave_orders')
 local engagements=require('field.engagements')
 local bases=require('field.bases')
 local s=engagements.state()
@@ -392,8 +393,9 @@ do
     assert(c.cost==c.estimate.time_under_fire,'the cost is not the time under fire')
     if i>1 then assert(list[i-1].cost<=c.cost,'the corridors are not sorted by suppression cost') end
   end
-  assert(table.concat(kinds,',')=='around,left,right,weak,direct','the corridors are '..table.concat(kinds,','))
-  local direct,weak=list[5],list[4]
+  -- Nobody saw that the way round them is open: the breach keeps its rank before it.
+  assert(table.concat(kinds,',')=='left,right,weak,direct','the corridors are '..table.concat(kinds,','))
+  local direct,weak=list[4],list[3]
   assert(ids(list[1].set)=='991' and ids(list[2].set)=='991','the set of a way beside the line is not the one turret covering it')
   assert(#direct.set==2,'the direct set is not the two turrets covering it')
   assert(direct.protection[991]==6 and direct.protection[992]==0,'the objective is not worth twice its rank')
@@ -405,7 +407,7 @@ do
   assert(order.corridors(s,wave,500)==list,'the corridors were worked out again with the same seen turrets')
   book.defenses[#book.defenses+1]=gun(993,-300,-300)
   local again=order.corridors(s,wave,510)
-  assert(again~=list and #again==5,'a newly seen turret did not re-plan')
+  assert(again~=list and #again==4,'a newly seen turret did not re-plan')
   book.defenses[#book.defenses+1]=gun(994,-300,300)
   assert(order.corridors(s,wave,629)==again,'a second new turret re-planned within 120 ticks')
   local third=order.corridors(s,wave,630)
@@ -686,15 +688,70 @@ do
 end
 print('PASS a filed gap beside the way is gone through from a place before it')
 
--- A weak point under fire does not hold back a way round that is not.
+-- A weak point under fire does not hold back a way round that is not, where a scout saw that
+-- way open: it filed the end of the line it leads round. Without that, with the end of
+-- another line or one that looks the other way the weak point keeps its rank: a closed wall
+-- without turrets may stand there, and the base holds no walls. So it is for the place the
+-- wave stages at.
 do
   local goal={x=400,y=0}
   local card=panel(9,goal.x,goal.y)
   card.weak_point={id='300,0',position={x=300,y=0},seen=0}
-  local by,kinds,chosen=ways({card},wall(-200,72),goal)({{id='300,0',position={x=300,y=0},span=8,seen=0}})
-  assert(by.weak and by.weak.exposure>0 and by.around and chosen.corridor==by.around,'the wave goes into the line: '..kinds)
+  local plans=ways({card},wall(-200,72),goal)
+  local function filed(x,y,heading)
+    book.line_ends=x and {{id=x..','..y,position={x=x,y=y},heading=heading,open=34,seen=0}}
+    local by,kinds,chosen,wave=plans({{id='300,0',position={x=300,y=0},span=8,seen=0}})
+    assert(by.weak and by.weak.exposure>0,kinds)
+    local stages=orders.approach(s,wave,100).staging.y>72
+    book.line_ends=nil
+    return by.around~=nil,chosen.corridor.kind,chosen.corridor,stages
+  end
+  local open,kind,corridor,round=filed(302,72,90)
+  assert(open and round and kind=='around' and corridor.exposure==0,'the wave goes into the line beside its open end: '..kind)
+  for _,case in ipairs{{},{302,-200,270},{302,72,270},{302,72,180},{302,-60,90}} do
+    open,kind,corridor,round=filed(case[1],case[2],case[3])
+    assert(not open and not round and kind~='around','the wave leaves the hole it knows for a way nobody saw: '..kind)
+  end
 end
-print('PASS a way round goes before a weak point under fire')
+print('PASS a way round goes before a weak point under fire only where a scout saw it open')
+
+-- A wave that stands at its goal as it plans, behind the line it walked through unknowing,
+-- strikes: no approach leads it out again, nor does a gap behind it. One that stands there
+-- under fire has a safer way neither. Before the line, or where an approach is safer, it
+-- takes that.
+do
+  local goal={x=400,y=0}
+  local card=panel(9,goal.x,goal.y)
+  local function from(x,y,defenses,weak)
+    reset({card},defenses)
+    book.weak_points=weak
+    local wave=wave_of(units(20,'small-biter',x,y),{kind='sector',card=card,goal=goal})
+    local list=order.corridors(s,wave,100)
+    local _,chosen=order.options(s,wave,100,true)
+    return list,chosen,wave
+  end
+  for _,defenses in ipairs{wall(-200,72),wall(-600,600)} do
+    local list,chosen=from(390,5,defenses)
+    assert(#list==1 and list[1].kind=='direct' and list[1].staging.x==390 and #list[1].set==0 and chosen.kind=='direct',
+      'the wave at its goal leaves it again: '..list[1].kind)
+  end
+  card.weak_point={id='300,-200',position={x=300,y=-200},seen=0}
+  local gap={{id='300,-200',position={x=300,y=-200},span=44,seen=0}}
+  local list=from(390,5,wall(-408,200,-200),gap)
+  assert(#list==1 and list[1].kind=='direct','the wave at its goal leaves it for the gap behind it')
+  assert(from(200,0,wall(-408,200,-200),gap)[1].kind=='weak','the wave before the line does not take the gap')
+  card.weak_point=nil
+  local guarded=wall(-200,72)
+  guarded[#guarded+1]=gun(77,400,5)
+  list=from(390,5,guarded)
+  assert(#list==1 and #list[1].set==1 and list[1].set[1].id==77,'the wave at its goal goes out for another way in')
+  list=from(200,0,wall(-200,72))
+  assert(list[1].kind=='around','the wave before the line has no way round')
+  -- Nearer to the goal than any staging point, but with guns before it.
+  list=from(278,0,wall(-200,72))
+  assert(list[1].kind=='around','the wave close before the line walks into it')
+end
+print('PASS a wave that stands at its goal does not walk out again')
 
 -- Of two ways under as little fire the group takes the one on which no member comes into a
 -- reach, and the direct one when they are alike.

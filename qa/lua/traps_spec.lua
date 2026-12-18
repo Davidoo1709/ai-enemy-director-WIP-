@@ -294,7 +294,7 @@ do
   reset{card(260,0)}
   book.defenses={gun(50,200,12),gun(51,260,0)}
   for i=1,2 do
-    book.breaches={hole(200,-20,10000+5000*i)}
+    book.breaches={hole(150,-20,10000+5000*i)}
     g=group(5,0,8)
     wave=gathered(g,10000+5000*i)
     move(g,wave.staging.x,wave.staging.y)

@@ -265,8 +265,8 @@ end
 -- exposed flank (ties to the left), or the way round where the group comes near fewer turrets
 -- on it, so that it need not walk along the line from one to the other; nil when none exists.
 -- A turret that only the wave's own notes hold, seen on its march, counts as well.
-function orders.approach(s,wave)
-  local c=staging.corridors(s,wave.base,wave.target.goal,roster.largest(wave),order.seen(s,wave),roster.spread(wave))
+function orders.approach(s,wave,tick)
+  local c=order.approaches(s,wave,order.seen(s,wave),tick)
   local corridor=c.direct
   if not corridor then
     corridor=c.left

@@ -94,8 +94,13 @@
 --   sorted by suppression cost: the time to kill of the set plus the walk
 --   inside reach, which is the time under fire; ties to the one on which the group comes
 --   near the reach of fewer turrets, then to direct, left, right, around, then
---   the weak points in that order. A way round that is under fire no less than a way
---   through a weak point is none: a hole the base knows keeps its rank.
+--   the weak points in that order. Beside a weak point a way round counts only where it is
+--   under less fire and leads over ground that a scout saw open, round the end of a line
+--   its base holds (book.line_ends): nobody sees the walls between the turrets, and a hole
+--   the base knows keeps its rank before a way that may end at one.
+-- * A wave that stands nearer to its goal than its approaches stage, as one does that
+--   walked in before it knew of the line, goes on from there where none of them is
+--   safer: its only approach is the straight walk.
 -- * A wave's corridors are worked out again at once for another target,
 --   or changed repair rates in its notes, and for a changed set of seen
 --   turrets at most once per 120 ticks (wave.planned); otherwise the plan
@@ -125,6 +130,7 @@ local trail=require('field.trail')
 local exposure=require('field.walk_exposure')
 local seen_turret=require('field.seen_turret')
 local deadlines=require('field.deadlines')
+local route=require('field.route')
 local traps=require('field.traps')
 local breach=require('field.breach')
 local intel=require('field.intelligence')
@@ -706,6 +712,56 @@ function order.weak_points(base,wave,target,seen,tick)
   return list
 end
 
+-- Whether the way leads round the end of a line where a scout saw the ground open: it
+-- crosses what would be the line beyond a filed end, no farther out than the scout saw and
+-- than a way keeps off a turret.
+local function seen_open(book,path,spread)
+  local off=route.margin+spread+route.cell
+  for _,e in ipairs(book.line_ends or {}) do
+    local r=math.rad(e.heading)
+    local dx,dy=math.cos(r),math.sin(r)
+    for i=1,#path-1 do
+      local ax,ay,bx,by=path[i].x-e.position.x,path[i].y-e.position.y,path[i+1].x-e.position.x,path[i+1].y-e.position.y
+      local a,b=ax*dy-ay*dx,bx*dy-by*dx
+      if (a<0)~=(b<0) then
+        local out=((ax*dx+ay*dy)*b-(bx*dx+by*dy)*a)/(b-a)
+        if out>0 and out<=e.open+off then return true end
+      end
+    end
+  end
+  return false
+end
+
+-- The approaches to the wave's target by their kind (staging.corridors), and the places of
+-- the weak points that lead to it. Beside one of those and another approach a way round
+-- nobody saw open is none.
+function order.approaches(s,wave,seen,tick)
+  local base,target,spread=bases.get(s,wave.base),wave.target,roster.spread(wave)
+  local found=staging.corridors(s,wave.base,target.goal,roster.largest(wave),seen,spread)
+  if not next(found) then return found,{} end
+  local weak=order.weak_points(base,wave,target,seen,tick)
+  if weak[1] and found.around and (found.direct or found.left or found.right) and not seen_open(base.book,found.around.path,spread) then
+    found.around=nil
+  end
+  return found,weak
+end
+
+-- The straight walk to the goal from where the wave stands, where it stands nearer to it
+-- than each of its approaches stages and none of them is safer; else nil.
+local function onward(base,wave,goal,list,seen,spread)
+  local from=point(wave.group.position)
+  local d=dist2(from,goal)
+  for _,c in ipairs(list) do
+    if dist2(c.staging,goal)<=d then return end
+  end
+  local here=staging.corridor(base,{from,from,point(goal)},seen,spread)
+  for _,c in ipairs(list) do
+    if staging.safer(c,here) then return end
+  end
+  here.kind='direct'
+  return here
+end
+
 -- The corridor through the weak point from its own staging point before it, else from the
 -- nearest one of the approaches (ties in their order).
 local function through(s,list,base,p,goal,unit_name,seen,spread)
@@ -752,7 +808,7 @@ local function plan(s,wave,tick)
   local view=view_of(s,wave,tick)
   local seen=view.seen
   local name,spread=roster.largest(wave),roster.spread(wave)
-  local found=staging.corridors(s,wave.base,target.goal,name,seen,spread)
+  local found,points=order.approaches(s,wave,seen,tick)
   local list,weak={},{}
   for _,kind in ipairs{'direct','left','right','around'} do
     local c=found[kind]
@@ -761,15 +817,17 @@ local function plan(s,wave,tick)
       list[#list+1]=c
     end
   end
-  if list[1] then
-    for i,p in ipairs(order.weak_points(base,wave,target,seen,tick)) do
-      weak[i]=through(s,list,base,p,target.goal,name,seen,spread)
+  local here=list[1] and onward(base,wave,target.goal,list,seen,spread)
+  for _,p in ipairs(points) do
+    if not here or dist2(p,target.goal)<dist2(here.staging,target.goal) then
+      weak[#weak+1]=through(s,list,base,p,target.goal,name,seen,spread)
     end
   end
   for _,c in ipairs(weak) do
     -- The way round, the last approach, beside another one.
     if list[2] and list[#list]==found.around and c.exposure<=found.around.exposure then list[#list]=nil end
   end
+  if here then list={here} end
   for _,c in ipairs(weak) do list[#list+1]=c end
   local protection=order.protection(seen,view.cards,list,target.card)
   local rows={}

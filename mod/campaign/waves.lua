@@ -569,7 +569,7 @@ local function own_staging(wave,target,tick)
   local function try(t)
     if t.card then taken[t.card.id]=true end
     tried,wave.target=tried+1,t
-    local corridor=orders.approach(storage.fed_combat,wave)
+    local corridor=orders.approach(storage.fed_combat,wave,tick)
     return corridor and corridor.staging
   end
   local point=try(target)
