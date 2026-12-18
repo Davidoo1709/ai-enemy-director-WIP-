@@ -184,7 +184,7 @@ end
 
 -- Operations: a defense that exhausts its re-issues ends with path_failed.
 do
-  local rules={reserve=true,alternate_route=false,difficulty='medium',front_limit=1}
+  local rules={reserve=true,help={},alternate_route=false,difficulty='medium',front_limit=1}
   local factory=f.entity('assembling-machine','assembling-machine-2',10,0,f.player)
   local member=f.guard(nest,'medium-biter')
   local g=f.map.create_unit_group{position=member.position,force=f.enemy}

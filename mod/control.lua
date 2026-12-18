@@ -9,6 +9,7 @@ local player_notice = require("interface.player_notice")
 local budget = require("campaign.wave_budget")
 local brood = require("campaign.brood")
 local planner = require("campaign.operation_planner")
+local nest_help = require("campaign.nest_help")
 local cycle = require("campaign.wave_cycle")
 local waves = require("campaign.waves")
 local wave_log = require("campaign.wave_log")
@@ -164,6 +165,7 @@ script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
     waves.switch(map_rules.get())
     brood.suspend()
     missions.suspend(storage.fed_combat,game.tick)
+    nest_help.suspend()
     colonies.suspend()
     engagements.suspend()
     budget.release_missing(storage.fed_director, {})
@@ -211,9 +213,9 @@ script.on_event(defines.events.on_entity_damaged, function(event)
     colonies.on_damage(event)
   end
   if event.entity.type == "unit-spawner" then
-    if engagements.on_damage(event) and not o.reference then
-      intelligence.alarm(engagements.state(),event.entity,event.tick,o)
-    end
+    if engagements.on_damage(event) then
+      if not o.reference then intelligence.alarm(engagements.state(),event.entity,event.tick,o) end
+    elseif not o.reference and budget.defends(o.difficulty) then intelligence.shelled(engagements.state(),event) end
   else
     if event.entity.type=='unit' then
       missions.wounded(s,event.entity)
@@ -335,6 +337,7 @@ local function update(event)
   -- Ready Director clutches leave their nests after the brood's work.
   if commanding and phase==0 then cycle.update(engagements.state(),event.tick,wave_rules) end
   local live,live_recon = engagements.update(event.tick, rules),{}
+  nest_help.tend(event.tick)
   if rules.model_missions then
     local s=engagements.state()
     for id in pairs(missions.update(s,event.tick,rules)) do
@@ -384,12 +387,13 @@ local function update(event)
   end
   budget.release_missing(state, live, live_recon)
   if phase~=2 then return end
+  nest_help.update(event.tick,rules,commanding)
   local offer, gate = budget.offer(state, rules, event.tick, table_size(live), engagements.has_alarm(event.tick),
     table_size(live_recon), brood.scout_reserve(rules,planner.scout_nursery(event.tick)))
   local id,count,class
   if options.reference then
     -- Reference play has no reconnaissance. It only defends its nests.
-    if offer and not offer.front_gate then id,count=planner.try_operation(offer,event.tick) class="front" end
+    if offer and offer.defense then id,count=planner.try_operation(offer.defense,event.tick) class="defense" end
   else
     id,count,class=planner.launch(offer,event.tick,gate)
   end
@@ -401,8 +405,10 @@ local function update(event)
     if booked then missions.booked(engagements.state(),id) else missions.refused(engagements.state(),id,event.tick) end
   else
     -- A front the ledger refuses after launch keeps running; the refusal is counted.
-    booked=budget.book(state,id,count,event.tick,offer)
-    if not booked then funnel.count("bookings_refused",1,class) end
+    -- The defense of a nest is free of credits.
+    if class=="defense" then booked=budget.book_defense(state,id,count,event.tick,offer.defense)
+    else booked=budget.book(state,id,count,event.tick,offer) end
+    if not booked then funnel.count("bookings_refused",1,"front") end
   end
   if booked and not options.reference then session.booked(id,count,event.tick) end
 end

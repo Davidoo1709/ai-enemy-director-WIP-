@@ -138,6 +138,30 @@ function bases.links(s,base,radius)
   return links
 end
 
+-- The bases whose anchor lies within the radius of this base's anchor, itself included,
+-- nearest first (ties to the lower id).
+function bases.near(s,base,radius)
+  local p=base.anchor
+  local cx,cy=cell_of(p)
+  local reach=math.ceil(radius/CELL)
+  local rows={}
+  for dy=-reach,reach do
+    for dx=-reach,reach do
+      for _,id in ipairs(s.base_cells and s.base_cells[cell_key(base.surface,cx+dx,cy+dy)] or {}) do
+        local d=distance(s.bases[id].anchor,p)
+        if d<=radius^2 then rows[#rows+1]={base=s.bases[id],id=id,d=d} end
+      end
+    end
+  end
+  table.sort(rows,function(a,b)
+    if a.d~=b.d then return a.d<b.d end
+    return a.id<b.id
+  end)
+  local list={}
+  for i,row in ipairs(rows) do list[i]=row.base end
+  return list
+end
+
 local function new_book() return {cards={},defenses={},visits={},radars={}} end
 
 function bases.assign(s,entry)

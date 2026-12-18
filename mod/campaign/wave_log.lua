@@ -144,15 +144,38 @@ function log.sent(wave,target,candidates,corridors,option,tick)
   local corridor=option and option.corridor
   push(ring('fed_wave_log'),{id=wave.id,base=wave.base,tick=tick,slots=wave.slots,units=units_of(wave),
     target=target_row(target),candidates=candidate_rows(candidates or {},target),corridors=corridor_rows(corridors or {}),
-    plan=option and (option.kind or corridor) and plan_row(wave,option) or nil,route=route_row(corridor and corridor.route)},WAVES)
+    plan=option and (option.kind or corridor) and plan_row(wave,option) or nil,route=route_row(corridor and corridor.route),
+    events=wave.early},WAVES)
+  wave.early=nil
 end
 
--- A turn of the wave's way: what it was and where, with a number the caller wants shown.
+-- A turn of the wave's way: what it was and where, with a number the caller wants shown. A
+-- wave that has not been sent has no row yet: it carries its events (wave.early) until then.
 function log.event(wave,what,at,n,tick)
   local row=find(wave.id)
-  if not row then return end
-  row.events=row.events or {}
-  push(row.events,{tick=tick,what=what,at=tile(at),n=whole(n)},EVENTS)
+  local event={tick=tick,what=what,at=tile(at),n=whole(n)}
+  if row then
+    row.events=row.events or {}
+    push(row.events,event,EVENTS)
+  elseif not wave.sent then
+    wave.early=wave.early or {}
+    push(wave.early,event,EVENTS)
+  end
+end
+
+-- A wave took another's units before either was sent: their events are one list, by tick.
+function log.join(wave,other)
+  if not other.early then return end
+  local events={}
+  for _,list in ipairs{wave.early or {},other.early} do
+    for _,event in ipairs(list) do
+      local at=#events+1
+      while at>1 and events[at-1].tick>event.tick do at=at-1 end
+      table.insert(events,at,event)
+    end
+  end
+  while #events>EVENTS do table.remove(events,1) end
+  wave.early,other.early=events,nil
 end
 
 -- Where the wave is, else where its last order sent it.

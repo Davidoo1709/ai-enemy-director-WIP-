@@ -1,10 +1,13 @@
 local director = {}
 
+-- help: the Director defends an attacked nest, and who comes to help it (campaign.nest_help):
+-- the bases whose anchors lie within radius of its base's, at most so many donor nests and
+-- units per call. Without it the units at the nest fight on their own.
 local difficulty = {
   easy =      {fronts=1, recon=1, recon_cap=4,  scouts=1, recovery=120, route=false, reserve=false},
-  medium =    {fronts=1, recon=2, recon_cap=6,  scouts=2, recovery=90,  route=true,  reserve=false},
-  hard =      {fronts=2, recon=2, recon_cap=8,  scouts=2, recovery=60,  route=true,  reserve=true},
-  nightmare = {fronts=3, recon=3, recon_cap=10, scouts=3, recovery=30,  route=true,  reserve=true}
+  medium =    {fronts=1, recon=2, recon_cap=6,  scouts=2, recovery=90,  route=true,  reserve=false, help={radius=0,   donors=2, units=8}},
+  hard =      {fronts=2, recon=2, recon_cap=8,  scouts=2, recovery=60,  route=true,  reserve=true,  help={radius=96,  donors=4, units=16}},
+  nightmare = {fronts=3, recon=3, recon_cap=10, scouts=3, recovery=30,  route=true,  reserve=true,  help={radius=160, donors=6, units=32}}
 }
 
 local contacts = require("field.contact_map")
@@ -22,6 +25,9 @@ local bases=require('field.bases')
 local colonies=require('campaign.colonies')
 director.income_period=income_period
 
+-- Whether the Director defends attacked nests on the difficulty.
+function director.defends(level) return (difficulty[level] or difficulty.medium).help~=nil end
+
 function director.rules(options)
   local tier = difficulty[options.difficulty] or difficulty.medium
   local rules = {
@@ -34,6 +40,7 @@ function director.rules(options)
     recovery_ticks = tier.recovery * 60,
     alternate_route = tier.route,
     reserve = tier.reserve,
+    help = tier.help,
     dynamic_pauses = options.dynamic_pauses
   }
   for _,option in ipairs(wave_settings) do
@@ -377,12 +384,25 @@ function director.pressure(state, tick, rules, impact)
   end
 end
 
+-- What a nest may send against an attacker (offer.defense): the rules with the number of
+-- units that may leave now, or nil. A defense is free of credits, so that nobody empties the
+-- bank by poking nests (H4); the fronts, their pace and the unit limit bound it, and while it
+-- runs it is a front like any other.
+local function defense_offer(state,rules,tick,fronts,units,size)
+  if not rules.help or fronts>=rules.front_limit or units>=rules.active_limit or tick<state.next_wave then return end
+  local defense={}
+  for key,value in pairs(rules) do defense[key]=value end
+  defense.recruit_limit=math.min(size,rules.active_limit-units)
+  return defense
+end
+
 -- Fronts and reconnaissance are offered separately. The front ledger books
 -- defense and colony jobs; Director clutches pay the main bank when they are
 -- bought (spend_brood); every attack is a commanded wave. A gated front keeps
 -- the offer alive while a recon slot and a recon credit above the reserve are
 -- free; the gate is returned with it. Front pacing, the unit limit and the
--- main bank never gate reconnaissance. The recon reserve holds credits that
+-- main bank never gate reconnaissance. With an alarm the offer also stands while a
+-- nest may be defended. The recon reserve holds credits that
 -- only a scout clutch may spend (brood.scout_reserve). Building is open while a
 -- colony job would leave one more front free: where units defend their nests (reserve)
 -- the last front is theirs, so there no colony builds with one front in all.
@@ -397,20 +417,22 @@ function director.offer(state, rules, tick, active_count, alarm, recon_active, r
   elseif units>=rules.active_limit then front_gate="animal_limit"
   elseif state.credits==0 then front_gate="no_credits"
   elseif tick<state.next_wave then front_gate="wave_cooldown"
-  elseif defense_only and not logistics and not (rules.reserve and alarm) then front_gate="recovery_or_grace" end
+  elseif defense_only and not logistics then front_gate="recovery_or_grace" end
   local free_recon=math.max(0,rules.recon_limit-math.max(recon_active or 0,recon_parties(state)))
   local reserve=recon_reserve or 0
   local recon_open=free_recon>0 and state.recon_credits>reserve
-  if front_gate and not recon_open then return nil,front_gate end
+  local size=ramp(opening_size,rules.recruit_max,state.maturity or 0)
+  local defense=defense_offer(state,rules,tick,fronts,units,size)
+  if front_gate and not recon_open and not (alarm and defense) then return nil,front_gate end
   local offer = {}
   for key, value in pairs(rules) do offer[key] = value end
   offer.defense_only = defense_only
   offer.model_missions = logistics
-  local size=ramp(opening_size,rules.recruit_max,state.maturity or 0)
   -- A party spends only the existing balance, within the bank's room and
   -- the unit limit. Recruitment must still verify the physical surplus.
   local room=math.max(0,math.min(director.cap(state,rules),rules.active_limit-units))
   offer.front_gate=front_gate
+  offer.defense=defense
   offer.building_open=not front_gate and (not rules.reserve or fronts+1<rules.front_limit)
   offer.free_recon=free_recon
   offer.recon_open=recon_open
@@ -419,18 +441,33 @@ function director.offer(state, rules, tick, active_count, alarm, recon_active, r
   return offer,front_gate
 end
 
--- The game thread creates the group and books its actual members in the same update.
-function director.book(state, id, count, tick, offer)
-  if not offer or offer.front_gate or not id or state.booked[id] or state.recon_booked[id] or type(count)~='number'
-     or count<1 or count%1~=0 or tick<state.next_wave or count>offer.recruit_limit or count>state.credits then return false end
-  local fronts,units=ledger(state)
-  if fronts>=offer.front_limit or units+count>offer.active_limit then return false end
-  state.credits = state.credits - count
+-- The ledger can take a party of that size as a front now, on the offer it left on.
+local function bookable(state,id,count,tick,offer)
+  return offer and id and not state.booked[id] and not state.recon_booked[id] and type(count)=='number'
+    and count>=1 and count%1==0 and tick>=state.next_wave and count<=offer.recruit_limit
+end
+
+-- It is a front from now on, and the next one waits its time.
+local function commit(state,id,count,tick)
   state.booked[id] = count
   state.operations = state.operations + 1
   state.spent = state.spent + count
   state.next_wave = tick + min_wave_spacing
   return true
+end
+
+-- The game thread creates the group and books its actual members in the same update.
+function director.book(state, id, count, tick, offer)
+  if not bookable(state,id,count,tick,offer) or offer.front_gate or count>state.credits then return false end
+  local fronts,units=ledger(state)
+  if fronts>=offer.front_limit or units+count>offer.active_limit then return false end
+  state.credits = state.credits - count
+  return commit(state,id,count,tick)
+end
+
+-- A defense that left on offer.defense. It costs no credit.
+function director.book_defense(state, id, count, tick, defense)
+  return bookable(state,id,count,tick,defense) and commit(state,id,count,tick) or false
 end
 
 -- Scouts are paid from recon credits above the offer's reserve, escorts from

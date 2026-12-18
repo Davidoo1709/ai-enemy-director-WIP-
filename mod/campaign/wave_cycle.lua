@@ -385,9 +385,11 @@ local function send(s,base_id,row,tick,rules)
 end
 
 -- The hit is a Director attack on a player's building: the attacker is a unit the
--- Director bought and goes with a wave.
+-- Director bought and goes with a wave, which does not just defend a nest. Else turrets set
+-- down at a nest would start the pause.
 function cycle.strikes(unit,target)
-  return roster.of(unit)~=nil and units.origin(unit)~=nil and contacts.strikes(unit,target)
+  local wave=roster.of(unit)
+  return wave~=nil and wave.phase~='defending' and units.origin(unit)~=nil and contacts.strikes(unit,target)
 end
 
 -- Every 60 ticks, after the brood hatched: a base that owes a clutch buys it when it
@@ -463,14 +465,15 @@ end
 
 -- A wave's outcome ('destroyed', 'done' or 'dissolved') is counted,
 -- and a wave with a chosen composition records its trial at that composition's
--- front, once. One that was never sent has ordered no clutch for the next cycle.
+-- front, once. One that was never sent has ordered no clutch for the next cycle. What a
+-- wave lost at a nest it defended says nothing about its composition at that front.
 function cycle.on_outcome(s,wave,outcome,tick)
   wave_log.ended(wave,outcome,tick)
   local outcomes=state().outcomes
   outcomes[outcome]=(outcomes[outcome] or 0)+1
   if not wave.sent then owe(wave.base,wave.slots,tick) end
   local front=wave.mix_front
-  if not front then return end
+  if not front or wave.phase=='defending' then return end
   local trial
   if outcome=='destroyed' then trial='failure'
   elseif outcome=='done' and destroyed_target(wave) then trial='success' end

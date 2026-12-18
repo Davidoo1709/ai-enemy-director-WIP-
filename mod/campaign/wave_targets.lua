@@ -112,7 +112,7 @@ end
 
 -- The outpost flag against the given seen turrets, which may lie outside the book.
 local function outpost(book,card,tick,turrets)
-  if not current(card,tick) then return false end
+  if card.shelled or not current(card,tick) then return false end
   local list,member=cluster(book.cards or {},card)
   for _,other in ipairs(book.cards or {}) do
     if not member[other.id] and within_gap(list,other.position) then return false end

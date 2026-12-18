@@ -99,7 +99,7 @@ end
 
 -- Every operation is a defense against an attacker within the nest's sight
 -- (spec 5.2.12); Hard and above keep the reserve that defends.
-local rules={reserve=true,alternate_route=false,difficulty='hard',front_limit=1}
+local rules={reserve=true,help={},alternate_route=false,difficulty='hard',front_limit=1}
 
 -- The window opens with the turn to attacking: a re-issue of the same attack
 -- and a switch between attack targets keep it; an attack after a walk opens
@@ -218,7 +218,7 @@ do
   bases.book(s,nest).danger={position={x=40,y=0},seen=20000,turret_seen=true}
   for _=1,6 do f.guard(sister,'small-biter') end
   local factory=f.entity('assembling-machine','assembling-machine-2',45,0,f.player)
-  local id=combat.defend(s,{recruit_limit=4,front_limit=1,reserve=true},20100,sister,factory,false)
+  local id=combat.defend(s,{recruit_limit=4,front_limit=1,reserve=true,help={}},20100,sister,factory,false)
   assert(id and s.operations[id].known_danger and s.operations[id].known_danger.turret_seen,
     'a defense from another member of the base lacked the danger note')
   s.operations[id]=nil

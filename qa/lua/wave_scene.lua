@@ -310,6 +310,15 @@ local function watch()
   if next(storage.fed_breaches.called) then reached.called=true end
   if storage.fed_director.peak_tick then reached.pause=true end
   for _,trip in pairs(storage.fed_combat.missions or {}) do reached['trip '..trip.spec.kind]=true end
+  for _,party in pairs(storage.fed_combat.helpers or {}) do reached['help '..party.phase]=true end
+end
+-- A player at a nest shoots at it once a second: {nest=, cause=}.
+local attack
+local function shoot_nest()
+  if attack and game.tick%60==0 then
+    raise('on_entity_damaged',{entity=attack.nest,cause=attack.cause,original_damage_amount=5,final_damage_amount=5,final_health=300,
+      force=f.player,damage_type={name='physical'}})
+  end
 end
 local function play(to)
   while game.tick<to do
@@ -319,6 +328,7 @@ local function play(to)
     destroyed={}
     move()
     shoot()
+    shoot_nest()
     host()
     nth[15]{tick=game.tick}
     watch()
@@ -399,6 +409,12 @@ gather(-3,3,12,0)
 play(12000)
 gather(2,602,155,0)
 play(14400)
+-- A nest of the first base is attacked while a small wave waits there.
+gather(-3,3,5,0)
+attack={nest=west,cause=f.entity('character','character',20,0,f.player)}
+play(15000)
+attack=nil
+play(17400)
 
 local questions,counts=require('campaign.wave_decisions').status(),require('field.funnel').status()
 for _,how in ipairs{'answered','late'} do

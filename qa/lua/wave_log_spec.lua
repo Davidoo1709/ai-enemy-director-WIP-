@@ -374,3 +374,38 @@ do
   print('INFO sixteen typical trails are '..trails..' bytes')
 end
 print('PASS sixteen typical waves and trails weigh 20 KB and 2 KB at most')
+
+-- What happens to a wave before it is sent shows in its row once it is: it carries its events
+-- until then, the 8 newest, and a merged wave those of both by tick.
+do
+  storage={}
+  local a,b=wave_of(31),wave_of(32)
+  for tick=1,10 do log.event(a,'defend',{x=tick,y=0},4,tick*100) end
+  equal(#a.early,8,'the events of a wave not sent are bounded')
+  equal(a.early[1].tick,300,'the oldest go first')
+  assert(not storage.fed_wave_log,'an event filed a row')
+  log.event(b,'defend',{x=0,y=0},4,950)
+  log.event(b,'defend',{x=0,y=0},4,1100)
+  log.join(a,b)
+  local ticks={}
+  for i,event in ipairs(a.early) do ticks[i]=event.tick end
+  equal(table.concat(ticks,' '),'500 600 700 800 900 950 1000 1100','the events of both by tick')
+  equal(b.early,nil,'the other wave keeps its events')
+  log.join(b,a)
+  equal(#b.early,8,'a wave without events takes the other\'s')
+  log.join(b,a)
+  equal(#b.early,8,'joining a wave without events')
+  sent(b,1200)
+  log.event(b,'further',{x=1,y=1},nil,1300)
+  local row=log.rows().waves[1]
+  equal(#row.events,8,'events of the row')
+  equal(row.events[1].tick,600,'the first event of the row')
+  equal(row.events[8].what,'further','the last event of the row')
+  equal(b.early,nil,'a sent wave keeps no events')
+  -- A half of a split wave has no row and gathers none.
+  local half=wave_of(33)
+  half.sent=true
+  log.event(half,'further',{x=1,y=1},nil,1300)
+  equal(half.early,nil,'a wave without a row gathers events')
+end
+print('PASS the events before a wave is sent are in its row')

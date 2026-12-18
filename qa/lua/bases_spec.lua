@@ -201,6 +201,11 @@ do
   for _ in pairs(ids) do count=count+1 end
   assert(#relays==3 and count==1,'members offered '..count..' different relays')
   assert(relays[1].nest==b and relays[1].receiver==stranger,'the relay did not link the closest pair of members')
+  -- A gun that shelled the base is its own matter: elsewhere nobody would forget it in time.
+  local card=bases.book(s,a).cards[1]
+  card.shelled=true
+  for _,v in ipairs(intel.propose(s,a,200,rules)) do assert(v.kind~='relay','a relay carries the gun that shelled a base') end
+  card.shelled=nil
   s.missions={[1]={base=bases.of(s,a).id,spec=relays[1]}}
   b.valid=false
   bases.remove(s,b.unit_number)

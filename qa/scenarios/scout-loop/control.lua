@@ -277,7 +277,7 @@ function recon_slot.update(q,tick)
     for id,op in pairs(s.operations) do
       check(op.kind=='defend' and op.objective==q.attacker and op.nest==q.nest,'another front than the defense left',op.objective_name)
       check(d.booked[id]==#op.group.members and d.recon_booked[id]==nil,'the defense was not booked as a front',{fronts=d.booked})
-      check(d.credits==q.credits-d.booked[id],'the defense was not paid from the bank',{before=q.credits,credits=d.credits})
+      check(d.credits==q.credits,'the defense cost credits',{before=q.credits,credits=d.credits})
       check(d.recon_booked[q.mid],'the scout lost its recon slot when the defense left')
       check(table_size(d.booked)==1 and table_size(d.recon_booked)==1,'unexpected ledger contents',
         {fronts=d.booked,recon=d.recon_booked})
