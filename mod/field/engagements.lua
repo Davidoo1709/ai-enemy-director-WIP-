@@ -237,16 +237,25 @@ function engagements.hit(cause,target,damage,remaining)
   end
 end
 
+-- The helpers of a nest hit somebody, or were hit.
+local function note_helper(s,group,tick)
+  local helper=group and s.helpers and s.helpers[group.unique_id]
+  if helper then helper.fought=tick end
+end
+
 function engagements.battle_damage(event)
   local s=storage.fed_combat
   if not s then return end
   local victim=event.entity
+  local cause=event.cause
+  if cause and cause.valid and cause.type=="unit" and cause.force==game.forces.enemy then
+    note_helper(s,cause.commandable and cause.commandable.parent_group,event.tick)
+  end
   if victim.type=="unit" and victim.force==game.forces.enemy then
     local group=victim.commandable and victim.commandable.parent_group
     local op=group and s.operations[group.unique_id]
     if op and groups.owned(op) and (not op.recruits or op.recruits[victim.unit_number]) then battle.damage(op,event) end
-    local helper=group and s.helpers and s.helpers[group.unique_id]
-    if helper then helper.hurt=event.tick end
+    note_helper(s,group,event.tick)
   elseif event.cause and event.cause.valid and event.cause.force==game.forces.enemy and event.cause.type=="turret" then
     for _,op in pairs(s.operations) do battle.worm_hit(op,event) end
   end

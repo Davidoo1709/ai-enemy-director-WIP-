@@ -18,7 +18,7 @@
 --   leave the fight.
 -- * The party. The units of one donor are a group of their own in s.helpers, by its
 --   unique_id, pledged to it while it stands. It attacks around the fight as long as that
---   goes on there or somebody hits it, at most its deadline, then walks home and is
+--   goes on there or it fights itself, at most until its deadline, then walks home and is
 --   dissolved: its members are free units of their nest again. Without a nest to go to, or
 --   when the walk fails, it is dissolved where it stands.
 local engagements=require('field.engagements')
@@ -41,8 +41,9 @@ local EMPTY_TICKS=300
 -- At most 8 nests are asked in one decision (each 60 ticks), whatever number of bases is
 -- attacked: each question looks for the units around one nest.
 local LOOKS=8
--- A party hit within 120 ticks is in a fight, whether a nest is hit or not.
-local HURT_TICKS=120
+-- A party that hit somebody or was hit within 120 ticks is in a fight, whether a nest is
+-- hit or not.
+local FOUGHT_TICKS=120
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
@@ -208,7 +209,7 @@ function help.tend(tick)
         if over or party.walk_completed then finish(s,party,tick) end
       else
         local fight=engagements.fight(party.base,tick)
-        if over or not (fight or party.hurt and tick-party.hurt<=HURT_TICKS) then go_home(s,party,tick)
+        if over or not (fight or party.fought and tick-party.fought<=FOUGHT_TICKS) then go_home(s,party,tick)
         elseif party.walk_completed then
           -- The engine ends an attack on an area after one round of it.
           if fight then party.command_point={x=fight.at.x,y=fight.at.y} end

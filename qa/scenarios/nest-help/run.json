@@ -1,0 +1,3 @@
+[{"name":"help","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard"}},
+ {"name":"home-wave","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium"}},
+ {"name":"shelled","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium"}}]

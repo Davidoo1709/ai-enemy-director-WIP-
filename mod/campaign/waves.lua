@@ -894,10 +894,11 @@ local function gather(wave,tick,rules,renew)
 end
 
 -- The wave that answered a fight has something to do there: a nest of the base was hit
--- lately, or it fights, and its time is not over.
+-- lately, or a member hit something, and its time is not over. The state of the group
+-- says nothing: it reads as attacking now and then on an area where nobody is.
 local function defends(wave,tick)
   local d=wave.defense
-  return tick<d.from+DEFEND_TICKS and (engagements.fight(d.base,tick)~=nil or wave.fought~=nil and tick-wave.fought<=LULL_TICKS)
+  return tick<d.from+DEFEND_TICKS and (engagements.fight(d.base,tick)~=nil or d.struck~=nil and tick-d.struck<=LULL_TICKS)
 end
 
 -- It leaves the fight for the place where it waited, or goes where it stands when it does
@@ -1430,6 +1431,7 @@ function waves.hit(event)
     wave.inside.razed=true
   end
   if wave and wave.siege and event.entity.unit_number then headway(wave.siege,event) end
+  if wave and wave.phase=='defending' then wave.defense.struck=event.tick end
   local focus=wave and wave.focus
   if focus and focus.id==event.entity.unit_number then
     focus.hit,focus.dealt=event.tick,(focus.dealt or 0)+event.final_damage_amount

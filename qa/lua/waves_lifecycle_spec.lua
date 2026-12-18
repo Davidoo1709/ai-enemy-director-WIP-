@@ -719,9 +719,11 @@ do
   -- The fight is over: 600 ticks without a hit and the wave in no fight of its own.
   waves.decide(1800,rules)
   assert(wave.defense.base==1,'the wave left before the fight was over')
-  wave.fought=1780
+  waves.hit{cause=g.list[1],entity={valid=true,type='car',name='car'},final_damage_amount=1,final_health=9,tick=1780}
+  wave.fought=1860
   waves.decide(1860,rules)
   assert(wave.defense.base==1,'the wave turned its back on an attacker')
+  wave.fought=1981
   waves.decide(1981,rules)
   c=g.command
   assert(wave.phase=='defending' and not wave.defense.base and c.type==defines.command.go_to_location and c.destination.x==0
