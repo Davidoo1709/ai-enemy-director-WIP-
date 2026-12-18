@@ -11,7 +11,7 @@ return function()
   -- The vanilla unit group settings (data/base/prototypes/map-settings.lua).
   game={forces={enemy=enemy,neutral={is_chunk_visible=unseen},player=player},tick=0,surfaces={nauvis=map},connected_players={player},is_multiplayer=function() return false end,
     map_settings={unit_group={min_group_radius=5,max_group_radius=30,min_group_gathering_time=3600,max_group_gathering_time=36000,
-      max_unit_group_size=200}}}
+      max_unit_group_size=200},path_finder={general_entity_collision_penalty=10}}}
   prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
   -- The values Factorio 2.0.77 and 2.1.25 report.
   defines={command={attack=1,go_to_location=2,compound=3,group=4,attack_area=5,wander=6,build_base=7,flee=8,stop=9},

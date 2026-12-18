@@ -213,6 +213,8 @@ settings={global={},startup={['fed-role-units']={value='on'}}}
 data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
 dofile('mod/settings.lua')
 settings.global['fed-wave-start'].value=15
+-- The map's path penalty is not under test here.
+settings.global['fed-native-pathing'].value=false
 storage={}
 game.tick=0;game.connected_players={};game.is_multiplayer=function() return false end
 dofile('mod/control.lua')
