@@ -4,6 +4,8 @@ assert(ok, 'native difficulty pacing is missing')
 local cost = 'enemy_attack_pollution_consumption_modifier'
 local fields = {pollution={enabled=true,[cost]=2,ageing=4},
   enemy_expansion={enabled=true,min_expansion_cooldown=100,max_expansion_cooldown=300,settler_group_min_size=10}}
+local penalty,subsequent = 'general_entity_collision_penalty','general_entity_subsequent_collision_penalty'
+fields.path_finder={[penalty]=10,[subsequent]=3,max_clients_to_accept_any_new_request=10}
 local writes = 0
 local map = setmetatable({}, {
   __index=function(_,k) return setmetatable({}, {
@@ -116,6 +118,144 @@ fields.enemy_expansion.min_expansion_cooldown=195
 options.native_map_pacing=false
 apply('medium')
 check(7,195,200)
+-- Path penalty. The Director lifts the price of going through an entity so that units
+-- walk round rocks and short walls. It owns that one value, apart from the pacing above.
+local function priced(value)
+  assert(fields.path_finder[penalty]==value,'path penalty is '..fields.path_finder[penalty]..', not '..value)
+  assert(fields.path_finder[subsequent]==3 and fields.path_finder.max_clients_to_accept_any_new_request==10,
+    'a field the Director does not own was written')
+end
+options.native_pathing=false
+options.native_map_pacing=false
+options.difficulty='hard'
+storage={}
+fields.pollution[cost]=2
+fields.enemy_expansion.min_expansion_cooldown,fields.enemy_expansion.max_expansion_cooldown=100,300
+before=writes
+pacing.sync(options)
+assert(writes==before and storage.fed_native_pathing==nil and not pacing.engaged(options),'path penalty written while off')
+-- A 0.32 save holds pacing state but no path state: the first sync after the update lends the value.
+options.native_pathing=true
+assert(pacing.engaged(options))
+for series,prices in pairs{['2.1.25']={easy=10,medium=30,hard=100,nightmare=300},
+    ['2.0.77']={easy=10,medium=100,hard=300,nightmare=1000}} do
+  script={active_mods={base=series}}
+  for _,difficulty in ipairs{'easy','medium','hard','nightmare'} do
+    apply(difficulty)
+    priced(prices[difficulty])
+  end
+  before=writes
+  apply('nightmare')
+  assert(writes==before,'reapplying rewrote the path penalty')
+  options.native_pathing=false
+  apply('nightmare')
+  priced(10)
+  assert(storage.fed_native_pathing==nil,'the path state outlived the setting')
+  options.native_pathing=true
+end
+script={active_mods={base='2.1.25'}}
+-- Every condition that ends the lending gives the saved value back, and only that value.
+apply('hard')
+priced(100)
+apply('easy')
+priced(10)
+apply('hard')
+options.enabled=false
+apply('hard')
+priced(10)
+options.enabled=true
+apply('hard')
+priced(100)
+options.recruitment='none'
+apply('hard')
+priced(10)
+options.recruitment='free-units'
+nauvis.peaceful_mode=true
+apply('hard')
+priced(10)
+nauvis.peaceful_mode=false
+nauvis.no_enemies_mode=true
+apply('hard')
+priced(10)
+nauvis.no_enemies_mode=false
+apply('hard')
+priced(100)
+-- A foreign write is kept and the Director yields until the setting is switched off and on.
+fields.path_finder[penalty]=55
+apply('nightmare')
+priced(55)
+apply('easy')
+priced(55)
+options.native_pathing=false
+assert(pacing.engaged(options),'a yielded path penalty is no longer watched')
+apply('hard')
+priced(55)
+assert(storage.fed_native_pathing==nil and not pacing.engaged(options))
+options.native_pathing=true
+apply('hard')
+priced(100)
+options.native_pathing=false
+apply('hard')
+priced(55)
+-- A map that already sets its own price: the base is kept and never lowered.
+fields.path_finder[penalty]=20
+options.native_pathing=true
+apply('hard')
+priced(100)
+apply('medium')
+priced(30)
+options.native_pathing=false
+apply('medium')
+priced(20)
+fields.path_finder[penalty]=500
+options.native_pathing=true
+apply('hard')
+priced(500)
+options.native_pathing=false
+apply('hard')
+priced(500)
+fields.path_finder[penalty]=10
+-- Pacing and path penalty own different things. Switching one never moves what the other lent.
+options.native_pathing=true
+options.native_map_pacing=true
+apply('hard')
+priced(100)
+check(1.6,80,240)
+options.native_map_pacing=false
+apply('hard')
+priced(100)
+check(2,100,300)
+options.native_map_pacing=true
+apply('hard')
+options.native_pathing=false
+apply('hard')
+priced(10)
+check(1.6,80,240)
+options.native_pathing=true
+apply('hard')
+-- Pacing yields to a foreign write; the path penalty goes on, and the other way round.
+fields.pollution[cost]=9
+apply('nightmare')
+priced(300)
+check(9,60,180)
+options.native_map_pacing=false
+apply('nightmare')
+check(9,100,300)
+priced(300)
+fields.path_finder[penalty]=77
+options.native_map_pacing=true
+apply('hard')
+priced(77)
+check(7.2,80,240)
+options.native_pathing=false
+options.native_map_pacing=false
+apply('hard')
+priced(77)
+check(9,100,300)
+fields.path_finder[penalty]=10
+fields.pollution[cost]=2
+assert(storage.fed_native_pathing==nil and storage.fed_native_map_pacing==nil)
+print('PASS path penalty follows difficulty and engine series, yields, and is independent of pacing')
 -- The startup setting changes just the two base prototypes. Real engine
 -- timings and independent startup/runtime switches are covered by the probe.
 local spawners={['biter-spawner']={spawning_cooldown={360,120}},['spitter-spawner']={spawning_cooldown={480,100}},

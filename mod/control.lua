@@ -148,7 +148,7 @@ script.on_event({
 }, function(event) panel.changed(event, mode(map_rules.get())) end)
 
 local live_settings = {
-  ["fed-native-map-pacing"] = true,
+  ["fed-native-map-pacing"] = true, ["fed-native-pathing"] = true,
   ["fed-difficulty"] = true, ["fed-dynamic-pauses"] = true,
   ["fed-experience"] = true, ["fed-reference-mode"] = true,
   ["fed-host-port"]=true,["fed-game-port"]=true
@@ -156,7 +156,7 @@ local live_settings = {
 script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
   if not (live_settings[event.setting] or map_rules.economy_setting[event.setting]) or not storage.fed_director then return end
   if not map_rules.accept_change(event.setting,event.player_index) then return end
-  if event.setting == "fed-difficulty" or event.setting == "fed-native-map-pacing" then
+  if event.setting == "fed-difficulty" or event.setting == "fed-native-map-pacing" or event.setting == "fed-native-pathing" then
     native_economy.sync(map_rules.get())
   end
   storage.fed_generation = storage.fed_generation + 1
@@ -286,7 +286,7 @@ local function update(event)
   local options = map_rules.get()
   local phase = work.phase(event.tick)
   -- Factorio exposes no event for admin edits to peaceful mode or map settings.
-  if options and phase==0 and (options.native_map_pacing or storage.fed_native_map_pacing) then
+  if options and phase==0 and native_economy.engaged(options) then
     native_economy.sync(options)
   end
   -- Switching the map off, reference mode or peaceful mode dissolves every wave in place.

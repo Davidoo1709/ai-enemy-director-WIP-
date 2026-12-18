@@ -1,0 +1,4 @@
+[
+  {"name":"on","ticks":9000,"seconds":170,"runtimeGlobalSettings":{"fed-difficulty":"hard","fed-native-pathing":true}},
+  {"name":"off","ticks":9000,"seconds":170,"runtimeGlobalSettings":{"fed-difficulty":"hard","fed-native-pathing":false}}
+]
