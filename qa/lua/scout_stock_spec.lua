@@ -331,17 +331,32 @@ do
   -- Smoke at a nest: its trail scouts come first.
   w.account.scent={{id=w.nests[3].unit_number,value=5,tick=late}}
   equal(nursery(),w.nests[3],'a nest with smoke')
+  equal(budget.roam_nursery(w.account,w.s,late,w.rules),nil,'a nest to roam from beside one with smoke')
   w.account.scent={}
+  -- Nests on islands are passed over. The ground of one nest is read in a call, and kept.
+  local open_ground=require('field.open_ground')
+  local ground,reads=open_ground.leaves,{}
+  for _,entry in ipairs(w.s.nests) do entry.ground=nil end
+  open_ground.leaves=function(nest) reads[#reads+1]=nest return nest==w.nests[3] end
+  equal(nursery(),nil,'the ground of the first nest')
+  equal(nursery(),nil,'the ground of the second nest')
+  equal(nursery(),w.nests[3],'the nests on islands')
+  assert(#reads==3 and reads[1]==w.nests[1] and reads[2]==w.nests[2],'the ground was read '..#reads..' times')
+  open_ground.leaves=ground
+  for _,entry in ipairs(w.s.nests) do entry.ground=nil end
   for _,row in ipairs{{'easy','scouts-and-attacks'},{'medium','off'}} do
     equal(planner.scout_nursery(1e7,budget.rules{difficulty=row[1],exploring=row[2],economy=w.options.economy}),nil,row[1]..' '..row[2])
   end
   -- The clutch of scouts, then the proposal: one trip on the map, held like a trail.
-  w.account.recon_credits=4
-  w.step(late,nursery())
-  w.step(late+600,nursery(late+600))
   local function offered(nest,tick)
     for _,v in ipairs(intel.propose(w.s,nest,tick,w.rules)) do if v.kind=='roam' then return v end end
   end
+  assert(not offered(w.nests[1],late),'a nest without a scout sends one')
+  w.account.recon_credits=4
+  w.step(late,nursery())
+  w.step(late+60,w.nests[2])
+  w.step(late+660,nursery(late+660))
+  assert(#brood.scouts(w.nests[1])==2 and #brood.scouts(w.nests[2])==2,'the scouts did not hatch')
   local v=offered(w.nests[1],late+660)
   assert(v and v.turn==0 and v.tiles==192 and v.pursuit=='roam','no scout roams')
   assert(not offered(w.nests[2],late+660),'another base sends a scout out of its turn')

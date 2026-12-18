@@ -232,6 +232,18 @@ do
   while op.field_notes.stage=='out' do tick=tick+1 reach(s,op,u,tick) end
   assert(not t.roam and t.ended=='no_gain' and #t.legs>6 and #t.legs<12 and t.legs[#t.legs].y>100,
     'the roaming scout did not follow the smoke: '..t.ended..' after '..#t.legs..' legs at '..t.legs[#t.legs].y)
+  -- Its twelve legs count from where it found the smoke, not from its nest.
+  s,u,op=fixture(function(p) return math.max(0,p.x-250) end,'roam',0,384)
+  t,tick=op.field_notes.trail,0
+  while op.field_notes.stage=='out' do tick=tick+1 reach(s,op,u,tick) end
+  assert(t.ended=='budget' and #t.legs==19,'the trail behind a long way: '..t.ended..' after '..#t.legs..' legs')
+  -- A scout that is lost leaves its base the route and the place it went to, as any does.
+  s,u,op=fixture(clean,'roam',1,192)
+  u.valid=false
+  local book,base=require("field.bases").book(s,n)
+  op.base=base.id
+  intel.record_loss(s,op,600)
+  assert(book.lost_routes[1].heading==45 and #book.overdue_scouts==1,'the loss of a roaming scout')
   -- Where a probe beside the nest reads pollution it follows that from the start.
   local ahead
   s,u,op,ahead=fixture(function(p) return p.x<-20 and 5 or 0 end,'roam',0,192)
