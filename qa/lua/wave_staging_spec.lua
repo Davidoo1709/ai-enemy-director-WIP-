@@ -208,7 +208,8 @@ do
     and walk.distraction==defines.distraction.by_damage)
   local kill,strike=wave.steps[wave.step+1],wave.steps[wave.step+2]
   assert(kill.type=='attack' and kill.target_id==1 and kill.distraction=='none','the covering turret is not attacked first')
-  assert(strike.type=='attack_area' and strike.destination.x==200 and strike.radius==16 and strike.distraction=='by_enemy')
+  -- The reach beside the goal ends 2 tiles before it.
+  assert(strike.type=='attack_area' and strike.destination.x==200 and strike.radius==2 and strike.distraction=='by_enemy')
   -- A wave that reaches its staging point after its deadline goes at once.
   local late=vanilla(5,0,3)
   local tardy=gathered(late,0)
@@ -1115,7 +1116,7 @@ do
   for tick=15,7200,15 do
     for _,wave in ipairs(list) do
       wave.group.state=tick%30==0 and defines.group_state.moving or defines.group_state.attacking_target
-      waves.hit{cause=wave.group.members[1],entity={valid=true,unit_number=1,type='wall',prototype={}},final_damage_amount=1,
+      waves.hit{cause=wave.group.members[1],entity={valid=true,unit_number=1,type='rocket-silo',prototype={}},final_damage_amount=1,
         final_health=8000-tick,tick=tick}
     end
     game.tick=tick

@@ -60,6 +60,7 @@ local orders=require('campaign.wave_orders')
 local order=require('campaign.target_order')
 local units=require('campaign.brood_units')
 local breach=require('field.breach')
+local crossing=require('field.line_crossing')
 local deadlines=require('field.deadlines')
 local exposure=require('field.walk_exposure')
 local seen_turret=require('field.seen_turret')
@@ -343,7 +344,8 @@ function chain.split(s,wave,tick)
   end
   if chains>=chain.limit then return end
   local group=game.surfaces.nauvis.create_unit_group{position=wave.group.position,force=wave.group.force}
-  wave.support={id=group.unique_id,group=group,from=place(wave.group)}
+  wave.support={id=group.unique_id,group=group,from=place(wave.group),
+    track=not wave.inside and wave.track and crossing.copy(wave.track) or nil}
   s.groups[wave.support.id]=wave.id
   transfer(wave,ranged,group)
   chain.follow(s,wave,tick)
@@ -444,7 +446,7 @@ end
 -- Each check of the wave: a support group without members ends the chain, and what
 -- the engine left of it joins the front.
 -- When the front is gone, the support group becomes the wave's group under
--- the same record. True then: the caller gives the wave its order.
+-- the same record. Returns what wave.support was then: the caller gives the wave its order.
 function chain.settle(s,wave)
   local support,front=wave.support,wave.group
   if #units_in(wave,support.group)==0 then
@@ -455,7 +457,7 @@ function chain.settle(s,wave)
   wave.registration=script.register_on_object_destroyed(support.group)
   s.registrations[wave.registration]=wave.id
   if front.valid then front.destroy() end
-  return true
+  return support
 end
 
 return chain

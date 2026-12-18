@@ -51,7 +51,7 @@ local function group(x,y,count)
     local u=f.entity('unit','small-biter',x,y,f.enemy)
     u.health,u.commandable=300,{}
     u.prototype.speed=.25
-    u.prototype.attack_parameters={cooldown=30,damage_modifier=1,ammo_type={action={{type='direct',
+    u.prototype.attack_parameters={cooldown=30,range=1,damage_modifier=1,ammo_type={action={{type='direct',
       action_delivery={{type='instant',target_effects={{type='damage',damage={amount=60,type='physical'}}}}}}}}}
     members[i]=u
   end

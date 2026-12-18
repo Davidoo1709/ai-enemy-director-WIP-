@@ -109,8 +109,10 @@ local STAGING_TARGETS,RESTAGES=3,2
 -- slowest attack, an artillery spitter's, comes every 150.
 local REPAIR_TICKS,LULL_TICKS=300,200
 -- No headway (wave.siege): over 1,200 ticks of a fight nothing fell to a new lowest
--- health. At most 64 damaged things are kept.
-local SIEGE_TICKS,SIEGE_LOWS=1200,64
+-- health. At most 64 damaged things are kept. A fight at nothing but walls and gates goes
+-- stale like a walk: after 3,600 ticks, each wall that falls put off by 300. A group that
+-- digs its way in fells them faster; one too weak for it scratches at the line for good.
+local SIEGE_TICKS,SIEGE_LOWS,WALL_TICKS=1200,64,300
 -- A wave whose turn to look around has come holds up the others for at most 5 ticks: its
 -- stop ends late while it fights.
 local TURN_TICKS=5
@@ -130,9 +132,10 @@ end
 
 -- The corridors a wave weighed go: the version before may have chosen them by other rules.
 -- The one it walks stays its plan; that of 0.32 does not say which turrets it comes near.
+-- The clocks of its fight start anew.
 function waves.migrate()
   for _,wave in pairs(waves.state().records) do
-    wave.planned=nil
+    wave.planned,wave.siege=nil,nil
     if wave.corridor then wave.corridor.near=wave.corridor.near or {} end
   end
   breach.state()
@@ -311,7 +314,7 @@ end
 -- by_damage), a push attack_area at its point (16, by_enemy), each at the end of the
 -- walk there, which leads a push its way through the hole first where the order has one.
 local function breach_steps(wave,order)
-  if order.kind=='push' then return orders.strike(wave,orders.strike_at(order.position),order.way) end
+  if order.kind=='push' then return orders.strike(wave,orders.strike_at(wave,order.position),order.way) end
   return orders.strike(wave,{type='attack_area',destination=order.position,radius=breach.widen_radius,distraction='by_damage'})
 end
 
@@ -492,7 +495,7 @@ end
 -- stage on. So does one whose march led it inside: it does not turn back.
 local function attack(wave,target,tick)
   wave.target,wave.phase,wave.dispatch_slots=target,'dispatched',wave.slots
-  wave.steps,wave.step={orders.strike_at(target.goal)},1
+  wave.steps,wave.step={orders.strike_at(wave,target.goal)},1
   log_sent(wave,tick)
   leave(wave,tick)
 end
@@ -1165,11 +1168,8 @@ function waves.switch(options)
   return false
 end
 
--- What lives of a wave whose group is gone, and stands in no other, forms its new
--- group. True when there is one.
-local function reform(wave)
-  if wave.group.valid then return false end
-  local units=roster.free(wave)
+-- The units form a new group as the wave's. True when there are any.
+local function form(wave,units)
   local first=units[1]
   if not first then return false end
   local s=waves.state()
@@ -1181,6 +1181,25 @@ local function reform(wave)
   s.groups[wave.group.unique_id],s.registrations[wave.registration]=wave.id,wave.id
   take(wave,units)
   return true
+end
+
+-- What lives of a wave whose group is gone, and stands in no other, forms its new
+-- group. True when there is one.
+local function reform(wave)
+  return not wave.group.valid and form(wave,roster.free(wave))
+end
+
+-- A group in a fight at walls takes no new order, not even a stop (2.1.25; scenes half and
+-- blind of engine-calls): its units tear at one wall after another. In a new group the same
+-- units do what it is told. Any other group stays as it is. The order comes from the given
+-- function, and the new group sets out on it.
+local function pull_out(wave,command)
+  local old=wave.group
+  if old.state~=defines.group_state.attacking_target then return command() end
+  form(wave,roster.among(wave,{old}))
+  if old.valid then old.destroy() end
+  command()
+  if wave.group.valid then wave.group.start_moving() end
 end
 
 -- The new group of a wave gets its order: the one the wave has, or the second time
@@ -1222,8 +1241,16 @@ settle=function(wave,tick)
   local skipped=not wave.support and chain.skip_head(wave)
   if formed or over then orders.refit(wave) end
   if formed then return resume(wave,tick) end
-  if over then orders.take_over(wave) end
-  if over or skipped then waves.advance(wave,tick) end
+  if over then
+    pull_out(wave,function()
+      local order=SENT[wave.phase] and breach.regroup(storage.fed_combat,wave,over.track,tick)
+      if order then
+        wave.phase='breach'
+        wave.steps,wave.step=breach_steps(wave,order),1
+      else orders.take_over(wave) end
+      waves.advance(wave,tick)
+    end)
+  elseif skipped then waves.advance(wave,tick) end
   return true
 end
 
@@ -1285,29 +1312,31 @@ local function stale(wave,tick,fights)
   proceed(wave,tick)
 end
 
--- The wave fights on its order (a visit of every slot): true once it made no headway for
--- 1,200 ticks. The time starts with the order's first fight, and again after a lull.
+-- The wave fights on its order (a visit of every slot): 'held' once it made no headway for
+-- 1,200 ticks, 'walls' once it fought nothing but walls for 3,600. Both times start with the order's first fight, and again after a lull.
 local function stuck(wave,tick)
   local step=wave.steps[wave.step]
-  if not orders.strikes(step) then return false end
+  if not orders.strikes(step) then return end
   local siege=wave.siege
   if not siege or siege.step~=step or tick-siege.last>LULL_TICKS then
-    siege={step=step,from=tick,lows={}}
+    siege={step=step,from=tick,beyond=tick,lows={}}
     wave.siege=siege
   end
   siege.last=tick
-  return tick-siege.from>=SIEGE_TICKS
+  return tick-siege.from>=SIEGE_TICKS and 'held' or tick-siege.beyond>=STALE and 'walls' or nil
 end
 
--- The wave gives up an order without headway. A building beside its target says nothing
+-- The wave gives up an order without headway: after a fight at walls alone as a stale one,
+-- which the second time in a row ends in the way home. A building beside its target says nothing
 -- about the target's sector, and neither does the hole it was called to.
-local function lift(wave,tick)
+local function lift(wave,tick,why)
   local focus,target=wave.focus,wave.target
   if target and target.sector and not wave.breach and not (focus and focus.raze and not (target.card and target.card.id==focus.id)) then
     bases.note_unreachable(notes.of(wave),target.sector,tick)
   end
   wave_log.event(wave,'gave_up',wave.group.position,nil,tick)
-  stale(wave,tick,true)
+  if why=='held' then return stale(wave,tick,true) end
+  pull_out(wave,function() stale(wave,tick,false) end)
 end
 
 -- A budgeted visit: the members are settled, the wave observes and delivers
@@ -1353,7 +1382,7 @@ local function abort(wave,e,focus,tick)
 end
 
 -- What a hit does to the siege: a new lowest health of the thing is headway, and so is
--- its end.
+-- its end. What is no wall is headway beyond the walls, and a wall that falls a little.
 local function headway(siege,event)
   local id,health=event.entity.unit_number,event.final_health
   local low=siege.lows[id]
@@ -1361,6 +1390,8 @@ local function headway(siege,event)
   elseif low and health>=low or not low and table_size(siege.lows)>=SIEGE_LOWS then return
   else siege.lows[id]=health end
   siege.from=event.tick
+  if not breach.walls[event.entity.type] then siege.beyond=event.tick
+  elseif health<=0 then siege.beyond=math.min(event.tick,siege.beyond+WALL_TICKS) end
 end
 
 -- A member of a wave hit an entity: what it does to the wave's focused turret
@@ -1446,6 +1477,8 @@ function waves.poll(tick,rules)
   for _,id in ipairs(ids) do
     local wave=s.records[id]
     if wave and wave.group.valid then
+      local support=wave.support
+      if support and support.track and support.group.valid then breach.track(support) end
       if wave.phase=='home' then wave.track=nil
       elseif not wave.inside then
         breach.track(wave)
@@ -1453,7 +1486,8 @@ function waves.poll(tick,rules)
       end
       local fighting=attacking(wave.group)
       if fighting then wave.fought=tick end
-      if fighting and stuck(wave,tick) then lift(wave,tick)
+      local why=fighting and stuck(wave,tick)
+      if why then lift(wave,tick,why)
       elseif wave.focus then followed=followed+watch(wave,tick) end
     end
   end

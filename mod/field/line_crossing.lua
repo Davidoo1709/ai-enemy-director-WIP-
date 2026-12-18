@@ -57,6 +57,7 @@ end
 function crossing.copy(track)
   local own={}
   for i,q in ipairs(track) do own[i]={x=q.x,y=q.y,bend=q.bend} end
+  own.from=track.from
   return own
 end
 

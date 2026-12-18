@@ -152,8 +152,7 @@ end
 -- Whether what is left of the wave's walk leads into a reach its base does not know, of a
 -- line it knows in part: the reach of a turret the members found touches that of one it
 -- holds. A wave that meets a line nobody knew sees it from so near that it loses as much on
--- the way round as in the attack, and reaches its target no more often (scene blind of
--- engine-calls).
+-- the way round as in the attack (scene blind of engine-calls).
 function orders.met(s,wave)
   local path,held,found={wave.group.position},{},{}
   for i=wave.step,#wave.steps do path[#path+1]=wave.steps[i].to or wave.steps[i].destination end
@@ -221,14 +220,19 @@ function orders.strike(wave,attack,way)
   return steps
 end
 
--- The strike at the goal: attack_area (radius 16, by_enemy) as in R81.
-function orders.strike_at(goal)
-  return {type='attack_area',destination={x=goal.x,y=goal.y},radius=ATTACK_RADIUS,distraction='by_enemy',strike=true}
+-- The wave's strike at the goal: attack_area (by_enemy, radius 16 as in R81, less beside a
+-- seen reach: target_order.strike_radius). The card is what stands there, by default the
+-- wave's own when that is its place.
+function orders.strike_at(wave,goal,card)
+  local own=wave.target and wave.target.card
+  card=card or own and contacts.on_spot(own.position,goal) and own
+  return {type='attack_area',destination={x=goal.x,y=goal.y},radius=order.strike_radius(storage.fed_combat,wave,goal,card),
+    distraction='by_enemy',strike=true}
 end
 
 -- A strike of the wave's plan.
-local function planned(goal)
-  local step=orders.strike_at(goal)
+local function planned(wave,goal,card)
+  local step=orders.strike_at(wave,goal,card)
   step.plan=true
   return step
 end
@@ -253,7 +257,7 @@ local function dispatch_steps(wave,corridor,goal)
   local commands={last}
   local w=corridor.weak_point
   if w then commands[2]={type='attack_area',destination=w.position,radius=w.radius,distraction='by_enemy'} end
-  commands[#commands+1]=orders.strike_at(goal)
+  commands[#commands+1]=orders.strike_at(wave,goal)
   steps[#steps+1]={type='compound',commands=commands,plan=true}
   return steps
 end
@@ -278,7 +282,7 @@ local function round_steps(wave,corridor,focus)
   if focus then
     steps=legs_through(wave,places)
     for _,step in ipairs(orders.focus_steps(wave,corridor)) do steps[#steps+1]=step end
-  else steps=orders.strike(wave,planned(corridor.path[#corridor.path]),places) end
+  else steps=orders.strike(wave,planned(wave,corridor.path[#corridor.path]),places) end
   for _,step in ipairs(steps) do step.plan=true end
   return steps
 end
@@ -396,7 +400,7 @@ end
 -- T37-9). An attack_area is one round of attacks: the engine ends it when the members
 -- have struck once (both engines, 60 to 120 ticks), whatever still stands, while an
 -- attack on an entity goes on round by round until that is gone. So the wave attacks
--- each target within the strike's 16 tiles that a member sees standing: the building at
+-- each target within the strike's radius that a member sees standing: the building at
 -- its own goal, then the cards of its base and of its own notes, in the order of the
 -- razing. The members turn on a turret or a player that comes into their reach
 -- (by_enemy) as in the strike, and then on the building again; with no distraction
@@ -407,7 +411,7 @@ function orders.left_standing(s,wave,step)
   local goal,rows,known=wave.target and wave.target.goal,{},{}
   local function add(sighting)
     local d=dist(sighting.position,strike.destination)
-    if d<=ATTACK_RADIUS and not known[sighting.id] then
+    if d<=strike.radius and not known[sighting.id] then
       known[sighting.id]=true
       rows[#rows+1]={card=sighting,d=d,goal=goal~=nil and contacts.on_spot(sighting.position,goal)}
     end
@@ -457,7 +461,7 @@ function orders.further(s,wave,tick)
   if not option then return end
   if option.held then take_back(wave,rows) end
   option.kind='peripheral'
-  if option.corridor.estimate.band=='low' then option.steps={planned(option.target.goal)}
+  if option.corridor.estimate.band=='low' then option.steps={planned(wave,option.target.goal,option.target.card)}
   else option.steps=orders.plan_steps(wave,option) end
   set_aside(wave,{id=option.target.card.id})
   return option
@@ -481,7 +485,7 @@ function orders.focus_steps(wave,corridor)
     steps[#steps+1]={type='attack_area',destination={x=w.position.x,y=w.position.y},radius=w.radius,distraction='by_enemy',
       plan=true,through=true}
   end
-  steps[#steps+1]=planned(corridor.path[#corridor.path])
+  steps[#steps+1]=planned(wave,corridor.path[#corridor.path],corridor.objective)
   return steps
 end
 

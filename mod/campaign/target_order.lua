@@ -180,6 +180,24 @@ function order.through_radius(p,seen)
   return math.max(1,math.floor(radius))
 end
 
+-- The radius of the wave's strike at its goal: 16 tiles, less where that area would reach
+-- into a seen turret's reach, for a wave that came in through a gap or round an end must not
+-- be drawn into the fire it avoided. It still holds the building at the goal (its card) and
+-- the range of the member that comes nearest to it. A goal that lies in a reach itself is
+-- fought for as a whole.
+function order.strike_radius(s,wave,goal,card)
+  local seen=order.seen(s,wave)
+  if trail.in_reach(seen,goal) then return ATTACK_RADIUS end
+  local nearest
+  for _,unit in ipairs(roster.units(wave)) do
+    local range=unit.prototype.attack_parameters.range
+    nearest=nearest and math.min(nearest,range) or range
+  end
+  local proto=card and prototypes.entity[card.name]
+  local needed=math.ceil((proto and proto.radius or 0)+(nearest or 0))
+  return math.min(ATTACK_RADIUS,math.max(needed,order.through_radius(goal,seen)))
+end
+
 -- The corridor's sample points: every 4 tiles from the staging point along
 -- the path, then the 4-tile grid of the objective area.
 local function samples(corridor)

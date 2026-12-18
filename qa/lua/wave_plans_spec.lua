@@ -93,7 +93,7 @@ local function vanilla(x,y,count)
     local u=f.entity('unit','small-biter',x,y,f.enemy)
     u.health,u.commandable=300,{parent_group=g}
     u.prototype.speed=.25
-    u.prototype.attack_parameters={cooldown=30,damage_modifier=1,ammo_type={action=damage(60,'physical')}}
+    u.prototype.attack_parameters={cooldown=30,range=1,damage_modifier=1,ammo_type={action=damage(60,'physical')}}
     g.members[i]=u
   end
   return g

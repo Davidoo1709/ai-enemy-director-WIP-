@@ -87,7 +87,7 @@ local function units(x,y,count)
     local u=f.entity('unit','small-biter',x,y,f.enemy)
     u.health,u.commandable=300,{}
     u.prototype.speed=.25
-    u.prototype.attack_parameters={cooldown=30,damage_modifier=1,ammo_type={action=damage(60,'physical')}}
+    u.prototype.attack_parameters={cooldown=30,range=1,damage_modifier=1,ammo_type={action=damage(60,'physical')}}
     list[i]=u
   end
   return list
@@ -1505,7 +1505,7 @@ do
   g=vanilla(80,0,8)
   wave=waves.register(g,nil,0)
   wave.phase,wave.sent,wave.target='dispatched',true,{kind='trail',card=seen_now,sector='s',goal={x=100,y=0}}
-  wave.steps,wave.step={orders.strike_at(wave.target.goal)},1
+  wave.steps,wave.step={orders.strike_at(wave,wave.target.goal)},1
   waves.advance(wave,0)
   given=play(g,wave,60)
   assert(given=='strike 100,0; kill 100,0; strike 130,0; kill 130,0','a wave without a base goes on with '..given)
@@ -1919,7 +1919,8 @@ end
 print('PASS a wave that is inside goes on to the end')
 
 -- T37-15: an attack that makes no headway over 1,200 ticks of fighting is given up. A
--- new lowest health of anything a member hit is headway, and so is its end.
+-- new lowest health of anything a member hit is headway, and so is its end; walls alone
+-- only for the stale time (below).
 do
   local D=defines.group_state
   local function hit(g,id,health,tick)
@@ -2411,8 +2412,9 @@ do
   local wave=under_way()
   wave.planned={tick=0,target=wave.target,corridors={}}
   wave.corridor.near=nil
+  wave.siege={step=wave.steps[wave.step],from=2000,last=2000,lows={}}
   waves.migrate()
-  assert(wave.planned==nil and wave.corridor.kind=='around','the migration keeps what the wave weighed')
+  assert(wave.planned==nil and not wave.siege and wave.corridor.kind=='around','the migration keeps what the wave weighed')
   sightings[wave.id]=wall(88,120)
   waves.poll(2145,{})
   assert(corners(wave.steps)[1].y>120,'the migrated wave does not plan again')
@@ -2476,3 +2478,94 @@ do
   assert(#g.log==before and not wave.restaged,'a wave that knew nothing of the line turns before it')
 end
 print('PASS a wave stages anew when a line its base knows goes on across its walk')
+
+-- The strike at the goal keeps out of the fire beside it: its radius ends at the nearest
+-- seen reach, but never holds less than the building and the member that comes nearest to
+-- it. A goal under fire itself is fought for with all 16 tiles, and so is one far from any.
+-- What it left standing is razed within the same radius.
+do
+  prototypes.entity['assembling-machine-1']={name='assembling-machine-1',type='assembling-machine',radius=1.5}
+  local function strike(defenses,ranges)
+    reset()
+    f.awaited()
+    local goal=card(50,200,0,3)
+    book({goal},defenses)
+    local g=vanilla(5,0,#ranges)
+    for i,u in ipairs(g.members) do u.prototype.attack_parameters.range=ranges[i] end
+    local wave=gathered(g,0)
+    return orders.strike_at(wave,{x=200,y=0}).radius,wave,goal
+  end
+  for _,case in ipairs{{{},{1},16},{{turret(1,'gun-turret',200,50)},{1},16},{{turret(1,'gun-turret',200,27)},{1},9},
+      {{turret(1,'gun-turret',200,27),turret(2,'gun-turret',226,0)},{1},8},{{turret(1,'gun-turret',200,19)},{1},3},
+      {{turret(1,'gun-turret',200,19)},{13,1},3},{{turret(1,'gun-turret',200,19)},{13},15},
+      {{turret(1,'gun-turret',200,17)},{1},16},{{turret(1,'gun-turret',200,17),turret(2,'gun-turret',200,27)},{1},16}} do
+    local radius=strike(case[1],case[2])
+    assert(radius==case[3],'a strike of '..radius..' tiles, not '..case[3])
+  end
+  -- Every strike of a plan, and what it leaves.
+  local _,wave=strike({turret(1,'gun-turret',200,27)},{1,1,1})
+  for _,option in ipairs(order.options(s,wave,0)) do
+    if option.kind~='merge' then
+      local steps=orders.plan_steps(wave,option)
+      local last=steps[#steps].commands and steps[#steps].commands[#steps[#steps].commands] or steps[#steps]
+      assert(last.strike and last.radius==9,option.kind..': the plan strikes with '..tostring(last.radius))
+    end
+  end
+  local looked={}
+  local look=contacts.look
+  contacts.look=function(_,sighting) looked[sighting.id]=true return false end
+  base.book.cards[2],base.book.cards[3]=card(51,206,0,1),card(52,212,0,1)
+  orders.left_standing(s,wave,orders.strike_at(wave,{x=200,y=0}))
+  contacts.look=look
+  assert(looked[50] and looked[51] and not looked[52],'the wave razes what lies outside its strike')
+end
+print('PASS a strike at the goal keeps out of the reach beside it')
+
+-- A fight at nothing but walls goes stale like a walk: after 3,600 ticks the next order
+-- follows, and the second time in a row the wave goes home. A group that digs its way in
+-- fights on while its walls fall; a building or a turret that takes harm gives the time
+-- again, and every wall that falls 300 ticks.
+do
+  local D=defines.group_state
+  -- The wave scratches at walls from 915 on, one after another down by so much in a slot; at
+  -- 3000 it harms something else. Returns the tick its order changed, and the wave.
+  local function dig(by,kind)
+    reset()
+    f.awaited()
+    book({card(50,200,0,3)},{})
+    local g=vanilla(5,0,6)
+    local wave=gathered(g,0)
+    wave.phase,wave.sent,wave.arrival='dispatched',true,nil
+    wave.steps,wave.step={orders.strike_at(wave,{x=200,y=0}),orders.strike_at(wave,{x=240,y=0})},1
+    waves.advance(wave,900)
+    wave.completed=900
+    local health,id,fell,first=350,7000,0
+    for tick=915,18000,15 do
+      -- A fight that is called off goes on in a new group.
+      wave.group.state=D.attacking_target
+      health=health-by
+      waves.hit{cause=wave.group.members[1],entity={valid=true,unit_number=id,type=id%2==0 and 'wall' or 'gate',prototype={}},
+        final_damage_amount=by,final_health=health,tick=tick}
+      if health<=0 then health,id,fell=350,id+1,fell+1 end
+      if kind and tick==3000 then
+        waves.hit{cause=wave.group.members[1],entity={valid=true,unit_number=6000,type=kind,prototype={}},final_damage_amount=10,final_health=50,tick=tick}
+      end
+      waves.poll(tick,{})
+      if not first and wave.step>1 then first=tick end
+      if wave.phase=='home' then return first,wave,fell,tick end
+    end
+    return first,wave,fell
+  end
+  local first,wave,_,home=dig(1)
+  -- The first of those walls falls in the second order's time.
+  assert(first==915+3600 and home==first+15+3600+300 and wave.stale==2,'scratching at a wall holds the wave until '..tostring(first)..' and '..tostring(home))
+  -- A wall every 1,755 ticks: two fall in time, and put it off by 300 each.
+  local put_off,_,fell=dig(3)
+  assert(put_off==915+3600+600 and fell>=2,'two walls that fall put it off until '..tostring(put_off))
+  for _,kind in ipairs{'assembling-machine','ammo-turret'} do
+    assert((dig(1,kind))==3000+3600+300,'harm to a '..kind..' does not count')
+  end
+  first,wave=dig(40)
+  assert(not first and wave.phase=='dispatched','a wave that digs its way in was called off at '..tostring(first))
+end
+print('PASS a fight at walls alone goes stale, one that gets through them does not')
