@@ -18,7 +18,7 @@ local EVOLUTION=.5
 local FACTORY={x=170,y=170}
 local ATTACKS={nightmare=true,hard=true}
 -- Longest waits: for the report of the scout, and from there for the first bite.
-local REPORT,BITE,QUIET=14000,16000,12000
+local REPORT,BITE,QUIET=20000,16000,12000
 
 local rules=budget.rules
 budget.rules=function(options)
