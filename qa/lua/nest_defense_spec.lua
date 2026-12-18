@@ -173,6 +173,37 @@ do
 end
 print('PASS the defense on Medium leaves the reserve rules alone')
 
+-- The last front of Hard is kept for the defense: a colony job leaves it free, but not while a
+-- defense runs on the other one. Who pokes nests does not stop the colonies from growing.
+do
+  local propose,valid,launch=colonies.propose,colonies.valid,colonies.launch
+  colonies.valid=function() return true end
+  colonies.launch=function(v) return 9000,3 end
+  local function building(prepare,tick,live,difficulty)
+    local w=scene({{0,12},{300,12}},difficulty)
+    colonies.propose=function(_,n) return n==w.nests[2] and {{id='job',kind='colony',nest=n}} or {} end
+    storage.fed_director.recon_credits=2
+    prepare(w,storage.fed_director)
+    game.tick=tick
+    local offer=budget.offer(storage.fed_director,w.rules,tick,live,combat.has_alarm(tick))
+    local id,_,class=planner.launch(offer,tick)
+    assert(id==nil or id==9000 and class=='front','not the colony job left')
+    return id~=nil
+  end
+  local function defended(w,state)
+    w.hit(615)
+    local n,_,id,offer=w.decide(630)
+    assert(budget.book_defense(state,id,n,630,offer.defense))
+  end
+  assert(building(function() end,960,0),'no colony job left in peace')
+  assert(not building(function(_,state) state.booked[77]=3 end,960,1),'a colony job took the last front')
+  assert(building(defended,960,1),'the colonies stand still while a nest is defended')
+  assert(not building(defended,900,1),'a colony job did not keep the pace of the fronts')
+  assert(not building(function(w,state) defended(w,state) state.booked[77]=3 end,960,2),'a third front on Hard')
+  colonies.propose,colonies.valid,colonies.launch=propose,valid,launch
+end
+print('PASS a defense does not stop the colonies from building')
+
 -- Help: once the fight has gone on for 120 ticks, from the nearest nests above a garrison of
 -- three and the guards of their colonies. A donor need not see the attacker.
 do

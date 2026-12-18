@@ -15,8 +15,8 @@
 --   a permanent easy target cannot hide every other opportunity. When none of them
 --   leaves, a nest breeds scouts while they are short.
 -- * What holds missions back: front pacing, the last front, which colony jobs leave to
---   the defense on Hard and above, the unit limit, the bank and its recon credits, the recon
---   slots, and the garrison of each nest.
+--   the defense on Hard and above until one runs, the unit limit, the bank and its recon
+--   credits, the recon slots, and the garrison of each nest.
 local contacts = require("field.contact_map")
 local recruitment = require("field.recruitment")
 local engagements = require("field.engagements")
@@ -56,6 +56,13 @@ local function slot_class(v) return kinds.is_recon(v.kind) and 'recon' or 'front
 local function slot_open(v,offer)
   if slot_class(v)=='recon' then return offer.recon_open==true end
   return not offer.front_gate
+end
+
+-- Whether a colony job may take a front. The offer keeps the last one for the defense; while a
+-- nest is defended (every operation is a defense) it serves as that already, so whoever pokes
+-- nests does not stop the colonies from growing.
+local function building_open(s,offer)
+  return offer.building_open or not offer.front_gate and next(s.operations)~=nil
 end
 
 -- The defense against the alarm's attacker: the group's id and its size.
@@ -181,6 +188,7 @@ local function draft(s,offer,tick)
   -- Members of one base offer their base's missions under one identity.
   local offered_intel={}
   local checked_colonies={}
+  local fronts_open=building_open(s,offer)
   local function colony_offers(nest)
     local id=nest.unit_number
     if checked_colonies[id] then return end
@@ -210,10 +218,10 @@ local function draft(s,offer,tick)
             end
           end
         end
-        if offer.building_open then colony_offers(e.nest) end
+        if fronts_open then colony_offers(e.nest) end
       else count_reason(review,"inactive_origin") end
     end
-    if offer.building_open and offer.model_missions and (offer.difficulty=="hard" or offer.difficulty=="nightmare") then
+    if fronts_open and offer.model_missions and (offer.difficulty=="hard" or offer.difficulty=="nightmare") then
       for _=1,2 do
         local nest=colonies.next_origin(tick)
         if nest then colony_offers(nest) end
