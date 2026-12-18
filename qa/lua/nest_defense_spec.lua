@@ -236,6 +236,49 @@ do
 end
 print('PASS a call has its number of donors, a decision its number of looks')
 
+-- The units, the donors and the wave of a call count over all its decisions, for 1,800 ticks.
+do
+  local waves=require('campaign.waves')
+  local defend_home,asked=waves.defend_home,{}
+  waves.defend_home=function(base,around,fight,dead,tick) asked[#asked+1]={base.id,#around,fight.sector,dead,tick} return tick>=810 and {} or nil end
+  local w=scene{{0,1},{20,12},{30,1},{40,20},{50,20}}
+  local s=combat.state()
+  w.fight(615,735)
+  game.tick=750
+  help.update(750,w.rules,true)
+  equal(table_size(s.helpers),2,'the donors of the first decision')
+  local function sent_by(i)
+    for _,party in pairs(s.helpers) do if party.nest==w.nests[i] then return #party.group.members end end
+    return 0
+  end
+  assert(sent_by(2)==9 and sent_by(4)==7 and sent_by(5)==0,'the first decision')
+  assert(s.nests[s.index[w.nests[5].unit_number]].helps_from==nil,'a nest was asked although enough were on their way')
+  -- The same call has no place for more, the next one has.
+  for tick=795,2475,60 do
+    w.hit(tick)
+    help.update(tick+15,w.rules,true)
+  end
+  equal(sent_by(5),0,'more units than one call takes')
+  equal(funnel('help_calls'),1,'calls within 1,800 ticks')
+  w.hit(2545)
+  game.tick=2550
+  help.update(2550,w.rules,true)
+  assert(sent_by(5)==6 and funnel('help_calls')==2,'the next call was not answered')
+  assert(#asked==3 and asked[1][5]==750 and asked[2][5]==810 and asked[3][5]==2550 and asked[1][1]==1 and asked[1][2]==2
+    and asked[1][3]=='nauvis/0,0' and funnel('help_waves')==2,'a call asked for more than one wave, or for none')
+  waves.defend_home=defend_home
+
+  w=scene({{0,1},{20,3},{25,3},{30,2}},'medium')
+  w.fight(615,735)
+  equal(total((w.help(750))),2,'the two donors of Medium')
+  for _=1,8 do w.f.guard(w.nests[4],'small-biter') end
+  w.fight(795,1095)
+  deaths.record(combat.state(),1,'nauvis/0,0',nil,5,1100)
+  equal(total((w.help(1110))),2,'a third donor answered the same call')
+  equal(funnel('help_refused'),0,'a call that has its donors counts as refused')
+end
+print('PASS a call has its bounds over all its decisions')
+
 -- The bases within the radius of the difficulty, measured between their anchors.
 do
   local function helped(difficulty,x)
@@ -355,7 +398,11 @@ do
   combat.battle_damage{entity=w.group.members[1],cause=w.attacker,tick=1590}
   help.tend(1605)
   equal(w.party.phase,'help','a party in a fight turned home')
-  help.tend(1711)
+  -- So does one that hits somebody itself.
+  combat.battle_damage{entity=w.attacker,cause=w.group.members[1],tick=1700}
+  help.tend(1815)
+  equal(w.party.phase,'help','a party that fights turned home')
+  help.tend(1821)
   local c=w.group.command
   assert(w.party.phase=='home' and c.type==defines.command.go_to_location and math.abs(c.destination.x-40)<=12
     and c.distraction==defines.distraction.by_damage,'the party did not walk home')
@@ -542,3 +589,19 @@ do
   assert(kept,'the gun fell out of a full book')
 end
 print('PASS a base learns where fire from out of sight comes from')
+
+-- A save from 0.32 counted the hits per nest, and its alarm held them: both load, the count goes.
+do
+  local w=scene{{0,6},{20,9}}
+  local s=combat.state()
+  s.nests[1].damage_burst={started=500,hits=3}
+  combat.migrate(s)
+  equal(s.nests[1].damage_burst,nil,'the hits per nest of an old save')
+  game.tick=630
+  s.alarm={nest=w.nests[1],attacker=w.attacker,tick=615,burst={started=500,hits=3}}
+  sent((w.decide(630)),1,5,1,'an alarm of an old save')
+  help.tend(630)
+  help.update(690,w.rules,false)
+  equal(s.helpers,nil,'an old save has helpers')
+end
+print('PASS a save from 0.32 loads')

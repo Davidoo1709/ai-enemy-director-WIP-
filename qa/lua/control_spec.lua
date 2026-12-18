@@ -182,9 +182,10 @@ local formed=16
 surface.create_unit_group=function(q)
   formed=formed+1
   group={unique_id=formed,valid=true,is_script_driven=true,members={},surface=surface,force=enemy,position=q.position}
-  group.add_member=function(u) u.commandable.parent_group=group group.members[#group.members+1]=u end
-  group.set_command=function(c) group.command=c end
-  group.destroy=function() group.valid=false end
+  local made=group
+  made.add_member=function(u) u.commandable.parent_group=made made.members[#made.members+1]=u end
+  made.set_command=function(c) made.command=c end
+  made.destroy=function() made.valid=false end
   group.start_moving=function() end
   return group
 end
@@ -751,6 +752,7 @@ do
   assert(#s.bases[base].book.cards==0,'a shell told a base on Easy')
   settings.global['fed-difficulty'].value='medium'
 
+  assert(party.group.valid and s.helpers[id]==party,'the scene has no helpers any more')
   settings.global['fed-reference-mode'].value=true
   handlers.on_runtime_mod_setting_changed{setting='fed-reference-mode',player_index=1}
   assert(not party.group.valid and not engagements.state().helpers,'reference mode kept the helpers')
