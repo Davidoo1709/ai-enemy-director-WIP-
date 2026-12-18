@@ -133,6 +133,22 @@ do
 end
 print('PASS a limit below the straight line gives no way')
 
+-- Every member of a group on a free way keeps 8 tiles outside every reach, also where a step
+-- leads across the corner of a cell and the ground of a corner lies 4 tiles aside.
+do
+  for x=290,322 do
+    for _,to in ipairs{60,67,75} do
+      local guns={}
+      for y=-200,to,16 do guns[#guns+1]=gun(x,y) end
+      for _,spread in ipairs{0,9} do
+        local way=route.find(home,{x=x+130,y=0},guns,spread).way
+        assert(clearance(way,guns)-spread-4>=route.edge,x..' '..to..': a member comes '..clearance(way,guns)-spread-4 ..' near to a reach: '..text(way))
+      end
+    end
+  end
+end
+print('PASS every member of a group on a free way keeps 8 tiles outside every reach')
+
 -- Equal inputs in another order give the same way, also for a search that answers for many.
 do
   local goals={{x=330,y=0},{x=400,y=60},{x=330,y=130}}
@@ -232,6 +248,31 @@ do
   assert(counted(near,8)~=warm)
 end
 print('PASS a kept field changes nothing but the time')
+
+-- A kept field cuts the way to a goal once. What a caller does with it stays with the
+-- caller, and water that came since is seen: only the arithmetic is kept.
+do
+  local guns,goal=line(-200,72,40),{x=400,y=0}
+  local exposure=require('field.walk_exposure')
+  local dist2,asked=exposure.dist2,0
+  exposure.dist2=function(...) asked=asked+1 return dist2(...) end
+  local field=route.field(home,{goal},guns,9)
+  local first=route.to(field,goal)
+  local cut=asked
+  assert(cut>0 and #first.way>2)
+  local name=text(first.way)
+  first.way[2].x=-999
+  table.remove(first.way)
+  local again=route.to(route.field(home,{goal},guns,9),goal)
+  exposure.dist2=dist2
+  assert(asked==cut,'the way to a goal is cut again')
+  assert(text(again.way)==name and math.abs(again.length-first.length)<1e-9,'a caller changed the kept way: '..text(again.way))
+  wet=function(x) return x>100 and x<160 end
+  assert(route.to(field,goal)==nil,'the way leads over the water that came since')
+  wet=function() return false end
+  assert(text(route.to(field,goal).way)==name)
+end
+print('PASS a kept field cuts each way once and still looks at the ground')
 
 -- The work has a bound: no search looks at more than 48 by 48 cells, however far the goal
 -- and however many turrets.

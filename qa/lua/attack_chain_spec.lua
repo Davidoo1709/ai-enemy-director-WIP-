@@ -1362,7 +1362,7 @@ print('PASS a migrated save forms chains')
 
 -- A wave on its way round the end of a line (wave_staging, around): its support group goes
 -- the same way, corner by corner. The engine would lead a group sent straight to its
--- place behind the line through the guns. Both stay 5 tiles out of every reach with all
+-- place behind the line through the guns. Both stay 8 tiles out of every reach with all
 -- their members, for the engine lets some stray, and the support group has the goal in range as the front strikes. One that is not
 -- slower follows the front closely enough to need no corner.
 local passed=0
@@ -1399,7 +1399,7 @@ for _,rows in ipairs{{{'biter',1,12},{'spitter',1,8}},{{'tank',1,8},{'spitter',1
     if c.type==C.go_to_location and wave.support.step and wave.support.step.to then passed=passed+1 end
   end)
   local what=rows[1][1]..' and '..rows[2][3]..' '..rows[2][1]
-  assert(least.front>=5 and least.support>=5,what..': the edge of a group came '..least.front..' / '..least.support..' to a reach')
+  assert(least.front>=8 and least.support>=8,what..': the edge of a group came '..least.front..' / '..least.support..' to a reach')
   assert(in_range and in_range<=600,what..': the support group comes '..tostring(in_range)..' ticks after the front')
 end
 assert(passed>0,'no support group was sent to a corner')
