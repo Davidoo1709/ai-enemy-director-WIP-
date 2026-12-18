@@ -2,26 +2,31 @@
 -- beside the defense of the attacked nest itself (operation_planner).
 --
 -- * A call. A fight at a base (engagements.on_damage) calls for help once it has gone on for
---   120 ticks and as long as its last hit is no older: a shot in passing calls nobody. What
+--   120 ticks and as long as its last hit is no older: one shot in passing calls nobody, a
+--   second one 120 to 600 ticks later does, which the bounds of a call answer for. What
 --   counts is the base, not the nest: the units that destroy one nest after another would
 --   never stay at one for long enough.
 -- * Who comes. The nests of the attacked base and of the bases whose anchors lie within the
 --   difficulty's radius, the nearest to the fight first, each with the units it has above its
---   garrison. A nest need not see the attacker. A nest hit within 900 ticks keeps its units;
---   one that sent some sends none for 1,800 ticks, and one that had none to spare is asked
---   again after 300. A call lasts 1,800 ticks, and its donors and units are bounded in all.
+--   garrison. A nest need not see the attacker. The units of a Director clutch stay: the bank
+--   paid them for the next attack. A nest hit within 900 ticks keeps its units; one that sent
+--   some sends none for 1,800 ticks, and one that had none to spare is asked again after 300,
+--   when the others have had their turn. A call lasts 1,800 ticks, and its donors and units
+--   are bounded in all.
 --   One wave that gathers at home comes too (waves.defend_home).
 -- * What it costs. No credit and no front: they are idle units, and they go home again. The
 --   pace of the attacks does not change by it.
--- * No feeding. Nobody goes to a sector in which the bases around have lately lost half as
---   many as would come (campaign.death_memory). What helpers lost is filed there when they
---   leave the fight.
+-- * No feeding. Nobody goes to a fight when the bases around have lately lost half as many as
+--   would come in its sector or in one beside it (campaign.death_memory). What helpers lost
+--   is filed in its sector when they leave the fight.
 -- * The party. The units of one donor are a group of their own in s.helpers, by its
 --   unique_id, pledged to it while it stands. It attacks around the fight as long as that
 --   goes on there or it fights itself, at most until its deadline, then walks home and is
---   dissolved: its members are free units of their nest again. Without a nest to go to, or
---   when the walk fails, it is dissolved where it stands.
+--   dissolved: its members are free units of their nest again. When that nest is dead they go
+--   to the nearest one of its base. Without a nest to go to, or when the walk fails, it is
+--   dissolved where it stands.
 local engagements=require('field.engagements')
+local intelligence=require('field.intelligence')
 local recruitment=require('field.recruitment')
 local contacts=require('field.contact_map')
 local bases=require('field.bases')
@@ -39,7 +44,8 @@ local CALL_TICKS=help.call_ticks
 local SERIOUS_TICKS,HIT_TICKS=120,900
 local EMPTY_TICKS=300
 -- At most 8 nests are asked in one decision (each 60 ticks), whatever number of bases is
--- attacked: each question looks for the units around one nest.
+-- attacked: each question looks for the units around one nest. The fights take turns at being
+-- answered first.
 local LOOKS=8
 -- A party that hit somebody or was hit within 120 ticks is in a fight, whether a nest is
 -- hit or not.
@@ -48,19 +54,21 @@ local FOUGHT_TICKS=120
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
 -- The registry entries of the nests that may be asked now, the nearest to the fight first
--- (ties to the lower unit number).
-local function donors(s,around,at,tick)
+-- (ties to the lower unit number). Those that were asked since the call began come after all
+-- others, so that many empty nests nearby do not hide a full one.
+local function donors(s,around,at,call,tick)
   local rows={}
   for _,base in ipairs(around) do
     for _,e in ipairs(bases.members(s,base)) do
       local n=e.nest
       if contacts.is_nest(n) and n.active and not (e.alarmed and tick-e.alarmed<=HIT_TICKS)
           and not (e.helps_from and tick<e.helps_from) then
-        rows[#rows+1]={entry=e,d=distance(n.position,at)}
+        rows[#rows+1]={entry=e,d=distance(n.position,at),asked=e.asked~=nil and e.asked>=call.from}
       end
     end
   end
   table.sort(rows,function(a,b)
+    if a.asked~=b.asked then return b.asked end
     if a.d~=b.d then return a.d<b.d end
     return a.entry.id<b.entry.id
   end)
@@ -86,10 +94,10 @@ end
 
 -- Up to limit units of the nest above its garrison leave for the fight. Their number.
 local function send(s,nest,limit,garrison,base,fight,tick)
-  local group,first,count=recruitment.recruit(nest,limit,garrison)
+  local group,first,count=recruitment.recruit(nest,limit,garrison,nil,true)
   if not group then return 0 end
-  local party={id=group.unique_id,group=group,scout=first,nest=nest,base=base.id,sector=fight.sector,phase='help',
-    command_point={x=fight.at.x,y=fight.at.y},started=tick,recruits={},deaths=0}
+  local party={id=group.unique_id,group=group,scout=first,nest=nest,home=bases.of(s,nest).id,base=base.id,
+    sector=fight.sector,phase='help',command_point={x=fight.at.x,y=fight.at.y},started=tick,recruits={},deaths=0}
   party.deadline=deadlines.at(deadlines.length{group.position,fight.at},deadlines.pace(group.members),tick)+CALL_TICKS
   for _,unit in ipairs(group.members) do party.recruits[unit.unit_number]=true end
   s.helpers=s.helpers or {}
@@ -107,10 +115,16 @@ local function call_of(fight,tick)
   return fight.call
 end
 
--- The most that died in the fight's sector as the bases around it know.
-local function lost(s,around,sector,tick)
+-- The most that died in one of the nine sectors around the fight as the bases around it know:
+-- a fight that moves on by one nest has not left the killing ground.
+local function lost(s,around,at,tick)
   local most=0
-  for _,base in ipairs(around) do most=math.max(most,deaths.count(s,base.id,sector,tick)) end
+  for dx=-32,32,32 do
+    for dy=-32,32,32 do
+      local sector=contacts.sector{x=at.x+dx,y=at.y+dy}
+      for _,base in ipairs(around) do most=math.max(most,deaths.count(s,base.id,sector,tick)) end
+    end
+  end
   return most
 end
 
@@ -128,7 +142,7 @@ end
 local function answer(s,base,fight,looks,tick,rules,commanding)
   local limit,call=rules.help,call_of(fight,tick)
   local around=bases.near(s,base,limit.radius)
-  local dead=lost(s,around,fight.sector,tick)
+  local dead=lost(s,around,fight.at,tick)
   if commanding and not call.wave and waves.defend_home(base,around,fight,dead,tick) then
     call.wave=true
     funnel.count('help_waves')
@@ -136,13 +150,13 @@ local function answer(s,base,fight,looks,tick,rules,commanding)
   local open=limit.units-call.units
   if open<1 or call.donors>=limit.donors or refused(call,dead,open) then return looks end
   local going,spare={},0
-  for _,row in ipairs(donors(s,around,fight.at,tick)) do
+  for _,row in ipairs(donors(s,around,fight.at,call,tick)) do
     if looks<1 or spare>=open or call.donors+#going>=limit.donors then break end
     looks=looks-1
     local nest=row.entry.nest
     local garrison=(rules.reserve and 3 or 2)+colonies.garrison(nest)
-    local units=recruitment.capacity(nest,open-spare,garrison)
-    row.entry.helps_from=tick+EMPTY_TICKS
+    local units=recruitment.capacity(nest,open-spare,garrison,nil,true)
+    row.entry.asked,row.entry.helps_from=tick,tick+EMPTY_TICKS
     if units>0 then
       going[#going+1]={entry=row.entry,units=units,garrison=garrison}
       spare=spare+units
@@ -161,12 +175,27 @@ local function answer(s,base,fight,looks,tick,rules,commanding)
   return looks
 end
 
--- Every 60 ticks: the fights that call are answered, the base with the lowest id first. A
--- fight that is over is forgotten with its last call. commanding: the Director commands waves.
+-- The ids of the bases with a fight, ascending from the one after that which came first in the
+-- last decision: whoever takes all the looks of a decision is not first in the next.
+local function in_turn(s)
+  local ids,list=ordered.keys(s.fights),{}
+  local first=1
+  for i,id in ipairs(ids) do
+    if id>(s.help_turn or 0) then first=i break end
+  end
+  for i=1,#ids do list[i]=ids[(first+i-2)%#ids+1] end
+  s.help_turn=list[1]
+  return list
+end
+
+-- Every 60 ticks: the fights that call are answered in the order of their bases' ids, in each
+-- decision another one first (s.help_turn). A fight that is over is forgotten with its last
+-- call, and so are the guns that fell silent. commanding: the Director commands waves.
 function help.update(tick,rules,commanding)
   local s=engagements.state()
+  intelligence.forget_shooters(s,tick)
   local looks=LOOKS
-  for _,id in ipairs(ordered.keys(s.fights)) do
+  for _,id in ipairs(in_turn(s)) do
     local fight,base=s.fights[id],bases.get(s,id)
     if not base or not engagements.fight(id,tick) and not (fight.call and tick-fight.call.from<CALL_TICKS) then s.fights[id]=nil
     elseif rules.help and rules.model_missions and fight.last-fight.from>=SERIOUS_TICKS and tick-fight.last<=SERIOUS_TICKS then
@@ -188,7 +217,8 @@ end
 
 local function go_home(s,party,tick)
   local unit=party.group.members[1]
-  if not (contacts.is_nest(party.nest) and party.nest.active and unit) then return finish(s,party,tick) end
+  if not (contacts.is_nest(party.nest) and party.nest.active) then party.nest=bases.home(s,bases.get(s,party.home),unit) end
+  if not party.nest then return finish(s,party,tick) end
   file_deaths(s,party,tick)
   local tile=arrival.home_point(party.nest,unit)
   party.phase,party.command_point,party.deadline='home',{x=tile.x,y=tile.y},deadlines.recall(party.group,tile,tick)

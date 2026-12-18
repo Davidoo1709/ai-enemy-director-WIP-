@@ -277,7 +277,7 @@ function recon_slot.update(q,tick)
     for id,op in pairs(s.operations) do
       check(op.kind=='defend' and op.objective==q.attacker and op.nest==q.nest,'another front than the defense left',op.objective_name)
       check(d.booked[id]==#op.group.members and d.recon_booked[id]==nil,'the defense was not booked as a front',{fronts=d.booked})
-      check(d.credits==q.credits-d.booked[id],'the defense was not paid from the bank',{before=q.credits,credits=d.credits})
+      check(d.credits==q.credits,'the defense cost credits',{before=q.credits,credits=d.credits})
       check(d.recon_booked[q.mid],'the scout lost its recon slot when the defense left')
       check(table_size(d.booked)==1 and table_size(d.recon_booked)==1,'unexpected ledger contents',
         {fronts=d.booked,recon=d.recon_booked})
@@ -598,7 +598,7 @@ end
 -- reach of the laser beside the gap. That nest stands a chunk row south of the nest, so
 -- the air around it stays below the nest's: the nest is the most polluted, where the brood
 -- keeps its scouts and the trail leaves (rulings R1, R2).
-local function defended_line(o,names,aside,first)
+local function defended_line(o,names,aside)
   local s=prepare(o,-240,-212,128,48)
   local line,corner=-112,80
   if aside then build(s,'biter-spawner',at(o,24,20),'enemy') end
@@ -624,7 +624,7 @@ local function defended_line(o,names,aside,first)
   local x=corner-16
   local tested={}
   for i,name in ipairs(names) do
-    local from=i==1 and (first or 40) or x-8
+    local from=i==1 and 40 or x-8
     tested[#tested+1]=segment(name,from,x)
     x=from-8
   end
@@ -665,8 +665,7 @@ end
 function perimeter_gap.setup(tick)
   local names={'flamethrower-turret','laser-turret'}
   if prototypes.entity['rocket-turret'] then names[#names+1]='rocket-turret' end
-  -- The first stretch begins 8 tiles farther west, where the scout meets the line.
-  local q,s=defended_line({x=3856,y=3888},names,nil,32)
+  local q,s=defended_line({x=3856,y=3888},names)
   -- Behind every tested stretch: a marker the scout must never see, and,
   -- where the visible depth 40 - (reach + 8) exceeds 3 tiles, a marker it may
   -- see inside that depth (none behind the flamethrower stretch, depth 2).

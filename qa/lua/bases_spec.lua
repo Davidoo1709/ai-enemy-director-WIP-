@@ -209,6 +209,11 @@ do
     assert(offered==offers,'a messenger with a reach of '..radius..' tiles')
   end
   rules.relay_radius=144
+  -- A gun that shelled the base is its own matter: elsewhere nobody would forget it in time.
+  local card=bases.book(s,a).cards[1]
+  card.shelled=true
+  for _,v in ipairs(intel.propose(s,a,200,rules)) do assert(v.kind~='relay','a relay carries the gun that shelled a base') end
+  card.shelled=nil
   s.missions={[1]={base=bases.of(s,a).id,spec=relays[1]}}
   b.valid=false
   bases.remove(s,b.unit_number)

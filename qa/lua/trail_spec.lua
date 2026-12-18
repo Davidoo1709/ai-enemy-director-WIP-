@@ -242,9 +242,11 @@ do
 end
 print("PASS a turret seen mid-leg cancels the leg and re-plans at reach + 8")
 
--- The same turret, with more pollution to the right: the leg turns right. A turned leg that
--- reads no gain is none for a scout: it starts a probe. A wave on the march, which cannot
--- probe, takes it.
+-- The same turret, with more pollution to the right: the leg turns right. For a scout a leg
+-- turned by 60 degrees is a detour: its course stays. From the end of it the trail goes on
+-- along the course past a turret that stands alone, and where the course is closed there too
+-- it is blocked, also when the air reads no gain. A wave on the march, which cannot probe,
+-- takes the next turned leg.
 do
   for _,case in ipairs{{0.01,60},{-0.01,300}} do
     local s,u,op=fixture(function(p) return math.max(0,p.x+case[1]*p.y) end)
@@ -256,19 +258,49 @@ do
     step(s,op,u,150,false)
     equal(op.field_notes.trail.heading,case[2],"heading toward the higher pollution")
   end
-  for _,probing in ipairs{true,false} do
-    local s,u,op=fixture(function() return 10 end)
-    local t=op.field_notes.trail
+  for _,case in ipairs{{probing=true},{probing=true,line=true},{line=true}} do
+    local s,u,op=fixture(function(p) return case.line and 10 or p.x end)
+    local notes=op.field_notes
+    local t=notes.trail
     u.position=point(110)
     t.turrets={{id=1,position=point(148),reach=18}}
+    if case.line then
+      for i=1,4 do
+        t.turrets[2*i]={id=2*i,position=point(148,-16*i),reach=18}
+        t.turrets[2*i+1]={id=2*i+1,position=point(148,16*i),reach=18}
+      end
+    end
     observer=u
-    local p,reason=trail.plan_leg(op.field_notes,u,32,probing)
+    local p=trail.plan_leg(notes,u,32,case.probing)
+    assert(p and t.heading==(case.line and 270 or 300) and t.out==2,"No detour beside the turret")
+    u.position=p
+    local reason
+    p,reason=trail.plan_leg(notes,u,32,case.probing)
     observer=nil
-    if probing then assert(not p and reason=="blocked" and t.flat==0 and t.out==1,"A turned leg without a gain was planned")
-    else assert(p and t.heading==300,"A march found no leg beside a turret") end
+    if not case.probing then assert(not p and reason=="no_gain","A march without a gain went on")
+    elseif case.line then assert(not p and reason=="blocked" and t.out==2,"A line was not met from the end of the detour")
+    else assert(p and p.x>u.position.x+16 and t.heading==0 and not t.aside,"The trail did not go on past the lone turret") end
   end
 end
-print("PASS a turned leg takes the side with more pollution, and a scout probes where none gains")
+-- A scout that leaves from inside a margin takes turned legs until it is out; the twelve legs
+-- are those that follow the pollution, without the ones to a place the trail was led to.
+do
+  local s,u,op=fixture(function(p) return p.x end)
+  local notes=op.field_notes
+  local t=notes.trail
+  u.position=point(110)
+  t.turrets={{id=1,position=point(148),reach=18},{id=2,position=point(148,-16),reach=18},{id=3,position=point(148,16),reach=18}}
+  t.aside,t.leaving={heading=0,mean=point(1),way=270,past=point(148)},true
+  observer=u
+  assert(trail.plan_leg(notes,u,32,true),"A scout on its way out of a margin probed")
+  t.turrets,t.aside,t.leaving,t.out,t.led={},nil,nil,13,8
+  assert(trail.plan_leg(notes,u,32,true),"Legs the trail was led on ended the trip")
+  t.out,t.led=13,1
+  local p,reason=trail.plan_leg(notes,u,32,true)
+  observer=nil
+  assert(not p and reason=="budget","The trail followed the pollution for more than twelve legs")
+end
+print("PASS a turned leg takes the side with more pollution, and a detour tells a lone turret from a line")
 
 -- Every heading within 90 degrees of the mean passes the turret line: the
 -- scout probes the line instead of turning home, first backing out to reach + 8.

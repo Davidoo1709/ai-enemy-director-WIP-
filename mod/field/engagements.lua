@@ -248,7 +248,7 @@ function engagements.battle_damage(event)
   if not s then return end
   local victim=event.entity
   local cause=event.cause
-  if cause and cause.valid and cause.type=="unit" and cause.force==game.forces.enemy then
+  if s.helpers and next(s.helpers) and cause and cause.valid and cause.type=="unit" and cause.force==game.forces.enemy then
     note_helper(s,cause.commandable and cause.commandable.parent_group,event.tick)
   end
   if victim.type=="unit" and victim.force==game.forces.enemy then

@@ -173,6 +173,37 @@ do
 end
 print('PASS the defense on Medium leaves the reserve rules alone')
 
+-- The last front of Hard is kept for the defense: a colony job leaves it free, but not while a
+-- defense runs on the other one. Who pokes nests does not stop the colonies from growing.
+do
+  local propose,valid,launch=colonies.propose,colonies.valid,colonies.launch
+  colonies.valid=function() return true end
+  colonies.launch=function(v) return 9000,3 end
+  local function building(prepare,tick,live,difficulty)
+    local w=scene({{0,12},{300,12}},difficulty)
+    colonies.propose=function(_,n) return n==w.nests[2] and {{id='job',kind='colony',nest=n}} or {} end
+    storage.fed_director.recon_credits=2
+    prepare(w,storage.fed_director)
+    game.tick=tick
+    local offer=budget.offer(storage.fed_director,w.rules,tick,live,combat.has_alarm(tick))
+    local id,_,class=planner.launch(offer,tick)
+    assert(id==nil or id==9000 and class=='front','not the colony job left')
+    return id~=nil
+  end
+  local function defended(w,state)
+    w.hit(615)
+    local n,_,id,offer=w.decide(630)
+    assert(budget.book_defense(state,id,n,630,offer.defense))
+  end
+  assert(building(function() end,960,0),'no colony job left in peace')
+  assert(not building(function(_,state) state.booked[77]=3 end,960,1),'a colony job took the last front')
+  assert(building(defended,960,1),'the colonies stand still while a nest is defended')
+  assert(not building(defended,900,1),'a colony job did not keep the pace of the fronts')
+  assert(not building(function(w,state) defended(w,state) state.booked[77]=3 end,960,2),'a third front on Hard')
+  colonies.propose,colonies.valid,colonies.launch=propose,valid,launch
+end
+print('PASS a defense does not stop the colonies from building')
+
 -- Help: once the fight has gone on for 120 ticks, from the nearest nests above a garrison of
 -- three and the guards of their colonies. A donor need not see the attacker.
 do
@@ -220,6 +251,31 @@ do
 end
 print('PASS a donor keeps its garrison')
 
+-- The units of a Director clutch were paid for the next attack: they neither go nor count for
+-- the garrison. In the defense of their own nest they fight.
+do
+  local units=require('campaign.brood_units')
+  for difficulty,expected in pairs{medium=5,hard=4} do
+    local w=scene({{0,1},{20,0},{30,12}},difficulty)
+    local stock,donor={},w.nests[2]
+    storage.fed_brood={stock=stock,local_count={},stock_size=12,assault_jobs={},scout_jobs={}}
+    for _=1,12 do
+      local u=w.f.guard(donor,'small-biter')
+      u.commandable.spawner=nil
+      stock[u.unit_number]={unit=u,origin=donor.unit_number,home=donor,clutch=true}
+      units.wait_at_nest(u)
+    end
+    for _=1,7 do w.f.guard(donor,'small-biter') end
+    w.fight(615,735)
+    local by,parties=w.help(750)
+    equal(by[2],expected,difficulty..': the units the donor hatched itself')
+    equal(by[3],difficulty=='medium' and 3 or 9,difficulty..': the clutch took the place of other helpers')
+    for _,u in ipairs(parties[1].group.members) do assert(not stock[u.unit_number],'a unit the bank paid for left as a helper') end
+    equal(recruitment.capacity(donor,48,1),18-expected,'the clutch does not defend its own nest')
+  end
+end
+print('PASS the units of a clutch wait for their attack')
+
 -- The donors per call, and those of one decision: at most eight nests are looked at.
 do
   local w=scene({{0,1},{10,4},{12,4},{14,4}},'medium')
@@ -235,6 +291,34 @@ do
   equal(w.help(810)[11],6,'the ninth nest was not asked in the next decision')
 end
 print('PASS a call has its number of donors, a decision its number of looks')
+
+-- Empty nests nearby, however many, do not hide a full one behind them, and the looks of one
+-- fight do not starve another.
+do
+  local nests={{0,1}}
+  for i=1,45 do nests[#nests+1]={2+i*.8,1,(i%6)*3} end
+  nests[#nests+1]={60,12}
+  local w=scene(nests)
+  local helped
+  for tick=615,1815,60 do
+    w.hit(tick)
+    if not helped and w.help(tick+15)[#nests] then helped=tick+15 end
+  end
+  assert(helped and helped<=750+5*60,'45 empty nests hid the full one: '..tostring(helped))
+
+  nests={{0,1},{1000,1},{1030,12}}
+  for i=1,60 do nests[#nests+1]={2+i,1,(i%6)*3} end
+  w=scene(nests,'nightmare')
+  local other=w.f.entity('character','character',1008,0,w.f.player)
+  helped=nil
+  for tick=615,1815,60 do
+    w.hit(tick)
+    w.hit(tick,w.nests[2],other)
+    if not helped and w.help(tick+15)[3] then helped=tick+15 end
+  end
+  assert(helped and helped<=810,'one fight took the looks of the other: '..tostring(helped))
+end
+print('PASS every nest in the radius and every fight has its turn')
 
 -- The units, the donors and the wave of a call count over all its decisions, for 1,800 ticks.
 do
@@ -363,6 +447,15 @@ do
   recruitment.capacity=function() error('a nest was looked at for a call that is refused anyway') end
   equal(total((w.help(735))),0,'units went where eight had died')
   recruitment.capacity=scan
+  -- The killing ground does not end at the line of a sector: the fight goes on at a nest
+  -- beside it. Two sectors away it does.
+  for place,expected in pairs{['nauvis/0,0']=0,['nauvis/2,-1']=0,['nauvis/0,-1']=0,['nauvis/2,1']=0,['nauvis/3,0']=8,['nauvis/1,2']=8} do
+    w=scene({{28,1},{36,1},{50,12}},'medium')
+    local by_side=w.f.entity('character','character',40,10,w.f.player)
+    deaths.record(combat.state(),1,place,nil,30,700)
+    for tick=615,735,60 do w.hit(tick,w.nests[2],by_side) end
+    equal(total((w.help(750))),expected,'30 dead in '..place..', the fight in nauvis/1,0')
+  end
 end
 print('PASS nobody is sent to a killing ground')
 
@@ -419,6 +512,16 @@ do
 end
 print('PASS helpers stay for the fight, walk home and are free units again')
 
+-- Without helpers on the map a hit asks nothing of its cause: the event comes for every hit of
+-- every unit.
+do
+  local w=party_of()
+  help.suspend()
+  local cause=setmetatable({},{__index=function(_,key) error('read '..key..' of the cause of a hit') end})
+  combat.battle_damage{entity=w.units[1][1],cause=cause,tick=800}
+end
+print('PASS a hit costs nothing while nobody helps')
+
 -- The deadline ends the help while the fight goes on; a walk that fails for good, a dead
 -- nest, a lost group and a peaceful map dissolve the party.
 do
@@ -445,6 +548,17 @@ do
   w.nests[2].valid=false
   help.tend(1500)
   assert(next(w.s.helpers)==nil and not w.group.valid,'a party without a home was not dissolved')
+
+  -- With another nest of their base they go there, whichever base they help.
+  w=party_of{{0,1},{90,1},{70,9},{64,1}}
+  assert(w.party.nest==w.nests[3] and w.party.base~=w.party.home,'the scene has one base')
+  w.nests[3].valid=false
+  help.tend(1500)
+  assert(w.party.phase=='home' and w.party.nest==w.nests[4] and math.abs(w.group.command.destination.x-64)<=12,
+    'the party of a dead nest did not walk to the next one of its base')
+  w.complete('success',2000)
+  help.tend(2010)
+  assert(next(w.s.helpers)==nil and not w.group.valid)
 
   w=party_of()
   local first=w.group.members[1]
@@ -537,58 +651,140 @@ end
 print('PASS a passed alarm is answered by nobody')
 
 -- Fire from beyond the sight of the nest: the base learns where the gun stands, as a card its
--- next wave takes by the usual order, once in 600 ticks. Nothing else files one.
-do
-  local targets=require('campaign.wave_targets')
-  local w=scene({{0,1},{20,1}},'medium')
-  local s=combat.state()
-  local base=bases.of(s,w.nests[1])
-  local function gun(kind,x)
-    local e=w.f.entity(kind,kind,x,0,w.f.player)
+-- next wave takes by the usual order. Nothing else files one.
+local targets=require('campaign.wave_targets')
+local function shelling(nests)
+  local w=scene(nests or {{0,1},{20,1}},'medium')
+  w.s=combat.state()
+  w.base=bases.of(w.s,w.nests[1])
+  w.book=w.base.book
+  function w.gun(kind,x,y)
+    local e=w.f.entity(kind,kind,x,y or 0,w.f.player)
     e.force.index=1
     return e
   end
-  local function shell(cause,tick,nest)
+  function w.shell(cause,tick,nest)
     local event={entity=nest or w.nests[1],cause=cause,final_damage_amount=50,tick=tick}
     assert(combat.on_damage(event)==false,'a shot from out of sight is an alarm')
-    intel.shelled(s,event)
+    intel.shelled(w.s,event)
   end
-  local first=gun('artillery-turret',200)
-  shell(nil,600)
-  shell(gun('character',50),600)
-  shell(gun('spider-vehicle',50),600)
-  equal(#base.book.cards,0,'a shooter that is no building, or an unknown one, is a card')
-  shell(first,600)
-  shell(gun('artillery-turret',230),600,w.nests[2])
-  shell(gun('artillery-wagon',260),1199)
-  equal(#base.book.cards,1,'the cards of one base within 600 ticks')
-  local card=base.book.cards[1]
+  function w.labs(count,x,risk,rank)
+    for i=1,count do
+      w.book.cards[#w.book.cards+1]={id=-i,name='lab',kind='lab',position={x=x+20*i,y=0},seen=600,delivered=600,risk=risk,
+        purpose_rank=rank,guns=1,hops=0,trail={}}
+    end
+  end
+  -- The guns the base knows of, and its other cards.
+  function w.known()
+    local guns,others={},0
+    for _,card in ipairs(w.book.cards) do
+      if card.shelled then guns[#guns+1]=card else others=others+1 end
+    end
+    return guns,others
+  end
+  return w
+end
+do
+  local w=shelling()
+  local first=w.gun('artillery-turret',200)
+  w.shell(nil,600)
+  w.shell(w.gun('character',50),600)
+  w.shell(w.gun('spider-vehicle',50),600)
+  equal(#w.book.cards,0,'a shooter that is no building, or an unknown one, is a card')
+  w.shell(first,600)
+  w.shell(w.gun('artillery-turret',230),600,w.nests[2])
+  equal(#w.book.cards,1,'the cards of one base')
+  local card=w.book.cards[1]
   assert(card.id==first.unit_number and card.position.x==200 and card.purpose_rank==5 and card.seen==600 and card.delivered==600,
     'the card of the gun')
   for _,v in pairs(card) do assert(type(v)~='table' or not v.valid,'a card keeps an entity') end
-  shell(gun('artillery-wagon',260),1200)
-  equal(#base.book.cards,2,'a wagon is no card')
-  local target=targets.candidates(s,base.id,1200,8)[1]
-  assert(target and target.card.purpose_rank==5,'the next wave does not know the gun')
-  -- A gun within sight is an alarm, and no card; one that is gone or stands with the enemy is nothing.
-  intel.shelled(s,{entity=w.nests[1],cause=gun('ammo-turret',30),final_damage_amount=5,tick=3000})
-  local gone=gun('artillery-turret',300)
+  local target=targets.candidates(w.s,w.base.id,1200,8)[1]
+  assert(target and target.card==card,'the next wave does not know the gun')
+  -- The same gun renews it once in 600 ticks, where it stands now.
+  w.shell(first,1199)
+  equal(w.book.cards[1].seen,600,'a card renewed within 600 ticks')
+  first.position={x=210,y=0}
+  w.shell(first,1200)
+  assert(#w.book.cards==1 and w.book.cards[1].seen==1200 and w.book.cards[1].position.x==210,'the gun did not renew its card')
+
+  -- A wagon is one too. A gun within sight is an alarm, and no card; one that is gone or stands
+  -- with the enemy is nothing.
+  w=shelling()
+  intel.shelled(w.s,{entity=w.nests[1],cause=w.gun('ammo-turret',30),final_damage_amount=5,tick=600})
+  local gone=w.gun('artillery-turret',300)
   gone.valid=false
-  intel.shelled(s,{entity=w.nests[1],cause=gone,final_damage_amount=5,tick=3000})
-  local own=gun('turret',300)
+  intel.shelled(w.s,{entity=w.nests[1],cause=gone,final_damage_amount=5,tick=600})
+  local own=w.gun('turret',300)
   own.force=w.f.enemy
-  intel.shelled(s,{entity=w.nests[1],cause=own,final_damage_amount=5,tick=3000})
-  equal(#base.book.cards,2,'a shooter in sight, gone or of the nest\'s own side is a card')
+  intel.shelled(w.s,{entity=w.nests[1],cause=own,final_damage_amount=5,tick=600})
+  equal(#w.book.cards,0,'a shooter in sight, gone or of the nest\'s own side is a card')
   -- A book full of scouted cards has room for it: the base was told by a shell.
-  for i=1,12 do
-    base.book.cards[i]={id=-i,name='lab',kind='lab',position={x=-300-40*i,y=0},seen=3000,risk=2,purpose_rank=3,guns=0}
-  end
-  shell(first,3000)
-  local kept
-  for _,c in ipairs(base.book.cards) do kept=kept or c.id==first.unit_number end
-  assert(kept,'the gun fell out of a full book')
+  w.labs(12,-600,2,3)
+  local wagon=w.gun('artillery-wagon',260)
+  w.shell(wagon,600)
+  local guns,others=w.known()
+  assert(#guns==1 and guns[1].id==wagon.unit_number and others==11,'the gun fell out of a full book')
 end
 print('PASS a base learns where fire from out of sight comes from')
+
+-- One gun per base. Set down again and again it does not push the factory out of the book, and
+-- two that fire in turns do not turn a wave round on its way.
+do
+  local w=shelling()
+  w.labs(8,150,3,4)
+  local first=w.gun('artillery-turret',-200,-60)
+  w.shell(first,1000)
+  for i=1,12 do w.shell(w.gun('artillery-turret',-200,-60-3*i),1000+200*i) end
+  local guns,others=w.known()
+  assert(#guns==1 and others==8,'twelve shells left '..#guns..' guns and '..others..' of 8 buildings')
+  equal(guns[1].id,first.unit_number,'the gun the base goes for changed while its card stood')
+
+  -- A unit that sees nothing at the spot takes the card out, and the next gun files its own.
+  intel.forget_cards(w.book,{[first.unit_number]=3500})
+  equal(#(w.known()),0,'a gun that was seen gone stays')
+  local next_gun=w.gun('artillery-wagon',-300)
+  w.shell(next_gun,3600)
+  equal(w.known()[1].id,next_gun.unit_number,'the next gun is no card')
+end
+print('PASS a base holds one gun, whatever fires')
+
+-- 3,600 ticks after its last shot the card goes; what a unit saw of the same building stays.
+do
+  local w=shelling()
+  w.labs(1,150,3,4)
+  local gun=w.gun('artillery-wagon',-200)
+  w.shell(gun,1000)
+  w.shell(gun,2000)
+  help.update(5599,w.rules,false)
+  equal(#(w.known()),1,'the card went before its time')
+  help.update(5600,w.rules,false)
+  local guns,others=w.known()
+  assert(#guns==0 and others==1 and not w.base.shelled,'a gun that fell silent stays, or took another card along')
+  w.shell(gun,5700)
+  equal(#(w.known()),1,'a gun that fires again is no card')
+  w.known()[1].shelled=nil
+  help.update(20000,w.rules,false)
+  equal(#w.book.cards,2,'a card a unit brought home went with the shots')
+end
+print('PASS a gun that falls silent is forgotten')
+
+-- The gun is a sector as any other and never an outpost, which goes before all: nobody knows
+-- what guards it. The building behind no turret goes first when it counts for more.
+do
+  local w=shelling()
+  w.labs(1,150,1,4)
+  w.shell(w.gun('artillery-turret',-200,-60),1000)
+  local guns=w.known()
+  assert(not targets.outpost(w.book,guns[1],1100),'the gun is an outpost')
+  guns[1].shelled=nil
+  assert(targets.outpost(w.book,guns[1],1100),'the scene has no outpost without the mark')
+  guns[1].shelled=true
+  -- Dead units at the gun count against it as at every sector.
+  deaths.record(w.s,w.base.id,require('field.contact_map').sector(guns[1].position),nil,1,1100)
+  local list=targets.candidates(w.s,w.base.id,1100,20)
+  assert(#list==2 and list[1].card.kind=='lab' and list[2].card.shelled,'the gun goes before every sector')
+end
+print('PASS a gun is no outpost')
 
 -- A save from 0.32 counted the hits per nest, and its alarm held them: both load, the count goes.
 do

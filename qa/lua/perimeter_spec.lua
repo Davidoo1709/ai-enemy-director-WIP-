@@ -181,7 +181,7 @@ print("PASS a blocked plan counts no leg and no leg without a gain")
 -- A leg cancelled by the 60-tick re-check counts neither as a leg nor as a
 -- leg without a gain: the flat trail re-plans instead of turning home.
 do
-  local s,u,op=fixture(function(p) return p.x>45 and p.y<-30 and 20 or 10 end)
+  local s,u,op=fixture(function() return 10 end)
   local t=op.field_notes.trail
   reach(s,op,u,1)
   assert(t.flat==1 and t.out==2,"The first flat leg was not counted")
@@ -776,7 +776,8 @@ print("PASS a ring of turrets: the scout never walks round to the far side")
 -- or 40 tiles east. A turn of 90 degrees is no line ahead: the scout walks on
 -- past the corner until the line is out of view, never behind the line, and
 -- reports no weak point at the corner. With 40 tiles between the turrets it sees
--- no turret past the corner and first goes round it.
+-- no turret past the corner and goes round it, where it sees them. Up to there every
+-- demand is the same.
 do
   for _,spacing in ipairs{10,40} do
     local s,u,op=fixture(function(p) return math.max(0,p.x)-0.01*p.y end)
@@ -788,13 +789,12 @@ do
     repeat
       tick=tick+1
       result=reach(s,op,u,tick)
-      north=math.min(north,u.position.y)
+      if not t.rounded then north=math.min(north,u.position.y) end
       equal(#op.field_notes.weak_points,0,"weak points at the corner ("..spacing..")")
       assert(t.rounded or u.position.x<line_x-8,"The scout went behind the line ("..spacing..")")
-      -- Round the corner a leg can end beside a turret the scout sees only from there.
+      -- Teleported round the corner it can arrive beside a turret it sees only from there.
       for _,turret in ipairs(t.turrets) do
-        local r=turret.reach+(t.rounded and 0 or 8)
-        assert(dist(u.position,turret.position)>=r^2-1e-6,"A station lies within reach + 8")
+        assert(t.rounded or dist(u.position,turret.position)>=(turret.reach+8)^2-1e-6,"A station lies within reach + 8")
       end
     until op.field_notes.stage~="out" or tick>300
     if spacing==10 then assert(t.perimeter.switched,"The scout did not turn to the other side at the corner") end
@@ -1210,7 +1210,8 @@ for _,case in ipairs{{"laser",24},{"flame",30}} do
   assert(w,"The lagging scout did not file the gap past the "..kind.." segment")
   -- Past flamethrowers the scout stands 38 tiles out and has the gap's middle out of sight
   -- again once it sees the gun beyond: it files what it passed.
-  assert(filed and not filed.switched and filed.steps<=10,"The "..kind.." gap was not filed as the scout passed it")
+  assert(filed and not filed.switched,"The "..kind.." gap was not filed as the scout passed it")
+  if kind=="laser" then assert(filed.steps<=8,"The laser gap was not filed within eight steps: "..filed.steps) end
 end
 do
   local s,u,op=fixture(function(p) return math.max(0,p.x)+0.01*p.y end)
@@ -1462,8 +1463,8 @@ do
     line("gun",-400,last,20)
     meet(s,op,u,20)
     for k=0,24 do reach(s,op,u,200+k) end
-    equal(#ends(op),count,"line ends of a line that ends at "..last)
     equal(t.rounded~=nil,count==1,"way round a line that ends at "..last)
+    equal(t.rounded and t.rounded.seen_out.left or false,count==1,"side seen out of a line that ends at "..last)
     if count==0 then
       run_out(s,op,u)
       equal(t.ended,"budget","reason")
@@ -1500,8 +1501,27 @@ do
 end
 print("PASS a line that turns a corner is no end, a second row is no corner")
 
--- A small closed base with corners too wide to see across: the trip goes round once at most
--- and ends, also where nothing it sees is worth the way home.
+-- The probe follows the side its detour led along, whatever the air reads, but not where that
+-- way is closed: in a corner (engine scene line-end, 2.1.25) it would follow the corner round
+-- with its back to the line.
+for _,case in ipairs{{false,-1},{true,1}} do
+  local s,u,op=fixture(function(p) return 100-p.y end)
+  line("gun",-400,400,16)
+  if case[1] then for x=29,77,16 do turret("gun",x,40) end end
+  local t=op.field_notes.trail
+  u.position=point(59,0)
+  for _,e in ipairs(units) do t.turrets[#t.turrets+1]={id=e.unit_number,position=e.position,reach=18} end
+  t.aside={heading=0,mean=point(1),way=90,past=point(line_x,0)}
+  observer=u
+  trail.perimeter_step(op.field_notes,u,200,false,0)
+  observer=nil
+  assert(not t.perimeter.switched,"The probe began along a closed side")
+  equal(t.perimeter.side,case[2],"side after a detour into "..(case[1] and "a corner" or "open ground"))
+end
+print("PASS the probe follows the side of its detour, but not into a closed corner")
+
+-- A small closed base with corners too wide to see across: the trip goes round one after the
+-- other, files no end and gets home in time.
 do
   local s,u,op=fixture(function(p) return 200-math.sqrt((p.x-line_x-60)^2+p.y^2) end)
   local t=op.field_notes.trail
@@ -1509,20 +1529,11 @@ do
     turret("gun",line_x,i) turret("gun",line_x+120,i)
     if math.abs(i)<60 then turret("gun",line_x+60+i,-60) turret("gun",line_x+60+i,60) end
   end
-  meet(s,op,u,20)
-  local rounds,seen=0
-  local plan=trail.perimeter_step
-  trail.perimeter_step=function(...)
-    local p,reason=plan(...)
-    if t.rounded~=seen then seen,rounds=t.rounded,rounds+1 end
-    return p,reason
-  end
-  local _,tick=run_out(s,op,u,70)
-  trail.perimeter_step=plan
-  assert(rounds==1,"The scout went round a closed base "..rounds.." times")
-  home(s,op,u,tick)
+  local result,now=walk_trip(s,op,u,0,1.8)
+  assert(result and result.outcome=="success" and now<op.deadline and t.rounded,"The scout did not go round the closed base and home")
+  equal(#ends(op),0,"line ends of a closed base")
 end
-print("PASS a closed base is rounded at one corner at most")
+print("PASS a closed base: the scout goes round its corners, files no end and gets home in time")
 
 -- The scout at the end of the line, about to go round it.
 local function at_end()
@@ -1545,7 +1556,6 @@ do
   t.perimeter.views[#t.perimeter.views+1]=point(59,64)
   u.position=point(75,22)
   step(s,op,u,tick+1,true)
-  equal(#ends(op),1,"line ends")
   assert(not t.rounded and not t.round,"The scout went round from inside a margin")
 end
 -- A gap the probe filed and cannot reach yet comes before the end: the scout walks back
@@ -1556,7 +1566,6 @@ do
   notes.weak_points={{id="85,-460",position=point(line_x,-460),span=30,seen=tick,far=point(1)}}
   notes.trail.filed={["85,-460"]={ground=true,far=point(1)}}
   reach(s,op,u,tick+1)
-  equal(#ends(op),1,"line ends")
   assert(not notes.trail.rounded and notes.trail.walk.kind=="back","The scout left a gap it filed for the end of the line")
 end
 -- Turrets the base only told of end no line.
@@ -1564,14 +1573,43 @@ do
   local s,u,op,tick=at_end()
   for _,turret in ipairs(op.field_notes.trail.turrets) do turret.seeded=true end
   reach(s,op,u,tick+1)
-  equal(#ends(op),0,"line ends at a turret the scout never saw")
+  assert(not op.field_notes.trail.rounded,"The scout went round the end of a line it never saw")
 end
--- An end seen again is the same one, with its new date.
+-- The end is filed from behind it, not from in front of it. An end seen again is the same
+-- one, with its new date.
 do
   local s,u,op,tick=at_end()
-  op.field_notes.line_ends={{id="85,0",position=point(line_x,0),heading=90,open=74,seen=1}}
+  op.field_notes.line_ends={{id="85,0",position=point(line_x,0),heading=90,open=90,seen=1}}
+  local t=op.field_notes.trail
+  local round
+  repeat
+    tick=tick+1
+    reach(s,op,u,tick)
+    round=t.round or round
+    if t.round then equal(ends(op)[1].seen,1,"date of an end the scout has not been behind") end
+  until not t.round
+  assert(dist(u.position,round.position)<=14^2,"The scout did not get behind the end")
+  equal(#ends(op),1,"rows of one end")
+  local row=ends(op)[1]
+  assert(row.seen==tick and row.id=="85,0" and near(row.position,point(line_x,0)) and row.heading==90 and row.open==90,
+    "The end seen again kept its old date or is another")
+end
+-- On its way round the scout sees an unguarded building and turns home: one behind the line,
+-- with an open way to it, shows the way in and files the end. One in front of the line shows
+-- nothing of it, and neither does one behind a turret's reach + 8.
+-- A turret round the corner that came into view shows the line going on.
+for _,case in ipairs{{point(line_x+30,40),nil,1},{point(40,45),nil,0},{point(line_x+30,40),point(line_x+28,62),0},
+    {point(line_x+30,60),point(line_x+40,0),0}} do
+  local s,u,op,tick=at_end()
   reach(s,op,u,tick+1)
-  assert(#ends(op)==1 and ends(op)[1].seen==tick+1,"An end seen again was filed twice or kept its old date")
+  local t=op.field_notes.trail
+  local goal=t.round.position
+  u.position=point(line_x-10,50)
+  op.field_notes.cards={{id=9,position=case[1],seen=tick+1}}
+  if case[2] then table.insert(t.turrets,1,{id=9999,position=case[2],reach=18}) end
+  trail.return_home(s,op,u,"objective")
+  assert(near(t.round.position,goal),"The way round changed")
+  equal(#ends(op),case[3],"line ends with a building at "..case[1].x..","..case[1].y)
 end
 -- A group walk stops up to 14 tiles short: so near, the way round is done, and the trail
 -- goes on by the pollution.
@@ -1593,12 +1631,40 @@ do
   reach(s,op,u,tick+1)
   assert(not notes.trail.rounded and notes.trail.walk.kind=="back","The scout left a gap it has yet to judge")
 end
--- A trip out of legs turns home as it did.
+-- The way round does not count to the twelve legs that follow the pollution: a trip that has
+-- walked them all still looks behind the end, and turns home there.
 do
   local s,u,op,tick=at_end()
-  op.field_notes.trail.out=12
+  local t=op.field_notes.trail
+  t.out=12
+  repeat
+    tick=tick+1
+    reach(s,op,u,tick)
+  until not t.round
+  equal(#ends(op),1,"line ends of a trip without a leg left")
+  assert(op.field_notes.stage=="back" and t.ended=="budget","A trip without a leg left went on behind the end")
+end
+-- What carries the line on is a turret no scout gets past: one 45 tiles abreast of the end
+-- does, one 60 tiles off leaves a way.
+for _,case in ipairs{{45,false},{60,true}} do
+  local s,u,op,tick=at_end()
+  table.insert(op.field_notes.trail.turrets,1,{id=9999,position=point(line_x+case[1],0),reach=18})
   reach(s,op,u,tick+1)
-  assert(not op.field_notes.trail.rounded and op.field_notes.trail.out==12,"A trip without a leg left went round")
+  equal(op.field_notes.trail.rounded~=nil,case[2],"way round an end with a turret "..case[1].." tiles abreast of it")
+end
+-- A leg of the way round that is cancelled counts for nothing, and neither does one planned
+-- in its place.
+do
+  local s,u,op,tick=at_end()
+  local t=op.field_notes.trail
+  local counted=t.out-(t.led or 0)
+  reach(s,op,u,tick+1)
+  equal(t.led,1,"legs of the way round")
+  turret("gun",op.destination.x+10,op.destination.y+5)
+  u.position=point(u.position.x+1,u.position.y-1)
+  step(s,op,u,150*math.ceil(tick/150)+150,false)
+  assert(op.field_notes.stage=="out","The cancelled leg turned the scout home")
+  equal(t.out-t.led,counted+(t.walk.kind=="leg" and not t.round and 1 or 0),"legs that follow the pollution")
 end
 -- A walk round the end that stopped short is planned again toward the same place, also
 -- after a save; the trip goes round no second time.
@@ -1608,7 +1674,7 @@ do
   local t=op.field_notes.trail
   local goal=t.round
   assert(goal and t.rounded and t.walk.kind=="leg" and not t.perimeter,"The scout did not set out round the end")
-  assert(near(goal.position,point(line_x+26,0)),"The way round does not lead behind the last turret")
+  assert(near(goal.position,point(line_x+30,0)),"The way round does not lead behind the last turret")
   local out=t.out
   op.field_notes=reloaded(op.field_notes)
   t=op.field_notes.trail
@@ -1669,16 +1735,103 @@ for _,case in ipairs{{1,85},{-1,85},{1,185},{-1,185}} do
 end
 print("PASS an end 160 tiles to either side is found within three trips")
 
--- The places the base remembers: the trail takes the nearest one out of the book, not one
--- that is too old, too far, toward a recent loss or behind turrets no first leg clears.
+-- The same in the air the engine gives: one value per chunk, highest inside the factory. The
+-- layouts come from the grids of the review of 0.33 (wall ends 3 to 5 chunks to either side,
+-- walls 70 to 210 tiles from the nest, single turrets, inner turrets). Trips follow each
+-- other until one sees a building beyond x=line. Every trip is home in time, and every end
+-- it files is one a scout gets past. Returns the trips it took, or nil.
+local function plume(x,y,top)
+  return function(p)
+    local cx,cy=math.floor(p.x/32)*32+16,math.floor(p.y/32)*32+16
+    return math.max(0,top-math.sqrt((cx-x)^2+(cy-y)^2))
+  end
+end
+local function trips_until(label,field,build,x,most)
+  local s,u,op=fixture(field)
+  local known=build(s)
+  if known then bases.book(s,n).defenses={{id=known.unit_number,name=known.name,type=known.type,position=known.position,reach=18,seen=0}} end
+  local tick=0
+  for k=1,most do
+    if k>1 then u,op=trip(s,tick) end
+    local result,now=walk_trip(s,op,u,tick,1.8)
+    assert(result and result.outcome=="success" and now<op.deadline,"A scout was late on trip "..k..", "..label)
+    local book=bases.book(s,n)
+    for _,e in ipairs(book.line_ends or {}) do
+      local r=math.rad(e.heading)
+      for _,turret in ipairs(units) do
+        local dx,dy=turret.position.x-e.position.x,turret.position.y-e.position.y
+        local range=turret.prototype.attack_parameters
+        if range and dx*math.cos(r)+dy*math.sin(r)>6 then
+          assert(dx*dx+dy*dy>=(e.open-64+range.range+8)^2,"A filed end is closed by a turret ahead, "..label)
+        end
+      end
+    end
+    for _,card in ipairs(book.cards) do if card.position.x>x then return k,op.field_notes.trail end end
+    tick=now+600
+  end
+end
+local function factory(x,from,to,side)
+  for i=x,x+115,20 do for y=from,to,30 do assembler(i,side*y) end end
+end
+-- The wall ends E tiles to one side of the factory's middle and goes on for 600 to the other.
+for _,case in ipairs{{"gun",70,160,-1,0,2},{"gun",110,128,1,13,2},{"gun",130,96,1,0,2},{"laser",170,160,1,0,4},
+    {"gun",190,160,-1,0,5},{"laser",210,96,-1,0,4}} do
+  local kind,x,last,side,shift,most=case[1],case[2],case[3],case[4],case[5],case[6]
+  local label=string.format("%s wall at %d, end %d",kind,x,side*last)
+  assert(trips_until(label,plume(x+90,shift+side*(last-120),x+250),function()
+    for i=-last,600,16 do turret(kind,x,shift-side*i) turret(kind,x+3,shift-side*i) end
+    for i=x+35,x+150,20 do for y=-120,last-30,30 do assembler(i,shift+side*y) end end
+  end,x,most),"The open side was not found in "..most.." trips: "..label)
+end
+print("PASS ends 3 to 5 chunks to either side are found from 70 to 210 tiles in the air of the engine")
+-- One turret before an open factory: the first trip walks past it, as in 0.32, without the
+-- probe of a line that is none.
+for _,kind in ipairs{"gun","laser","flame"} do
+  for _,at in ipairs{point(95,-6),point(80,0),point(130,-12),point(110,8)} do
+    local label=string.format("%s at %d,%d",kind,at.x,at.y)
+    local k,t=trips_until(label,plume(260,8,420),function() turret(kind,at.x,at.y) factory(205,-120,98,1) end,170,1)
+    assert(k and not t.rounded and not t.perimeter,"The first trip did not walk past one turret: "..label)
+  end
+end
+-- Two turrets side by side are one, also where one detour is too short to pass them.
+do
+  local k,t=trips_until("a pair",plume(260,8,420),function() turret("laser",110,8) turret("laser",113,8) factory(205,-120,98,1) end,170,1)
+  assert(k and not t.rounded and not t.perimeter,"The first trip did not walk past a pair of turrets")
+end
+print("PASS one turret before an open factory stops no trail")
+-- A wall that ends, with one more turret: before the wall, or inside, near the end.
+for _,case in ipairs{{70,4,1,false,3},{110,4,1,false,3},{110,-6,-1,false,3},{215,128,1,true,2},{235,150,-1,false,2},{190,190,1,true,2}} do
+  local x,y,side,told,most=case[1],case[2],case[3],case[4],case[5]
+  local label=string.format("gun at %d,%d, side %d",x,y,side)
+  assert(trips_until(label,plume(260,side*8,420),function()
+    for i=-600,128,16 do turret("gun",170,side*i) turret("gun",173,side*i) end
+    factory(205,-120,98,side)
+    local e=turret("gun",x,x<170 and y or side*y)
+    return told and e or nil
+  end,170,most),"The open side was not found in "..most.." trips: "..label)
+end
+-- Behind the end the course leads back along the line, not on over the way the scout came:
+-- here the air leads east for ever and an inner turret stands in that way.
+assert(trips_until("inner gun abreast of the end",nil,function()
+  for y=-600,160,8 do turret("gun",line_x,-y) end
+  turret("gun",145,-160)
+  assembler(125,-120)
+end,line_x,2),"The scout left the end of the line by the way it came")
+print("PASS a turret before the wall or inside near its end does not hide the open side")
+
+-- The places the base remembers: the trail goes on at the nearest one and takes it out of the
+-- book with its first step, not one that is too old, too far, toward a recent loss or behind turrets no first leg clears.
 do
   local function stop(x,y,seen) return {position=point(x,y),dir=point(0,1),side=-1,seen=seen or 100} end
   local function taken(tick,list,losses,guns)
     local s=fixture(nil,losses)
     for _,g in ipairs(guns or {}) do turret("gun",g.x,g.y) end
     bases.book(s,n).stops=list
-    local _,op=trip(s,tick)
+    local count=#list
+    local u,op=trip(s,tick)
+    equal(#list,count,"places in the book before the scout left")
     local resume=op.field_notes.trail.resume
+    step(s,op,u,tick+15,false)
     return resume and resume.position,bases.book(s,n).stops
   end
   local p,rest=taken(200,{stop(0,200),stop(0,-150)})
@@ -1691,6 +1844,22 @@ do
   assert(not taken(200,{stop(0,200)},{{heading=90,seen=150}}),"The trail went toward a lost route")
   p=taken(200,{stop(0,150),stop(0,-200)},nil,{point(3,29)})
   assert(near(p,point(0,-200)),"A place no leg leads to kept the trail from the other one")
+end
+-- Two scouts sent at once to the one place: the second follows the pollution. The place goes
+-- before a filed gap, which every look files anew.
+do
+  local s=fixture()
+  local book=bases.book(s,n)
+  book.stops={{position=point(0,200),dir=point(0,1),side=-1,seen=0}}
+  book.weak_points={{id="90,0",position=point(90),span=30,seen=0,far=point(1)}}
+  local u,op=trip(s,10)
+  local u2,op2=trip(s,10)
+  assert(op.field_notes.trail.resume and not op.field_notes.trail.revisit,"The filed gap went before the place")
+  step(s,op,u,15,false)
+  step(s,op2,u2,15,false)
+  assert(op.field_notes.trail.resume and not op2.field_notes.trail.resume,"Two trips went on at the same place")
+  op=select(2,trip(s,30))
+  assert(op.field_notes.trail.revisit,"The gap was forgotten")
 end
 -- On its way there the trail keeps its place over a save. The line gone, it follows the
 -- pollution; the line there, it goes on along the side it was told, and on no other.
@@ -1732,18 +1901,66 @@ for _,case in ipairs{{70,0},{80,1}} do
   equal(#list,case[2],"places filed at y="..case[1])
   if list[1] then assert(near(list[1].position,point(59,80)),"The wrong place was filed") end
 end
--- The book keeps two, the newest, and forgets them with age and once a trip went round the end.
+-- The place stays with the base while the scout has not been there: a trip turned home before
+-- brings it back, unless its budget ended the way there.
+for _,case in ipairs{{"hit",1},{"blind",1},{"budget",0}} do
+  local s=fixture()
+  bases.book(s,n).stops={{position=point(0,200),dir=point(0,1),side=-1,seen=0}}
+  local u,op=trip(s,10)
+  reach(s,op,u,11)
+  equal(#bases.book(s,n).stops,0,"places in the book while the scout is out")
+  op.destination=trail.return_home(s,op,u,case[1]).position
+  home(s,op,u,12)
+  equal(#bases.book(s,n).stops,case[2],"places after a trip that ended "..case[1])
+end
+-- The way round an end the budget ended, before or after the scout got behind it: the next
+-- trail walks to the place beside the end, without following the line, and goes round. Sent
+-- there itself and ended by the budget again, it files the place no more.
+for _,behind in ipairs{false,true} do
+  local s,u,op,tick=at_end()
+  reach(s,op,u,tick+1)
+  local t=op.field_notes.trail
+  local round=t.round.position
+  while behind and t.round do tick=tick+1 reach(s,op,u,tick+1) end
+  op.deadline=tick
+  reach(s,op,u,tick+2)
+  equal(t.ended,"budget","reason")
+  home(s,op,u,tick+3)
+  local list=bases.book(s,n).stops
+  assert(#list==1 and near(list[1].position,point(line_x-15,30)) and near(list[1].round.position,round),
+    "The base does not remember the way round the end")
+  equal(#(bases.book(s,n).line_ends or {}),behind and 1 or 0,"ends in the book")
+  u,op=trip(s,600)
+  t=op.field_notes.trail
+  tick=600
+  repeat
+    tick=tick+1
+    reach(s,op,u,tick)
+    assert(not t.perimeter,"The trail followed the line to an end the base knows")
+  until t.round or tick>620
+  assert(t.round and near(t.round.position,round),"The trail did not go round the end")
+  op.deadline=tick
+  reach(s,op,u,tick+1)
+  equal(t.ended,"budget","reason")
+  home(s,op,u,tick+2)
+  equal(#bases.book(s,n).stops,0,"places after a second trip")
+end
+-- The book keeps two, the newest, and forgets them with age and once a trip has been behind
+-- an end and had time to look there. One that found a corner forgets nothing.
 do
   local function stop(y) return {position=point(0,y),dir=point(0,1),side=1,seen=100} end
+  local function file(book,ended,stops,line_ends) trail.file_stops(book,{line_ends=line_ends,trail={ended=ended,stops=stops}}) end
   local book={stops={stop(1),stop(2)}}
-  trail.file_stops(book,{stops={stop(3)}})
+  file(book,"budget",{stop(3)})
   assert(#book.stops==2 and book.stops[1].position.y==2 and book.stops[2].position.y==3,"The book does not keep the two newest places")
-  trail.file_stops(book,{rounded={},round={},stops={stop(4)}})
+  file(book,"budget",{stop(4)},{{}})
   equal(book.stops[2].position.y,4,"the place of a way round the budget ended")
+  file(book,"perimeter",nil,{})
+  equal(#book.stops,2,"places after a corner")
   trail.expire_gaps(book,101+bases.memory_ticks)
   equal(#book.stops,0,"places past the age limit")
   book.stops={stop(1)}
-  trail.file_stops(book,{rounded={},round={}})
+  file(book,"no_gain",nil,{{}})
   assert(not book.stops,"The base still looks along a line it has seen behind")
 end
 print("PASS the next trail goes on where the walk along a line stopped")
