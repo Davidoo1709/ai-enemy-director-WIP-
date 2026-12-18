@@ -728,6 +728,8 @@ for _,case in ipairs{'nightmare','hard','medium','easy','blind','pause','bankles
   reset{difficulty=level,evolution=.2,credits=100}
   f.awaited()
   if case=='blind' then base.book.cards={} end
+  -- Another base had a wave before.
+  storage.fed_cycle={bases={},bought=0,alone=0,ended={},outcomes={}}
   if case=='pause' then storage.fed_director.grace_until=1e6 end
   local bank=storage.fed_director
   if case=='bankless' then
@@ -735,7 +737,7 @@ for _,case in ipairs{'nightmare','hard','medium','easy','blind','pause','bankles
     cycle.update(s,60,budget.wave_rules(nil,rules(),60))
     storage.fed_director=bank
   else minute(60) minute(120) end
-  local started=storage.fed_cycle and storage.fed_cycle.bases[base.id]
+  local started=storage.fed_cycle.bases[base.id]
   if case=='nightmare' or case=='hard' then
     -- Evolution 0.2: 16 x 1.6 = 26 and 20 x 1.6 = 32 slots, and the nursery has room for 14.
     assert(started and started.clutch and eggs()==14,case..': the base did not buy its first clutch')
@@ -835,6 +837,7 @@ do
   expect('one that waits less goes at once',{at={{-100,0}},ready={1140,0}},'2220 1200')
   expect('at most 1,800 ticks',{at={{-600,0}},ready={0,1140}},'3000 1200')
   expect('no target, no part',{at={{-100,0}},ready={0,1140},blind=2,till=3000},'1200 -')
+  expect('no target, no call',{at={{-100,0}},ready={0,1140},blind=1,till=3000},'- 2340')
   expect('two fronts, the longest wait first',{at={{-100,0},{-200,0}},ready={0,1140,1080},fronts=2},'3000 2340 1200')
   expect('one front',{at={{-100,0}},ready={0,1140},fronts=1},'1200 2340')
   expect('not on Hard',{level='hard',at={{-100,0}},ready={0,3600},till=7260},'3600 7200')
@@ -1611,6 +1614,26 @@ do
   stock.assault_jobs[-1]={nest=nests[9],remaining=3}
   expect('other bases',1,100000,'9',9)
   expect('other bases, two nests',2,100000,'9 0',9)
+  -- Nightmare: 15 clutches beside one of scouts, and the 180 animals the map allows.
+  local function rich(level,out,clutches)
+    reset{difficulty=level}
+    brood.update(0,rules(),home)
+    stock=storage.fed_brood
+    stock.scout_jobs={}
+    for i=1,out do stock.stock[-i]={unit={valid=true,name='small-biter',commandable={parent_group={}}},origin=-1} end
+    stock.stock_size=out
+    for i=1,clutches do stock.assault_jobs[-i]={nest=nests[9],remaining=1} end
+  end
+  rich('nightmare',0,0)
+  expect('a rich map',9,100000,'14 16 16 16 16 16 16 16 16',142)
+  rich('nightmare',100,0)
+  expect('a rich map with waves out',9,100000,'14 16 16 16 16 0 0 0 0',142)
+  -- Eight clutches and 100 animals leave room for another clutch, also one of scouts.
+  for level,starts in pairs{nightmare=true,medium=false} do
+    rich(level,100,8)
+    storage.fed_director.recon_credits=10
+    assert((brood.assault_room(nests[2],home,rules())>0)==starts and brood.ensure_scouts(60,rules(),home)==starts,level..': the limits of the brood')
+  end
   storage.fed_brood=nil
 end
 print('PASS the brood tells the room of the nests now and the most they can have')
@@ -2620,6 +2643,31 @@ do
   assert(wave.phase=='dispatched','a wave for which nobody comes waits in front of the defence')
 end
 print('PASS in front of the defence a wave waits only for one on its way')
+
+-- The bases that look for a target of their own take turns, four in an update: those without
+-- a cycle and those whose clutch has waited long enough.
+do
+  reset{difficulty='nightmare',evolution=.5}
+  local candidates,looked=package.loaded['campaign.wave_targets'].candidates,{}
+  package.loaded['campaign.wave_targets'].candidates=function(_,id) looked[#looked+1]=id return {} end
+  local all,ready=s.bases,brood.clutch
+  s.bases={}
+  for id=1,7 do s.bases[id]={id=id,anchor={x=0,y=0},members={},book={cards={}}} end
+  brood.clutch=function() return 1,false end
+  local free=brood.free
+  brood.free=function() return {{position={x=0,y=0}}} end
+  local rows={[2]={clutch={preset='nests',bought=0,ready=0}},[3]={clutch={preset='nests',bought=0,ready=3000}}}
+  storage.fed_cycle={bases=rows,bought=0,alone=0,ended={},outcomes={}}
+  game.tick=3600
+  local function update() looked={} cycle.update(s,3600,rules()) return table.concat(looked,' ') end
+  -- Base 3 is still within its wait.
+  for _,want in ipairs{'1 4 5 2','6 7 1 2','4 5 6 7'} do
+    local got=update()
+    assert(got==want,'the bases that looked: '..got)
+  end
+  s.bases,brood.clutch,brood.free,package.loaded['campaign.wave_targets'].candidates=all,ready,free,candidates
+end
+print('PASS bases that look for a target take turns')
 
 -- The cycle never requires the wave layer: waves hands in its services.
 do
