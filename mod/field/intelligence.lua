@@ -1056,7 +1056,7 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
     end
   end
   if route then
-    trail.file_stops(book,route)
+    trail.file_stops(book,notes)
     reason=string.format("Trail of %d legs ended (%s). %s",#route.legs,route.ended,reason)
   end
   return {outcome="success",reason=reason}
