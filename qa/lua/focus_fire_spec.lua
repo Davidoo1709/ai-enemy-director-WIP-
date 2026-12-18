@@ -2275,29 +2275,37 @@ end
 print('PASS a wave that may not walk as far as its goal any more takes the way it has')
 
 -- At its last corner, and on any plan whose way it did not know closed, the wave still goes
--- round a line it meets: another one behind the end at 72, from 320 to 440 across its way,
--- or the line itself, when its base knew only the gun at the goal. A wave that stands under
+-- round a line it meets: a second one 42 tiles behind that corner, across its way to a goal
+-- at 560, or the line itself, when its base knew only the gun at the goal at 400. A wave that stands under
 -- the line by then, or is inside, fights on.
 do
   local function met(knows,case)
     reset()
     f.awaited()
     local post=turret(9,'gun-turret',400,10)
-    book({card(50,400,0,3)},knows and wall(-600,72) or {post})
+    book({card(50,knows and 560 or 400,0,3)},knows and wall(-600,72) or {post})
     local g=vanilla(5,0,20)
     local wave=gathered(g,0)
     while wave.phase=='staging' do arrive(g,game.tick+100) end
-    if not knows then move(g,{x=262,y=0}) end
-    wave.steps,wave.step=orders.plan_steps(wave,{kind='suppress',corridor=wave.corridor}),1
-    waves.advance(wave,2000)
-    assert(wave.phase=='dispatched' and #corners(wave.steps)==0 and wave.corridor.kind==(knows and 'around' or 'direct'),
+    if knows then
+      while wave.steps[wave.step].through do
+        move(g,wave.steps[wave.step].to or wave.steps[wave.step].destination)
+        complete(g,game.tick+200)
+      end
+    else
+      move(g,{x=262,y=0})
+      wave.steps,wave.step=orders.plan_steps(wave,{kind='suppress',corridor=wave.corridor}),1
+      waves.advance(wave,2000)
+    end
+    assert(wave.phase=='dispatched' and not wave.steps[wave.step].through and wave.corridor.kind==(knows and 'around' or 'direct'),
       'the wave has a corner before it')
-    if case=='under fire' then move(g,knows and {x=315,y=75} or {x=290,y=0}) end
+    local x=g.position.x+42
+    if case=='under fire' then move(g,knows and {x=x-12,y=g.position.y} or {x=290,y=0}) end
     if case=='inside' then wave.inside={position={x=0,y=0},tick=1} end
     local line=wall(-600,72)
     if knows then
       line={}
-      for x=320,440,16 do line[#line+1]=turret(300000+x,'gun-turret',x,60) end
+      for y=-600,120,16 do line[#line+1]=turret(300000+y,'gun-turret',x,y) end
     end
     sightings[wave.id]=line
     waves.poll(2145,{})
@@ -2308,14 +2316,45 @@ do
     assert(wave.corridor.kind=='around' and corners(wave.steps)[1],'the wave attacks the line it met: '..ahead(wave))
     assert(trail.exposure(line,wave.corridor.path)==0,'the way leads into the line')
     for _,id in ipairs(targets_of(wave)) do assert(id==9,'it attacks a turret of the line') end
-    assert(wave.corridor.limit<=800 and deadlines.length(wave.corridor.path)<=wave.corridor.limit,'the wave walks farther than it may')
+    assert(wave.corridor.limit<=(knows and 1120 or 800) and deadlines.length(wave.corridor.path)<=wave.corridor.limit,'the wave walks farther than it may')
     for _,case in ipairs{'under fire','inside'} do
       wave=met(knows,case)
-      assert(wave.corridor.kind==(knows and 'around' or 'direct') and not corners(wave.steps)[1] and (targets_of(wave)[2] or not knows),'a wave '..case..' leaves the line it fights: '..ahead(wave))
+      assert(wave.corridor.kind==(knows and 'around' or 'direct') and not wave.steps[wave.step].through and (targets_of(wave)[2] or not knows),'a wave '..case..' leaves the line it fights: '..ahead(wave))
     end
   end
 end
 print('PASS a wave that meets a line behind its last corner goes round it')
+
+-- A wave on its way through a gap its base filed keeps it: a turret it meets there dies
+-- first, also where a way round that turret is open.
+do
+  reset()
+  f.awaited()
+  local line={}
+  for _,t in ipairs(wall(-600,600)) do
+    if math.abs(t.position.y)>=48 then line[#line+1]=t end
+  end
+  book({card(50,400,0,3)},line)
+  base.book.weak_points={{id='300,0',position={x=300,y=0},span=60,seen=0}}
+  local g=vanilla(5,0,20)
+  local wave=gathered(g,0)
+  while wave.phase=='staging' do arrive(g,game.tick+100) end
+  wave.corridor=order.corridors(s,wave,game.tick)[1]
+  for _,c in ipairs(order.corridors(s,wave,game.tick)) do
+    if c.kind=='weak' then wave.corridor=c end
+  end
+  assert(wave.corridor.kind=='weak','the gap is no way')
+  move(g,{x=240,y=0})
+  wave.steps,wave.step=orders.plan_steps(wave,{kind='breach',corridor=wave.corridor}),1
+  waves.advance(wave,2000)
+  -- It has not been through the line yet, wherever this spec put it before.
+  wave.inside,wave.track=nil,nil
+  local post=turret(9,'gun-turret',345,0)
+  sightings[wave.id]={post}
+  waves.poll(2145,{})
+  assert(not wave.inside and wave.corridor.kind=='weak' and targets_of(wave)[1]==9,'the wave leaves the gap: '..ahead(wave))
+end
+print('PASS a wave on its way through a gap keeps it')
 
 -- A line without an end: at its weakest place, one gun at 200 instead of two, the wave has no
 -- corner before it. Another turret it sees there changes nothing about the place.
@@ -2357,6 +2396,7 @@ do
   move(g,{x=300,y=200})
   wave.steps,wave.step=orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}),1
   waves.advance(wave,5000)
+  wave.completed=5000
   assert(wave.corridor.kind=='around' and not wave.steps[1].to,'the first leg leads to a corner itself')
   sightings[wave.id]=new
   waves.poll(5200,{})
@@ -2378,3 +2418,61 @@ do
   assert(corners(wave.steps)[1].y>120,'the migrated wave does not plan again')
 end
 print('PASS the migration drops the corridors a wave weighed')
+
+-- On its walk to the staging point. The base knows the line as far as y = 0 and a way round
+-- that end: the line goes on to 72 across the walk, and the wave stages anew beyond it, at
+-- most twice; then it walks on to the same point round what it knows. A called clutch does
+-- that at once. Nothing changes for a turret off the walk, nor for a line the base knew
+-- nothing of: the wave attacks that one (scene blind of engine-calls).
+do
+  local function walking(known)
+    reset()
+    f.awaited()
+    book({card(50,400,0,3)},known)
+    local g=vanilla(5,0,20)
+    local wave=gathered(g,0)
+    assert(wave.phase=='staging','the wave does not walk to a staging point')
+    return wave,g
+  end
+  local function walk(wave)
+    local path={wave.group.position}
+    for i=wave.step,#wave.steps do path[#path+1]=wave.steps[i].to or wave.steps[i].destination end
+    return path
+  end
+  local line=wall(-600,0)
+  local wave,g=walking(line)
+  local old=wave.staging
+  assert(old.y>0 and old.y<72,'the first corner lies at '..old.y)
+  move(g,{x=old.x-30,y=old.y-10})
+  local before=#g.log
+  sightings[wave.id]={turret(7,'gun-turret',320,-40)}
+  waves.poll(1000,{})
+  assert(#g.log==before and wave.staging==old,'a turret of the line off the walk moves the staging point')
+  local rest=wall(16,72)
+  sightings[wave.id]=rest
+  waves.poll(1135,{})
+  assert(wave.phase=='staging' and wave.restaged==1 and #g.log==before+1 and wave.staging.y>=72+18+12,
+    'the wave walks on to the old staging point: '..wave.staging.y)
+  assert(trail.exposure(rest,walk(wave))==0,'its new walk leads into the line')
+  -- Moved twice already, and a called clutch: a new walk to the same point.
+  for _,case in ipairs{'moved twice','clutch'} do
+    wave,g=walking(wall(-600,0))
+    old=wave.staging
+    move(g,{x=old.x-60,y=old.y-10})
+    if case=='clutch' then wave.clutch={} else wave.restaged=2 end
+    before=#g.log
+    sightings[wave.id]=wall(16,72)
+    waves.poll(1000,{})
+    assert(wave.staging==old and wave.restaged==(case~='clutch' and 2 or nil),'the '..case..' wave chooses another point')
+    local path=walk(wave)
+    assert(#g.log==before+1 and path[#path].x==old.x and path[#path].y==old.y,'the '..case..' wave does not look at its walk again')
+  end
+  -- A line nobody knew.
+  wave,g=walking({})
+  move(g,{x=262,y=0})
+  before=#g.log
+  sightings[wave.id]=wall(-600,72)
+  waves.poll(1000,{})
+  assert(#g.log==before and not wave.restaged,'a wave that knew nothing of the line turns before it')
+end
+print('PASS a wave stages anew when a line its base knows goes on across its walk')

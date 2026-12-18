@@ -1227,15 +1227,28 @@ settle=function(wave,tick)
   return true
 end
 
+-- A wave on its walk to a staging point saw that a line its base knows goes on across that
+-- walk (orders.met): it stages again (restage). A called clutch, which goes where its wave
+-- goes, and a wave that moves no more for its target walk on to the same point round what
+-- they know.
+local function walk_anew(wave,tick)
+  if not orders.met(storage.fed_combat,wave) then return end
+  if not wave.clutch and (wave.restaged or 0)<RESTAGES and restage(wave,tick) then return end
+  wave.steps,wave.step=orders.walk(wave,wave.staging,'by_damage'),1
+  waves.advance(wave,tick)
+end
+
 -- Re-plan (5.2.14 point 6): a wave on an attack plan whose members saw a new
 -- turret works out its corridor again, at most once per 120 ticks; the
 -- focus steps replace its plan from the first plan step not yet done. A
 -- running step is replaced by a new order only when the first focus step is
 -- another one: an attack on the same turret runs on, its repair watch
--- included, and a leg to the same corner of a way round does as well.
+-- included, and a leg to the same place does as well. One on its walk to a staging point
+-- looks at that walk again as often.
 local function replan(wave,tick)
   if not wave.replan or (wave.replanned and tick-wave.replanned<REPLAN_TICKS) then return end
   wave.replan,wave.replanned=nil,tick
+  if wave.phase=='staging' then return walk_anew(wave,tick) end
   local first
   for i=wave.step,#wave.steps do
     if wave.steps[i].plan then
@@ -1298,14 +1311,15 @@ local function lift(wave,tick)
 end
 
 -- A budgeted visit: the members are settled, the wave observes and delivers
--- (a new turret seen asks a wave on an attack plan to re-plan), and a stale
+-- (a new turret seen asks a wave on an attack plan or on its way to a staging point to
+-- re-plan), and a stale
 -- wave gets its next step or is released.
 local function check(wave,tick)
   if not settle(wave,tick) then return end
   local g=wave.group
   local s=storage.fed_combat
   inside(wave,tick)
-  if #notes.observe(s,wave,tick)>0 and wave.plan then wave.replan=true end
+  if #notes.observe(s,wave,tick)>0 and (wave.plan or wave.phase=='staging') then wave.replan=true end
   notes.deliver(s,wave,tick)
   if wave.replan then replan(wave,tick) end
   -- Stale: finished without a command, or 3,600 ticks (more on a long way, patience) with

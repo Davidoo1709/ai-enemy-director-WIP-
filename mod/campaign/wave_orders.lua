@@ -149,6 +149,28 @@ function orders.walk(wave,to,distraction)
   return steps
 end
 
+-- Whether what is left of the wave's walk leads into a reach its base does not know, of a
+-- line it knows in part: the reach of a turret the members found touches that of one it
+-- holds. A wave that meets a line nobody knew sees it from so near that it loses as much on
+-- the way round as in the attack, and reaches its target no more often (scene blind of
+-- engine-calls).
+function orders.met(s,wave)
+  local path,held,found={wave.group.position},{},{}
+  for i=wave.step,#wave.steps do path[#path+1]=wave.steps[i].to or wave.steps[i].destination end
+  local line=targets.seen(s,wave.base)
+  for _,t in ipairs(line) do held[t.id]=true end
+  for _,t in ipairs(order.seen(s,wave)) do
+    if not held[t.id] then found[#found+1]=t end
+  end
+  if not path[2] or trail.exposure(found,path)==0 then return false end
+  for _,t in ipairs(found) do
+    for _,k in ipairs(line) do
+      if dist(t.position,k.position)<=t.reach+k.reach then return true end
+    end
+  end
+  return false
+end
+
 -- The walk of a wave that moves off to the point without fighting. Its centre
 -- comes all the way: a group that stops short of the point, as a walk ends,
 -- stands on the side it left.
