@@ -545,11 +545,26 @@ local function forget(s,id,record)
   s.stock[id]=nil;s.stock_size=s.stock_size-1
 end
 
+-- The stock lets an animal go. A scout of the Director that no party holds leaves the map
+-- too: it is in no group that could take it, nothing of the Director looks at it again, and
+-- every one left standing would be one more beside its replacement. Any other unit stays a
+-- plain unit. Returns whether the scout was removed.
+local function let_go(s,id,record)
+  local u=record.unit
+  forget(s,id,record)
+  if units.is_scout(u.name) and u.force==game.forces.enemy and not u.commandable.parent_group
+      and not recruitment.pledged(id) then
+    u.destroy{raise_destroy=true}
+    return true
+  end
+  return false
+end
+
 -- A walking scout reaches home within 7 tiles of the home tile, or within 10
 -- once its walk completed: a lone walker is its own group centre. A walk that
 -- failed is given again on the command-retry limits. A scout that cannot get
--- home in time leaves the stock as a plain, harmless unit, so the minimum
--- stock hatches a replacement.
+-- home in time leaves the stock and the map, so the minimum stock hatches a
+-- replacement.
 local function bring_home(s,tick)
   for _,id in ipairs(ordered.keys(s.stock)) do
     local record=s.stock[id]
@@ -560,8 +575,7 @@ local function bring_home(s,tick)
         record.homing=nil
         units.wait_at_nest(u)
       elseif tick-homing.since>=homeward_ticks or (homing.failed_at and homing.reissues>=limits.reissues) then
-        forget(s,id,record)
-        u.commandable.set_command{type=defines.command.stop}
+        if not let_go(s,id,record) then u.commandable.set_command{type=defines.command.stop} end
       elseif homing.failed_at and tick-homing.failed_at>=limits.spacing then
         homing.reissues=homing.reissues+1
         walk_home(u,homing)
@@ -584,8 +598,8 @@ end
 
 -- A stocked animal belongs to its home's base. When the home dies it moves
 -- to the living member of that base nearest to it and, outside a party,
--- walks there; with no member left it leaves the stock as a plain unit once
--- it is in no party. A record from before 0.7.3 names no home.
+-- walks there; with no member left it leaves the stock once it is in no party,
+-- a scout the map too, any other unit as a plain unit. A record from before 0.7.3 names no home.
 local function rehome(s,id,record,tick)
   local combat=storage.fed_combat
   local u,home=record.unit,record.home
@@ -598,7 +612,7 @@ local function rehome(s,id,record,tick)
   local free=not u.commandable.parent_group
   local nest=bases.home(combat,bases.get(combat,record.base),u)
   if not nest then
-    if free then forget(s,id,record) end
+    if free then let_go(s,id,record) end
     return
   end
   local old,new=record.origin,nest.unit_number

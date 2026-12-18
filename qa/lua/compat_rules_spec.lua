@@ -50,7 +50,7 @@ local book={cards={radar,gone},routes={{shape='old'}},approved={shape='old'},
   lost_routes={{heading=30,seen=20}},danger={position={x=2,y=2},seen=20,turret_seen=true,source_class='gun'}}
 book.opening={seen=23,facility='old-machine'}
 book.repair,book.fire={gun={rate=90,tick=20}},{gun={rate=50,tick=20}}
-local told={repair={gun={rate=90,tick=20}},fire={gun={damage=500,ticks=600,tick=20}},deaths={['1,1']={physical=2}}}
+local told={cards={},defenses={},repair={gun={rate=90,tick=20}},fire={gun={damage=500,ticks=600,tick=20}},deaths={['1,1']={physical=2}}}
 storage.fed_waves={records={[7]={id=7,notes=told},[8]={id=8}},groups={}}
 storage.fed_combat.origin_reports={{id=1,seen=23}}
 storage.fed_combat.bases={{id=1,anchor={x=0,y=0},surface=1,members={},book=book}}
@@ -142,3 +142,49 @@ do
   assert(not installed(nil,'y').traps,'traps of unknown turrets stay')
 end
 print('PASS other turrets end the traps of a base, another mod does not')
+
+-- A wave under way when the rules change: what its members saw with the old reaches does not
+-- return to the book at its next delivery, and it plans again from what it sees now.
+do
+  local f=dofile('qa/lua/front_fixture.lua')()
+  settings={global={}}
+  data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
+  dofile('mod/settings.lua')
+  prototypes.mod_data={['fed-roles']={data={units={}}}}
+  for _,name in ipairs{'campaign.wave_notes','compat.weapons','compat.rules'} do package.loaded[name]=nil end
+  rules=require('compat.rules')
+  local notes=require('campaign.wave_notes')
+  local engagements=require('field.engagements')
+  local bases=require('field.bases')
+  local s=engagements.state()
+  local home=f.entity('unit-spawner','biter-spawner',0,0,f.enemy)
+  s.nests[1]={id=home.unit_number,nest=home}
+  s.index[home.unit_number]=1
+  bases.migrate(s)
+  local base=bases.of(s,home)
+  local function gun(id) return {id=id,name='gun-turret',type='ammo-turret',position={x=100,y=0},reach=18,seen=10} end
+  local corridor={path={{x=0,y=0},{x=50,y=0},{x=100,y=0}},set={},staging={x=50,y=0}}
+  local kept_card={id=31,seen=10,name='gun-turret',kind='turret',position={x=100,y=0},front='f',risk=1,guns=2}
+  local gone_card={id=32,seen=10,name='removed-gun',kind='turret',position={x=90,y=0},front='f'}
+  prototypes.entity['gun-turret']={}
+  local march={deadline=900,trail={turrets={{id=901,reach=18}},walk={kind='look'},revisit={id='1,1'},filed={},perimeter={steps=1}}}
+  local wave={id=7,base=base.id,phase='dispatched',plan='direct',corridor=corridor,staging={x=50,y=0},planned={tick=5,corridors={corridor}},
+    group={position={x=0,y=0}},march=march,
+    notes={cards={kept_card,gone_card},defenses={gun(901)},weak_points={{id='1,1',seen=10}},breaches={},deaths={},repair={},
+      sightings_changed=true}}
+  local walking={id=8,base=base.id,phase='returning',notes={cards={},defenses={gun(902)},breaches={},deaths={},repair={}}}
+  storage.fed_waves={records={[7]=wave,[8]=walking}}
+  local before=rules.describe({base='2.1.25'},{})
+  storage.fed_compatibility=before
+  assert(rules.install(rules.describe({base='2.1.25',['some-turret-range-mod']='1.0.0'},{}),true))
+  assert(#wave.notes.defenses==0 and not wave.notes.weak_points,'a wave kept the sightings of the old reaches')
+  assert(#wave.notes.cards==1 and wave.notes.cards[1]==kept_card and not kept_card.front and not kept_card.risk and not kept_card.guns,
+    'a wave kept the old weapon layout of a card, or a card of a removed prototype')
+  assert(not wave.planned and wave.replan,'a wave kept the corridors of the old reaches, or was not asked to plan again')
+  assert(#walking.notes.defenses==0 and not walking.replan,'a wave without a plan was asked to plan again')
+  assert(wave.corridor==corridor and wave.staging and wave.plan=='direct','a wave under way lost its plan')
+  assert(#march.trail.turrets==0 and march.trail.reopened and not march.trail.perimeter and not march.trail.revisit,
+    'a march kept the turrets it judged by the old reaches')
+  assert(notes.deliver(s,wave,600) and #base.book.defenses==0,'the delivery of the wave filed a sighting of the old reaches')
+end
+print('PASS a wave under way forgets the sightings of the old reaches and plans again')

@@ -445,7 +445,8 @@ do
 end
 print('PASS a walk home that ends short is walked again')
 
--- A home walk that fails after its two re-issues, or takes 3,600 ticks, gives the scout up.
+-- A home walk that fails after its two re-issues, or takes 3,600 ticks, gives the scout up: it
+-- leaves the stock and the map.
 do
   local w,nest,scout=released(700)
   local s=storage.fed_brood
@@ -467,8 +468,7 @@ do
   w.step(960)
   assert(not s.stock[scout.unit_number] and s.stock_size==1 and s.local_count[nest.unit_number]==1,
     'a scout that cannot get home stayed in the stock')
-  assert(scout.valid and scout.commandable.command.type==defines.command.stop and not scout.commandable.command.ticks_to_wait,
-    'the given-up scout did not keep a plain stop')
+  assert(not scout.valid,'the given-up scout stands on the map')
   assert(s.scout_jobs[nest.unit_number] and w.account.recon_credits==0,'no replacement clutch started')
 
   w,nest,scout=released(700)

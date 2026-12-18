@@ -60,6 +60,15 @@ local function retained_card(card)
   return card
 end
 
+-- What a trip or a wave saw and judged by the old weapons: its cards keep their date and
+-- lose their surroundings, its turret sightings and weak points go.
+local function forget_sightings(notes)
+  local kept={}
+  for _,card in ipairs(notes.cards) do kept[#kept+1]=retained_card(card) end
+  notes.cards=kept
+  notes.defenses,notes.weak_points={},nil
+end
+
 local function forget_shooter(danger)
   if danger then danger.source_class,danger.turret_seen=nil,nil end
 end
@@ -88,11 +97,8 @@ function rules.install(next_profile,existing)
         forget_shooter(op.known_danger)
         local notes,spec=op.field_notes,op.spec
         if notes then
-          local kept={}
-          for _,card in ipairs(notes.cards) do kept[#kept+1]=retained_card(card) end
-          notes.cards=kept
+          forget_sightings(notes)
           notes.approach,notes.changes=nil,nil
-          notes.defenses,notes.weak_points={},nil
           local way=notes.trail or notes.caution
           if way then trail.forget_reaches(way) end
         end
@@ -119,8 +125,17 @@ function rules.install(next_profile,existing)
       end
     end
   end
+  -- A wave under way keeps its steps and its corridor, and plans them again from what it
+  -- sees now: its sightings and the corridors worked out from them were measured with the
+  -- old reaches, and its next delivery would file them in the cleared books.
   for _,wave in pairs(storage.fed_waves and storage.fed_waves.records or {}) do
-    if wave.notes then wave.notes.repair,wave.notes.fire={},nil end
+    if wave.notes then
+      forget_sightings(wave.notes)
+      wave.notes.repair,wave.notes.fire={},nil
+    end
+    wave.planned=nil
+    wave.replan=wave.plan and true or nil
+    if wave.march then trail.forget_reaches(wave.march.trail) end
   end
   return true
 end
