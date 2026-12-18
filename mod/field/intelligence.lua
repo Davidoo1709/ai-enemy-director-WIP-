@@ -647,13 +647,13 @@ end
 -- base, between the closest pair of living members, under the same identity
 -- whichever member proposes it. A report tied to a gap of the book carries a
 -- copy of the gap as it stands (ruling R6).
-local function relay(s,base,book,tick,memo)
+local function relay(s,base,book,tick,rules,memo)
   local reports={}
   for _,card in ipairs(book.cards) do if tick-card.seen<=report_ticks and card.hops<2 then reports[#reports+1]=card end end
   if #reports==0 then return end
   local links=memo and memo.links[base.id]
   if not links then
-    links=bases.links(s,base,144)
+    links=bases.links(s,base,rules.relay_radius)
     if memo then memo.links[base.id]=links end
   end
   for _,report in ipairs(reports) do
@@ -791,7 +791,7 @@ function intel.propose(s,n,tick,rules,memo)
       end
     end
   end
-  local runner=rules.reserve and relay(s,base,book,tick,memo)
+  local runner=rules.reserve and relay(s,base,book,tick,rules,memo)
   if runner then result[#result+1]=runner end
   local prediction=learn and rules.alternate_route and survey.prediction(book,tick)
   local ore=prediction and shared('scout',prediction.position,'ore:'..prediction.pole)

@@ -182,7 +182,7 @@ end
 do
   local f,s,nest,bases=world()
   local intel=require('field.intelligence')
-  local rules={difficulty='medium',recruit_limit=1,reserve=true,alternate_route=false,experience=false}
+  local rules={difficulty='medium',recruit_limit=1,reserve=true,relay_radius=144,alternate_route=false,experience=false}
   local a,b,c=nest(0,0),nest(20,0),nest(0,20)
   local stranger=nest(100,0)
   local farther=nest(110,10)
@@ -201,6 +201,14 @@ do
   for _ in pairs(ids) do count=count+1 end
   assert(#relays==3 and count==1,'members offered '..count..' different relays')
   assert(relays[1].nest==b and relays[1].receiver==stranger,'the relay did not link the closest pair of members')
+  -- The stranger stands 80 tiles from the nearest member.
+  for radius,offers in pairs{[79]=false,[80]=true} do
+    rules.relay_radius=radius
+    local offered=false
+    for _,v in ipairs(intel.propose(s,a,200,rules)) do offered=offered or v.kind=='relay' end
+    assert(offered==offers,'a messenger with a reach of '..radius..' tiles')
+  end
+  rules.relay_radius=144
   s.missions={[1]={base=bases.of(s,a).id,spec=relays[1]}}
   b.valid=false
   bases.remove(s,b.unit_number)

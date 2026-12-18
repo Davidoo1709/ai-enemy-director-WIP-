@@ -46,6 +46,9 @@ do
   assert(of('hard',given(own))=='7 0 151 8 12 40 60 40 12 0.75 3600 true 1',of('hard',given(own)))
   assert(of('nightmare',given(own))=='15 0 202 8 12 40 60 40 16 1 1200 true 2',of('nightmare',given(own)))
   assert(budget.rules{difficulty='nightmare',economy=given{active_limit=300}}.brood_stock==300,'the limit of active animals does not raise the brood')
+  for level,radius in pairs{hard=144,nightmare=320} do
+    assert(budget.rules{difficulty=level}.relay_radius==radius,level..': a messenger walks another way')
+  end
 end
 print('PASS the difficulty scales the settings of the economy')
 

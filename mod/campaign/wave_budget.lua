@@ -3,11 +3,14 @@ local director = {}
 -- help: the Director defends an attacked nest, and who comes to help it (campaign.nest_help):
 -- the bases whose anchors lie within radius of its base's, at most so many donor nests and
 -- units per call. Without it the units at the nest fight on their own.
+-- relay: how far a messenger carries a report to a nest of another base, where units defend
+-- their nests (reserve). On Nightmare the bases around a factory hear of it from the first
+-- one that found it.
 local difficulty = {
   easy =      {fronts=1, recon=1, recon_cap=4,  scouts=1, recovery=120, route=false, reserve=false},
   medium =    {fronts=1, recon=2, recon_cap=6,  scouts=2, recovery=90,  route=true,  reserve=false, help={radius=0,   donors=2, units=8}},
-  hard =      {fronts=2, recon=2, recon_cap=8,  scouts=2, recovery=60,  route=true,  reserve=true,  help={radius=96,  donors=4, units=16}},
-  nightmare = {fronts=3, recon=3, recon_cap=10, scouts=3, recovery=30,  route=true,  reserve=true,  help={radius=160, donors=6, units=32}}
+  hard =      {fronts=2, recon=2, recon_cap=8,  scouts=2, recovery=60,  route=true,  reserve=true,  relay=144, help={radius=96,  donors=4, units=16}},
+  nightmare = {fronts=3, recon=3, recon_cap=10, scouts=3, recovery=30,  route=true,  reserve=true,  relay=320, help={radius=160, donors=6, units=32}}
 }
 
 -- What the difficulty makes of the alien economy. The fed-wave-* settings of the map are the
@@ -61,6 +64,7 @@ function director.rules(options)
     recovery_ticks = tier.recovery * 60,
     alternate_route = tier.route,
     reserve = tier.reserve,
+    relay_radius = tier.relay,
     help = tier.help,
     dynamic_pauses = options.dynamic_pauses,
     brood_stock = wealth.stock,
