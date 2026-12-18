@@ -10,6 +10,26 @@ local difficulty = {
   nightmare = {fronts=3, recon=3, recon_cap=10, scouts=3, recovery=30,  route=true,  reserve=true,  help={radius=160, donors=6, units=32}}
 }
 
+-- What the difficulty makes of the alien economy. The fed-wave-* settings of the map are the
+-- base values, and income, pollution and bank are factors on them. The loss income has none:
+-- who clears nests leaves a poorer colony, also because two thirds of the base income and the
+-- room in the bank follow the spare units at living nests.
+-- stock: the units of the Director that live or hatch at most, all bases together, never more
+--   than fed-wave-active, and in how many clutches.
+-- share: a clutch is at least this part of a wave's target size. One that will go alone needs
+--   the mass of a whole wave.
+-- alone: the ticks a ready clutch waits for a native group before it goes alone, in a colony
+--   that is no longer young (wave_cycle).
+-- own_cycle: a base that knows a target buys its first clutch without a native group.
+-- joint: clutches that are ready together strike together, as many as fed-wave-fronts.
+local economy = {
+  easy =      {income=1,   pollution=1,   bank=1,   stock=96,  clutches=8,  share=.5,  alone=36000, own_cycle=false, joint=false},
+  medium =    {income=1,   pollution=1,   bank=1,   stock=96,  clutches=8,  share=.5,  alone=36000, own_cycle=false, joint=false},
+  hard =      {income=1.5, pollution=1.5, bank=1.5, stock=144, clutches=12, share=.75, alone=3600,  own_cycle=true,  joint=false},
+  nightmare = {income=3,   pollution=2,   bank=2,   stock=720, clutches=16, share=1,   alone=1200,  own_cycle=true,  joint=true}
+}
+local scaled = {income='income', pollution_income='pollution', credit_cap='bank'}
+
 local contacts = require("field.contact_map")
 local wave_settings = require("campaign.wave_settings")
 local income_period = 1800
@@ -30,6 +50,7 @@ function director.defends(level) return (difficulty[level] or difficulty.medium)
 
 function director.rules(options)
   local tier = difficulty[options.difficulty] or difficulty.medium
+  local wealth = economy[options.difficulty] or economy.medium
   local rules = {
     difficulty = options.difficulty,
     experience = options.experience,
@@ -41,17 +62,26 @@ function director.rules(options)
     alternate_route = tier.route,
     reserve = tier.reserve,
     help = tier.help,
-    dynamic_pauses = options.dynamic_pauses
+    dynamic_pauses = options.dynamic_pauses,
+    brood_stock = wealth.stock,
+    brood_clutches = wealth.clutches,
+    clutch_share = wealth.share,
+    alone_ticks = wealth.alone,
+    own_cycle = wealth.own_cycle
   }
   for _,option in ipairs(wave_settings) do
     local value=options.economy and options.economy[option.key] or option.default
     rules[option.key]=math.min(option.max,math.max(option.min,math.floor(value)))
   end
-  if not options.economy then
+  if options.economy then
+    for key,factor in pairs(scaled) do rules[key]=math.floor(rules[key]*wealth[factor]) end
+    rules.brood_stock=math.min(rules.brood_stock,rules.active_limit)
+  else
     -- Keep the original pure-Lua rules for callers that supply no map economy.
     rules.credit_cap,rules.recruit_max,rules.active_limit=12,opening_size,18
   end
   rules.front_limit=options.difficulty=='nightmare' and rules.max_fronts or math.min(tier.fronts,rules.max_fronts)
+  rules.joint_strikes=wealth.joint and rules.max_fronts or 1
   return rules
 end
 

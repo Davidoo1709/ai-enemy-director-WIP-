@@ -22,6 +22,33 @@ do
   assert(s.peak_tick==65,"a destroyed facility must count even immediately after a scratch")
 end
 
+-- The settings are the base values and the difficulty scales them, as the table of the
+-- economy says: income, pollution income and bank, what the brood may hold (never above the
+-- limit of active animals), the least size of a clutch, how long it waits alone, whether a
+-- base starts its own cycle, and how many clutches strike together.
+do
+  local function of(level,economy)
+    local r=budget.rules{difficulty=level,economy=economy or {}}
+    return table.concat({r.income,r.pollution_income,r.credit_cap,r.loss_income,r.start_credits,r.active_limit,r.recruit_max,
+      r.brood_stock,r.brood_clutches,r.clutch_share,r.alone_ticks,tostring(r.own_cycle),r.joint_strikes},' ')
+  end
+  local function given(changes)
+    local e={}
+    for _,option in ipairs(require('campaign.wave_settings')) do e[option.key]=changes and changes[option.key] or option.default end
+    return e
+  end
+  assert(of('easy',given())=='2 12 180 8 12 180 60 96 8 0.5 36000 false 1',of('easy',given()))
+  assert(of('medium',given())=='2 12 180 8 12 180 60 96 8 0.5 36000 false 1',of('medium',given()))
+  assert(of('hard',given())=='3 18 270 8 12 180 60 144 12 0.75 3600 true 1',of('hard',given()))
+  assert(of('nightmare',given())=='6 24 360 8 12 180 60 180 16 1 1200 true 3',of('nightmare',given()))
+  local own={income=5,pollution_income=0,credit_cap=101,active_limit=40,max_fronts=2}
+  assert(of('medium',given(own))=='5 0 101 8 12 40 60 40 8 0.5 36000 false 1',of('medium',given(own)))
+  assert(of('hard',given(own))=='7 0 151 8 12 40 60 40 12 0.75 3600 true 1',of('hard',given(own)))
+  assert(of('nightmare',given(own))=='15 0 202 8 12 40 60 40 16 1 1200 true 2',of('nightmare',given(own)))
+  assert(budget.rules{difficulty='nightmare',economy=given{active_limit=300}}.brood_stock==300,'the limit of active animals does not raise the brood')
+end
+print('PASS the difficulty scales the settings of the economy')
+
 local enemy, pollute={},100
 storage={}
 game={forces={enemy=enemy}}
@@ -64,7 +91,7 @@ for tick=1815,72000,15 do
   advance(state,rules,tick,registry)
   assert(calls-previous<=8,'a game update scanned more than its local window')
 end
-assert(state.credits==180 and state.maturity==100,'72 full seven-animal nests cannot mature while holding reserves')
+assert(state.credits==360 and state.maturity==100,'72 full seven-animal nests cannot mature while holding reserves')
 
 -- The two populated sources belong to separate census batches. The third
 -- sample contains only empty sites, so any continued strength needs evidence.
@@ -114,14 +141,14 @@ for i=1,3 do
   assert(offer.recruit_limit==60 and budget.book(state,100+i,60,t,offer))
   assert(not budget.book(state,200+i,1,t,offer),'second front used same offer in same tick')
 end
-assert(state.spent==180 and state.credits==0 and budget.active_units(state)==180)
+assert(state.spent==180 and state.credits==180 and budget.active_units(state)==180)
 budget.release_missing(state,{[101]=60,[102]=60,[103]=59})
 assert(budget.active_units(state)==179,'lost animal still consumes a slot')
 budget.release_missing(state,{[101]=60,[102]=60})
 assert(budget.active_units(state)==120 and state.spent==180,'closing a front refunded or retained its animals')
 local lowered=assert(budget.offer(state,poor,74000,2,true),'an open recon slot no longer kept the offer')
 assert(lowered.front_gate=='all_fronts_committed','lowered map limits admitted an additional front')
-assert(state.credits<=20)
+assert(state.credits==30,'the lowered bank of Hard holds one and a half times 20')
 
 local constrained=budget.new(0,poor)
 local dry_rules=budget.rules{difficulty='medium',economy={start_credits=2,income=0,pollution_income=0,loss_income=0}}
@@ -148,7 +175,7 @@ do
     for t=15,18000,15 do budget.advance(s,rules,t,indexed) end
     return s.last_income
   end
-  assert(peak(1)==14 and peak(120)==14,'pollution disappeared when the census aligned with payday')
+  assert(peak(1)==30 and peak(120)==30,'pollution disappeared when the census aligned with payday')
 end
 
 -- A nest that went without its death event (a script's destroy(), the map editor)
@@ -192,7 +219,7 @@ for cycle=1,5 do
   if cycle==1 then maximum=loss.credits else assert(loss.credits<=maximum) end
   settled=loss.credits
 end
-assert(maximum==10 and settled==2,'revenge must be bounded and return to baseline')
+assert(maximum==12 and settled==6,'revenge must be bounded and return to baseline')
 
 local legacy=budget.new(0)
 legacy.booked[7]=true;legacy.credits=4;legacy.spent=5

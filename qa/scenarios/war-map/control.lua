@@ -18,6 +18,10 @@ local EVOLUTION=0.7
 -- The smoke of the hours before: so much in a chunk of the factory, less with
 -- every chunk of distance, none from the last one on.
 local SMOKE,SMOKE_CHUNKS=320,9
+-- The quiet war (config.quiet): a clean factory, whose haze reads about 15 at the nests and
+-- is laid anew every 600 ticks, so that no smoke gathers. The nests take so much of it for a
+-- unit that the engine sends no group: what attacks is the mod's own.
+local HAZE,NO_GROUPS=24,1000
 
 local function at(x,y) return {x=ORIGIN.x+x,y=ORIGIN.y+y} end
 
@@ -114,13 +118,18 @@ local function build_nests(q,s)
   end
 end
 
-local function smoke(s)
+local function smoke(s,thick)
   for i=-SMOKE_CHUNKS,SMOKE_CHUNKS do
     for j=-SMOKE_CHUNKS,SMOKE_CHUNKS do
-      local amount=SMOKE*(1-math.sqrt(i*i+j*j)/SMOKE_CHUNKS)
+      local amount=thick*(1-math.sqrt(i*i+j*j)/SMOKE_CHUNKS)
       if amount>0 then s.pollute(at(32*i,32*j),amount) end
     end
   end
+end
+
+local function haze(s)
+  s.clear_pollution()
+  smoke(s,HAZE)
 end
 
 script.on_init(function()
@@ -134,7 +143,7 @@ script.on_init(function()
   research(game.forces.player)
   build_factory(q,s)
   build_nests(q,s)
-  smoke(s)
+  smoke(s,SMOKE)
   game.forces.enemy.set_evolution_factor(EVOLUTION,s)
   q.buildings=nil
 end)
@@ -145,10 +154,12 @@ script.on_nth_tick(60,function(event)
   local q,s=run(),game.surfaces.nauvis
   if not q.record then
     game.speed=config.speed
+    if config.quiet then game.map_settings.pollution.enemy_attack_pollution_consumption_modifier=NO_GROUPS end
     q.record=measure.new(s,q,event.tick,config.ticks)
   end
   player.load(s)
   if event.tick%600==0 then
+    if config.quiet then haze(s) end
     player.trains(q,s)
     player.visit(q,s,event.tick)
     player.walk_line(q,s)
