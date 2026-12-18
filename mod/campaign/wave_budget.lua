@@ -25,8 +25,8 @@ local difficulty = {
 --   the mass of a whole wave.
 -- deposit: the credits the bank must hold for it, for each slot of the target size. A slot
 --   costs 1 credit while small biters hatch and about 1.7 from evolution 0.5 on. On the war
---   map without smoke, waves of less than 40 slots destroyed next to nothing, so a rich
---   colony saves for a large one.
+--   map waves of less than 40 slots destroyed little for their price and those of more than
+--   100 the most, so a rich colony saves for a large one.
 -- alone: the ticks a ready clutch waits for a native group before it goes alone, in a colony
 --   that is no longer young (wave_cycle).
 -- own_cycle: a base that knows a target buys its first clutch without a native group. With
@@ -35,8 +35,8 @@ local difficulty = {
 local economy = {
   easy =      {income=1,   pollution=1,   bank=1,   stock=96,  clutches=8,  share=.5,  deposit=.5,  alone=36000, own_cycle=false, joint=false},
   medium =    {income=1,   pollution=1,   bank=1,   stock=96,  clutches=8,  share=.5,  deposit=.5,  alone=36000, own_cycle=false, joint=false},
-  hard =      {income=1.5, pollution=1.5, bank=1.5, stock=144, clutches=12, share=.75, deposit=.75, alone=3600,  own_cycle=true,  joint=false},
-  nightmare = {income=3,   pollution=3,   bank=2,   stock=720, clutches=16, share=1,   deposit=1.3, alone=1200,  own_cycle=true,  joint=true}
+  hard =      {income=1.5, pollution=1.5, bank=1.5, stock=144, clutches=12, share=.75, deposit=1.25, alone=3600,  own_cycle=true,  joint=false},
+  nightmare = {income=3,   pollution=3,   bank=2,   stock=720, clutches=16, share=1,   deposit=1,    alone=1200,  own_cycle=true,  joint=true}
 }
 -- What the setting fed-exploring lets the difficulty do at most.
 local exploring = {

@@ -740,7 +740,7 @@ for _,case in ipairs{'nightmare','hard','medium','easy','scouts','blind','pause'
   else minute(60) minute(120) end
   local started=storage.fed_cycle.bases[base.id]
   if case=='nightmare' or case=='hard' then
-    -- Evolution 0.2: 16 x 1.6 = 26 and 20 x 1.6 = 32 slots, and the nursery has room for 14.
+    -- Evolution 0.2: 16 x 1.6 = 26 and 28 x 1.6 = 45 slots, and the nursery has room for 14.
     assert(started and started.clutch and eggs()==14,case..': the base did not buy its first clutch')
     assert(not started.clutch.buyer and started.clutch.bought==60,case..': the clutch has a buyer')
     local ready=hatch()
@@ -758,8 +758,8 @@ print('PASS a base that knows a target starts its own cycle without a native gro
 
 -- The least clutch: after a wave of the whole target size it is half of it on Medium, three
 -- quarters on Hard and the whole on Nightmare, and the bank must hold the deposit for it: half
--- a credit for each slot of the target size, 0.75 and 1.3.
-for _,case in ipairs{{'medium',12,6,6},{'hard',16,12,12},{'nightmare',20,20,26}} do
+-- a credit for each slot of the target size, 1.25 and 1.
+for _,case in ipairs{{'medium',12,6,6},{'hard',16,12,20},{'nightmare',28,28,28}} do
   local level,size,least,deposit=case[1],case[2],case[3],case[4]
   local _,remove=another_nest(20,0)
   reset{difficulty=level,credits=deposit-1}

@@ -104,7 +104,7 @@ local SENT={dispatched=true,breach=true}
 -- Target size base B and hold window by difficulty (5.2.4). A wave below MASS of the
 -- target size waits at its base for at most GATHER_WINDOWS hold windows: on Hard and
 -- Nightmare the bank pays the clutch that fills it up, which hatches within one.
-local BASE_SLOTS={easy=8,medium=12,hard=16,nightmare=20}
+local BASE_SLOTS={easy=8,medium=12,hard=16,nightmare=28}
 local HOLD_TICKS={easy=1800,medium=3600,hard=5400,nightmare=7200}
 local MASS,GATHER_WINDOWS=0.8,{easy=3,medium=3,hard=2,nightmare=1}
 -- No completed order for 18,000 ticks makes a wave stale even while it fights.

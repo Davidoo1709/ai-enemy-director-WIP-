@@ -145,7 +145,7 @@ do
   game.map_settings.unit_group.max_unit_group_size=50
   assert(waves.target_slots(nightmare,1)==50,'the target size ignored max_unit_group_size')
   game.map_settings.unit_group.max_unit_group_size=200
-  assert(waves.target_slots(nightmare,1)==80)
+  assert(waves.target_slots(nightmare,1)==112)
   for name,ticks in pairs{easy=1800,medium=3600,hard=5400,nightmare=7200} do
     assert(waves.hold_deadline({difficulty=name},100)==100+ticks,name..' hold deadline')
   end
