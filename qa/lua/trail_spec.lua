@@ -242,6 +242,34 @@ do
 end
 print("PASS a turret seen mid-leg cancels the leg and re-plans at reach + 8")
 
+-- The same turret, with more pollution to the right: the leg turns right. A turned leg that
+-- reads no gain is none for a scout: it starts a probe. A wave on the march, which cannot
+-- probe, takes it.
+do
+  for _,case in ipairs{{0.01,60},{-0.01,300}} do
+    local s,u,op=fixture(function(p) return math.max(0,p.x+case[1]*p.y) end)
+    reach(s,op,u,1)
+    reach(s,op,u,2)
+    u.position=point(110)
+    op.field_notes.trail.goal=point(131)
+    gun(148,0)
+    step(s,op,u,150,false)
+    equal(op.field_notes.trail.heading,case[2],"heading toward the higher pollution")
+  end
+  for _,probing in ipairs{true,false} do
+    local s,u,op=fixture(function() return 10 end)
+    local t=op.field_notes.trail
+    u.position=point(110)
+    t.turrets={{id=1,position=point(148),reach=18}}
+    observer=u
+    local p,reason=trail.plan_leg(op.field_notes,u,32,probing)
+    observer=nil
+    if probing then assert(not p and reason=="blocked" and t.flat==0 and t.out==1,"A turned leg without a gain was planned")
+    else assert(p and t.heading==300,"A march found no leg beside a turret") end
+  end
+end
+print("PASS a turned leg takes the side with more pollution, and a scout probes where none gains")
+
 -- Every heading within 90 degrees of the mean passes the turret line: the
 -- scout probes the line instead of turning home, first backing out to reach + 8.
 do

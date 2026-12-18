@@ -1009,7 +1009,10 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
       if trail.meets_water(route,anchor,card.position) then bases.note_water(book,contacts.sector(card.position),water.seen) end
     end
   end
-  if route then reason=string.format("Trail of %d legs ended (%s). %s",#route.legs,route.ended,reason) end
+  if route then
+    trail.file_stops(book,route)
+    reason=string.format("Trail of %d legs ended (%s). %s",#route.legs,route.ended,reason)
+  end
   return {outcome="success",reason=reason}
 end
 

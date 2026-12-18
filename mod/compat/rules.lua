@@ -109,7 +109,7 @@ function rules.install(next_profile,existing)
       end
     end
     -- Preserve the sighting and its age. A removed prototype cannot be a target.
-    -- Weak points, line ends and dated defense sightings were measured with the old
+    -- Weak points, line ends, the stops along a line and dated defense sightings were measured with the old
     -- weapon reaches, and the repair and fire rates of their classes with the
     -- old weapons; lost routes are only headings and stay, and so do the traps
     -- unless the turrets themselves changed. Hits still carried
@@ -117,7 +117,7 @@ function rules.install(next_profile,existing)
     for _,book in ipairs(bases.books(combat)) do
       forget_shooter(book.danger)
       book.routes,book.approved,book.industry,book.opening,book.returning_hits=nil,nil,nil,nil,nil
-      book.weak_points,book.line_ends,book.defenses=nil,nil,{}
+      book.weak_points,book.line_ends,book.stops,book.defenses=nil,nil,nil,{}
       book.repair,book.fire=nil,nil
       if not prior or not prior.turrets or prior.turrets~=next_profile.turrets then book.traps,book.lost_ways=nil,nil end
       for i=#book.cards,1,-1 do

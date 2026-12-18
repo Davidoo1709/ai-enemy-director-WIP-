@@ -590,14 +590,15 @@ local function reach(name)
 end
 -- The defended line of 6b and 6c: a nest and a turret line 112 tiles north, with one undefended 30-tile stretch and the objective behind it. A gun
 -- line closes the east, and the plume draws the trail into that corner: no leg within 90
--- degrees of its way leads on, so it probes the line. The corner stands where the eight
--- walks of a side pass every tested stretch and see the gap west of them. With
+-- degrees of its way leads on, so it probes the line. The corner stands where the
+-- scout meets the line in sight of the first tested stretch and follows it west past the
+-- others to the gap. With
 -- `aside` the objective stands that many tiles east of the gap's middle, and the base was
 -- founded by a nest further east: its straight way to the objective leads through the
 -- reach of the laser beside the gap. That nest stands a chunk row south of the nest, so
 -- the air around it stays below the nest's: the nest is the most polluted, where the brood
 -- keeps its scouts and the trail leaves (rulings R1, R2).
-local function defended_line(o,names,aside)
+local function defended_line(o,names,aside,first)
   local s=prepare(o,-240,-212,128,48)
   local line,corner=-112,80
   if aside then build(s,'biter-spawner',at(o,24,20),'enemy') end
@@ -623,7 +624,7 @@ local function defended_line(o,names,aside)
   local x=corner-16
   local tested={}
   for i,name in ipairs(names) do
-    local from=i==1 and 40 or x-8
+    local from=i==1 and (first or 40) or x-8
     tested[#tested+1]=segment(name,from,x)
     x=from-8
   end
@@ -664,7 +665,8 @@ end
 function perimeter_gap.setup(tick)
   local names={'flamethrower-turret','laser-turret'}
   if prototypes.entity['rocket-turret'] then names[#names+1]='rocket-turret' end
-  local q,s=defended_line({x=3856,y=3888},names)
+  -- The first stretch begins 8 tiles farther west, where the scout meets the line.
+  local q,s=defended_line({x=3856,y=3888},names,nil,32)
   -- Behind every tested stretch: a marker the scout must never see, and,
   -- where the visible depth 40 - (reach + 8) exceeds 3 tiles, a marker it may
   -- see inside that depth (none behind the flamethrower stretch, depth 2).
@@ -766,7 +768,7 @@ local line_end={}
 function line_end.setup(tick)
   local o={x=3216,y=-3184}
   local s=prepare(o,-240,-212,128,48)
-  local line,corner,last=-112,80,8
+  local line,corner,last=-112,80,-8
   local nest,cluster=nest_with(s,o,0)
   local turrets={}
   local function gun(x,y,direction)
