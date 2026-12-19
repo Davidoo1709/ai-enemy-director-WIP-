@@ -18,6 +18,8 @@ An open hole in reach ends the wait at once. [Waves](../mod/campaign/waves.lua)
 
 **3. It strikes one point.** The wave walks to a place just outside the reach of the turrets it knows, round the others on its way. From there it goes straight, by the left or right flank, through a known gap, or round the end of a line. It attacks the turrets that cover its way one after another and leaves the rest alone. Tough units go in front, spitters follow behind them. [Order of targets](../mod/campaign/target_order.lua) · [Front and support](../mod/campaign/wave_chain.lua)
 
+![A recorded wave on a test map: it walks from its nest round the open end of a wall with gun turrets, stays out of their reach and takes the target behind the line.](publication/gallery/round-the-end.png)
+
 **Round the end of a line.** When its base has seen where a line of turrets ends, a wave walks round that end instead of along the outside of the line under fire. It searches a way on a grid of 16-tile cells and takes the one that enters the fewest turret reaches. A way that stays free of every reach is taken if it is no more than twice as long as the direct one. Otherwise the wave crosses where the fewest turrets fire. A wave that has set out re-plans when a turret it did not know comes into view. A hole that the base knows keeps its rank before such a way, unless the base has seen an open end of the line. [Route search](../mod/field/route.lua)
 
 Two limits. A wave whose base knows nothing of a line still attacks it head-on, and the next wave then knows it. The search reads turrets, not walls: a wall without turrets can still stand on the way. The pathfinder then leads the units round it or through it, whichever costs less (see [Rocks and walls](#rocks-and-walls)).

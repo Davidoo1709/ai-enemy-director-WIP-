@@ -18,6 +18,9 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, n
 
 [All changes](mod/changelog.txt)
 
+![A recorded wave on a test map: it walks from its nest round the open end of a wall with gun turrets, stays out of their reach and takes the target behind the line.](docs/publication/gallery/round-the-end.png)
+*One recorded wave. Its base has seen where the line ends.*
+
 ## A breakthrough
 
 1. **They gather at home.** Your pollution raises attack groups, as in the base game. The Director takes them over and lets a small group wait at its base, up to three minutes on Medium, until it has the size of a real wave.
@@ -54,6 +57,9 @@ Value is counted in raw resources: the ore, coal, stone and wood in what was des
 The figures in brackets are 95% intervals, so they show how much is chance. The table shows the 25 factory layouts that all three played, on Factorio 2.0.77 and 2.1.25, and each run lasts about 17 minutes. It is one kind of factory at one stage of the game, with a player who has just reached chemical science, on Medium difficulty. A script plays the defender: it repairs, rebuilds and adds gun turrets. The test says nothing about other stages, other difficulties, long games or your own defenses. These figures are from 0.30. [How we test](docs/publication/Testing.md)
 
 **0.33 against 0.32.** On the same kind of map, with 32 layouts on each difficulty and without the model, Nightmare destroys about 30% more: 6,515 a run instead of 5,026. On Hard and Medium we see no sure difference. Where no pollution reaches the nests, Nightmare almost never attacked in 0.32 and now attacks about ten times in 30 minutes. Those wars are a script against the mod, not real play. [Figures and intervals](docs/publication/Testing.md#the-war-map-three-ways-to-play-the-same-game)
+
+![Bars for 0.32 and 0.33: the value destroyed on Medium, Hard and Nightmare, and on Nightmare the turrets destroyed, the units lost and the attacks without pollution at the nests.](docs/publication/gallery/versions.png)
+*0.33 against 0.32, on the same maps.*
 
 On a community megabase, measured with 0.30 and not measured again for 0.33, an update took 20.5 ms without the mod and 20.8 ms with it on Factorio 2.0.77, and 28.2 and 29.3 ms on 2.1.25. The mod with the model was not measured there. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
 

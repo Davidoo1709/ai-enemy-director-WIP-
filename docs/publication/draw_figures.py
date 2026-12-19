@@ -325,6 +325,83 @@ def steps(d, box, title, rows, below=False):
             y += 30
 
 
+def round_the_end(trace):
+    path, wave, wall, guns = (trace[key] for key in ("path", "wave", "wall", "guns"))
+    assert wave["living"] == wave["units"] and not wave["damaged"] and wave["nearest_gun"] > guns["reach"]
+    image, d = panel("Round the end of the wall",
+                     f'A recorded wave on a test map in Factorio {trace["game"]}: its base has seen where the line ends.')
+    box = (29, 205, 822, 690)
+    plate(d, box, RECESS, recessed=True)
+    size = (box[2] - box[0] - 4, box[3] - box[1] - 4)
+    west, scale = -10, size[0] / (trace["target"]["at"][0] + 12 + 10)
+    north = max(y for _, _, y in path) + 12 - size[1] / scale
+
+    def at(x, y):
+        return (x - west) * scale * SUPER, (y - north) * scale * SUPER
+
+    layer = Image.new("RGB", (size[0] * SUPER, size[1] * SUPER), RECESS)
+    m = ImageDraw.Draw(layer)
+    for k in range(math.ceil(west / 32), math.floor(west + size[0] / scale) // 32 + 1):
+        m.line((*at(32 * k, north), *at(32 * k, north + size[1] / scale)), fill=GRID, width=SUPER)
+    for k in range(math.ceil(north / 32), math.floor(north + size[1] / scale) // 32 + 1):
+        m.line((*at(west, 32 * k), *at(west + size[0] / scale, 32 * k)), fill=GRID, width=SUPER)
+    color, reach = REACH["gun-turret"][0], guns["reach"]
+    cover = Image.new("L", layer.size, 0)
+    shape = ImageDraw.Draw(cover)
+    for x, y in guns["at"]:
+        shape.ellipse((*at(x - reach, y - reach), *at(x + reach, y + reach)), fill=round(255 * 0.24))
+    layer = Image.composite(Image.new("RGB", layer.size, color), layer, cover)
+    m = ImageDraw.Draw(layer)
+    reach_edge(m, [(tuple(gun), reach) for gun in guns["at"]], color, at)
+    m.line((*at(wall["x"], wall["from"]), *at(wall["x"], wall["to"])), fill=SUBTLE, width=4 * SUPER)
+    for gun in guns["at"]:
+        x, y = at(*gun)
+        m.rectangle((x - 4 * SUPER, y - 4 * SUPER, x + 4 * SUPER, y + 4 * SUPER), fill=color, outline=EDGE, width=SUPER)
+    nest, target = at(*trace["nest"]), at(*trace["target"]["at"])
+    dashed(m, [nest, target], SUBTLE, 2 * SUPER, 7 * SUPER, 5 * SUPER)
+    m.line([nest, *(at(x, y) for _, x, y in path)], fill=WHITE, width=3 * SUPER, joint="curve")
+    m.rectangle((target[0] - 7 * SUPER, target[1] - 7 * SUPER, target[0] + 7 * SUPER, target[1] + 7 * SUPER), fill=AMBER,
+                outline=EDGE, width=SUPER)
+    m.ellipse((nest[0] - 8 * SUPER, nest[1] - 8 * SUPER, nest[0] + 8 * SUPER, nest[1] + 8 * SUPER), fill=NEST, outline=EDGE,
+              width=SUPER)
+    image.paste(layer.resize(size, Image.LANCZOS), (box[0] + 2, box[1] + 2))
+
+    def spot(x, y):
+        return box[0] + 2 + (x - west) * scale, box[1] + 2 + (y - north) * scale
+
+    def when(tick):
+        return f"{tick / 60:.0f} seconds"
+
+    form = next(row for row in path if row[0] == wave["dispatched"])
+    past = next(row for row in path if row[1] > wall["x"])
+    x, y = spot(*trace["nest"])
+    text(d, x + 14, y + 20, "Nest", 19, weight="SemiBold")
+    x, y = spot(*trace["target"]["at"])
+    text(d, x + 6, y - 22, "Target", 19, weight="SemiBold", anchor="mm")
+    text(d, *spot(wall["x"] - reach - 4, north + 12), f"Guns · reach {reach}", 19, weight="SemiBold", anchor="rm")
+    text(d, *spot(wall["x"] / 2, -8), "the straight way", 19, color=SUBTLE, anchor="mm")
+    text(d, *spot(wall["x"] - reach - 4, wall["to"] - 2), "Wall ends here", 19, weight="SemiBold", anchor="rm")
+    halfway = path[len(path) // 5]
+    for number, (x, y) in enumerate(((halfway[1] - 7, halfway[2] + 6), (form[1] - 8, form[2] + 5), (past[1], past[2] + 7),
+                                     (path[-1][1] + 8, path[-1][2] + 22)), 1):
+        marker(d, *spot(x, y), number)
+    steps(d, (838, 205, 1250, 384), "What happened", [
+        (f'A wave of {wave["units"]} leaves its nest', ""), ("It forms up out of reach", when(wave["dispatched"])),
+        ("It passes the end of the line", when(past[0])), ("The target falls", when(wave["ended"]))])
+    plate(d, (838, 400, 1250, 690), PANEL)
+    text(d, 854, 424, "What it means", 21, weight="SemiBold", color=AMBER)
+    y = 458
+    for point in (f'No unit died and nothing of the line was damaged. The wave never came closer than {wave["nearest_gun"]:.0f} '
+                  "tiles to a gun.",
+                  "A base that has not seen the end still attacks the line head-on.",
+                  "Counter: close the line all round, and catch the scouts that look for its end."):
+        for line in wrap(point, 19, 380):
+            text(d, 854, y, line, 19)
+            y += 24
+        y += 10
+    image.save(GALLERY / "round-the-end.png", optimize=True)
+
+
 def way_home(trace):
     gun, e, closest = trace["gun"], trace["events"], trace["closest"]
     margin = gun["reach"] + gun["margin"]
@@ -468,6 +545,35 @@ def role_roster():
     image.save(GALLERY / "roles.png", optimize=True)
 
 
+def legend(d, entries):
+    x = 1240
+    for color, name in reversed(entries):
+        x -= font(19).getlength(name)
+        text(d, x, 124, name, 19, color=SUBTLE)
+        d.rectangle((x - 24, 117, x - 10, 131), fill=color)
+        x -= 48
+
+
+def measured(d, left, top, title, unit, rows, most, gap=42, digits=0):
+    """A cell of bars with their 95% intervals, from zero to most. rows: (color, {value, between}) from top to bottom."""
+    plate(d, (left, top, left + 399, top + 212), RECESS, recessed=True)
+    text(d, left + 16, top + 24, title, 21, weight="SemiBold", color=AMBER)
+    text(d, left + 16, top + 50, unit, 17, color=SUBTLE)
+    zero, scale = left + 88, 292 / most
+    d.line((zero, top + 72, zero, top + 196), fill=LIGHT, width=2)
+    for i, (color, row) in enumerate(rows):
+        y = top + 92 + gap * i
+        text(d, zero - 12, y, f'{row["value"]:,.{digits}f}', 21, weight="SemiBold", anchor="rm")
+        bar(d, zero + 1, y, row["value"] * scale, color)
+        low, high = (zero + bound * scale for bound in row["between"])
+        d.line((low, y + 17, high, y + 17), fill=SUBTLE, width=2)
+        for end in (low, high):
+            d.line((end, y + 13, end, y + 21), fill=SUBTLE, width=2)
+
+
+CELLS = [(29 + 411 * (i % 3), 205 + 224 * (i // 3)) for i in range(6)]
+
+
 def comparison(data):
     measures = {"broken": ("Factory line broken", f'runs of {data["runs"]}'),
                 "later": ("Groups that came in after the first", "all runs together"),
@@ -478,31 +584,13 @@ def comparison(data):
     image, d = panel("Breakthroughs and damage, measured",
                      f'Mod {data["mod"]}: {data["runs"]} runs of each on Factorio {" and ".join(data["engines"])}, '
                      f"{minutes:.0f} minutes long, from the same start saves.")
-    x = 1240
-    for color, name in reversed(ARMS.values()):
-        x -= font(19).getlength(name)
-        text(d, x, 124, name, 19, color=SUBTLE)
-        d.rectangle((x - 24, 117, x - 10, 131), fill=color)
-        x -= 48
-    cells = [(29 + 411 * (i % 3), 205 + 224 * (i // 3)) for i in range(6)]
-    for (left, top), (name, (title, unit)) in zip(cells, measures.items()):
-        plate(d, (left, top, left + 399, top + 212), RECESS, recessed=True)
-        text(d, left + 16, top + 24, title, 21, weight="SemiBold", color=AMBER)
-        text(d, left + 16, top + 50, unit, 17, color=SUBTLE)
-        rows = {arm: data["arms"][arm][name] for arm in ARMS}
+    legend(d, ARMS.values())
+    for (left, top), (name, (title, unit)) in zip(CELLS, measures.items()):
+        rows = [(color, data["arms"][arm][name]) for arm, (color, _) in ARMS.items()]
         # The axis starts at zero and ends at the widest interval, or at all runs.
-        most = data["runs"] if name == "broken" else max(row["between"][1] for row in rows.values()) or 1
-        zero, scale = left + 88, 292 / most
-        d.line((zero, top + 72, zero, top + 196), fill=LIGHT, width=2)
-        for i, (arm, row) in enumerate(rows.items()):
-            y = top + 92 + 42 * i
-            text(d, zero - 12, y, f'{row["value"]:,.0f}', 21, weight="SemiBold", anchor="rm")
-            bar(d, zero + 1, y, row["value"] * scale, ARMS[arm][0])
-            low, high = (zero + bound * scale for bound in row["between"])
-            d.line((low, y + 17, high, y + 17), fill=SUBTLE, width=2)
-            for end in (low, high):
-                d.line((end, y + 13, end, y + 21), fill=SUBTLE, width=2)
-    left, top = cells[5]
+        most = data["runs"] if name == "broken" else max(row["between"][1] for _, row in rows) or 1
+        measured(d, left, top, title, unit, rows, most)
+    left, top = CELLS[5]
     plate(d, (left, top, left + 399, top + 212), RECESS, recessed=True)
     text(d, left + 16, top + 24, "Inside the walls, over time", 21, weight="SemiBold", color=AMBER)
     text(d, left + 16, top + 50, "destroyed value per run", 17, color=SUBTLE)
@@ -526,16 +614,35 @@ def comparison(data):
     image.save(GALLERY / "comparison.png", optimize=True)
 
 
+def versions(data):
+    old, new = data["versions"]
+    image, d = panel(f"{new} against {old}", f'{data["seeds"]} runs of each on Factorio {data["engine"]}, '
+                     f'{data["ticks"] / 3600:.0f} minutes long, from the same start saves, without the model.')
+    colors = (ARMS["base"][0], ARMS["alone"][0])
+    legend(d, list(zip(colors, (f"Mod {old}", f"Mod {new}"))))
+    top = lambda rows: max(row["between"][1] for row in rows)
+    # One scale for the three difficulties, so that their bars compare.
+    most = max(map(top, data["value"].values()))
+    quiet = data["quiet"]
+    cells = [(f"Destroyed on {level.capitalize()}", "value per run, with walls and turrets", rows, most, 0)
+             for level, rows in data["value"].items()]
+    cells += [("Turrets destroyed, Nightmare", "per run", data["turrets"], top(data["turrets"]), 0),
+              ("Units the colony lost, Nightmare", "per run", data["lost"], top(data["lost"]), 0),
+              ("Attacks without pollution at the nests", f'Nightmare, in {quiet["ticks"] / 3600:.0f} minutes, {quiet["seeds"]} runs of each',
+               quiet["attacks"], top(quiet["attacks"]), 1)]
+    for (left, y), (title, unit, rows, most, digits) in zip(CELLS, cells):
+        measured(d, left, y, title, unit, list(zip(colors, rows)), most, gap=58, digits=digits)
+    text(d, 40, 662, "The thin lines are 95% intervals: how far the figure moves by chance alone. On Medium and Hard the two versions "
+         "lie within chance of each other.", 17, color=SUBTLE)
+    text(d, 40, 684, "Value is in raw resources. One kind of factory, one stage of the game, a scripted player who repairs and "
+         "adds turrets.", 17, color=SUBTLE)
+    image.save(GALLERY / "versions.png", optimize=True)
+
+
 def performance(data):
     engines = data["engines"]
     image, d = panel("What it costs a megabase", f'{data["factory"]}; mod {data["mod"]} without the host.')
-    x = 1240
-    for arm in ("alone", "base"):
-        color, name = ARMS[arm]
-        x -= font(19).getlength(name)
-        text(d, x, 124, name, 19, color=SUBTLE)
-        d.rectangle((x - 24, 117, x - 10, 131), fill=color)
-        x -= 48
+    legend(d, [ARMS["base"], ARMS["alone"]])
     plate(d, (29, 205, 830, 690), RECESS, recessed=True)
     text(d, 45, 229, "Time of one update", 21, weight="SemiBold", color=AMBER)
     text(d, 45, 255, f'mean of {len(engines[0]["update_ms"]["base"])} runs of {engines[0]["ticks_per_run"]:,} ticks '
@@ -672,6 +779,8 @@ if __name__ == "__main__":
     parser.add_argument("--breakthrough",type=Path,default=GALLERY/"breakthrough.json")
     parser.add_argument("--way-home-trace",type=Path,default=GALLERY/"scout-way-home.json")
     parser.add_argument("--performance",type=Path,default=GALLERY/"performance.json")
+    parser.add_argument("--round-trace",type=Path,default=GALLERY/"round-the-end.json")
+    parser.add_argument("--versions",type=Path,default=GALLERY/"versions.json")
     parser.add_argument("--gallery",type=Path,default=GALLERY,help="Folder for the images")
     options=parser.parse_args()
     font_directory=options.font_dir
@@ -684,3 +793,5 @@ if __name__ == "__main__":
     comparison(json.loads(options.results.read_bytes()))
     breakthrough(json.loads(options.breakthrough.read_bytes()))
     performance(json.loads(options.performance.read_bytes()))
+    versions(json.loads(options.versions.read_bytes()))
+    round_the_end(json.loads(options.round_trace.read_bytes()))

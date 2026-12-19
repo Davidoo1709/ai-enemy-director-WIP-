@@ -50,9 +50,13 @@ In one row the model stands out: less production was destroyed inside the factor
 | Hard | 4,309 | 4,538 | −444 to +881 |
 | Medium | 4,998 | 4,320 | −1,833 to +435 |
 
-On Nightmare the value destroyed is about 30% higher, and the turrets destroyed went from 30 to 49 a run. The colony pays for it: it lost 927 units a run instead of 554. On Hard and Medium the intervals hold zero, so we see no sure difference in value there. Fewer walls fall on both, 26 instead of 48 a run on Hard and 33 instead of 69 on Medium, and on Medium slightly fewer attacks reach the factory, 13.3 instead of 14.7.
+On Nightmare the value destroyed is about 30% higher, and the turrets destroyed went from 31 to 49 a run. The colony pays for it: it lost 927 units a run instead of 554. On Hard and Medium the intervals hold zero, so we see no sure difference in value there. Fewer walls fall on both, 26 instead of 48 a run on Hard and 33 instead of 69 on Medium, and on Medium slightly fewer attacks reach the factory, 13.3 instead of 14.7.
 
 In a second test on Nightmare, no native group forms and almost no pollution reaches a nest, for 30 minutes and with 16 seeds. With 0.32.21, one of the 16 factories was attacked at all, and nothing was destroyed. With 0.33 all 16 were attacked, about ten times each, and lost 3,488 in value on average.
+
+![Bars for 0.32 and 0.33: the value destroyed on Medium, Hard and Nightmare, and on Nightmare the turrets destroyed, the units lost and the attacks without pollution at the nests.](gallery/versions.png)
+
+[`qa/war_versions.py`](../../qa/war_versions.py) writes the [plotted data](gallery/versions.json) from the runs of both versions.
 
 **What the test does not show.** It is one kind of factory at one stage of the game and one difficulty. It says nothing about the first hours, megabases, Space Age weapons or games of many hours. A script is no human player. The figures are sums over many runs, and single runs differ a lot.
 
