@@ -1,4 +1,5 @@
 [{"name":"nightmare","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
  {"name":"hard","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard"}},
  {"name":"scouts","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare","fed-exploring":"scouts"}},
- {"name":"off","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare","fed-exploring":"off"}}]
+ {"name":"off","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare","fed-exploring":"off"}},
+ {"name":"cleared","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}}]

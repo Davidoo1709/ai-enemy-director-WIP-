@@ -2,6 +2,7 @@
 --   nightmare, hard  a scout roams, sees the factory, walks home, and the base attacks it
 --   scouts           the base learns of the factory and stays at home
 --   off              no scout hatches
+--   cleared          the player destroys the base while a scout stands idle at it: the scout goes too
 -- The map has run long enough for the first trip. Everything else is the product's and the
 -- engine's.
 local engagements=require('field.engagements')
@@ -9,6 +10,7 @@ local bases=require('field.bases')
 local budget=require('campaign.wave_budget')
 local map_rules=require('campaign.map_rules')
 local waves=require('campaign.waves')
+local units=require('campaign.brood_units')
 
 -- Far from the spawn, where no terrain is made yet when the scene sets its rules.
 local O={x=4096,y=4096}
@@ -56,8 +58,7 @@ end
 
 local function setup(q)
   for _,p in ipairs{{0,0},{0,12},{12,0}} do
-    local nest=build('biter-spawner',at(p[1],p[2]),'enemy')
-    q.nest=q.nest or nest
+    q.nests[#q.nests+1]=build('biter-spawner',at(p[1],p[2]),'enemy')
   end
   q.labs={}
   for i=0,3 do q.labs[i+1]=build('lab',at(FACTORY.x+4*i,FACTORY.y),'player') end
@@ -71,10 +72,36 @@ local function scouts()
   return jobs~=nil or ((storage.fed_funnel or {}).scouts_hatched_auto or 0)>0
 end
 
+local function idle_scouts()
+  local list={}
+  for _,u in ipairs(game.surfaces.nauvis.find_entities_filtered{type='unit',force='enemy'}) do
+    if units.is_scout(u.name) and not u.commandable.parent_group then list[#list+1]=u end
+  end
+  return list
+end
+
+-- The last nest dies in the tick in which a scout stands idle, nil until that scout has had
+-- time to go.
+local function cleared(q,tick)
+  if not q.idle then
+    local list=idle_scouts()
+    assert(#list>0 or tick-q.start<=REPORT,'no scout stands idle at its nest')
+    if #list>0 then
+      q.idle,q.cleared=list,tick
+      for _,nest in ipairs(q.nests) do nest.die('player') end
+    end
+    return
+  end
+  if tick-q.cleared<180 then return end
+  for _,u in ipairs(q.idle) do assert(not u.valid,'a scout stands on the map without a nest') end
+  return {}
+end
+
 -- What the variant came to, nil while it goes on.
 local function course(q,tick)
   local variant=script.test_arg
-  local base=bases.of(engagements.state(),q.nest)
+  if variant=='cleared' then return cleared(q,tick) end
+  local base=bases.of(engagements.state(),q.nests[1])
   for _,trip in pairs(engagements.state().missions or {}) do
     if trip.spec.kind=='roam' and not q.trips[trip.spec.id] then
       q.trips[trip.spec.id]=true
@@ -109,7 +136,7 @@ script.on_event(defines.events.on_tick,(function(native)
     local q=storage.qa_clean
     if not q then
       prepare()
-      q={start=event.tick,trips={},left={}}
+      q={start=event.tick,nests={},trips={},left={}}
       storage.qa_clean=q
       setup(q)
     end
