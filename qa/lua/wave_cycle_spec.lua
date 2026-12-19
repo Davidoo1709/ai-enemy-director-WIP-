@@ -272,8 +272,8 @@ local function called(o)
   return clutch_waves()[1],wave
 end
 
--- A second nest at the position, of the same base when that is near. Returns it and
--- what takes it off the map again.
+-- One more nest at the position, of the same base when that is near. Returns it and
+-- what takes it off the map again, the last one first.
 local function another_nest(x,y)
   -- The registry lines its nests up anew (nest_registry).
   local function relist()
@@ -283,13 +283,14 @@ local function another_nest(x,y)
   local nest=f.entity('unit-spawner','biter-spawner',x,y,f.enemy)
   local number=nest.unit_number
   nest.prototype=home.prototype
-  s.nests[2]={id=number,nest=nest}
-  s.index[number]=2
+  local at=#s.nests+1
+  s.nests[at]={id=number,nest=nest}
+  s.index[number]=at
   relist()
   bases.migrate(s)
   return nest,function()
     bases.remove(s,number)
-    s.nests[2],s.index[number]=nil,nil
+    s.nests[at],s.index[number]=nil,nil
     relist()
   end
 end
@@ -909,7 +910,11 @@ do
     opens()
     minute(240)
     price.price=1
+    -- The eggs of both are laid in one tick.
+    local laid={}
+    for number,job in pairs(storage.fed_brood.assault_jobs) do laid[job.assault]=job.due-360*job.remaining end
     return brood.assault_eggs(base.id)..' '..brood.assault_eggs(other.id)..' '..storage.fed_director.credits
+      ..(laid[base.id] and laid[base.id]==laid[other.id] and ' at once' or '')
   end
   local function expect(label,o,want)
     local got=buys(o)
@@ -918,9 +923,26 @@ do
   local choose,roles=composition.choose,fielded
   composition.choose=function() return 'nests' end
   expect('one deposit for two bases',{credits=39},'0 0 39')
-  expect('two deposits',{credits=40},'14 16 10')
-  expect('each half of the bank',{credits=40,price=3},'6 7 1')
+  expect('two deposits',{credits=40},'14 16 10 at once')
+  expect('each half of the bank',{credits=40,price=3},'6 7 1 at once')
   expect('a base alone',{credits=20,alone=true},'14 0 6')
+  -- All nests of a base spend its half together.
+  local _,gone=another_nest(0,12)
+  expect('two nests of one base',{credits=40,price=3},'6 7 1 at once')
+  gone()
+  -- A third base that waits as well does not keep the second from its half.
+  local third,left=another_nest(0,-1200)
+  bases.of(s,third).book.cards={card(62,200,-1200)}
+  expect('three bases',{credits=40},'14 16 10 at once')
+  left()
+  -- A base without room is nobody to save for.
+  local places=brood.places
+  brood.places=function(nests,...)
+    if nests[1]==far then return {0},0 end
+    return places(nests,...)
+  end
+  expect('a base without room',{credits=20},'14 0 6')
+  brood.places=places
   expect('a single front',{credits=20,fronts=1},'14 0 6')
   expect('Hard',{credits=20,level='hard'},'14 0 6')
   composition.choose,fielded=choose,roles
@@ -948,6 +970,16 @@ for _,level in ipairs{'nightmare','hard','medium'} do
       assert(eggs()==14,level..', '..case..': the base did not buy once it knew a target')
     end
   end
+end
+-- A base that loses its target leaves the line for the bank.
+do
+  reset{difficulty='hard',evolution=.2,credits=0}
+  waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+  minute(60)
+  assert(row().waits,'a base without credits does not wait for the bank')
+  base.book.cards={}
+  minute(120)
+  assert(row().owed and not row().waits,'a base without a target holds up the line')
 end
 print('PASS a base of Hard and Nightmare buys only while it knows a target')
 
@@ -1014,6 +1046,19 @@ do
   assert(row().own)
   gathered(vanilla(5,0,5),240)
   assert(not row().own,'the cycle is the base\'s own after a native wave')
+end
+-- A called clutch that comes back starts its wait anew, or is none any more when the cycle of
+-- its base ended meanwhile.
+do
+  reset{difficulty='nightmare',evolution=.2}
+  brood.update(0,rules(),home)
+  local clutch={preset='nests',bought=0,ready=60,leaves=900,sector='nauvis/1,1'}
+  storage.fed_cycle={bases={[base.id]={}},bought=0,alone=0,ended={},outcomes={}}
+  cycle.on_returned({base=base.id,clutch=clutch},{},600)
+  assert(row().clutch==clutch and not clutch.leaves and not clutch.sector,'a clutch leaves for a strike that is over')
+  storage.fed_cycle.bases[base.id]={own=true,closed=true}
+  cycle.on_returned({base=base.id,clutch=clutch},{},600)
+  assert(not row().clutch,'a clutch came back to a cycle that has ended')
 end
 print('PASS the setting of exploring ends the attacks on a clean factory')
 
@@ -2872,6 +2917,11 @@ do
   for _,want in ipairs{'1 4 5 6 2','7 1 4 5 2','6 7 1 4 2'} do
     local got=update()
     assert(got==want,'the bases that looked: '..got)
+  end
+  for id=1,7 do rows[id]={clutch={preset='nests',bought=0,ready=0}} end
+  for _,want in ipairs{'1 2 3 4','1 5 6 7'} do
+    local got=update()
+    assert(got==want,'the clutches that looked: '..got)
   end
   s.bases,brood.clutch,brood.free,package.loaded['campaign.wave_targets'].known=all,ready,free,known
 end

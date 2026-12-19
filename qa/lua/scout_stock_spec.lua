@@ -407,6 +407,7 @@ do
           for _,u in ipairs(brood.scouts(w.nests[i])) do u.commandable.parent_group={} end
         end
         most=math.max(most,living())
+        if case=='roam' and (round>1 or i>4) then assert(living()>=6,'more scouts went than had to: '..living()) end
         tick=tick+1200
       end
       if case~='roam' then break end
