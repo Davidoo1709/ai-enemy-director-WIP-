@@ -142,6 +142,30 @@ do
 end
 print('PASS each reconnaissance trip leaves once before any leaves twice')
 
+-- A scout that roams has the last turn of the pool, behind the searches, surveys and probes,
+-- and unlike a trail it keeps none of them back.
+do
+  local w=scene()
+  local propose,take=intel.propose,brood.take_scout
+  intel.propose=function(_,n)
+    local list={}
+    for _,kind in ipairs{'roam','probe','scout','search'} do
+      list[#list+1]={source='intel',nest=n,kind=kind,position={x=32,y=0},id=kind..':'..n.unit_number,limit=1}
+    end
+    return list
+  end
+  brood.take_scout=function() return {} end
+  held.colony,held.scout,held.search,held.probe,held.roam=true,true,true,true,true
+  local order={}
+  for i=1,4 do
+    w.launch(w.offer(630+1800*i,0,2),630+1800*i)
+    order[i]=tried[1]:match('^%a+')
+  end
+  assert(table.concat(order,' ')=='scout search probe roam','the order of the pool: '..table.concat(order,' '))
+  intel.propose,brood.take_scout=propose,take
+end
+print('PASS a scout that roams leaves behind all other reconnaissance')
+
 -- The turn is one for the whole map, not one per nest window: the slot opens once in 30
 -- drafts, and between two slots the windows move on, so on a map of many nests a turn
 -- per window never left the first candidate and the probes, which stand last, never went.

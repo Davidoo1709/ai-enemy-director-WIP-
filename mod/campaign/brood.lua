@@ -81,9 +81,9 @@ local function local_nest(n)
     and families.is_nest(n.name)
 end
 
--- Scout and assault clutches share the stock limits: eight clutches, 96
--- animals with their eggs and 16 per nest.
-local most_clutches,most_stock,most_here=8,96,16
+-- Scout and assault clutches share the stock limits: the clutches and the animals with
+-- their eggs that the rules allow on the map (wave_budget), and 16 animals per nest.
+local most_here=16
 
 -- The clutches and eggs of all nests, and the animals and eggs of this one.
 local function clutch_load(s,nest)
@@ -99,10 +99,10 @@ end
 
 -- A nest holds one clutch of each kind. The room is the size of the largest clutch the
 -- nest could start.
-local function clutch_room(s,jobs,nest)
+local function clutch_room(s,jobs,nest,rules)
   local clutches,eggs,here=clutch_load(s,nest)
-  if jobs[nest.unit_number] or clutches>=most_clutches then return 0 end
-  return math.max(0,math.min(most_stock-s.stock_size-eggs,most_here-here))
+  if jobs[nest.unit_number] or clutches>=rules.brood_clutches then return 0 end
+  return math.max(0,math.min(rules.brood_stock-s.stock_size-eggs,most_here-here))
 end
 
 -- A scout clutch: two scouts at one recon credit each, hatching after 10 s.
@@ -142,7 +142,27 @@ end
 -- run, the nest is a living local nest on a map that lets it hatch, and the
 -- brood has room for the clutch.
 local function scout_place(s,nest,rules)
-  return rules.model_missions and local_nest(nest) and clutch_room(s,s.scout_jobs,nest)>=scout_batch
+  return rules.model_missions and local_nest(nest) and clutch_room(s,s.scout_jobs,nest,rules)>=scout_batch
+end
+
+local let_go
+
+-- Scouts roam from one nest after another where no smoke reaches any. Those of the nests
+-- before have no work there: the idle ones go, down to the most a colony keeps, or they would
+-- fill the stock in a few hours.
+local function dismiss(s,nursery,tick)
+  local count=scout_stock(s)
+  if count<=scout_ceiling or #budget.scent_origins(storage.fed_director,storage.fed_combat,tick)>0 then return end
+  for _,id in ipairs(ordered.keys(s.stock)) do
+    if count<=scout_ceiling then return end
+    local record=s.stock[id]
+    local u=record.unit
+    if u.valid and units.is_scout(u.name) and record.origin~=nursery.unit_number and not u.commandable.parent_group
+        and not recruitment.pledged(id) then
+      let_go(s,id,record)
+      count=count-1
+    end
+  end
 end
 
 -- Starts a scout clutch at the nursery while the stock counted is below the
@@ -151,6 +171,7 @@ local function start_scouts(tick,rules,nest,limit,stock)
   local s=state(tick)
   if not scout_place(s,nest,rules) or stock(s,nest)>=limit
     or not budget.spend_recon(storage.fed_director,scout_batch*scout_price,tick,rules) then return false end
+  dismiss(s,nest,tick)
   s.scout_jobs[nest.unit_number]={nest=nest,branch="scout",remaining=scout_batch,due=tick+scout_delay,
     expires=tick+scout_delay+1800}
   return true
@@ -440,11 +461,11 @@ end
 -- batch of the stock and, at the nursery, one scout batch of the nest's own
 -- room. Assault units hold that room until they die, so the reserve holds
 -- whatever the scout stock is now.
-function brood.assault_room(nest,nursery)
+function brood.assault_room(nest,nursery,rules)
   local s=storage.fed_brood or unborn
   if not local_nest(nest) or (s.assault_jobs or {})[nest.unit_number] then return 0 end
   local clutches,eggs,here=clutch_load(s,nest)
-  local slots,stock,own=most_clutches-clutches-1,most_stock-s.stock_size-eggs-scout_batch,most_here-here
+  local slots,stock,own=rules.brood_clutches-clutches-1,rules.brood_stock-s.stock_size-eggs-scout_batch,most_here-here
   if nest==nursery then own=own-scout_batch end
   if slots<1 then return 0 end
   return math.max(0,math.min(stock,own))
@@ -463,10 +484,10 @@ end
 -- most places all of them can have while no fighter of the base is out. Scouts, and
 -- fighters of a tier that is not fielded now, keep their places, and so do, of the
 -- map's limit, the fighters of other bases that are in no group.
-function brood.places(nests,nursery,ticks)
+function brood.places(nests,nursery,ticks,rules)
   local s=storage.fed_brood or unborn
   local fair=fairness(tech.allowed,game.forces.enemy)
-  local own,kept,left={},{},most_stock-scout_batch
+  local own,kept,left={},{},rules.brood_stock-scout_batch
   for _,n in ipairs(nests) do own[n.unit_number],kept[n.unit_number]=true,0 end
   for _,record in pairs(s.stock) do
     local u,origin=record.unit,record.origin
@@ -475,7 +496,7 @@ function brood.places(nests,nursery,ticks)
     if stays and own[origin] then kept[origin]=kept[origin]+1 end
     if stays or (u.valid and not own[origin] and not u.commandable.parent_group) then left=left-1 end
   end
-  local slots,stock=most_clutches-1,most_stock-scout_batch-s.stock_size
+  local slots,stock=rules.brood_clutches-1,rules.brood_stock-scout_batch-s.stock_size
   for id,j in pairs(s.scout_jobs) do
     if own[id] then kept[id]=kept[id]+j.remaining end
     slots,stock,left=slots-1,stock-j.remaining,left-j.remaining
@@ -487,10 +508,10 @@ function brood.places(nests,nursery,ticks)
   local room,most={},0
   for i,n in ipairs(nests) do
     local hatching=math.floor(ticks/hatch_ticks(n))
-    local now=slots>0 and math.max(0,math.min(brood.assault_room(n,nursery),hatching,stock)) or 0
+    local now=slots>0 and math.max(0,math.min(brood.assault_room(n,nursery,rules),hatching,stock)) or 0
     if now>0 then slots,stock=slots-1,stock-now end
     room[i]=now
-    if i<most_clutches then
+    if i<rules.brood_clutches then
       local here=most_here-kept[n.unit_number]-(n==nursery and scout_batch or 0)
       most=most+math.max(0,math.min(here,hatching))
     end
@@ -509,14 +530,15 @@ end
 -- Starts an assault clutch at the nest: up to count units of the mix (the
 -- nest's own spawn when none is given), no more than the brood room holds
 -- and can hatch by the given tick, and the most of them the main bank pays
--- at their fed-roles prices. The bank pays at once; each egg keeps its price.
--- Returns the clutch size, its due tick and its units.
-function brood.start_assault(nest,count,tick,rules,id,nursery,by,mix)
+-- at their fed-roles prices, for no more than the given credits when a limit is given. The
+-- bank pays at once; each egg keeps its price.
+-- Returns the clutch size, its due tick, its units and its cost.
+function brood.start_assault(nest,count,tick,rules,id,nursery,by,mix,limit)
   local s=state(tick)
   s.assault_jobs=s.assault_jobs or {}
   local director=storage.fed_director
   local each=hatch_ticks(nest)
-  count=math.min(count,brood.assault_room(nest,nursery),math.floor((by-tick)/each))
+  count=math.min(count,brood.assault_room(nest,nursery,rules),math.floor((by-tick)/each))
   if count<1 or not director then return 0 end
   mix=mix or spawn_mix(nest)
   for n=count,1,-1 do
@@ -527,11 +549,11 @@ function brood.start_assault(nest,count,tick,rules,id,nursery,by,mix)
       prices[i]=units.price(name)
       cost=cost+prices[i]
     end
-    if budget.spend_brood(director,cost,tick,rules) then
+    if cost<=(limit or cost) and budget.spend_brood(director,cost,tick,rules) then
       local due=tick+math.ceil(n*each)
       s.spent=s.spent+cost
       s.assault_jobs[nest.unit_number]={nest=nest,units=list,prices=prices,remaining=n,due=due,expires=due+1800,assault=id}
-      return n,due,list
+      return n,due,list,cost
     end
   end
   return 0
@@ -549,7 +571,7 @@ end
 -- too: it is in no group that could take it, nothing of the Director looks at it again, and
 -- every one left standing would be one more beside its replacement. Any other unit stays a
 -- plain unit. Returns whether the scout was removed.
-local function let_go(s,id,record)
+let_go=function(s,id,record)
   local u=record.unit
   forget(s,id,record)
   if units.is_scout(u.name) and u.force==game.forces.enemy and not u.commandable.parent_group

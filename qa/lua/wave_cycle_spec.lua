@@ -272,8 +272,8 @@ local function called(o)
   return clutch_waves()[1],wave
 end
 
--- A second nest at the position, of the same base when that is near. Returns it and
--- what takes it off the map again.
+-- One more nest at the position, of the same base when that is near. Returns it and
+-- what takes it off the map again, the last one first.
 local function another_nest(x,y)
   -- The registry lines its nests up anew (nest_registry).
   local function relist()
@@ -283,13 +283,14 @@ local function another_nest(x,y)
   local nest=f.entity('unit-spawner','biter-spawner',x,y,f.enemy)
   local number=nest.unit_number
   nest.prototype=home.prototype
-  s.nests[2]={id=number,nest=nest}
-  s.index[number]=2
+  local at=#s.nests+1
+  s.nests[at]={id=number,nest=nest}
+  s.index[number]=at
   relist()
   bases.migrate(s)
   return nest,function()
     bases.remove(s,number)
-    s.nests[2],s.index[number]=nil,nil
+    s.nests[at],s.index[number]=nil,nil
     relist()
   end
 end
@@ -669,6 +670,423 @@ do
   f.map.get_pollution=air
 end
 print('PASS a clutch without a current target goes alone on the pollution trail')
+
+-- A clutch of Hard and Nightmare whose base knows a target waits only a minute or twenty
+-- seconds, in a young colony longer: at evolution 0 the 36,000 ticks of every difficulty,
+-- from evolution 0.2 on the ticks of its own. Easy and Medium wait on.
+for _,case in ipairs{{'nightmare',.2,1200},{'nightmare',.7,1200},{'hard',.2,3600},{'nightmare',.1,18600},{'hard',.05,27900},
+  {'nightmare',0,36000},{'medium',.7,36000},{'easy',.7,36000}} do
+  reset{difficulty=case[1],evolution=case[2],credits=100}
+  f.awaited()
+  waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+  local ready=hatch()
+  local goes=ready+60*math.ceil(case[3]/60)
+  for tick=ready+60,goes-60,60 do
+    base.book.cards={card(60,200,0,tick)}
+    minute(tick)
+  end
+  assert(row().clutch and #units_out()==0,case[1]..' at '..case[2]..': the clutch left before its time')
+  base.book.cards={card(60,200,0,goes)}
+  minute(goes)
+  assert(#units_out()==1 and waves.status().cycle.alone==1,case[1]..' at '..case[2]..': the clutch did not leave at its time')
+end
+print('PASS the difficulty and the evolution set how long a clutch waits for a native group')
+
+-- The short wait asks for a target the base may attack. With an old card, one that may be a
+-- decoy or one out of reach the clutch waits its 36,000 ticks; so it does through a pause.
+for _,case in ipairs{'old','lured','unreachable','paused'} do
+  reset{difficulty='nightmare',evolution=.5,credits=100}
+  f.awaited()
+  waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+  local ready=hatch()
+  local lured=require('campaign.wave_targets').lured
+  local function sees(tick)
+    base.book.cards={card(60,200,0,case=='old' and tick-36001 or tick)}
+    base.book.unreachable=case=='unreachable' and {[contacts.sector({x=200,y=0})]={seen=tick}} or nil
+  end
+  if case=='lured' then bases.lures=function() return {{position={x=200,y=0},tick=ready}} end end
+  if case=='paused' then storage.fed_director.grace_until=ready+3001 end
+  local known=contacts.lured
+  if case=='lured' then contacts.lured=function(cards) local all={} for _,c in ipairs(cards) do all[c.id]=true end return all end end
+  for tick=ready+60,ready+3000,60 do sees(tick) minute(tick) end
+  assert(row().clutch and #units_out()==0,case..': the clutch left without a target or in a pause')
+  contacts.lured=known
+  sees(ready+3060)
+  if case~='paused' then
+    base.book.cards,base.book.unreachable={card(60,200,0,ready+3060)},nil
+  end
+  minute(ready+3060)
+  assert(#units_out()==1,case..': the clutch did not leave once it had a target')
+end
+print('PASS the short wait asks for a target the base may attack')
+
+-- A base without a native group opens its own cycle and buys, where bases strike together a
+-- look later than the first.
+local function opens()
+  for tick=60,180,60 do minute(tick) end
+end
+
+-- A base that knows a target and never had a native group starts its own cycle on Hard and
+-- Nightmare: it buys a clutch, as large as a wave of the difficulty asks, and that goes
+-- alone like any other. Without a target, a bank, or in a pause it starts none.
+for _,case in ipairs{'nightmare','hard','medium','easy','scouts','blind','pause','bankless'} do
+  local level=({nightmare='nightmare',hard='hard',medium='medium',easy='easy'})[case] or 'nightmare'
+  -- The setting that lets the colonies scout only.
+  settings.global['fed-exploring'].value=case=='scouts' and 'scouts' or 'scouts-and-attacks'
+  reset{difficulty=level,evolution=.2,credits=100}
+  f.awaited()
+  if case=='blind' then base.book.cards={} end
+  -- Another base had a wave before.
+  storage.fed_cycle={bases={},bought=0,alone=0,ended={},outcomes={}}
+  if case=='pause' then storage.fed_director.grace_until=1e6 end
+  local bank=storage.fed_director
+  if case=='bankless' then
+    storage.fed_director=nil
+    cycle.update(s,60,budget.wave_rules(nil,rules(),60))
+    storage.fed_director=bank
+  else opens() end
+  local started=storage.fed_cycle.bases[base.id]
+  if case=='nightmare' or case=='hard' then
+    -- Evolution 0.2: 16 x 1.6 = 26 and 28 x 1.6 = 45 slots, and the nursery has room for 14.
+    assert(started and started.clutch and eggs()==14,case..': the base did not buy its first clutch')
+    assert(not started.clutch.buyer and started.clutch.bought==60,case..': the clutch has a buyer')
+    local ready=hatch()
+    for tick=ready+60,ready+(case=='hard' and 3600 or 1200),60 do minute(tick) end
+    assert(#units_out()==1 and units_out()[1].slots==14,case..': the first clutch did not attack')
+    -- A native group that comes while it waits takes it along.
+    reset{difficulty=level,evolution=.2,credits=100}
+    opens()
+    hatch()
+    assert(gathered(vanilla(5,0,5),game.tick+10).slots==19 and not row().clutch,case..': the native group left the clutch behind')
+  else assert(not started and eggs()==0,case..': the base started a cycle of its own') end
+end
+settings.global['fed-exploring'].value='scouts-and-attacks'
+print('PASS a base that knows a target starts its own cycle without a native group')
+
+-- The least clutch: after a wave of the whole target size it is half of it on Medium, three
+-- quarters on Hard and the whole on Nightmare once the colony has grown, at evolution 0 half
+-- everywhere. The bank must hold the deposit for it: half a credit for each slot of the target
+-- size, 1.25 and 1. Nightmare's own target size grows from 20 to 28 slots on the way.
+for _,case in ipairs{{'medium',0,12,6,6},{'medium',.2,19,10,10},{'hard',0,16,8,20},{'hard',.2,26,20,33},{'nightmare',0,20,10,20},
+  {'nightmare',.1,31,24,31}} do
+  local level,size,least,deposit=case[1],case[3],case[4],case[5]
+  local _,remove=another_nest(20,0)
+  reset{difficulty=level,evolution=case[2],credits=deposit-1}
+  assert(waves.target_slots(rules(),case[2])==size,level..': the target size '..waves.target_slots(rules(),case[2]))
+  local wave=gathered(vanilla(5,0,size),0)
+  assert(wave.slots==size and row().owed and eggs()==0,level..': a clutch was bought with too little in the bank')
+  storage.fed_director.credits=deposit
+  minute(60)
+  assert(eggs()==least,level..': the clutch is '..eggs()..' slots')
+  remove()
+end
+print('PASS the difficulty sets the least size of a clutch')
+
+-- Joint strikes: on Nightmare the ready clutches of other bases that know a target leave with
+-- the one whose wait is over, so that all arrive together: the one with the longest walk at
+-- once, the others as much later as their walk is shorter, at most 1,800 ticks. At most as
+-- many as the fronts go, those that waited longest, and none that knows no target.
+do
+  local function strike(o)
+    local homes,undo={base},{}
+    reset{difficulty=o.level or 'nightmare',evolution=.5,credits=100}
+    f.awaited()
+    for i,p in ipairs(o.at) do
+      local nest=f.entity('unit-spawner','biter-spawner',p[1],p[2],f.enemy)
+      nest.prototype=home.prototype
+      s.nests[#s.nests+1]={id=nest.unit_number,nest=nest}
+      s.index[nest.unit_number]=#s.nests
+      undo[i]=nest.unit_number
+    end
+    s.queues=nil
+    for _,e in ipairs(s.nests) do e.older,e.newer=nil,nil end
+    bases.migrate(s)
+    for i=1,#o.at do homes[i+1]=bases.of(s,s.nests[i+1].nest) end
+    local function fronts(n)
+      settings.global['fed-wave-fronts'].value=n
+      map_rules.accept_change('fed-wave-fronts')
+    end
+    fronts(o.fronts or 3)
+    local rows={}
+    storage.fed_cycle={bases=rows,bought=0,alone=0,ended={},outcomes={}}
+    for i,b in ipairs(homes) do
+      b.book.cards=o.blind==i and {} or {card(60+i,200,0)}
+      b.book.defenses={}
+      rows[b.id]={clutch={preset='nests',bought=0,ready=o.ready and o.ready[i] or 1140}}
+      local n=b==base and home or s.nests[i].nest
+      local u=f.map.create_entity{name='small-biter',position={x=n.position.x+3,y=n.position.y},force=f.enemy}
+      storage.fed_brood=storage.fed_brood or {scout_jobs={},assault_jobs={},stock={},stock_size=0,local_count={},born=0,spots={},spent=0,failed=0,lost=0}
+      storage.fed_brood.stock[u.unit_number]={unit=u,origin=n.unit_number,home=n,base=b.id,clutch=true}
+      storage.fed_brood.stock_size=storage.fed_brood.stock_size+1
+      storage.fed_brood.local_count[n.unit_number]=1
+      born.wait_at_nest(u)
+      -- An egg of this base is left.
+      if o.hatching==i then
+        rows[b.id].clutch.ready=nil
+        storage.fed_brood.assault_jobs[n.unit_number]={nest=n,units={'small-biter'},prices={1},remaining=1,due=1e9,expires=1e9,assault=b.id}
+      end
+    end
+    local left={}
+    local last=o.till or 4800
+    for tick=1200,last,60 do
+      local paced=budget.wave_rules(storage.fed_director,rules(),tick)
+      game.tick=tick
+      if tick==o.hatched then storage.fed_brood.assault_jobs={} end
+      if o.pause and tick==o.pause then storage.fed_director.grace_until=tick+600 end
+      cycle.update(s,tick,paced)
+      for i,b in ipairs(homes) do
+        if not left[i] and not rows[b.id].clutch then left[i]=tick end
+      end
+    end
+    local blow=storage.fed_director.blow
+    fronts(3)
+    waves.dissolve_all('disabled')
+    for i=#undo,1,-1 do
+      bases.remove(s,undo[i])
+      s.nests[i+1],s.index[undo[i]]=nil,nil
+    end
+    s.queues=nil
+    for _,e in ipairs(s.nests) do e.older,e.newer=nil,nil end
+    local text={}
+    for i=1,#homes do text[i]=tostring(left[i] or '-') end
+    return table.concat(text,' '),blow
+  end
+  local function expect(label,o,want,blow)
+    local got,struck=strike(o)
+    assert(got==want,label..': '..got)
+    assert(not struck==not blow,label..': the blow is '..tostring(struck))
+  end
+  -- Small biters walk 0.1 tiles a tick: 197 tiles in 1,970 ticks, 297 in 2,970, 100 in 997.
+  expect('the base whose wait is over waits for the longer walk',{at={{-100,0}},ready={0,1140}},'2220 1200',true)
+  expect('one that waits less goes at once',{at={{-100,0}},ready={1140,0}},'2220 1200',true)
+  expect('at most 1,800 ticks',{at={{-600,0}},ready={0,1140}},'3000 1200',true)
+  expect('no target, no part',{at={{-100,0}},ready={0,1140},blind=2,till=3000},'1200 -')
+  expect('no target, no call',{at={{-100,0}},ready={0,1140},blind=1,till=3000},'- 2340')
+  expect('two fronts, the longest wait first',{at={{-100,0},{-200,0}},ready={0,1140,1080},fronts=2},'3000 2340 1200',true)
+  expect('one front',{at={{-100,0}},ready={0,1140},fronts=1},'1200 2340')
+  expect('not on Hard',{level='hard',at={{-100,0}},ready={0,3600},till=7260},'3600 7200')
+  -- A clutch waits up to 3,600 ticks for one that another base hatches, and goes with it.
+  expect('the other hatches in time',{at={{-100,0}},ready={0},hatching=2,hatched=2400},'3480 2460',true)
+  expect('the other hatches too late',{at={{-100,0}},ready={0},hatching=2,till=6000},'3600 -')
+  expect('one front waits for nobody',{at={{-100,0}},ready={0},hatching=2,fronts=1,till=3000},'1200 -')
+  expect('Hard waits for nobody',{level='hard',at={{-100,0}},ready={0},hatching=2,till=4200},'3600 -')
+  -- A pause takes the time to leave away: after it the base looks for a target again.
+  expect('a pause in between',{at={{-600,0}},ready={0,1140},pause=1260,till=6000},'1860 1200',true)
+end
+print('PASS clutches that are ready together strike together')
+
+-- Two bases that wait for the bank on Nightmare buy together: it saves the price of two whole
+-- waves, here 32 credits each, and each spends half. After 5,400 ticks the deposits of both, 20
+-- each, will do, or one buys alone. A base alone buys as soon as its own deposit is there, and
+-- so does each on Hard or with a single front.
+do
+  local price=prototypes.mod_data['fed-roles'].data.units['small-biter']
+  local far,remove=another_nest(0,-600)
+  local other=bases.of(s,far)
+  local function buys(o)
+    reset{difficulty=o.level or 'nightmare',credits=o.credits}
+    settings.global['fed-wave-fronts'].value=o.fronts or 3
+    map_rules.accept_change('fed-wave-fronts')
+    fielded={}
+    other.book.cards,other.book.defenses=o.alone and {} or {card(61,200,-600)},{}
+    price.price=o.price or 1
+    storage.fed_cycle={bases={},bought=0,alone=0,ended={},outcomes={}}
+    for tick=60,o.till or 240,60 do
+      for _,b in ipairs{base,other} do for _,c in ipairs(b.book.cards) do c.seen=tick end end
+      minute(tick)
+    end
+    price.price=1
+    -- The eggs of both are laid in one tick.
+    local laid={}
+    for number,job in pairs(storage.fed_brood.assault_jobs) do laid[job.assault]=job.due-360*job.remaining end
+    return brood.assault_eggs(base.id)..' '..brood.assault_eggs(other.id)..' '..storage.fed_director.credits
+      ..(laid[base.id] and laid[base.id]==laid[other.id] and ' at once' or '')
+  end
+  local function expect(label,o,want)
+    local got=buys(o)
+    assert(got==want,label..': '..got)
+  end
+  local choose,roles=composition.choose,fielded
+  composition.choose=function() return 'nests' end
+  expect('less than two whole waves',{credits=63},'0 0 63')
+  expect('two whole waves',{credits=64},'14 16 34 at once')
+  expect('each half of the bank',{credits=64,price=3},'10 11 1 at once')
+  -- The first look that counts is at tick 120.
+  expect('just before the end of the saving',{credits=40,till=5460},'0 0 40')
+  expect('two deposits at the end of the saving',{credits=40,price=3,till=5520},'6 7 1 at once')
+  expect('one deposit at the end of the saving',{credits=25,till=5520},'14 0 11')
+  expect('less than a deposit',{credits=19,till=5520},'0 0 19')
+  expect('a base alone',{credits=20,alone=true},'14 0 6')
+  -- All nests of a base spend its half together.
+  local _,gone=another_nest(0,12)
+  expect('two nests of one base',{credits=64,price=3},'10 11 1 at once')
+  gone()
+  -- A third base that waits as well does not keep the second from its half, and buys alone.
+  local third,left=another_nest(0,-1200)
+  bases.of(s,third).book.cards={card(62,200,-1200)}
+  expect('three bases',{credits=64},'14 16 18 at once')
+  left()
+  -- A base without room is nobody to save for.
+  local places=brood.places
+  brood.places=function(nests,...)
+    if nests[1]==far then return {0},0 end
+    return places(nests,...)
+  end
+  expect('a base without room',{credits=20},'14 0 6')
+  brood.places=places
+  expect('a single front',{credits=20,fronts=1},'14 0 6')
+  expect('Hard',{credits=20,level='hard'},'14 0 6')
+  composition.choose,fielded=choose,roles
+  settings.global['fed-wave-fronts'].value=3
+  map_rules.accept_change('fed-wave-fronts')
+  remove()
+end
+print('PASS two bases buy together when the bank holds both deposits')
+
+-- On Hard and Nightmare a base buys only while it knows a target it may attack, also after a
+-- native wave: clutches of bases that know none would hold the stock. On Medium it buys.
+for _,level in ipairs{'nightmare','hard','medium'} do
+  for _,case in ipairs{'none','unreachable'} do
+    reset{difficulty=level,evolution=.2,credits=100,cards=case=='none' and {} or nil}
+    local book,sector=base.book,contacts.sector({x=200,y=0})
+    if case=='unreachable' then book.unreachable={[sector]={seen=0}} end
+    waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+    for tick=60,600,60 do minute(tick) end
+    if level=='medium' then assert(eggs()>0,case..': a base of Medium buys nothing')
+    else
+      assert(eggs()==0 and row().owed and not row().waits and storage.fed_director.credits==100,level..', '..case..': a base without a target bought')
+      book.cards,book.unreachable={card(60,200,0,600)},nil
+      minute(660)
+      minute(720)
+      assert(eggs()==14,level..', '..case..': the base did not buy once it knew a target')
+    end
+  end
+end
+-- A base that loses its target leaves the line for the bank.
+do
+  reset{difficulty='hard',evolution=.2,credits=0}
+  waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+  minute(60)
+  assert(row().waits,'a base without credits does not wait for the bank')
+  base.book.cards={}
+  minute(120)
+  assert(row().owed and not row().waits,'a base without a target holds up the line')
+end
+print('PASS a base of Hard and Nightmare buys only while it knows a target')
+
+-- A base looks for a target again and again without weighing the defence of its cards.
+do
+  reset{difficulty='nightmare',evolution=.2,credits=100}
+  local targets=require('campaign.wave_targets')
+  local candidates,asked=targets.candidates,0
+  targets.candidates=function(...) asked=asked+1 return candidates(...) end
+  base.book.unreachable={[contacts.sector({x=200,y=0})]={seen=0}}
+  storage.fed_cycle={bases={[base.id]={clutch={preset='nests',bought=0,ready=0}}},bought=0,alone=0,ended={},outcomes={}}
+  local clutch=brood.clutch
+  brood.clutch=function() return 1,false end
+  for tick=60,6000,60 do cycle.update(s,tick,rules()) end
+  storage.fed_cycle.bases={}
+  for tick=6060,9000,60 do cycle.update(s,tick,rules()) end
+  assert(asked==0,'the defence was weighed '..asked..' times')
+  targets.candidates,brood.clutch=candidates,clutch
+end
+print('PASS the look for a target is cheap')
+
+-- The setting that no longer allows attacks on a clean factory ends the cycle a base began
+-- itself: nothing more is bought, its clutch stays, and a wave on its way orders none. When
+-- the setting allows it again the cycle begins anew with the units that stand there. A base
+-- that had a native group goes on, and waits for the next one as long as on Medium.
+do
+  local function explore(value) settings.global['fed-exploring'].value=value end
+  for _,case in ipairs{'scouts','off'} do
+    reset{difficulty='nightmare',evolution=.2,credits=100}
+    f.awaited()
+    opens()
+    assert(row().own and eggs()==14)
+    local ready=hatch()
+    explore(case)
+    local goes=ready+40000
+    for tick=ready+60,goes,60 do
+      base.book.cards={card(60,200,0,tick)}
+      minute(tick)
+    end
+    assert(#units_out()==0 and eggs()==0 and #hatchlings()==14 and storage.fed_director.credits==86,case..': the colony goes on against a clean factory')
+    explore('scouts-and-attacks')
+    storage.fed_director.credits=86
+    for tick=goes+60,goes+12000,60 do
+      base.book.cards={card(60,200,0,tick)}
+      minute(tick)
+      if #units_out()>0 then break end
+    end
+    assert(#units_out()==1 and units_out()[1].slots==14,case..': the cycle did not begin anew')
+    -- The wave is on its way as the setting changes: its base orders nothing.
+    explore(case)
+    minute(game.tick+60)
+    arrive(units_out()[1].group,game.tick+60)
+    minute(game.tick+60)
+    assert(units_out()[1].sent and not row().owed and eggs()==0,case..': a wave on its way ordered a clutch')
+    -- A native group starts the first cycle as of old and takes the cycle from the base.
+    waves.dissolve(units_out()[1],'disabled')
+    waves.dissolve(gathered(vanilla(5,0,5),game.tick+60),'disabled')
+    assert(not row().own and not row().closed and (row().clutch or row().owed),case..': a native group starts no cycle')
+    explore('scouts-and-attacks')
+  end
+  -- A native wave takes over the cycle that a base began itself.
+  reset{difficulty='nightmare',evolution=.2,credits=100}
+  opens()
+  assert(row().own)
+  gathered(vanilla(5,0,5),240)
+  assert(not row().own,'the cycle is the base\'s own after a native wave')
+end
+-- A called clutch that comes back starts its wait anew, or is none any more when the cycle of
+-- its base ended meanwhile.
+do
+  reset{difficulty='nightmare',evolution=.2}
+  brood.update(0,rules(),home)
+  local clutch={preset='nests',bought=0,ready=60,leaves=900}
+  storage.fed_cycle={bases={[base.id]={}},bought=0,alone=0,ended={},outcomes={}}
+  cycle.on_returned({base=base.id,clutch=clutch},{},600)
+  assert(row().clutch==clutch and not clutch.leaves,'a clutch leaves for a strike that is over')
+  storage.fed_cycle.bases[base.id]={own=true,closed=true}
+  cycle.on_returned({base=base.id,clutch=clutch},{},600)
+  assert(not row().clutch,'a clutch came back to a cycle that has ended')
+end
+print('PASS the setting of exploring ends the attacks on a clean factory')
+
+-- A base that never had a native group waits for none longer than 24,000 ticks, however
+-- young the colony: its card of a single sighting is still current then.
+for _,case in ipairs{{0,24000},{.04,24000},{.1,18600}} do
+  reset{difficulty='nightmare',evolution=case[1],credits=100,cards={card(60,200,0,60)}}
+  f.awaited()
+  opens()
+  local ready=hatch()
+  local goes=ready+case[2]
+  for tick=ready+60,goes-60,60 do minute(tick) end
+  assert(#units_out()==0,'evolution '..case[1]..': the clutch of a young base left too early')
+  minute(goes)
+  local out=units_out()
+  assert(#out==1 and out[1].target.kind=='sector','evolution '..case[1]..': the clutch of a young base did not attack what it knew')
+end
+print('PASS a young base attacks a factory it saw once')
+
+-- A clutch that went alone and found no staging point comes home and notes the sector, so
+-- that its base does not send it there again every few minutes. A native wave notes nothing.
+for _,alone in ipairs{true,false} do
+  reset{difficulty='nightmare',evolution=.2,credits=100}
+  f.awaited()
+  local orders=require('campaign.wave_orders')
+  local approach=orders.approach
+  orders.approach=function() end
+  if alone then
+    opens()
+    local ready=hatch()
+    for tick=ready+60,ready+1200,60 do minute(tick) end
+  else gathered(vanilla(5,0,40),0) end
+  orders.approach=approach
+  local noted=base.book.unreachable and base.book.unreachable[contacts.sector({x=200,y=0})]
+  assert(waves.status().released.no_staging and (noted~=nil)==alone,'a wave without a staging point, alone '..tostring(alone))
+end
+print('PASS a lone clutch does not set out for a place without a staging point again')
 
 -- Only an open hole in reach lets a clutch go without a wave: as soon as it is open, or
 -- as soon as the clutch has hatched, and in the budget's pause too. It goes to the hole
@@ -1328,6 +1746,7 @@ do
   storage.fed_brood.stock[g.members[1].unit_number].unit.name='fed-swarm-biter-1'
   storage.fed_brood.stock[g.members[2].unit_number].unit.name='fed-scout-biter-1'
   fielded['swarm-1']=nil
+  storage.fed_director.credits=40
   minute(120)
   assert(row().clutch and eggs()==12,'the places that stay taken hold a clutch back: '..eggs())
   fielded['swarm-1']=true
@@ -1350,6 +1769,7 @@ do
   minute(60)
   assert(row().owed and chosen==0,'a clutch of 14 slots was bought for a target of 30')
   die(b,1)
+  storage.fed_director.credits=40
   minute(120)
   assert(row().clutch and eggs()==15,'two nests did not buy half the target size: '..eggs())
   remove()
@@ -1377,7 +1797,7 @@ do
     stock.local_count[nest.unit_number]=count
     return list
   end
-  local others=stocked(far,84)
+  local others=stocked(far,132)
   stocked(home,10)
   local g=group_of({},0,600)
   g.add_member(others[1])
@@ -1389,7 +1809,7 @@ do
   assert(row().clutch and row().clutch.preset=='nests' and chosen==0,'a full map holds the fighters of a base at home for ever')
   assert(#brood.free(base.id,true)==10 and #brood.free(base.id)==0,'the fighters of the clutch still go with any wave')
   remove()
-  -- Seven clutches hatch elsewhere.
+  -- Seven clutches hatch elsewhere, as many as Medium allows beside one of scouts.
   reset()
   brood.update(0,rules(),home)
   local jobs=storage.fed_brood.assault_jobs
@@ -1415,7 +1835,7 @@ do
   local function expect(label,count,ticks,room,most)
     local list={}
     for i=1,count do list[i]=nests[i] end
-    local got,all=brood.places(list,home,ticks)
+    local got,all=brood.places(list,home,ticks,rules())
     got=table.concat(got,' ')
     assert(got==room and all==most,string.format('%s: %s, %d',label,got,all))
   end
@@ -1438,13 +1858,34 @@ do
   stock.assault_jobs[-1]={nest=nests[9],remaining=3}
   expect('other bases',1,100000,'9',9)
   expect('other bases, two nests',2,100000,'9 0',9)
+  -- Nightmare: 15 clutches beside one of scouts, and the 180 animals the map allows.
+  local function rich(level,out,clutches)
+    reset{difficulty=level}
+    brood.update(0,rules(),home)
+    stock=storage.fed_brood
+    stock.scout_jobs={}
+    for i=1,out do stock.stock[-i]={unit={valid=true,name='small-biter',commandable={parent_group={}}},origin=-1} end
+    stock.stock_size=out
+    for i=1,clutches do stock.assault_jobs[-i]={nest=nests[9],remaining=1} end
+  end
+  rich('nightmare',0,0)
+  expect('a rich map',9,100000,'14 16 16 16 16 16 16 16 16',142)
+  rich('nightmare',100,0)
+  expect('a rich map with waves out',9,100000,'14 16 16 16 16 0 0 0 0',142)
+  -- Eight clutches and 100 animals leave room for another clutch, also one of scouts.
+  for level,starts in pairs{nightmare=true,medium=false} do
+    rich(level,100,8)
+    storage.fed_director.recon_credits=10
+    assert((brood.assault_room(nests[2],home,rules())>0)==starts and brood.ensure_scouts(60,rules(),home)==starts,level..': the limits of the brood')
+  end
   storage.fed_brood=nil
 end
 print('PASS the brood tells the room of the nests now and the most they can have')
 
 -- Fighters that stand at their nests and leave no room are the base's clutch, which
 -- nobody asks or pays for. So the waves of a base with one nest and a small native group
--- every 12,000 ticks go with a clutch, whether they die or come home.
+-- every 12,000 ticks go with a clutch, whether they die or come home. On Hard fighters that came home go
+-- alone when no group waits at the base.
 for _,dies in ipairs{true,false} do
   for _,o in ipairs{{difficulty='hard',evolution=.3},{}} do
     reset(o)
@@ -1476,7 +1917,7 @@ for _,dies in ipairs{true,false} do
       waves.poll(tick,budget.wave_rules(storage.fed_director,rules(),tick))
     end
     local status=cycle.status()
-assert(with>=4 and status.alone==0,string.format('%s: %d waves of a base with one nest went with a clutch',dies and 'dies' or 'comes home',with))
+assert(with>=4 and (status.alone==0 or o.difficulty=='hard' and not dies),string.format('%s: %d waves of a base with one nest went with a clutch',dies and 'dies' or 'comes home',with))
     if o.evolution and not dies then assert(status.bought==1 and chosen==1,'the base paid for fighters that stood at its nest') end
   end
 end
@@ -1914,7 +2355,7 @@ print('PASS a larger wave takes a clutch in with its own deadline, and the units
 -- T10 re-review (split-half edge): the half a buyer above 150 slots splits
 -- off in its purchase tick is the buyer; the clutch never meets it.
 do
-  reset{difficulty='nightmare',evolution=1,credits=100}
+  reset{difficulty='nightmare',evolution=1,credits=200}
   local wg=vanilla(5,0,76,'big-biter')
   local w=gathered(wg,0)
   arrive(wg,100)
@@ -2210,15 +2651,15 @@ do
 end
 print('PASS a wave waits at its base for the next group, which leaves with it')
 
--- It waits for three hold windows at the most, then goes as it is, in the minute and in
+-- It waits for three hold windows at the most, two on Hard and one on Nightmare, then goes as it is, in the minute and in
 -- a completion, on every difficulty and whatever the size it would need by then. One
 -- that another joined keeps the longer wait.
-for _,case in ipairs{'minute','completion','joined','nightmare'} do
-  reset{credits=0,difficulty=case=='nightmare' and 'nightmare' or nil}
+for _,case in ipairs{'minute','completion','joined','hard','nightmare'} do
+  reset{credits=0,difficulty=(case=='hard' or case=='nightmare') and case or nil}
   f.awaited()
   local g=vanilla(5,0,2)
   local wave=musters(g,100)
-  local window=case=='nightmare' and 7200 or 3600
+  local most=case=='nightmare' and 7200 or 10800
   if case=='joined' then
     local other=vanilla(5,0,4)
     assert(musters(other,5000) and not waves.state().records[wave.id],'the smaller wave did not join the larger one')
@@ -2226,13 +2667,13 @@ for _,case in ipairs{'minute','completion','joined','nightmare'} do
     assert(wave.gathers==100 and wave.slots==6 and #units_out()==1,'the wait began anew')
   end
   evolution=.5
-  for tick=600,100+3*window-1,600 do
+  for tick=600,100+most-1,600 do
     complete(g,tick)
     waves.poll(tick+15,{})
-    minute(tick+60>100+3*window-1 and tick or tick+60)
+    minute(tick+60>100+most-1 and tick or tick+60)
   end
   assert(wave.phase=='gathering',case..': the wave left before its wait was over')
-  if case=='completion' then complete(g,100+3*window) else minute(60*math.ceil((100+3*window)/60)) end
+  if case=='completion' then complete(g,100+most) else minute(60*math.ceil((100+most)/60)) end
   assert(wave.phase=='staging' and wave.slots==(case=='joined' and 6 or 2),case..': the wave waits for ever')
   -- In front of the defence nobody is on the way to it: it goes as it arrives.
   arrive(g,game.tick+600)
@@ -2248,7 +2689,7 @@ do
   arrive(g,2000)
   assert(wave.phase=='staging' and wave.target.card.id==67 and wave.hold_from==60 and wave.hold_deadline==3660,'a turn began the hold anew')
 end
-print('PASS no wave waits at its base for longer than three hold windows')
+print('PASS no wave waits at its base for longer than its hold windows')
 
 -- The clutch of the base joins the wave that waits there when it is ready, also the wave
 -- that bought it, and the wave leaves with it. The wave carries its composition.
@@ -2264,7 +2705,7 @@ do
   assert(wave.phase=='staging' and #units_out()==1,'the wave did not leave with its clutch')
   -- A wave that carries a clutch and waits on passes its composition to the larger one
   -- it joins.
-  reset{difficulty='hard',evolution=.3}
+  reset{difficulty='hard',evolution=.3,credits=40}
   f.awaited()
   local carrier=musters(vanilla(5,0,1),0)
   hatch()
@@ -2446,6 +2887,36 @@ do
   assert(wave.phase=='dispatched','a wave for which nobody comes waits in front of the defence')
 end
 print('PASS in front of the defence a wave waits only for one on its way')
+
+-- The bases without a cycle take turns to look for a target, four in an update, and so do
+-- those whose clutch has waited long enough, which wait for none of the former.
+do
+  reset{difficulty='nightmare',evolution=.5}
+  local known,looked=package.loaded['campaign.wave_targets'].known,{}
+  package.loaded['campaign.wave_targets'].known=function(_,id) looked[#looked+1]=id end
+  local all,ready=s.bases,brood.clutch
+  s.bases={}
+  for id=1,7 do s.bases[id]={id=id,anchor={x=0,y=0},members={},book={cards={}}} end
+  brood.clutch=function() return 1,false end
+  local free=brood.free
+  brood.free=function() return {{position={x=0,y=0}}} end
+  local rows={[2]={clutch={preset='nests',bought=0,ready=0}},[3]={clutch={preset='nests',bought=0,ready=3000}}}
+  storage.fed_cycle={bases=rows,bought=0,alone=0,ended={},outcomes={}}
+  game.tick=3600
+  local function update() looked={} cycle.update(s,3600,rules()) return table.concat(looked,' ') end
+  -- Base 3 is still within its wait.
+  for _,want in ipairs{'1 4 5 6 2','7 1 4 5 2','6 7 1 4 2'} do
+    local got=update()
+    assert(got==want,'the bases that looked: '..got)
+  end
+  for id=1,7 do rows[id]={clutch={preset='nests',bought=0,ready=0}} end
+  for _,want in ipairs{'1 2 3 4','1 5 6 7'} do
+    local got=update()
+    assert(got==want,'the clutches that looked: '..got)
+  end
+  s.bases,brood.clutch,brood.free,package.loaded['campaign.wave_targets'].known=all,ready,free,known
+end
+print('PASS bases that look for a target take turns')
 
 -- The cycle never requires the wave layer: waves hands in its services.
 do

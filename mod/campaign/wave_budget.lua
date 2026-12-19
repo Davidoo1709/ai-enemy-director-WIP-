@@ -3,12 +3,55 @@ local director = {}
 -- help: the Director defends an attacked nest, and who comes to help it (campaign.nest_help):
 -- the bases whose anchors lie within radius of its base's, at most so many donor nests and
 -- units per call. Without it the units at the nest fight on their own.
+-- relay: how far a messenger carries a report to a nest of another base, where units defend
+-- their nests (reserve). On Nightmare the bases around a factory hear of it from the first
+-- one that found it.
+-- roam: how many tiles a scout walks out to look for a factory whose smoke reaches no nest,
+-- and from which tick of the map on. Easy colonies do not.
 local difficulty = {
   easy =      {fronts=1, recon=1, recon_cap=4,  scouts=1, recovery=120, route=false, reserve=false},
-  medium =    {fronts=1, recon=2, recon_cap=6,  scouts=2, recovery=90,  route=true,  reserve=false, help={radius=0,   donors=2, units=8}},
-  hard =      {fronts=2, recon=2, recon_cap=8,  scouts=2, recovery=60,  route=true,  reserve=true,  help={radius=96,  donors=4, units=16}},
-  nightmare = {fronts=3, recon=3, recon_cap=10, scouts=3, recovery=30,  route=true,  reserve=true,  help={radius=160, donors=6, units=32}}
+  medium =    {fronts=1, recon=2, recon_cap=6,  scouts=2, recovery=90,  route=true,  reserve=false, roam={tiles=192, after=216000}, help={radius=0,   donors=2, units=8}},
+  hard =      {fronts=2, recon=2, recon_cap=8,  scouts=2, recovery=60,  route=true,  reserve=true,  relay=144, roam={tiles=288, after=108000}, help={radius=96,  donors=4, units=16}},
+  nightmare = {fronts=3, recon=3, recon_cap=10, scouts=3, recovery=30,  route=true,  reserve=true,  relay=320, roam={tiles=384, after=54000},  help={radius=160, donors=6, units=32}}
 }
+
+-- What the difficulty makes of the alien economy. The fed-wave-* settings of the map are the
+-- base values, and income, pollution and bank are factors on them. The loss income has none:
+-- who clears nests leaves a poorer colony, also because two thirds of the base income and the
+-- room in the bank follow the spare units at living nests.
+-- stock: the units of the Director that live or hatch at most, all bases together, never more
+--   than fed-wave-active, and in how many clutches.
+-- share: a clutch is at least this part of a wave's target size. One that will go alone needs
+--   the mass of a whole wave.
+-- deposit: the credits the bank must hold for it, for each slot of the target size. A slot
+--   costs 1 credit while small biters hatch and about 1.7 from evolution 0.5 on. On the war
+--   map waves of less than 40 slots destroyed little for their price and those of more than
+--   100 the most, so a rich colony saves for a large one.
+-- aimed: a base buys only while it knows a target. Clutches of bases that know none stand at
+--   their nests and hold the stock against the base that could attack.
+-- alone: the ticks a ready clutch waits for a native group before it goes alone.
+-- own_cycle: a base that knows a target buys its first clutch without a native group. With
+--   roaming scouts this is an attack on a factory whose smoke reaches no nest.
+-- joint: two bases buy and strike together, with as many others as are ready, up to
+--   fed-wave-fronts. The bank saves for two whole waves (deposit, the price of a slot): two
+--   halves destroyed half as much on the war map. After such a blow the colony rests so many
+--   seconds (rest).
+-- A young colony does not have all of it yet (director.grown): the least clutch grows from half
+-- the target size, the wait alone falls from that of Medium, and so does the target size
+-- itself (waves).
+local economy = {
+  easy =      {income=1,   pollution=1,   bank=1,   stock=96,  clutches=8,  share=.5,  deposit=.5,  aimed=false, alone=36000, own_cycle=false},
+  medium =    {income=1,   pollution=1,   bank=1,   stock=96,  clutches=8,  share=.5,  deposit=.5,  aimed=false, alone=36000, own_cycle=false},
+  hard =      {income=1.5, pollution=1.5, bank=1.5, stock=144, clutches=12, share=.75, deposit=1.25, aimed=true, alone=3600,  own_cycle=true},
+  nightmare = {income=4,   pollution=3,   bank=2,   stock=720, clutches=16, share=1,   deposit=1,    aimed=true, alone=1200,  own_cycle=true, joint={deposit=1.6, rest=60}}
+}
+-- What the setting fed-exploring lets the difficulty do at most.
+local exploring = {
+  off =                     {roam=false, attack=false},
+  scouts =                  {roam=true,  attack=false},
+  ['scouts-and-attacks'] =  {roam=true,  attack=true}
+}
+local scaled = {income='income', pollution_income='pollution', credit_cap='bank'}
 
 local contacts = require("field.contact_map")
 local wave_settings = require("campaign.wave_settings")
@@ -19,17 +62,25 @@ local census_lifetime = 6 * income_period
 local scent_rows = 8
 local min_wave_spacing = 300
 local opening_size = 6
+-- Below this evolution, at which the first medium biters hatch, a colony is young.
+local young_below = .2
+-- Whatever the limit of active animals, so many places stay for scouts and a small clutch.
+local least_stock = 8
 local recruitment=require('field.recruitment')
 local open_ground=require('field.open_ground')
 local bases=require('field.bases')
 local colonies=require('campaign.colonies')
 director.income_period=income_period
+-- The trips of a round of roaming scouts, one in each direction of the compass.
+director.roam_round=8
 
 -- Whether the Director defends attacked nests on the difficulty.
 function director.defends(level) return (difficulty[level] or difficulty.medium).help~=nil end
 
 function director.rules(options)
   local tier = difficulty[options.difficulty] or difficulty.medium
+  local wealth = economy[options.difficulty] or economy.medium
+  local explore = exploring[options.exploring or 'scouts-and-attacks']
   local rules = {
     difficulty = options.difficulty,
     experience = options.experience,
@@ -40,20 +91,39 @@ function director.rules(options)
     recovery_ticks = tier.recovery * 60,
     alternate_route = tier.route,
     reserve = tier.reserve,
+    relay_radius = tier.relay,
+    roam = explore.roam and tier.roam or nil,
     help = tier.help,
-    dynamic_pauses = options.dynamic_pauses
+    dynamic_pauses = options.dynamic_pauses,
+    brood_stock = wealth.stock,
+    brood_clutches = wealth.clutches,
+    clutch_share = wealth.share,
+    clutch_deposit = wealth.deposit,
+    aimed = wealth.aimed,
+    alone_ticks = explore.attack and wealth.alone or economy.medium.alone,
+    own_cycle = wealth.own_cycle and explore.attack
   }
   for _,option in ipairs(wave_settings) do
     local value=options.economy and options.economy[option.key] or option.default
     rules[option.key]=math.min(option.max,math.max(option.min,math.floor(value)))
   end
-  if not options.economy then
+  if options.economy then
+    for key,factor in pairs(scaled) do rules[key]=math.floor(rules[key]*wealth[factor]) end
+    rules.brood_stock=math.max(least_stock,math.min(rules.brood_stock,rules.active_limit))
+  else
     -- Keep the original pure-Lua rules for callers that supply no map economy.
     rules.credit_cap,rules.recruit_max,rules.active_limit=12,opening_size,18
   end
   rules.front_limit=options.difficulty=='nightmare' and rules.max_fronts or math.min(tier.fronts,rules.max_fronts)
+  rules.joint_strikes=wealth.joint and rules.max_fronts or 1
+  rules.joint_rest=wealth.joint and wealth.joint.rest*60 or rules.recovery_ticks
+  rules.joint_deposit=wealth.joint and wealth.joint.deposit or nil
   return rules
 end
+
+-- How much of its difficulty a colony has at the evolution: nothing at 0, all of it once the
+-- first medium biters hatch, so that the first hour is not flooded.
+function director.grown(evolution) return math.min(1,evolution/young_below) end
 
 function director.new(tick,rules)
   return {
@@ -281,15 +351,46 @@ function director.scent_origins(state,registry,tick)
   return origins
 end
 
+-- Whether the base holds a card a wave may still go for.
+local function holds_card(book,tick)
+  for _,card in ipairs(book.cards or {}) do
+    if card.seen<=tick and tick-card.seen<=bases.memory_ticks then return true end
+  end
+  return false
+end
+
+-- The nest from which scouts roam (rules.roam) while no smoke reaches any nest: of the bases
+-- that know no target the one with the fewest full rounds of trips, one in each of the eight
+-- directions (ties: the lower id), and of its nests the first a scout can walk away from. A
+-- round stays at one base, so that not every base hatches scouts of its own for one trip.
+-- At most one nest's ground is read anew in a call.
+function director.roam_nursery(state,registry,tick,rules)
+  if not rules.roam or tick<rules.roam.after or #director.scent_origins(state,registry,tick)>0 then return end
+  local rows={}
+  for id,base in pairs(registry.bases or {}) do
+    if not holds_card(base.book,tick) then rows[#rows+1]={id=id,base=base,rounds=math.floor((base.book.roams or 0)/director.roam_round)} end
+  end
+  table.sort(rows,function(a,b) return a.rounds<b.rounds or (a.rounds==b.rounds and a.id<b.id) end)
+  for _,row in ipairs(rows) do
+    for _,entry in ipairs(bases.members(registry,row.base)) do
+      if usable(entry.nest) then
+        local read=entry.ground and (entry.ground.open or current(entry.ground,tick))
+        if leaves(entry,tick,{}) then return entry.nest end
+        if not read then return end
+      end
+    end
+  end
+end
+
 -- Scouts hatch where long scouting starts: at the nursery the census keeps, a
 -- nest among the scent rows, else at the most polluted nest. Without a scent
--- row there is no nursery, since no trail would take its scouts.
-function director.scout_nursery(state,registry,tick)
+-- row they hatch where they roam from, if they do: no trail would take them.
+function director.scout_nursery(state,registry,tick,rules)
   local origins=director.scent_origins(state,registry,tick)
   for _,e in ipairs(origins) do
     if e.id==state.nursery then return e.nest end
   end
-  return origins[1] and origins[1].nest
+  return origins[1] and origins[1].nest or director.roam_nursery(state,registry,tick,rules)
 end
 
 -- The dying nest must be registered. A second living observer in sight, or
@@ -342,7 +443,7 @@ function director.phase(state, rules, tick)
   local age = tick - state.peak_tick
   if age < 60 then return "peak" end
   if age < 180 then return "fade" end
-  if age < 180 + rules.recovery_ticks then return "rest" end
+  if age < 180 + (state.after_blow and rules.joint_rest or rules.recovery_ticks) then return "rest" end
   return "build"
 end
 
@@ -362,6 +463,10 @@ function director.wave_rules(state,rules,tick)
   return paced
 end
 
+-- Clutches of several bases left together: the pause that their hits start is a longer one, in
+-- which the player rebuilds and the bank saves for the next blow.
+function director.blow(state) state.blow=true end
+
 -- A hit of a Director attack counts by its impact, within a second only the
 -- heaviest one. Impacts of three in all, with no gap above 600 ticks, start the
 -- pause.
@@ -380,6 +485,7 @@ function director.pressure(state, tick, rules, impact)
   state.pressure_count=state.pressure_count+impact-previous
   if state.pressure_count >= 3 then
     state.peak_tick = tick
+    state.after_blow,state.blow = state.blow,nil
     state.pressure_count = 0
   end
 end

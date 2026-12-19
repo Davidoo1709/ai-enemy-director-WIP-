@@ -63,7 +63,7 @@ local function retired(id)
     if id:sub(1,#prefix)==prefix then return true end
   end
 end
-local offer={difficulty='medium',model_missions=true,recruit_limit=2,alternate_route=true,recon_open=true,reserve=true}
+local offer={difficulty='medium',model_missions=true,recruit_limit=2,alternate_route=true,recon_open=true,reserve=true,relay_radius=144}
 
 -- A nest that sees a factory building and holds a delivered remote card
 -- starts neither a raid nor a lead. The card is a wave target instead: a

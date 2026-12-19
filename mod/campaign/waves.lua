@@ -10,7 +10,7 @@
 --   ticks), the way home, or destroy(). The poll is only a safety net.
 -- * Mass (5.2.4, ruling WS-1): a wave below 0.8 of its target size waits at its base
 --   (phase gathering, since wave.gathers) for the next group or clutch of the base, which
---   leaves with it, at most three hold windows. An open hole in reach ends the wait. In
+--   leaves with it, at most three hold windows, fewer on Hard and Nightmare. An open hole in reach ends the wait. In
 --   front of the defence a wave waits only while another of its base is on its way to it.
 -- * Death: the last tracked member dying or leaving marks the wave, and the
 --   next 15-tick check finds it dead outside the poll budget.
@@ -103,10 +103,13 @@ local HOME_REISSUES=1
 -- Waves the Director has sent at a target; the oldest goes first above the bound.
 local SENT={dispatched=true,breach=true}
 -- Target size base B and hold window by difficulty (5.2.4). A wave below MASS of the
--- target size waits at its base for at most GATHER_WINDOWS hold windows.
-local BASE_SLOTS={easy=8,medium=12,hard=16,nightmare=20}
+-- target size waits at its base for at most GATHER_WINDOWS hold windows: on Hard and
+-- Nightmare the bank pays the clutch that fills it up, which hatches within one.
+local BASE_SLOTS={easy=8,medium=12,hard=16,nightmare=28}
+-- What B is for a young colony, where it is less (budget.grown).
+local YOUNG_SLOTS={nightmare=20}
 local HOLD_TICKS={easy=1800,medium=3600,hard=5400,nightmare=7200}
-local MASS,GATHER_WINDOWS=0.8,3
+local MASS,GATHER_WINDOWS=0.8,{easy=3,medium=3,hard=2,nightmare=1}
 -- No completed order for 18,000 ticks makes a wave stale even while it fights.
 local STALE_CEILING=18000
 -- A wave on its way home came nearer when it gained 16 tiles.
@@ -371,7 +374,9 @@ end
 -- Target size (5.2.4): min(max_unit_group_size, round(B x (1 + 3 x
 -- evolution))).
 function waves.target_slots(rules,evolution)
-  local size=math.floor(BASE_SLOTS[rules.difficulty]*(1+3*evolution)+0.5)
+  local full=BASE_SLOTS[rules.difficulty]
+  local young=YOUNG_SLOTS[rules.difficulty] or full
+  local size=math.floor((young+(full-young)*budget.grown(evolution))*(1+3*evolution)+0.5)
   return math.min(game.map_settings.unit_group.max_unit_group_size,size)
 end
 
@@ -586,13 +591,16 @@ end
 
 -- The wave's own staging point: for the given target, else for the base's
 -- next candidates in the default order, at most three targets in all. The
--- wave keeps the target it found one for; nil when none has one.
+-- wave keeps the target it found one for; nil when none has one. A clutch that went alone
+-- notes those without one as out of reach: its base would send the next one there as well.
 local function own_staging(wave,target,tick)
   local tried,taken=0,{}
+  local base=wave.alone and bases.get(storage.fed_combat,wave.base)
   local function try(t)
     if t.card then taken[t.card.id]=true end
     tried,wave.target=tried+1,t
     local corridor=orders.approach(storage.fed_combat,wave,tick)
+    if not corridor and base then bases.note_unreachable(base.book,t.sector,tick) end
     return corridor and corridor.staging
   end
   local point=try(target)
@@ -885,7 +893,7 @@ end
 local function gathers(wave,tick,rules)
   local s=storage.fed_combat
   return bases.get(s,wave.base)~=nil and wave.slots<MASS*waves.target_slots(rules,evolution())
-    and tick<wave.gathers+GATHER_WINDOWS*HOLD_TICKS[rules.difficulty]
+    and tick<wave.gathers+GATHER_WINDOWS[rules.difficulty]*HOLD_TICKS[rules.difficulty]
     and not breach.open_near(s,wave.base,wave.group.position,tick,rules)
 end
 

@@ -81,7 +81,7 @@ end
 local function gun(x,y) return building("ammo-turret","gun-turret",x,y,{is_building=true,attack_parameters={range=18}}) end
 
 -- A scout waits three tiles east of the nest; pollution rises toward +x unless a scene says otherwise.
-local function fixture(field)
+local function fixture(field,kind,turn,tiles)
   game={forces={enemy=enemy,player=player,neutral={}}}
   prototypes=dofile('qa/lua/roles_fixture.lua').install{entity={['small-biter']={collision_mask={layers={player=true}}},['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
   defines={entity_status={working=1},command={attack=1,go_to_location=2}}
@@ -93,7 +93,8 @@ local function fixture(field)
   require("field.bases").migrate(s)
   local u={type="unit",name="fed-scout-biter-1",surface=surface,force=enemy,unit_number=60,position=point(3),
     valid=true,active=true,prototype={vision_distance=40,speed=.3},health=15}
-  local spec={source="intel",kind="trail",nest=n,position=point(0),id="trail:40:scent",pursuit="trail:40",limit=1}
+  local spec={source="intel",kind=kind or "trail",nest=n,position=point(0),id="trail:40:scent",pursuit="trail:40",limit=1,
+    turn=turn,tiles=tiles}
   local op={id=1,nest=n,spec=spec,origin=n.position,started=0,cost=1,scout=u,group={valid=true,members={u}},
     deadline=deadlines.at(trail.route,deadlines.group_pace(.3),0)}
   observer=u
@@ -185,6 +186,99 @@ do
   assert(south.position and south.position.y>20,"A trail with one polluted probe did not leave toward it")
 end
 print("PASS a trail without pollution around it does not leave")
+
+-- A scout that roams needs no pollution: it leaves in the direction whose turn it is, of eight,
+-- and walks straight on for the tiles of its trip, home again. The base remembers the next turn.
+do
+  local clean=function() return 0 end
+  for turn,heading in pairs{[0]=0,[1]=45,[6]=270,[8]=0,[11]=135} do
+    local s,u,op,start=fixture(clean,'roam',turn,192)
+    local t=op.field_notes.trail
+    assert(start.position and t.sent.heading==heading,'turn '..turn..' left on heading '..tostring(t and t.sent.heading))
+    equal(require("field.bases").book(s,n).roams,turn+1,'the next turn')
+    local from,r=point(3),math.rad(heading)
+    for leg=1,6 do
+      assert(op.field_notes.stage=='out','turn '..turn..' turned home after '..(leg-1)..' legs: '..tostring(t.ended))
+      reach(s,op,u,leg)
+      assert(dist(t.legs[leg],point(from.x+32*leg*math.cos(r),32*leg*math.sin(r)))<.01,'turn '..turn..': leg '..leg..' left its heading')
+    end
+    assert(#t.legs==6 and t.ended=='budget' and op.field_notes.stage=='back','turn '..turn..' did not end after six legs: '..tostring(t.ended))
+  end
+  -- Walks that end short of their points take more legs for the same distance.
+  do
+    local s,u,op=fixture(clean,'roam',0,192)
+    local t,legs=op.field_notes.trail,0
+    while op.field_notes.stage=='out' do
+      legs=legs+1
+      u.position=point(op.destination.x-12)
+      step(s,op,u,legs,true)
+    end
+    assert(legs==9 and t.ended=='budget' and u.position.x==183,'short walks: '..legs..' legs to '..u.position.x)
+  end
+  -- It turns home for a factory it sees, as any trail does: from half of its way on for
+  -- every one, also for a single building that may be a decoy.
+  for _,trip in ipairs{6,12} do
+    local s,u,op=fixture(clean,'roam',0,32*trip)
+    building("assembling-machine","assembling-machine-1",3+2*32+30,0)
+    local t,legs=op.field_notes.trail,0
+    while op.field_notes.stage=='out' and legs<20 do legs=legs+1 reach(s,op,u,legs) end
+    equal(t.ended,trip==6 and 'objective' or 'budget','a single building on a trip of '..trip..' legs')
+    equal(legs,trip==6 and 3 or 12,'the legs of a trip of '..trip)
+  end
+  -- Pollution that a probe reads on the way makes it a trail like any other: it follows the
+  -- smoke for up to twelve legs and ends after two flat ones.
+  local s,u,op=fixture(function(p) return p.y>20 and p.x>120 and math.min(p.y,100) or 0 end,'roam',0,192)
+  local t,tick=op.field_notes.trail,0
+  while op.field_notes.stage=='out' do tick=tick+1 reach(s,op,u,tick) end
+  assert(not t.roam and t.ended=='no_gain' and #t.legs>6 and #t.legs<12 and t.legs[#t.legs].y>100,
+    'the roaming scout did not follow the smoke: '..t.ended..' after '..#t.legs..' legs at '..t.legs[#t.legs].y)
+  -- Its twelve legs count from where it found the smoke, not from its nest.
+  s,u,op=fixture(function(p) return math.max(0,p.x-250) end,'roam',0,384)
+  t,tick=op.field_notes.trail,0
+  while op.field_notes.stage=='out' do tick=tick+1 reach(s,op,u,tick) end
+  assert(t.ended=='budget' and #t.legs==19,'the trail behind a long way: '..t.ended..' after '..#t.legs..' legs')
+  -- A scout that is lost leaves its base the route and the place it went to, as any does.
+  s,u,op=fixture(clean,'roam',1,192)
+  u.valid=false
+  local book,base=require("field.bases").book(s,n)
+  op.base=base.id
+  intel.record_loss(s,op,600)
+  assert(book.lost_routes[1].heading==45 and #book.overdue_scouts==1,'the loss of a roaming scout')
+  -- Where a probe beside the nest reads pollution it follows that from the start.
+  local ahead
+  s,u,op,ahead=fixture(function(p) return p.x<-20 and 5 or 0 end,'roam',0,192)
+  assert(ahead.position.x<-20 and not op.field_notes.trail.roam,'a roaming scout walked away from smoke at its nest')
+  equal(require("field.bases").book(s,n).roams,1,'the next turn after a trail')
+end
+print("PASS a roaming scout walks straight out in each direction in turn and follows smoke it finds")
+
+-- It passes over a direction without ground and one where a scout was lost lately; when all
+-- were, it takes the one whose turn it is.
+do
+  local clean=function() return 0 end
+  local function leaves(turn,wet,losses)
+    local s,u,op=fixture(clean,'trail')
+    local book=require("field.bases").book(s,n)
+    book.lost_routes={}
+    for i,heading in ipairs(losses) do book.lost_routes[i]={heading=heading,seen=0,sector='nauvis/0,0'} end
+    water=wet
+    op.spec.kind,op.spec.turn,op.spec.tiles='roam',turn,192
+    observer=u
+    local start=intel.begin(s,op,0)
+    observer=nil
+    water=nil
+    return op.field_notes.trail and op.field_notes.trail.sent.heading,book.roams,start
+  end
+  local heading,roams=leaves(0,function(p) return p.x>20 end,{})
+  assert(heading==90 and roams==3,'a direction without ground: '..heading..', '..roams)
+  heading,roams=leaves(0,nil,{0})
+  assert(heading==90 and roams==3,'a direction with a loss: '..heading..', '..roams)
+  heading,roams=leaves(3,nil,{0,90,180,270})
+  assert(heading==135 and roams==4,'all directions with a loss: '..heading..', '..roams)
+  local _,none,start=leaves(0,function() return true end,{})
+  assert(start.outcome=='failure' and not none,'a scout without ground around it took its turn')
+end
+print("PASS a roaming scout passes over water and the routes of lost scouts")
 
 -- Ruling R9: the nest has scent from a chunk next to its own while every probe point falls
 -- in chunks whose spawners absorb the plume. Here the plume reads only where the nest reads

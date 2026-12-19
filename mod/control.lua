@@ -150,7 +150,7 @@ script.on_event({
 
 local live_settings = {
   ["fed-native-map-pacing"] = true, ["fed-native-pathing"] = true,
-  ["fed-difficulty"] = true, ["fed-dynamic-pauses"] = true,
+  ["fed-difficulty"] = true, ["fed-dynamic-pauses"] = true, ["fed-exploring"] = true,
   ["fed-experience"] = true, ["fed-reference-mode"] = true,
   ["fed-host-port"]=true,["fed-game-port"]=true
 }
@@ -332,7 +332,7 @@ local function update(event)
     else waves.call(event.tick,wave_rules) end
   end
   if phase==0 and (rules.model_missions or storage.fed_brood) then
-    brood.update(event.tick,rules,planner.scout_nursery(event.tick))
+    brood.update(event.tick,rules,planner.scout_nursery(event.tick,rules))
   end
   -- Ready Director clutches leave their nests after the brood's work.
   if commanding and phase==0 then cycle.update(engagements.state(),event.tick,wave_rules) end
@@ -389,7 +389,7 @@ local function update(event)
   if phase~=2 then return end
   nest_help.update(event.tick,rules,commanding)
   local offer, gate = budget.offer(state, rules, event.tick, table_size(live), engagements.has_alarm(event.tick),
-    table_size(live_recon), brood.scout_reserve(rules,planner.scout_nursery(event.tick)))
+    table_size(live_recon), brood.scout_reserve(rules,planner.scout_nursery(event.tick,rules)))
   local id,count,class
   if options.reference then
     -- Reference play has no reconnaissance. It only defends its nests.
