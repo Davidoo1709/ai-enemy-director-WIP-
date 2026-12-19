@@ -77,8 +77,7 @@
 --   the deposits of both and they buy together. The clutch that is ready first waits for the
 --   other, then the ready clutches of all bases that know a target leave together, the one
 --   with the longest walk first, so that they strike at about the same time, each from its
---   own side, and at two sectors where the books allow it. The hits of such a blow start a
---   longer pause (wave_budget.blow).
+--   own side. The hits of such a blow start a longer pause (wave_budget.blow).
 -- * Kept from the 0.20 assaults: the sector retarget (R90) and the pause.
 --   Their start rule, card filter, card-window arithmetic, march estimate,
 --   gathering timers and cooldown are gone.
@@ -123,9 +122,9 @@ local OWN_AFTER=24000
 -- A ready clutch waits so long for one that another base hatches, and at most so long for
 -- those with a longer walk.
 local PARTNER_TICKS,JOINT_TICKS=3600,1800
--- A base strikes at another sector than the others of its blow where that costs at most the
--- fire of two turrets more.
-local SPLIT=2
+-- The bank saves for two whole waves no longer than this. After it two bases share what is
+-- there, or one buys alone: a small colony would save for ten minutes.
+local SAVE_TICKS=5400
 
 local services
 -- The wave services: register(group, base, tick), start(wave, tick, rules),
@@ -181,11 +180,10 @@ local function least_slots(rules,target)
   return math.ceil(target*(.5+(rules.clutch_share-.5)*budget.grown(evolution())))
 end
 
--- The credits the bank must hold for a purchase (rulings N-11 and N-12): the difficulty's
--- deposit for each slot of the target size, for each clutch that is bought at once, at most
--- what the bank can hold.
-local function enough(director,rules,clutches)
-  return math.min(clutches*math.ceil(target_slots(rules)*rules.clutch_deposit),budget.cap(director,rules))
+-- Whether the bank holds enough for so many clutches (rulings N-11 and N-12): the deposit for
+-- each slot of the target size, at most what the bank can hold.
+local function holds(director,rules,clutches,deposit)
+  return director.credits>=math.min(clutches*math.ceil(target_slots(rules)*deposit),budget.cap(director,rules))
 end
 
 -- No other base has waited longer for the bank (ties to the lowest id). row.waits is
@@ -209,6 +207,17 @@ local function partner(base_id,rules)
     if id~=base_id and row.owed and row.waits and not cycle.called(id) and (not best or row.waits<rows[best].waits) then best=id end
   end
   return best
+end
+
+-- Whether the base may buy now, after so many ticks in the line, and whether it shares the bank
+-- with the other base that waits.
+local function ripe(director,rules,other,waited)
+  if other then
+    if holds(director,rules,2,rules.joint_deposit) then return true,true end
+    if waited<SAVE_TICKS then return false end
+    if holds(director,rules,2,rules.clutch_deposit) then return true,true end
+  end
+  return holds(director,rules,1,rules.clutch_deposit),false
 end
 
 -- The base buys the mix at its nests, nearest the buying wave's staging point first,
@@ -290,7 +299,11 @@ local function proceed(s,base_id,row,purchase,tick,rules,paid)
   -- Another base that could buy with it may not have had its look yet.
   if rules.joint_strikes>1 and row.waits==tick and not paid then return end
   local other=not paid and partner(base_id,rules)
-  if not paid and (director.credits<enough(director,rules,other and 2 or 1) or not in_turn(base_id,row)) then return end
+  if not paid then
+    local buys,shares=ripe(director,rules,other,tick-row.waits)
+    if not buys or not in_turn(base_id,row) then return end
+    other=shares and other
+  end
   if not purchase.chosen then
     purchase.chosen,purchase.front=composition.choose(s,base_id,tick)
     return proceed(s,base_id,row,purchase,tick,rules,paid)
@@ -427,7 +440,7 @@ function cycle.on_returned(wave,list,tick)
   brood.wait(list,tick)
   local row=state().bases[wave.base]
   if row and not row.closed then
-    wave.clutch.leaves,wave.clutch.sector=nil,nil
+    wave.clutch.leaves=nil
     row.clutch,row.owed=wave.clutch,nil
   end
 end
@@ -438,22 +451,10 @@ local function patience(row,rules)
   return row.own and math.min(ticks,OWN_AFTER) or ticks
 end
 
--- Where a base of a blow strikes: at the first target of its base, or at the first in a
--- sector none of the others goes for, if it is hardly better defended.
-local function aim(s,base_id,taken,tick)
-  local list=targets.candidates(s,base_id,tick)
-  local first=list[1]
-  if not first or first.last then return end
-  for _,target in ipairs(list) do
-    if not target.last and not taken[target.sector] and target.score<=first.score+SPLIT then return target end
-  end
-  return first
-end
-
--- The base knows a target: its ready clutch gets the tick it leaves (clutch.leaves) and its
--- sector, and with it those of other bases that know one, at most rules.joint_strikes in
--- all, those that have waited longest (ties to the lowest base id). The one with the longest
--- walk leaves now. While another base hatches a clutch they wait for it.
+-- The base knows a target: its ready clutch gets the tick it leaves (clutch.leaves), and with
+-- it those of other bases that know one, at most rules.joint_strikes in all, those that have
+-- waited longest (ties to the lowest base id). The one with the longest walk leaves now.
+-- While another base hatches a clutch they wait for it.
 local function strike_together(s,base_id,tick,rules)
   if not targets.known(s,base_id,tick) then return end
   local rows,ids=state().bases,{}
@@ -467,20 +468,17 @@ local function strike_together(s,base_id,tick,rules)
     local x,y=rows[a].clutch.ready,rows[b].clutch.ready
     return x<y or (x==y and a<b)
   end)
-  local party,longest,taken={},0,{}
+  local party,longest={},0
   for i=0,math.min(rules.joint_strikes-1,#ids) do
     local id=i==0 and base_id or ids[i]
     local list=brood.free(id,true)
-    local target=#list>0 and aim(s,id,taken,tick)
-    if target then
-      local walk=deadlines.length{list[1].position,target.goal}/deadlines.pace(list)
-      taken[target.sector]=true
-      party[#party+1],longest={clutch=rows[id].clutch,sector=target.sector,walk=walk},math.max(longest,walk)
+    local card=#list>0 and targets.known(s,id,tick)
+    if card then
+      local walk=deadlines.length{list[1].position,card.position}/deadlines.pace(list)
+      party[#party+1],longest={clutch=rows[id].clutch,walk=walk},math.max(longest,walk)
     end
   end
-  for _,row in ipairs(party) do
-    row.clutch.leaves,row.clutch.sector=tick+math.min(JOINT_TICKS,math.floor(longest-row.walk)),row.sector
-  end
+  for _,row in ipairs(party) do row.clutch.leaves=tick+math.min(JOINT_TICKS,math.floor(longest-row.walk)) end
   if #party>1 then budget.blow(storage.fed_director) end
 end
 
@@ -488,7 +486,7 @@ end
 -- and that its base has its turn to look for a target.
 local function departs(s,base_id,clutch,tick,rules,looks)
   if rules.defense_only then
-    clutch.leaves,clutch.sector=nil,nil
+    clutch.leaves=nil
     return false
   end
   if tick-clutch.ready>=ALONE_AFTER then return true end
@@ -527,7 +525,7 @@ local function send(s,base_id,row,tick,rules,looks)
   local root=state()
   root.alone=root.alone+1
   wave.alone=true
-  services.start(wave,tick,rules,clutch.sector)
+  services.start(wave,tick,rules)
 end
 
 -- The hit is a Director attack on a player's building: the attacker is a unit the

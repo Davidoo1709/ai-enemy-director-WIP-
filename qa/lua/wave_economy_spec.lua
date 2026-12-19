@@ -80,7 +80,7 @@ for evolution,part in pairs{[0]=0,[.05]=.25,[.1]=.5,[.2]=1,[.9]=1} do
 end
 print('PASS a colony grows into its difficulty')
 
--- The hits of a blow of several bases start a rest of 75 seconds on Nightmare, those of
+-- The hits of a blow of several bases start a rest of a minute on Nightmare, those of
 -- other attacks one of 30. A blow that never hit counts for the next pause, and only once.
 do
   local function rests(blow,level)
@@ -97,7 +97,7 @@ do
     end
     return table.concat(lasts,' ')
   end
-  assert(rests(true)=='4680 1980','after a blow: '..rests(true))
+  assert(rests(true)=='3780 1980','after a blow: '..rests(true))
   assert(rests(false)=='1980 1980','after other attacks: '..rests(false))
 end
 print('PASS the colony rests longer after a blow of several bases')

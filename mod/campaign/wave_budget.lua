@@ -33,7 +33,9 @@ local difficulty = {
 -- own_cycle: a base that knows a target buys its first clutch without a native group. With
 --   roaming scouts this is an attack on a factory whose smoke reaches no nest.
 -- joint: two bases buy and strike together, with as many others as are ready, up to
---   fed-wave-fronts. After such a blow the colony rests so many seconds (rest).
+--   fed-wave-fronts. The bank saves for two whole waves (deposit, the price of a slot): two
+--   halves destroyed half as much on the war map. After such a blow the colony rests so many
+--   seconds (rest).
 -- A young colony does not have all of it yet (director.grown): the least clutch grows from half
 -- the target size, the wait alone falls from that of Medium, and so does the target size
 -- itself (waves).
@@ -41,7 +43,7 @@ local economy = {
   easy =      {income=1,   pollution=1,   bank=1,   stock=96,  clutches=8,  share=.5,  deposit=.5,  aimed=false, alone=36000, own_cycle=false},
   medium =    {income=1,   pollution=1,   bank=1,   stock=96,  clutches=8,  share=.5,  deposit=.5,  aimed=false, alone=36000, own_cycle=false},
   hard =      {income=1.5, pollution=1.5, bank=1.5, stock=144, clutches=12, share=.75, deposit=1.25, aimed=true, alone=3600,  own_cycle=true},
-  nightmare = {income=4,   pollution=3,   bank=2,   stock=720, clutches=16, share=1,   deposit=1,    aimed=true, alone=1200,  own_cycle=true, joint={rest=75}}
+  nightmare = {income=4,   pollution=3,   bank=2,   stock=720, clutches=16, share=1,   deposit=1,    aimed=true, alone=1200,  own_cycle=true, joint={deposit=1.6, rest=60}}
 }
 -- What the setting fed-exploring lets the difficulty do at most.
 local exploring = {
@@ -115,6 +117,7 @@ function director.rules(options)
   rules.front_limit=options.difficulty=='nightmare' and rules.max_fronts or math.min(tier.fronts,rules.max_fronts)
   rules.joint_strikes=wealth.joint and rules.max_fronts or 1
   rules.joint_rest=wealth.joint and wealth.joint.rest*60 or rules.recovery_ticks
+  rules.joint_deposit=wealth.joint and wealth.joint.deposit or nil
   return rules
 end
 

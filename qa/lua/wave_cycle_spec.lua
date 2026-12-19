@@ -810,8 +810,8 @@ do
     local rows={}
     storage.fed_cycle={bases=rows,bought=0,alone=0,ended={},outcomes={}}
     for i,b in ipairs(homes) do
-      b.book.cards=o.blind==i and {} or o.cards and o.cards[i] or {card(60+i,200,0)}
-      b.book.defenses=o.guns or {}
+      b.book.cards=o.blind==i and {} or {card(60+i,200,0)}
+      b.book.defenses={}
       rows[b.id]={clutch={preset='nests',bought=0,ready=o.ready and o.ready[i] or 1140}}
       local n=b==base and home or s.nests[i].nest
       local u=f.map.create_entity{name='small-biter',position={x=n.position.x+3,y=n.position.y},force=f.enemy}
@@ -826,7 +826,7 @@ do
         storage.fed_brood.assault_jobs[n.unit_number]={nest=n,units={'small-biter'},prices={1},remaining=1,due=1e9,expires=1e9,assault=b.id}
       end
     end
-    local left,sectors={},{}
+    local left={}
     local last=o.till or 4800
     for tick=1200,last,60 do
       local paced=budget.wave_rules(storage.fed_director,rules(),tick)
@@ -835,12 +835,7 @@ do
       if o.pause and tick==o.pause then storage.fed_director.grace_until=tick+600 end
       cycle.update(s,tick,paced)
       for i,b in ipairs(homes) do
-        if not left[i] and not rows[b.id].clutch then
-          left[i]=tick
-          for _,wave in pairs(waves.state().records) do
-            if wave.base==b.id then sectors[i]=wave.target.sector:match('/(.+)') end
-          end
-        end
+        if not left[i] and not rows[b.id].clutch then left[i]=tick end
       end
     end
     local blow=storage.fed_director.blow
@@ -854,10 +849,10 @@ do
     for _,e in ipairs(s.nests) do e.older,e.newer=nil,nil end
     local text={}
     for i=1,#homes do text[i]=tostring(left[i] or '-') end
-    return table.concat(text,' '),sectors,blow
+    return table.concat(text,' '),blow
   end
   local function expect(label,o,want,blow)
-    local got,_,struck=strike(o)
+    local got,struck=strike(o)
     assert(got==want,label..': '..got)
     assert(not struck==not blow,label..': the blow is '..tostring(struck))
   end
@@ -877,24 +872,13 @@ do
   expect('Hard waits for nobody',{level='hard',at={{-100,0}},ready={0},hatching=2,till=4200},'3600 -')
   -- A pause takes the time to leave away: after it the base looks for a target again.
   expect('a pause in between',{at={{-600,0}},ready={0,1140},pause=1260,till=6000},'1860 1200',true)
-  -- The bases go for two sectors where the second one is hardly better defended.
-  local function cards(i) return {card(60+i,200,0),card(70+i,200,100)} end
-  local function guns(n)
-    local list={}
-    for i=1,n do list[i]=gun(80+i,200,100+i) end
-    return list
-  end
-  for _,case in ipairs{{0,true},{2,true},{3,false}} do
-    local _,sectors=strike{at={{0,-400}},ready={1140,0},cards={cards(1),cards(2)},guns=guns(case[1])}
-    assert(sectors[1] and sectors[2] and (sectors[1]~=sectors[2])==case[2],
-      'with '..case[1]..' turrets more the bases struck at '..tostring(sectors[1])..' and '..tostring(sectors[2]))
-  end
 end
 print('PASS clutches that are ready together strike together')
 
--- Two bases that wait for the bank on Nightmare buy together: it saves the deposits of both,
--- here 20 credits each, and each spends half. A base alone buys as soon as its own is there,
--- and so does each on Hard or with a single front.
+-- Two bases that wait for the bank on Nightmare buy together: it saves the price of two whole
+-- waves, here 32 credits each, and each spends half. After 5,400 ticks the deposits of both, 20
+-- each, will do, or one buys alone. A base alone buys as soon as its own deposit is there, and
+-- so does each on Hard or with a single front.
 do
   local price=prototypes.mod_data['fed-roles'].data.units['small-biter']
   local far,remove=another_nest(0,-600)
@@ -907,8 +891,10 @@ do
     other.book.cards,other.book.defenses=o.alone and {} or {card(61,200,-600)},{}
     price.price=o.price or 1
     storage.fed_cycle={bases={},bought=0,alone=0,ended={},outcomes={}}
-    opens()
-    minute(240)
+    for tick=60,o.till or 240,60 do
+      for _,b in ipairs{base,other} do for _,c in ipairs(b.book.cards) do c.seen=tick end end
+      minute(tick)
+    end
     price.price=1
     -- The eggs of both are laid in one tick.
     local laid={}
@@ -922,18 +908,23 @@ do
   end
   local choose,roles=composition.choose,fielded
   composition.choose=function() return 'nests' end
-  expect('one deposit for two bases',{credits=39},'0 0 39')
-  expect('two deposits',{credits=40},'14 16 10 at once')
-  expect('each half of the bank',{credits=40,price=3},'6 7 1 at once')
+  expect('less than two whole waves',{credits=63},'0 0 63')
+  expect('two whole waves',{credits=64},'14 16 34 at once')
+  expect('each half of the bank',{credits=64,price=3},'10 11 1 at once')
+  -- The first look that counts is at tick 120.
+  expect('just before the end of the saving',{credits=40,till=5460},'0 0 40')
+  expect('two deposits at the end of the saving',{credits=40,till=5520},'14 16 10 at once')
+  expect('one deposit at the end of the saving',{credits=25,till=5520},'14 0 11')
+  expect('less than a deposit',{credits=19,till=5520},'0 0 19')
   expect('a base alone',{credits=20,alone=true},'14 0 6')
   -- All nests of a base spend its half together.
   local _,gone=another_nest(0,12)
-  expect('two nests of one base',{credits=40,price=3},'6 7 1 at once')
+  expect('two nests of one base',{credits=64,price=3},'10 11 1 at once')
   gone()
-  -- A third base that waits as well does not keep the second from its half.
+  -- A third base that waits as well does not keep the second from its half, and buys alone.
   local third,left=another_nest(0,-1200)
   bases.of(s,third).book.cards={card(62,200,-1200)}
-  expect('three bases',{credits=40},'14 16 10 at once')
+  expect('three bases',{credits=64},'14 16 18 at once')
   left()
   -- A base without room is nobody to save for.
   local places=brood.places
@@ -1052,10 +1043,10 @@ end
 do
   reset{difficulty='nightmare',evolution=.2}
   brood.update(0,rules(),home)
-  local clutch={preset='nests',bought=0,ready=60,leaves=900,sector='nauvis/1,1'}
+  local clutch={preset='nests',bought=0,ready=60,leaves=900}
   storage.fed_cycle={bases={[base.id]={}},bought=0,alone=0,ended={},outcomes={}}
   cycle.on_returned({base=base.id,clutch=clutch},{},600)
-  assert(row().clutch==clutch and not clutch.leaves and not clutch.sector,'a clutch leaves for a strike that is over')
+  assert(row().clutch==clutch and not clutch.leaves,'a clutch leaves for a strike that is over')
   storage.fed_cycle.bases[base.id]={own=true,closed=true}
   cycle.on_returned({base=base.id,clutch=clutch},{},600)
   assert(not row().clutch,'a clutch came back to a cycle that has ended')

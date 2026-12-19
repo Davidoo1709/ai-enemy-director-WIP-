@@ -743,15 +743,9 @@ end
 
 -- The default order (5.2.3) as the wave leaves its base: a breach in reach, which
 -- the wave joins at once, a new weaker outpost, the base's weakest
--- witnessed sector, or the pollution trail. A clutch of a joint strike goes for the given
--- sector while its base holds a card there.
-local function start(wave,tick,rules,sector)
+-- witnessed sector, or the pollution trail.
+local function start(wave,tick,rules)
   local target=targets.choose(storage.fed_combat,wave,tick,rules)
-  if sector and target.kind=='sector' then
-    for _,c in ipairs(targets.candidates(storage.fed_combat,wave.base,tick,wave.slots)) do
-      if c.sector==sector and not c.last then target=c end
-    end
-  end
   if target.kind=='breach' then
     wave.target=target
     return to_breach(wave,breach.join(wave,breach.entry(target.entry),tick),tick,rules)
