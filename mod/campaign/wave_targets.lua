@@ -177,6 +177,18 @@ local function representatives(base,tick)
   return rows
 end
 
+-- A current card of the base that a wave may attack now, neither a possible decoy nor out of
+-- reach, the nearest of the highest rank, or nil. It weighs no defence, so it is cheap enough
+-- to be asked again and again.
+function targets.known(s,base_id,tick)
+  local base=bases.get(s,base_id)
+  local best
+  for _,row in pairs(base and representatives(base,tick) or {}) do
+    if not row.lured and not row.unreachable and (not best or before(row,best)) then best=row end
+  end
+  return best and best.card
+end
+
 -- The ways from the base's anchor round its seen turrets and traps to the cards of the rows,
 -- searched at the first call: way(card) is the way to the card, or nil. They are those of a
 -- lone unit, so that waves of every size share a search; the plan of a wave counts its own.

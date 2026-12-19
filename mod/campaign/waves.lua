@@ -105,6 +105,8 @@ local SENT={dispatched=true,breach=true}
 -- target size waits at its base for at most GATHER_WINDOWS hold windows: on Hard and
 -- Nightmare the bank pays the clutch that fills it up, which hatches within one.
 local BASE_SLOTS={easy=8,medium=12,hard=16,nightmare=28}
+-- What B is for a young colony, where it is less (budget.grown).
+local YOUNG_SLOTS={nightmare=20}
 local HOLD_TICKS={easy=1800,medium=3600,hard=5400,nightmare=7200}
 local MASS,GATHER_WINDOWS=0.8,{easy=3,medium=3,hard=2,nightmare=1}
 -- No completed order for 18,000 ticks makes a wave stale even while it fights.
@@ -363,7 +365,9 @@ end
 -- Target size (5.2.4): min(max_unit_group_size, round(B x (1 + 3 x
 -- evolution))).
 function waves.target_slots(rules,evolution)
-  local size=math.floor(BASE_SLOTS[rules.difficulty]*(1+3*evolution)+0.5)
+  local full=BASE_SLOTS[rules.difficulty]
+  local young=YOUNG_SLOTS[rules.difficulty] or full
+  local size=math.floor((young+(full-young)*budget.grown(evolution))*(1+3*evolution)+0.5)
   return math.min(game.map_settings.unit_group.max_unit_group_size,size)
 end
 
@@ -578,13 +582,16 @@ end
 
 -- The wave's own staging point: for the given target, else for the base's
 -- next candidates in the default order, at most three targets in all. The
--- wave keeps the target it found one for; nil when none has one.
+-- wave keeps the target it found one for; nil when none has one. A clutch that went alone
+-- notes those without one as out of reach: its base would send the next one there as well.
 local function own_staging(wave,target,tick)
   local tried,taken=0,{}
+  local base=wave.alone and bases.get(storage.fed_combat,wave.base)
   local function try(t)
     if t.card then taken[t.card.id]=true end
     tried,wave.target=tried+1,t
     local corridor=orders.approach(storage.fed_combat,wave)
+    if not corridor and base then bases.note_unreachable(base.book,t.sector,tick) end
     return corridor and corridor.staging
   end
   local point=try(target)
@@ -736,9 +743,15 @@ end
 
 -- The default order (5.2.3) as the wave leaves its base: a breach in reach, which
 -- the wave joins at once, a new weaker outpost, the base's weakest
--- witnessed sector, or the pollution trail.
-local function start(wave,tick,rules)
+-- witnessed sector, or the pollution trail. A clutch of a joint strike goes for the given
+-- sector while its base holds a card there.
+local function start(wave,tick,rules,sector)
   local target=targets.choose(storage.fed_combat,wave,tick,rules)
+  if sector and target.kind=='sector' then
+    for _,c in ipairs(targets.candidates(storage.fed_combat,wave.base,tick,wave.slots)) do
+      if c.sector==sector and not c.last then target=c end
+    end
+  end
   if target.kind=='breach' then
     wave.target=target
     return to_breach(wave,breach.join(wave,breach.entry(target.entry),tick),tick,rules)

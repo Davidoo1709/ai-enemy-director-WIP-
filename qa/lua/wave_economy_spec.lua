@@ -30,22 +30,33 @@ do
   local function of(level,economy)
     local r=budget.rules{difficulty=level,economy=economy or {}}
     return table.concat({r.income,r.pollution_income,r.credit_cap,r.loss_income,r.start_credits,r.active_limit,r.recruit_max,
-      r.brood_stock,r.brood_clutches,r.clutch_share,r.clutch_deposit,r.alone_ticks,tostring(r.own_cycle),r.joint_strikes},' ')
+      r.brood_stock,r.brood_clutches,r.clutch_share,r.clutch_deposit,tostring(r.aimed),r.alone_ticks,tostring(r.own_cycle),r.joint_strikes},' ')
   end
   local function given(changes)
     local e={}
     for _,option in ipairs(require('campaign.wave_settings')) do e[option.key]=changes and changes[option.key] or option.default end
     return e
   end
-  assert(of('easy',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 36000 false 1',of('easy',given()))
-  assert(of('medium',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 36000 false 1',of('medium',given()))
-  assert(of('hard',given())=='3 18 270 8 12 180 60 144 12 0.75 1.25 3600 true 1',of('hard',given()))
-  assert(of('nightmare',given())=='8 36 360 8 12 180 60 180 16 1 1 1200 true 3',of('nightmare',given()))
+  assert(of('easy',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 false 36000 false 1',of('easy',given()))
+  assert(of('medium',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 false 36000 false 1',of('medium',given()))
+  assert(of('hard',given())=='3 18 270 8 12 180 60 144 12 0.75 1.25 true 3600 true 1',of('hard',given()))
+  assert(of('nightmare',given())=='8 36 360 8 12 180 60 180 16 1 1 true 1200 true 3',of('nightmare',given()))
   local own={income=5,pollution_income=0,credit_cap=101,active_limit=40,max_fronts=2}
-  assert(of('medium',given(own))=='5 0 101 8 12 40 60 40 8 0.5 0.5 36000 false 1',of('medium',given(own)))
-  assert(of('hard',given(own))=='7 0 151 8 12 40 60 40 12 0.75 1.25 3600 true 1',of('hard',given(own)))
-  assert(of('nightmare',given(own))=='20 0 202 8 12 40 60 40 16 1 1 1200 true 2',of('nightmare',given(own)))
+  assert(of('medium',given(own))=='5 0 101 8 12 40 60 40 8 0.5 0.5 false 36000 false 1',of('medium',given(own)))
+  assert(of('hard',given(own))=='7 0 151 8 12 40 60 40 12 0.75 1.25 true 3600 true 1',of('hard',given(own)))
+  assert(of('nightmare',given(own))=='20 0 202 8 12 40 60 40 16 1 1 true 1200 true 2',of('nightmare',given(own)))
   assert(budget.rules{difficulty='nightmare',economy=given{active_limit=300}}.brood_stock==300,'the limit of active animals does not raise the brood')
+  -- Scouts and a small clutch keep their places whatever the limit.
+  for _,level in ipairs{'medium','nightmare'} do
+    assert(budget.rules{difficulty=level,economy=given{active_limit=1}}.brood_stock==8,level..': a low limit leaves no place for a scout')
+    assert(budget.rules{difficulty=level,economy=given{active_limit=9}}.brood_stock==9)
+  end
+  -- Without attacks on a clean factory a clutch waits for a native group as on Medium.
+  for _,row in ipairs{{'hard',3600},{'nightmare',1200}} do
+    for setting,ticks in pairs{off=36000,scouts=36000,['scouts-and-attacks']=row[2]} do
+      assert(budget.rules{difficulty=row[1],exploring=setting}.alone_ticks==ticks,row[1]..' with '..setting..': the wait alone')
+    end
+  end
   -- The setting of exploring is a ceiling over the difficulty.
   local function explores(level,setting)
     local r=budget.rules{difficulty=level,exploring=setting}
@@ -62,6 +73,34 @@ do
   end
 end
 print('PASS the difficulty scales the settings of the economy')
+
+-- A young colony has nothing of its difficulty yet, and all of it from evolution 0.2 on.
+for evolution,part in pairs{[0]=0,[.05]=.25,[.1]=.5,[.2]=1,[.9]=1} do
+  assert(math.abs(budget.grown(evolution)-part)<1e-9,'grown at '..evolution)
+end
+print('PASS a colony grows into its difficulty')
+
+-- The hits of a blow of several bases start a rest of 75 seconds on Nightmare, those of
+-- other attacks one of 30. A blow that never hit counts for the next pause, and only once.
+do
+  local function rests(blow,level)
+    local r=budget.rules{difficulty=level or 'nightmare',dynamic_pauses=true,economy={}}
+    local bank=budget.new(0,r)
+    local lasts={}
+    for round=1,2 do
+      if blow and round==1 then budget.blow(bank) end
+      local from=100000*round
+      budget.pressure(bank,from,r,3)
+      local tick=from
+      while budget.defense_only(bank,r,tick) do tick=tick+60 end
+      lasts[round]=tick-from
+    end
+    return table.concat(lasts,' ')
+  end
+  assert(rests(true)=='4680 1980','after a blow: '..rests(true))
+  assert(rests(false)=='1980 1980','after other attacks: '..rests(false))
+end
+print('PASS the colony rests longer after a blow of several bases')
 
 local enemy, pollute={},100
 storage={}
