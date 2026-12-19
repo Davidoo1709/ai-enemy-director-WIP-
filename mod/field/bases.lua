@@ -12,6 +12,7 @@ local contacts=require('field.contact_map')
 local bases={anchor_radius=32,member_limit=16,cell_size=64,report_ticks=9600,memory_ticks=36000,
   dated_sectors=32,lure_spots=16}
 local RADIUS,MEMBERS,CELL=bases.anchor_radius,bases.member_limit,bases.cell_size
+local LINKS_KEPT=1800
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function spot(row) return string.format('%.17g,%.17g',row.position.x,row.position.y) end
@@ -86,56 +87,84 @@ function bases.home(s,base,unit)
   return nearest and nearest.nest
 end
 
--- Other bases with a living member within the radius of the nest, each
--- represented by its member nearest to the nest (ties by unit number).
-local function nearest_members(s,own,nest,radius)
-  local p,surface=nest.position,nest.surface.index
-  local cx,cy=cell_of(p)
-  local reach=math.ceil((radius+RADIUS)/CELL)
-  local found={}
-  for dy=-reach,reach do
-    for dx=-reach,reach do
-      for _,id in ipairs(s.base_cells and s.base_cells[cell_key(surface,cx+dx,cy+dy)] or {}) do
-        local base=s.bases[id]
-        if base~=own then
-          local best,nearest
-          for _,e in ipairs(bases.members(s,base)) do
-            local n=e.nest
-            if living(n) then
-              local d=distance(n.position,p)
-              if d<=radius^2 and (not best or d<nearest) then best,nearest=n,d end
-            end
-          end
-          if best then found[#found+1]={base=base,nest=best,d=nearest} end
-        end
-      end
+-- The living members of the base with their positions, in unit-number order.
+local function places(s,base)
+  local list={}
+  for _,e in ipairs(bases.members(s,base)) do
+    if living(e.nest) then
+      local p=e.nest.position
+      list[#list+1]={nest=e.nest,x=p.x,y=p.y}
     end
   end
-  return found
+  return list
 end
 
--- Other bases within the radius of this base. Each is linked by the closest
--- pair of a living member here and a living member there, ties by the
--- sending, then the receiving unit number; nearest links first.
-function bases.links(s,base,radius)
-  local best={}
-  for _,e in ipairs(bases.members(s,base)) do
-    local from=e.nest
-    if living(from) then
-      for _,row in ipairs(nearest_members(s,base,from,radius)) do
-        local old=best[row.base.id]
-        if not old or row.d<old.d then best[row.base.id]={base=row.base,from=from,to=row.nest,d=row.d} end
+-- The other bases within the radius of this base. Each is linked by the closest pair of a
+-- living member here and a living member there, ties by the sending, then the receiving
+-- number; nearest links first. Every nest is read once.
+local function link(s,base,radius)
+  local links,own={},places(s,base)
+  for _,other in ipairs(bases.near(s,base,radius+2*RADIUS)) do
+    if other~=base then
+      local best,nearest=nil,radius^2
+      local there=places(s,other)
+      for _,from in ipairs(own) do
+        for _,to in ipairs(there) do
+          local d=distance(from,to)
+          if d<nearest or (d==nearest and not best) then best,nearest={base=other.id,from=from.nest,to=to.nest,d=d},d end
+        end
       end
+      links[#links+1]=best
     end
   end
-  local links={}
-  for _,link in pairs(best) do links[#links+1]=link end
   table.sort(links,function(a,b)
     if a.d~=b.d then return a.d<b.d end
     if a.from~=b.from then return a.from.unit_number<b.from.unit_number end
     return a.to.unit_number<b.to.unit_number
   end)
   return links
+end
+
+-- The links of the base to others, each {base= an id, from=, to=, d=}. A base keeps them for
+-- 1,800 ticks and anew once one of their nests is dead or has left its base, as a nest does
+-- that a full registry forgets: nests do not move, and one that was founded since can wait
+-- that long for a messenger.
+function bases.links(s,base,radius,tick)
+  local kept=base.links
+  if kept and kept.radius==radius and tick-kept.tick<LINKS_KEPT then
+    local whole=true
+    for _,row in ipairs(kept.list) do
+      local there=bases.of(s,row.to)
+      whole=whole and living(row.from) and living(row.to) and bases.of(s,row.from)==base and there~=nil and there.id==row.base
+    end
+    if whole then return kept.list end
+  end
+  base.links={radius=radius,tick=tick,list=link(s,base,radius)}
+  return base.links.list
+end
+
+-- The bases whose anchor lies within the radius of this base's anchor, itself included,
+-- nearest first (ties to the lower id).
+function bases.near(s,base,radius)
+  local p=base.anchor
+  local cx,cy=cell_of(p)
+  local reach=math.ceil(radius/CELL)
+  local rows={}
+  for dy=-reach,reach do
+    for dx=-reach,reach do
+      for _,id in ipairs(s.base_cells and s.base_cells[cell_key(base.surface,cx+dx,cy+dy)] or {}) do
+        local d=distance(s.bases[id].anchor,p)
+        if d<=radius^2 then rows[#rows+1]={base=s.bases[id],id=id,d=d} end
+      end
+    end
+  end
+  table.sort(rows,function(a,b)
+    if a.d~=b.d then return a.d<b.d end
+    return a.id<b.id
+  end)
+  local list={}
+  for i,row in ipairs(rows) do list[i]=row.base end
+  return list
 end
 
 local function new_book() return {cards={},defenses={},visits={},radars={}} end

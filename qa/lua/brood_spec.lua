@@ -147,3 +147,58 @@ do
   pairs=ascending
   assert(table.concat(ordered," ")=="301 302 303 304 305 306","the brood gave its orders to "..table.concat(ordered," "))
 end
+
+-- A scout of the Director that cannot get home and belongs to no party leaves the stock and the
+-- map: nothing would take it again. A scout in a party, a unit of another force and a fighter
+-- leave the stock only, as plain units.
+do
+  reset()
+  storage.fed_combat={missions={},operations={},nests={},bases={}}
+  step(30000)
+  local held,raised,units=storage.fed_brood,{},{}
+  -- A stocked unit 60 tiles from its nest.
+  local function stocked(id,name,homing,extra)
+    local u={valid=true,unit_number=id,name=name,position={x=60,y=0},force=enemy,surface=surface}
+    u.commandable={set_command=function(c) u.commandable.command=c end}
+    -- As a LuaEntity, a destroyed unit fails every read but its validity.
+    u.destroy=function(args)
+      raised[id]=args and args.raise_destroy
+      for key in pairs(u) do u[key]=nil end
+      setmetatable(u,{__index=function(_,key)
+        if key=='valid' then return false end
+        error('read '..tostring(key)..' of a destroyed unit',2)
+      end})
+    end
+    for k,v in pairs(extra or {}) do u[k]=v end
+    held.stock[id]={unit=u,origin=nest.unit_number,home=nest,homing=homing}
+    held.stock_size=held.stock_size+1
+    held.local_count[nest.unit_number]=(held.local_count[nest.unit_number] or 0)+1
+    units[id]=u
+    return u
+  end
+  -- Its walk home began at the given tick and failed last at failed_at, with that many reissues used.
+  local function walk(since,failed_at,reissues) return {tile={x=0,y=0},since=since,failed_at=failed_at,reissues=reissues} end
+  local scout="fed-scout-biter-1"
+  local failed=stocked(401,scout,walk(29000,29900,2))
+  local late=stocked(402,scout,walk(20000))
+  local walking=stocked(403,scout,walk(29900,nil,0))
+  local grouped=stocked(404,scout,walk(29000,29900,2))
+  grouped.commandable.parent_group={valid=true}
+  stocked(405,scout,walk(29000,29900,2))
+  storage.fed_combat.missions[1]={recruits={[405]=true}}
+  stocked(406,scout,walk(29000,29900,2),{force=player_force})
+  stocked(407,"big-biter",walk(29000,29900,2))
+  local orphan=stocked(408,scout,nil)
+  held.stock[408].home={valid=false}
+  step(30060)
+  assert(not failed.valid and raised[401] and not held.stock[401],'a scout whose walk home failed twice stands on the map')
+  assert(not late.valid and not held.stock[402],'a scout that was too long on its way home stands on the map')
+  assert(walking.valid and held.stock[403],'a scout still walking home left the stock')
+  for _,id in ipairs{404,405,406,407} do
+    assert(units[id].valid and not held.stock[id] and units[id].commandable.command.type==defines.command.stop,
+      'a unit of a party, another force or another kind was removed, or stays in the stock: '..id)
+  end
+  assert(not orphan.valid and not held.stock[408],'a scout whose base has no nest left stands on the map')
+  assert(held.stock_size==1 and held.local_count[nest.unit_number]==1,'the stock does not count the scouts that are left')
+end
+print('PASS a scout that cannot get home and belongs to no party leaves the map')

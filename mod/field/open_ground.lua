@@ -77,18 +77,39 @@ local function reader(surface,layers,ox,oy)
   end
 end
 
+-- A tile's place relative to the tile a search started from.
+local function key(dx,dy) return (dx+span)*(2*span+1)+dy+span end
+
 -- True when ground leads from the nest's tile 96 tiles out. Every scout tier
 -- shares the biter collision mask, so the first tier's stands for all.
-function open_ground.leaves(nest)
+--
+-- known holds the closed islands that one run of calls has read whole: the tiles of each
+-- by place, as a list, and the surface and tile its search started from. A nest on one of
+-- them is answered from those tiles and reads none: its own search would walk the same
+-- ground, and leads out of it when some tile of it lies 96 tiles away. That differs from
+-- nest to nest, as a nest at the end of a long island can walk away where one in its middle
+-- cannot. An island whose first tile is no ground is not kept: from there searches of two
+-- nests could reach different parts of it.
+function open_ground.leaves(nest,known)
   local ox,oy=math.floor(nest.position.x),math.floor(nest.position.y)
+  for _,island in ipairs(known or {}) do
+    local dx,dy=ox-island.x,oy-island.y
+    if island.surface==nest.surface and math.abs(dx)<=span and math.abs(dy)<=span and island.tiles[key(dx,dy)] then
+      for _,tile in ipairs(island.list) do
+        if (tile.x-dx)^2+(tile.y-dy)^2>=reach*reach then return true end
+      end
+      return false
+    end
+  end
   local ground=reader(nest.surface,prototypes.entity[units.scout_name(0)].collision_mask.layers,ox,oy)
-  local seen={}
-  local function key(dx,dy) return (dx+span)*(2*span+1)+dy+span end
+  local seen,tiles,list={},{},{}
   local heap={{d2=0,x=0,y=0}}
   seen[key(0,0)]=true
   while #heap>0 do
     local here=pop(heap)
     if here.d2>=reach*reach then return true end
+    tiles[key(here.x,here.y)]=true
+    list[#list+1]=here
     for _,step in ipairs(steps) do
       local x,y=here.x+step[1],here.y+step[2]
       local k=key(x,y)
@@ -98,6 +119,7 @@ function open_ground.leaves(nest)
       end
     end
   end
+  if known and ground(ox,oy) then known[#known+1]={surface=nest.surface,x=ox,y=oy,tiles=tiles,list=list} end
   return false
 end
 

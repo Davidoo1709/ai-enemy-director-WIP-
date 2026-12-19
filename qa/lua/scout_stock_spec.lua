@@ -206,16 +206,16 @@ do
   local air={}
   w.f.map.get_pollution=function(p) return air[p.x] or 0 end
   budget.advance(w.account,w.rules,60,w.s)
-  equal(planner.scout_nursery(60),nil,'a colony without scent has a nursery')
+  equal(planner.scout_nursery(60,w.rules),nil,'a colony without scent has a nursery')
   w.account.recon_credits=2
   game.tick=60
-  brood.update(60,w.rules,planner.scout_nursery(60))
+  brood.update(60,w.rules,planner.scout_nursery(60,w.rules))
   assert(not next(storage.fed_brood.scout_jobs) and w.account.recon_credits==2,'a colony without scent bred scouts')
-  equal(brood.scout_reserve(w.rules,planner.scout_nursery(60)),0,'a colony without scent reserved a clutch price')
+  equal(brood.scout_reserve(w.rules,planner.scout_nursery(60,w.rules)),0,'a colony without scent reserved a clutch price')
   air[200]=30
   budget.advance(w.account,w.rules,120,w.s)
-  equal(planner.scout_nursery(180),w.nests[3],'the most polluted nest is not the nursery')
-  w.step(180,planner.scout_nursery(180))
+  equal(planner.scout_nursery(180,w.rules),w.nests[3],'the most polluted nest is not the nursery')
+  w.step(180,planner.scout_nursery(180,w.rules))
   assert(storage.fed_brood.scout_jobs[w.nests[3].unit_number],'the clutch did not start at the most polluted nest')
 end
 print('PASS scouts hatch at the most polluted nest, and nowhere without scent')
@@ -266,7 +266,7 @@ do
   local function census(first,second)
     air[0],air[100]=first,second
     budget.advance(w.account,w.rules,tick,w.s)
-    local nursery=planner.scout_nursery(tick)
+    local nursery=planner.scout_nursery(tick,w.rules)
     tick=tick+120
     return nursery
   end
@@ -275,8 +275,8 @@ do
     equal(census(29,30),a,'the nursery moved to a nest polluted alike, census '..i)
     for _=1,2 do
       w.account.recon_credits=2
-      brood.top_up_scouts(tick,w.rules,planner.scout_nursery(tick))
-      w.step(tick+600,planner.scout_nursery(tick))
+      brood.top_up_scouts(tick,w.rules,planner.scout_nursery(tick,w.rules))
+      w.step(tick+600,planner.scout_nursery(tick,w.rules))
       tick=tick+660
     end
     equal(census(30,29),a,'the nursery moved back, census '..i)
@@ -298,6 +298,139 @@ print('PASS the nursery stays while it stands among the scent rows, and the top-
 -- and without a recon slot too, up to a stock of six.
 bridge.request=function(role) error('the '..role..' model was asked for a mission') end
 bridge.take=function() end
+
+-- Scouts roam from a nest where no smoke reaches any: from the tick of the difficulty on, of
+-- the bases that know no target the one with the fewest full rounds of eight trips. That nest
+-- is the nursery, one scout at a time leaves from it, and only with the setting.
+do
+  local w=world('medium',true,3)
+  w.rules=budget.rules{difficulty='medium',experience=true,exploring='scouts',economy=w.options.economy}
+  w.rules.model_missions=true
+  w.f.map.get_pollution=function() return 0 end
+  prototypes.entity['small-biter']={collision_mask={layers={player=true}}}
+  local late=216000
+  local book=function(i) return require('field.bases').book(w.s,w.nests[i]) end
+  local function nursery(tick) return planner.scout_nursery(tick or late,w.rules) end
+  for _,entry in ipairs(w.s.nests) do entry.ground={tick=0,open=true} end
+  equal(nursery(late-1),nil,'a nursery before the first roaming trip')
+  equal(nursery(),w.nests[1],'the base with the lowest id')
+  book(1).cards={{id=7,position={x=0,y=0},seen=late}}
+  equal(nursery(),w.nests[2],'a base that knows a target')
+  equal(nursery(late+36000),w.nests[2],'a card a wave may still go for')
+  equal(nursery(late+36001),w.nests[1],'a card too old for a wave')
+  book(1).cards={}
+  book(1).roams=7
+  equal(nursery(),w.nests[1],'a round that is not over')
+  book(1).roams=8
+  equal(nursery(),w.nests[2],'a round that is over')
+  book(2).roams,book(3).roams=15,8
+  equal(nursery(),w.nests[1],'the rounds begin anew')
+  book(1).roams=0
+  w.nests[1].active=false
+  equal(nursery(),w.nests[2],'a nest that does not live')
+  w.nests[1].active=true
+  -- Smoke at a nest: its trail scouts come first.
+  w.account.scent={{id=w.nests[3].unit_number,value=5,tick=late}}
+  equal(nursery(),w.nests[3],'a nest with smoke')
+  equal(budget.roam_nursery(w.account,w.s,late,w.rules),nil,'a nest to roam from beside one with smoke')
+  w.account.scent={}
+  -- Nests on islands are passed over. The ground of one nest is read in a tick, and kept.
+  local open_ground=require('field.open_ground')
+  local ground,reads=open_ground.leaves,{}
+  for _,entry in ipairs(w.s.nests) do entry.ground=nil end
+  open_ground.leaves=function(nest) reads[#reads+1]=nest return nest==w.nests[3] end
+  equal(nursery(late+1),nil,'the ground of the first nest')
+  equal(nursery(late+1),nil,'another look in the same tick')
+  equal(#reads,1,'the nests read in one tick')
+  equal(nursery(late+2),nil,'the ground of the second nest')
+  equal(nursery(late+3),w.nests[3],'the nests on islands')
+  assert(#reads==3 and reads[1]==w.nests[1] and reads[2]==w.nests[2],'the ground was read '..#reads..' times')
+  open_ground.leaves=ground
+  for _,entry in ipairs(w.s.nests) do entry.ground=nil end
+  for _,row in ipairs{{'easy','scouts-and-attacks'},{'medium','off'}} do
+    equal(planner.scout_nursery(1e7,budget.rules{difficulty=row[1],exploring=row[2],economy=w.options.economy}),nil,row[1]..' '..row[2])
+  end
+  -- The clutch of scouts, then the proposal: one trip on the map, held like a trail.
+  local function offered(nest,tick)
+    for _,v in ipairs(intel.propose(w.s,nest,tick,w.rules)) do if v.kind=='roam' then return v end end
+  end
+  assert(not offered(w.nests[1],late),'a nest without a scout sends one')
+  w.account.recon_credits=4
+  w.step(late,nursery())
+  w.step(late+60,w.nests[2])
+  w.step(late+660,nursery(late+660))
+  assert(#brood.scouts(w.nests[1])==2 and #brood.scouts(w.nests[2])==2,'the scouts did not hatch')
+  local v=offered(w.nests[1],late+660)
+  assert(v and v.turn==0 and v.tiles==192 and v.pursuit=='roam','no scout roams')
+  assert(not offered(w.nests[2],late+660),'another base sends a scout out of its turn')
+  w.s.missions={[1]={base=2,spec={kind='roam',id='x',pursuit='roam'}}}
+  assert(not offered(w.nests[1],late+660),'two scouts roam at once')
+  w.s.missions={}
+  intel.trail_unlaunched(w.s,v,late+660)
+  assert(not offered(w.nests[1],late+660+1799) and offered(w.nests[1],late+660+1800),'a trip that did not leave is not held')
+  -- It leaves through the planner, though no nest of the window has it.
+  book(1).roams=3
+  w.s.offer=2
+  local sent
+  local launch,others=missions.launch,intel.propose
+  intel.propose=function(s,nest,tick,rules,memo)
+    local list={}
+    for _,spec in ipairs(others(s,nest,tick,rules,memo)) do if spec.kind=='roam' then list[#list+1]=spec end end
+    return list
+  end
+  missions.launch=function(_,spec) sent=spec return 'party',1 end
+  for i=4,9 do
+    w.nests[i]=w.f.entity('unit-spawner','biter-spawner',(i-1)*100,0,w.f.enemy)
+    combat.on_spawned{spawner=w.nests[i]}
+  end
+  w.s.offer=5
+  w.account.income_tick,w.account.recon_credits,w.account.grace_until=late+3000,4,0
+  planner.launch(budget.offer(w.account,w.rules,late+3000,0,false,0),late+3000)
+  assert(sent and sent.kind=='roam' and sent.turn==3 and sent.nest==w.nests[1],'the planner sent no scout to roam')
+  missions.launch,intel.propose=launch,others
+end
+print('PASS scouts roam from one base after another where no smoke reaches a nest')
+
+-- When the scouts have another nest to roam from, the idle ones of the nests before go, so
+-- that never more than six live beside the new clutch. Where smoke reaches a nest, where the
+-- scout is out with a party, or where the clutch is not paid, they stay.
+do
+  local function living() return brood.status(nil,nil,0,true).scouts end
+  for _,case in ipairs{'roam','smoke','party'} do
+    local w=world('nightmare',true,20)
+    local tick,most=60,0
+    if case=='smoke' then w.account.scent={{id=w.nests[1].unit_number,value=5,tick=0}} end
+    for round=1,3 do
+      for i=1,20 do
+        w.account.recon_credits=8
+        if case=='smoke' then w.account.scent[1].tick=tick end
+        w.step(tick,w.nests[i])
+        w.step(tick+600,w.nests[i])
+        if case=='party' then
+          for _,u in ipairs(brood.scouts(w.nests[i])) do u.commandable.parent_group={} end
+        end
+        most=math.max(most,living())
+        if case=='roam' and (round>1 or i>4) then assert(living()>=6,'more scouts went than had to: '..living()) end
+        tick=tick+1200
+      end
+      if case~='roam' then break end
+    end
+    if case=='roam' then assert(most<=8,'the scouts of old nests stay: '..most)
+    else assert(most>=40,case..': scouts with work went: '..most) end
+  end
+  local w=world('nightmare',true,4)
+  for i=1,3 do
+    w.account.recon_credits=8
+    w.step(60+1200*i,w.nests[i])
+    w.step(660+1200*i,w.nests[i])
+  end
+  local before=living()
+  w.account.recon_credits=0
+  w.step(6000,w.nests[4])
+  equal(living(),before,'the scouts that live after a clutch nobody could pay')
+end
+print('PASS scouts of the nests they roamed from before leave the stock')
+
 intel.propose=function(_,n)
   return {{source='intel',nest=n,kind='scout',position={x=64,y=0},id='scout:'..n.unit_number..':2:0',limit=1}}
 end
@@ -382,7 +515,7 @@ do
   w.step(1200)
   equal(#brood.scouts(nest),2,'the scene has no stocked scouts')
   local attacker=w.f.entity('character','character',6,0,w.f.player)
-  local id,count=combat.defend(combat.state(),{recruit_limit=12,reserve=true,front_limit=1},1260,nest,attacker,true)
+  local id,count=combat.defend(combat.state(),{recruit_limit=12,reserve=true,help={},front_limit=1},1260,nest,attacker,true)
   assert(id and count>0,'the defense did not launch')
   for _,u in ipairs(brood.scouts(nest)) do assert(not u.commandable.parent_group,'a defense recruited a scout') end
 end
@@ -445,7 +578,8 @@ do
 end
 print('PASS a walk home that ends short is walked again')
 
--- A home walk that fails after its two re-issues, or takes 3,600 ticks, gives the scout up.
+-- A home walk that fails after its two re-issues, or takes 3,600 ticks, gives the scout up: it
+-- leaves the stock and the map.
 do
   local w,nest,scout=released(700)
   local s=storage.fed_brood
@@ -467,8 +601,7 @@ do
   w.step(960)
   assert(not s.stock[scout.unit_number] and s.stock_size==1 and s.local_count[nest.unit_number]==1,
     'a scout that cannot get home stayed in the stock')
-  assert(scout.valid and scout.commandable.command.type==defines.command.stop and not scout.commandable.command.ticks_to_wait,
-    'the given-up scout did not keep a plain stop')
+  assert(not scout.valid,'the given-up scout stands on the map')
   assert(s.scout_jobs[nest.unit_number] and w.account.recon_credits==0,'no replacement clutch started')
 
   w,nest,scout=released(700)

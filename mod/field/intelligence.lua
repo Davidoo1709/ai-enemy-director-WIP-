@@ -29,7 +29,7 @@ local kept_vanished=32
 intel.trip_cards,intel.trip_defenses=trip_cards,trip_defenses
 -- Dated notebook lists keep their newest records within these limits.
 local dated={{'defenses',book_defenses},{'visits',12},{'radars',8},{'overdue_scouts',4},
-  {'weak_points',8},{'lost_routes',8}}
+  {'weak_points',8},{'line_ends',trail.kept_ends},{'lost_routes',8}}
 local kept={}
 for _,list in ipairs(dated) do kept[list[1]]=list[2] end
 local directions = {{x=1,y=0},{x=0,y=1},{x=-1,y=0},{x=0,y=-1}}
@@ -454,6 +454,52 @@ function intel.impact(s,n,target,tick)
   registry.witness(s,n.unit_number,tick)
 end
 
+-- A building shot at the nest from beyond its sight (a hit at a nest from nearer by is an
+-- alarm): the base learns where the shot came from, as a card of the first purpose that its
+-- next wave takes in the usual order. The gun itself is all the risk the nest knows of, so
+-- the card is marked (shelled) and never an outpost, which would go before every sector.
+-- * A base holds one such card, however many guns fire and however often one is set down
+--   again: the factory stays in the book, and guns that fire in turns do not turn a wave
+--   round on its way. The same gun renews its card, where it stands now, once in 600 ticks.
+--   Another gun takes its place when that card is gone.
+-- * It goes when a unit saw nothing at its spot, as every card, and 3,600 ticks after the last
+--   shot (intel.forget_shooters). A relay does not carry it: the base that is shot at answers.
+-- base.shelled={id=,tick=} names the gun and its last noted shot.
+local shelled_ticks,shelled_rank,shelled_life=600,5,3600
+local shooters={['artillery-wagon']=true}
+for _,kind in ipairs(weapons.turrets) do shooters[kind]=true end
+
+local function shooter_card(base)
+  local card=get(base.book.cards,base.shelled.id)
+  return card and card.shelled and card
+end
+
+function intel.shelled(s,event)
+  local n,gun,tick=event.entity,event.cause,event.tick
+  if not (gun and gun.valid and shooters[gun.type] and gun.unit_number and live(n) and contacts.hostile(n,gun))
+    or contacts.at_nest(n,gun) or not registry.remember(s,n,tick) then return end
+  local book,base=bases.book(s,n)
+  if not book then return end
+  local last=base.shelled
+  if last and (tick-last.tick<shelled_ticks or last.id~=gun.unit_number and shooter_card(base)) then return end
+  base.shelled={id=gun.unit_number,tick=tick}
+  file_card(book,{id=gun.unit_number,name=gun.name,kind=gun.type,impact=true,position=point(gun.position),health=gun.health,
+    max_health=gun.max_health,force_index=gun.force.index,purpose_rank=shelled_rank,purpose='fire on a nest',risk=1,
+    shelled=true,seen=tick,delivered=tick,origin=n.unit_number,hops=0,trail={n.unit_number}},base.anchor,tick)
+  registry.witness(s,n.unit_number,tick)
+end
+
+-- The guns that shot at no nest for 3,600 ticks leave the books.
+function intel.forget_shooters(s,tick)
+  for _,base in pairs(s.bases or {}) do
+    if base.shelled and tick-base.shelled.tick>=shelled_life then
+      local card=shooter_card(base)
+      if card then intel.drop_cards(base.book.cards,{[card.id]=card.seen}) end
+      base.shelled=nil
+    end
+  end
+end
+
 local function migrate_hits(entry,book,anchor,n,tick)
   local old=entry.contacts
   if not old then return end
@@ -571,7 +617,7 @@ function intel.record_loss(s,op,tick)
   table.insert(book.lost_routes,1,{heading=heading,sector=contacts.sector(goal),seen=tick,escorted=escorted or nil})
   if #book.lost_routes>kept.lost_routes then table.remove(book.lost_routes) end
   funnel.count("lost_routes",1,v.kind)
-  if not alive and (v.kind=='scout' or v.kind=='trail') then
+  if not alive and (v.kind=='scout' or v.kind=='trail' or v.kind=='roam') then
     book.overdue_scouts=book.overdue_scouts or {}
     record(book.overdue_scouts,{id=key(goal),seen=tick},kept.overdue_scouts)
   end
@@ -627,19 +673,18 @@ end
 -- base, between the closest pair of living members, under the same identity
 -- whichever member proposes it. A report tied to a gap of the book carries a
 -- copy of the gap as it stands (ruling R6).
-local function relay(s,base,book,tick,memo)
+local function relay(s,base,book,tick,rules)
   local reports={}
-  for _,card in ipairs(book.cards) do if tick-card.seen<=report_ticks and card.hops<2 then reports[#reports+1]=card end end
-  if #reports==0 then return end
-  local links=memo and memo.links[base.id]
-  if not links then
-    links=bases.links(s,base,144)
-    if memo then memo.links[base.id]=links end
+  for _,card in ipairs(book.cards) do if tick-card.seen<=report_ticks and card.hops<2 and not card.shelled then reports[#reports+1]=card end end
+  if #reports==0 then
+    base.links=nil
+    return
   end
+  local links=bases.links(s,base,rules.relay_radius,tick)
   for _,report in ipairs(reports) do
     for _,link in ipairs(links) do
       local to=link.to
-      local pursuit="relay:"..link.base.id..":"..report.id..":"..report.seen
+      local pursuit="relay:"..link.base..":"..report.id..":"..report.seen
       if live(to) and not visited(report,to.unit_number) and not pursued(s,base,pursuit) then
         local destination=bases.book(s,to)
         local copy=get(destination.cards,report.id)
@@ -663,7 +708,7 @@ end
 -- for every eligibility check. A draft memo, made for one draft and one rules
 -- table, keeps each nest's proposals, its spare check and each base's links
 -- for that draft. Nothing a proposal reads changes within one draft.
-function intel.draft_memo() return {proposals={},spare={},links={}} end
+function intel.draft_memo() return {proposals={},spare={}} end
 
 local function spare_in(spare,n,rules)
   local id=n.unit_number
@@ -727,6 +772,19 @@ function intel.trail_unlaunched(s,v,tick)
   if entry and entry.nest==v.nest then entry.trail_held_until=tick+budget.income_period end
 end
 
+-- A scout roams from the nest the budget chose (budget.roam_nursery), one on the whole map at a
+-- time. The trip carries the turn of its base: the direction of the compass it is due for.
+local function roam(s,n,book,tick,rules)
+  local director=storage and storage.fed_director
+  if not (rules.roam and director) or budget.roam_nursery(director,s,tick,rules)~=n or not brood.take_scout(n) then return end
+  for _,trip in pairs(s.missions or {}) do if trip.spec.kind=='roam' then return end end
+  local entry=s.nests[s.index[n.unit_number]]
+  if entry.trail_held_until and tick<entry.trail_held_until then return end
+  local v=spec(n,'roam',n.position,'turn:'..(book.roams or 0))
+  v.turn,v.tiles,v.pursuit=book.roams or 0,rules.roam.tiles,'roam'
+  return v
+end
+
 -- Every member offers what its base knows from the same origin and under the
 -- same identity, so a draft holds each base mission once. A goal the base
 -- already pursues is not offered again.
@@ -771,7 +829,7 @@ function intel.propose(s,n,tick,rules,memo)
       end
     end
   end
-  local runner=rules.reserve and relay(s,base,book,tick,memo)
+  local runner=rules.reserve and relay(s,base,book,tick,rules)
   if runner then result[#result+1]=runner end
   local prediction=learn and rules.alternate_route and survey.prediction(book,tick)
   local ore=prediction and shared('scout',prediction.position,'ore:'..prediction.pole)
@@ -801,6 +859,8 @@ function intel.propose(s,n,tick,rules,memo)
     end
     result[#result+1]=v
   end
+  local roaming=roam(s,n,book,tick,rules)
+  if roaming then result[#result+1]=roaming end
   if memo then memo.proposals[n.unit_number]=result end
   return result
 end
@@ -872,6 +932,7 @@ function intel.begin(s,op,tick)
   -- leaves carries it.
   if start.outcome and book then intel.file_sightings(s,op.nest,{},seen,tick) end
   if first and not start.outcome then first.escorted,second.escorted=true,true end
+  if op.spec.kind=='roam' and book and not start.outcome then book.roams=start.next_turn or op.spec.turn+1 end
   return start
 end
 
@@ -934,6 +995,7 @@ local function deliver_field(s,op,book,cards,from,tick,learn,held)
   for _,card in ipairs(cards) do deaths.look(book,contacts.sector(card.position),card.seen) end
   for _,row in ipairs(notes.gone or {}) do intel.mark_gone(book,row.id,row.mark,row.tick) end
   trail.close_gaps(book)
+  trail.close_ends(book)
   if notes.breaches then intel.file_breaches(book,notes.breaches) end
   intel.close_breaches(book,notes)
   trail.open_traps(book)
@@ -959,6 +1021,7 @@ function intel.file_sightings(s,nest,cards,defenses,tick)
   local book,base=bases.book(s,nest)
   deliver_sightings(s,nest,book,cards,defenses,base.anchor,tick,learning(),'wave')
   trail.close_gaps(book)
+  trail.close_ends(book)
 end
 
 local function deliver_home(s,book,anchor,notes,op,tick,learn)
@@ -985,6 +1048,11 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
       end
     end
   end
+  -- The ends of lines go in before the sightings too.
+  if notes.line_ends then
+    book.line_ends=book.line_ends or {}
+    for i=#notes.line_ends,1,-1 do record(book.line_ends,notes.line_ends[i],kept.line_ends) end
+  end
   for _,card in ipairs(notes.cards) do
     local w=card.weak_point and trail.find_weak_point(book.weak_points or {},card.weak_point)
     if w and filed[w] then held[card.id]=true end
@@ -1002,7 +1070,10 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
       if trail.meets_water(route,anchor,card.position) then bases.note_water(book,contacts.sector(card.position),water.seen) end
     end
   end
-  if route then reason=string.format("Trail of %d legs ended (%s). %s",#route.legs,route.ended,reason) end
+  if route then
+    trail.file_stops(book,notes)
+    reason=string.format("Trail of %d legs ended (%s). %s",#route.legs,route.ended,reason)
+  end
   return {outcome="success",reason=reason}
 end
 
@@ -1123,7 +1194,7 @@ local function follow_trail(s,op,unit,tick,arrived,rules)
     if defenses.blind then return trail.return_home(s,op,unit,'blind') end
     local worth=worthwhile(news(book,cards,tick),defenses,t.turrets)
     if #worth>0 then
-      if trail.halfway(t,arrived) or no_decoy(worth,seen) then return trail.return_home(s,op,unit,'objective') end
+      if trail.halfway(t,arrived,unit.position) or no_decoy(worth,seen) then return trail.return_home(s,op,unit,'objective') end
       if not t.passed_decoy then
         t.passed_decoy=true
         funnel.count('trail_end_lure_continue',1,op.spec.kind)

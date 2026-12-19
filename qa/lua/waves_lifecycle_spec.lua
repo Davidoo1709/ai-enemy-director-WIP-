@@ -154,7 +154,7 @@ print('PASS success advances, fail and deleted re-issue twice after 60 ticks, th
 -- in the same call: the next step, a renewed hold, a re-issue wait, the way
 -- home or destroy().
 do
-  local phases={'adopted','gathering','staging','holding','dispatched','breach','home'}
+  local phases={'adopted','gathering','defending','staging','holding','dispatched','breach','home'}
   local id=100
   -- Another wave counts as on its way to the one that holds.
   local coming=order.coming
@@ -169,7 +169,8 @@ do
         wave.phase=phase
         wave.hold_deadline=phase=='holding' and 5000 or nil
         local stop={type='stop',ticks=600,distraction='by_enemy'}
-        wave.gathers=phase=='gathering' and 0 or nil
+        wave.gathers=(phase=='gathering' or phase=='defending') and 0 or nil
+        wave.defense=phase=='defending' and {base=1,sector='nauvis/0,0',from=0,post=at(0)} or nil
         wave.steps=phase=='holding' and {stop,walk(-60)} or phase=='gathering' and {stop} or {walk(-60),walk(-120)}
         wave.step=variant=='last' and #wave.steps or 1
         if variant=='due' then wave.release_due='bound' end
@@ -675,6 +676,222 @@ do
   end
 end
 print('PASS switching the map off, reference mode or peaceful mode dissolves every wave in that tick')
+
+-- A wave that gathers at home answers a fight at a nest near it (update 0.33, topic E): it
+-- attacks around the fight, walks back and waits on, and its wait runs on meanwhile.
+do
+  local engagements=require('field.engagements')
+  local breach=require('field.breach')
+  local cycle=require('campaign.wave_cycle')
+  local deaths=require('campaign.death_memory')
+  local wave_log=require('campaign.wave_log')
+  local combat=storage.fed_combat
+  local base=combat.bases[1]
+  local rules={difficulty='medium'}
+  -- The waves are sent along the pollution, which rises to the east.
+  local clean=surface.get_pollution
+  surface.get_pollution=function(p) return 1000+p.x end
+  local function fight(at_x,last) combat.fights={[1]={from=last-120,last=last,at=at(at_x),sector='nauvis/1,0'}} return combat.fights[1] end
+  -- A wave of the units that waits at its base since the tick.
+  local function waiting(id,since,units,base_id)
+    local g=group(id,units or {unit(),unit(),unit(),unit()})
+    local wave=waves.register(g,base_id or 1,since)
+    wave.phase,wave.gathers='gathering',since
+    wave.steps={{type='stop',ticks=600,distraction='by_enemy'}}
+    waves.advance(wave,since)
+    return wave,g
+  end
+  local function quiet(tick) combat.fights=nil game.tick=tick end
+
+  fresh()
+  storage.fed_wave_log=nil
+  local wave,g=waiting(100,0)
+  game.tick=1000
+  assert(waves.defend_home(base,{base},fight(40,1000),0,1000)==wave and wave.phase=='defending')
+  local c=g.command
+  assert(c.type==defines.command.attack_area and c.destination.x==40 and c.radius==24 and c.distraction==defines.distraction.by_enemy,
+    'the wave does not attack around the fight')
+  assert(not waves.defend_home(base,{base},combat.fights[1],0,1060),'a wave that defends was called again')
+  -- The engine ends an attack on an area after one round.
+  fight(45,1200)
+  complete(g,'success',1210)
+  assert(g.command.type==defines.command.attack_area and g.command.destination.x==45,'the wave did not go on where the fight is')
+  -- The fight is over: 600 ticks without a hit and the wave in no fight of its own.
+  waves.decide(1800,rules)
+  assert(wave.defense.base==1,'the wave left before the fight was over')
+  waves.hit{cause=g.list[1],entity={valid=true,type='car',name='car'},final_damage_amount=1,final_health=9,tick=1780}
+  wave.fought=1860
+  waves.decide(1860,rules)
+  assert(wave.defense.base==1,'the wave turned its back on an attacker')
+  wave.fought=1981
+  waves.decide(1981,rules)
+  c=g.command
+  assert(wave.phase=='defending' and not wave.defense.base and c.type==defines.command.go_to_location and c.destination.x==0
+    and c.distraction==defines.distraction.by_damage,'the wave did not walk back to its place')
+  complete(g,'success',2300)
+  assert(wave.phase=='gathering' and g.command.type==defines.command.stop and g.command.ticks_to_wait==600 and wave.gathers==0,
+    'the wave does not wait on, or its wait began anew')
+  -- 1,800 ticks after its call it may be called again.
+  assert(not waves.defend_home(base,{base},fight(40,2790),0,2799) and waves.defend_home(base,{base},fight(40,2790),0,2800)==wave)
+  -- Its time at the fight is 1,800 ticks, and as long again while that goes on and the wave
+  -- would only wait at home.
+  fight(40,4599)
+  wave.fought=4599
+  waves.decide(4599,rules)
+  assert(wave.defense.base==1)
+  waves.decide(4600,rules)
+  assert(wave.defense.base==1 and wave.defense.from==4600,'the wave walks home from a fight that goes on')
+  quiet(4601)
+  waves.decide(4601,rules)
+  assert(not wave.defense.base,'the wave stays without a fight')
+  -- One that lost half of what it came with goes: its nest is a killing ground.
+  for _,lost in ipairs{1,2} do
+    local d,slots=wave.defense,wave.slots
+    d.base,d.from,d.slots=1,2800,slots
+    wave.slots=slots-lost
+    fight(40,4600)
+    waves.decide(4600,rules)
+    assert((d.base==1)==(2*wave.slots>slots),'a wave of '..slots..' that lost '..lost..' at the fight: '..tostring(d.base))
+    wave.slots=slots
+  end
+  quiet(4601)
+  wave.defense.base=nil
+  -- The support report shows both calls once the wave is sent.
+  quiet(10800)
+  complete(g,'success',4900)
+  game.tick=10800
+  waves.decide(10800,rules)
+  assert(wave.phase=='dispatched','the wave that waited long enough was not sent: '..wave.phase)
+  local events=storage.fed_wave_log[1].events
+  assert(#events==2 and events[1].what=='defend' and events[1].tick==1000 and events[1].at.x==40 and events[1].n==4
+    and events[2].tick==2800 and wave.early==nil,'the report does not show the calls')
+
+  -- Whoever pokes the nest for ever holds the wave back by 1,800 ticks at most.
+  for _,walks in ipairs{30,400} do
+    fresh()
+    local held,hg=waiting(101,0)
+    local given,left=0,nil
+    for tick=60,16000,60 do
+      game.tick=tick
+      fight(40,tick)
+      if waves.defend_home(base,{base},combat.fights[1],0,tick) then given=given+1 end
+      local order=hg.command
+      if order and order.type~=defines.command.stop and tick%walks<60 then complete(hg,'success',tick) end
+      waves.decide(tick,rules)
+      if held.phase~='gathering' and held.phase~='defending' then left=tick break end
+    end
+    assert(given>=1 and left and left<=10800+1800+60,'a wave called '..given..' times left at '..tostring(left))
+  end
+
+  -- A wave whose wait is over, or with its mass, goes from the fight, not back first.
+  fresh()
+  wave,g=waiting(102,0)
+  waves.defend_home(base,{base},fight(40,10700),0,10700)
+  quiet(10860)
+  waves.decide(10860,rules)
+  assert(wave.phase=='dispatched','the wave walked back although its wait was over')
+  fresh()
+  wave,g=waiting(102,0)
+  waves.defend_home(base,{base},fight(40,10000),0,10000)
+  quiet(10620)
+  waves.decide(10620,rules)
+  assert(wave.phase=='defending' and g.command.type==defines.command.go_to_location)
+  waves.decide(10800,rules)
+  assert(wave.phase=='dispatched','the wave went back to its place although its wait was over')
+
+  -- A fight it cannot get to, and then not back either: it waits on where it stands.
+  fresh()
+  wave,g=waiting(103,0)
+  waves.defend_home(base,{base},fight(40,1000),0,1000)
+  for i=1,3 do
+    complete(g,'fail',1000+100*i)
+    if i<3 then complete(g,'success',1060+100*i) end
+  end
+  assert(wave.phase=='defending' and not wave.defense.base and g.command.type==defines.command.go_to_location,
+    'a wave that cannot get to the fight did not turn back')
+  for i=1,3 do
+    complete(g,'fail',1400+100*i)
+    if i<3 then complete(g,'success',1460+100*i) end
+  end
+  assert(wave.phase=='gathering' and g.command.type==defines.command.stop and waves.state().records[103],'the wave was lost on its way back')
+
+  -- Which waves come: only those that gather, at the bases given, the one that is there
+  -- first, in time, not on call for something else, and not where half of it would have died.
+  fresh()
+  combat.bases[2]={id=2,anchor={x=90,y=0},members={},book={cards={},defenses={},visits={},radars={}}}
+  local both={base,combat.bases[2]}
+  for i,phase in ipairs{'adopted','staging','holding','dispatched','breach','home'} do
+    local other=waiting(200+i,0)
+    other.phase=phase
+  end
+  local f=fight(40,1000)
+  assert(not waves.defend_home(base,both,f,0,1000),'a wave that does not gather left its order')
+  local far,fg=waiting(210,0,nil,2)
+  rawset(fg,'position',at(131))
+  assert(not waves.defend_home(base,both,f,0,1000),'a wave came that is there after half its time')
+  rawset(fg,'position',at(129))
+  assert(not waves.defend_home(base,{base},f,0,1000),'a wave of a base out of the radius came')
+  assert(not waves.defend_home(base,both,f,2,1000),'a wave of four went where two had died')
+  far.release_due='bound'
+  assert(not waves.defend_home(base,both,f,0,1000),'a wave that is to be released came')
+  far.release_due=nil
+  local near,ng=waiting(211,0)
+  rawset(ng,'position',at(10))
+  assert(waves.defend_home(base,both,f,1,1000)==near and waves.defend_home(base,both,f,1,1000)==far,'not the wave that is there first')
+  combat.bases[2]=nil
+
+  -- A breach call takes a wave out of the fight; a hit of a wave that defends starts no pause.
+  local entry={id=1,position=at(-60),dead=1}
+  assert(breach.callable(near,entry,1000),'a wave that defends misses a breach call')
+  local hunter=near.group.members[1]
+  storage.fed_brood={stock={[hunter.unit_number]={origin=1}}}
+  local wall={valid=true,type='radar',unit_number=9999,force={name='player'}}
+  enemy.get_friend,enemy.get_cease_fire=function() return false end,function() return false end
+  game.forces.neutral={}
+  assert(not cycle.strikes(hunter,wall),'a wave that defends a nest starts the pause')
+  near.phase='dispatched'
+  assert(cycle.strikes(hunter,wall),'a wave that attacks starts no pause any more')
+  near.phase='defending'
+  storage.fed_brood=nil
+
+  -- What it loses counts for the sector of the fight, and says nothing about its mix.
+  local composition=require('campaign.composition')
+  local record,trials=composition.record,0
+  composition.record=function() trials=trials+1 end
+  near.mix,near.mix_front='nests','nauvis/9,9'
+  for _,u in ipairs(ng.list) do
+    u.commandable.parent_group=ng
+    u.position=at(300)
+    waves.entity_died{entity=u,tick=1010}
+    u.valid=false
+  end
+  rawset(ng,'list',{})
+  waves.poll(1020,{})
+  assert(not waves.state().records[211] and deaths.count(combat,1,'nauvis/1,0',1020)==4,'the dead of the wave were not filed at the fight')
+  assert(trials==0,'a wave that died at home proved its composition wrong')
+  composition.record=record
+  combat.bases[1].book.deaths=nil
+
+  -- It comes back while another waits: they merge, and the report knows both calls.
+  fresh()
+  storage.fed_wave_log=nil
+  wave,g=waiting(104,0)
+  waves.defend_home(base,{base},fight(40,1000),0,1000)
+  local more,mg=waiting(105,500,{unit(),unit(),unit(),unit(),unit()})
+  mg.add_member=function(u)
+    for i,e in ipairs(g.list) do if e==u then table.remove(g.list,i) break end end
+    u.commandable.parent_group=mg
+    mg.list[#mg.list+1]=u
+  end
+  wave_log.event(more,'defend',at(7),5,900)
+  quiet(1700)
+  waves.decide(1700,rules)
+  complete(g,'success',1900)
+  assert(not waves.state().records[104] and more.slots==9 and more.phase=='gathering' and more.gathers==0,'the waves did not merge')
+  assert(#more.early==2 and more.early[1].tick==900 and more.early[2].tick==1000,'the merged wave forgot a call')
+  combat.fights,surface.get_pollution=nil,clean
+end
+print('PASS a wave at home answers a fight, waits on and is sent in its time')
 
 -- Decisions due: a holding wave goes at its hold deadline, also when another is still on
 -- its way to it.

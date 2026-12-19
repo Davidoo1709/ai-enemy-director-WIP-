@@ -7,6 +7,10 @@ For each seed the base game alone makes the map and saves it. Every arm starts f
 so no arm can have other nests, defences or terrain. A run that is already in the output folder is
 not played again, so a stopped call can be started once more. A run of other inputs stops the call.
 
+The published figures are of the default difficulty (medium). --difficulty plays the arms with the mod on another
+one, and --quiet plays the war of a clean factory: a thin haze at the nests, no attack group of the engine, and a
+bank of 180 credits at the start. Runs of another difficulty or of the quiet war need an output folder of their own.
+
 The arm `model` is the mod with its real host and model on Windows, one host for each game as a player has it. It
 runs only in WSL and needs --host, --runtime, --weights and --dotnet. Its JSON also tells what the model was asked
 and how long it took, and the log of its host lies beside it.
@@ -36,6 +40,9 @@ SCENE = ROOT / 'qa/scenarios/war-map'
 MOD = 'war-map'
 ENGINES = {engine.ARCHIVE_SHA256: engine.VERSION for engine in (engine20, engine21)}
 TICKS = 60000
+DIFFICULTIES = ('easy', 'medium', 'hard', 'nightmare')
+# The quiet war starts with the bank of the default economy full.
+FULL_BANK = {'fed-wave-start': 180}
 
 # director: the mod is installed. settings: what differs from its defaults.
 # speed: the game speed, with 1000 as fast as the machine can.
@@ -91,13 +98,20 @@ class Places:
             self.change.notify_all()
 
 
-def install(mods, series, ticks, speed, package=None, settings=None, version=None):
+def play_settings(arm, difficulty, quiet):
+    """What an arm's settings differ in from the mod's defaults. The base game alone has none."""
+    if not arm.director:
+        return arm.settings
+    return arm.settings | ({} if difficulty == 'medium' else {'fed-difficulty': difficulty}) | (FULL_BANK if quiet else {})
+
+
+def install(mods, series, ticks, speed, package=None, settings=None, version=None, quiet=False):
     """The scene as a mod, and the Director only where a package is given. Nothing else but the base game loads."""
     scene = mods / f'{MOD}_1.0.0'
     shutil.copytree(SCENE, scene, ignore=shutil.ignore_patterns('run.json'))
     write_json(scene / 'info.json', dict(name=MOD, version='1.0.0', title='War map', author='QA',
         factorio_version=series, dependencies=['base', '? ' + PRODUCT]))
-    (scene / 'config.lua').write_text(f'return {{ticks={ticks},speed={speed}}}\n')
+    (scene / 'config.lua').write_text(f"return {{ticks={ticks},speed={speed}{',quiet=true' if quiet else ''}}}\n")
     names = {'base': True, MOD: True, 'space-age': False, 'quality': False, 'elevated-rails': False, 'recycler': False}
     if package:
         shutil.copyfile(package, mods / package.name)
@@ -133,8 +147,9 @@ def play(engine, work, save, arm, inputs, package, timeout, host=None):
     # On 2.0 a server takes the answers through its console.
     link = ModelLink(host.command, series == '2.0', work / 'host.log') if arm.model else None
     with link or nullcontext():
-        settings, arguments = (arm.settings | link.settings, link.arguments) if link else (arm.settings, [])
-        install(mods, series, inputs['ticks'], arm.speed, package if arm.director else None, settings, inputs['engine'])
+        settings, arguments = (inputs['settings'] | link.settings, link.arguments) if link else (inputs['settings'], [])
+        install(mods, series, inputs['ticks'], arm.speed, package if arm.director else None, settings, inputs['engine'],
+                inputs.get('quiet', False))
         began = time.monotonic()
         native_server([*command, *arguments], start, server, work / 'run.log', 'WAR-RUN-FINISHED ', seconds=timeout)
         seconds = round(time.monotonic() - began, 1)
@@ -146,13 +161,13 @@ def play(engine, work, save, arm, inputs, package, timeout, host=None):
     return dict(**inputs, wall_seconds=seconds, start_world_sha256=world_digest(save), **asked, run=record)
 
 
-def play_seed(engine, scratch, output, seed, names, places, inputs, package, timeout, host=None):
+def play_seed(engine, scratch, output, seed, names, places, inputs, package, timeout, host=None, difficulty='medium'):
     """Every arm of one seed that the output folder does not hold yet."""
     played, save = [], None
     for name in names:
         arm = ARMS[name]
         wanted = dict(**inputs, arm=name, seed=seed, mod_sha256=digest(package) if arm.director else None,
-                      settings=arm.settings)
+                      settings=play_settings(arm, difficulty, inputs.get('quiet', False)))
         if arm.model:
             wanted['model'] = dict(host.digests, speed=arm.speed)
         target = output / f"{inputs['engine']}-{name}-{seed:04d}.json"
@@ -208,6 +223,8 @@ def main():
     parser.add_argument('--arm', action='append', choices=ARMS, required=True)
     parser.add_argument('--seeds', type=numbers, required=True, help='One number or a range such as 1-12')
     parser.add_argument('--ticks', type=int, default=TICKS)
+    parser.add_argument('--difficulty', choices=DIFFICULTIES, default='medium', help='Of the arms with the mod')
+    parser.add_argument('--quiet', action='store_true', help='The war of a clean factory, with a full bank')
     parser.add_argument('--jobs', type=int, default=3, help='Games side by side')
     parser.add_argument('--quiet-file', type=Path, help='While this path exists, only one game runs')
     parser.add_argument('--timeout', type=int, default=3600, help='Seconds for one run')
@@ -227,6 +244,8 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     inputs = dict(engine=ENGINES[archive], engine_sha256=archive, scene_sha256=folder_digest(SCENE, '*.lua'), ticks=args.ticks)
+    if args.quiet:
+        inputs['quiet'] = True
     host = windows_host(args.dotnet, args.host, args.runtime, args.weights, args.device) if modelled else None
     failures = 0
     with tempfile.TemporaryDirectory(prefix='fed-war-') as temp:
@@ -240,7 +259,7 @@ def main():
         places = Places(args.jobs, args.quiet_file)
         with ThreadPoolExecutor(args.jobs) as pool:
             jobs = {pool.submit(play_seed, scratch / 'factorio', scratch, output, seed, args.arm, places, inputs, package,
-                                args.timeout, host): seed for seed in args.seeds}
+                                args.timeout, host, args.difficulty): seed for seed in args.seeds}
             for job in as_completed(jobs):
                 try:
                     job.result()

@@ -91,6 +91,14 @@ def course(runs, ticks, step=600):
             for at in range(0, ticks+1, step)]
 
 
+def edition(runs):
+    """The version of the mod that played these runs, without its last number: that one tells the edition for 2.0 from 2.1."""
+    versions = {'.'.join(run['mods']['factorio-enemy-director'].split('.')[:2]) for run in runs.values()}
+    if len(versions) != 1:
+        raise ValueError(f"The runs are of several versions of the mod: {', '.join(sorted(versions))}")
+    return versions.pop()
+
+
 def breakthrough(alone, base):
     """The run of the mod alone that destroyed the most inside the factory, as the figure draws it."""
     (engine, seed), run = max(alone.items(), key=lambda item: (item[1]['inside']['main']['value'], item[0]))
@@ -102,7 +110,7 @@ def breakthrough(alone, base):
              and max(abs(row[2]+.5), abs(row[3]+.5)) < half]
     group = next(g for g in run['groups'] if g['id'] == first)
     return dict(
-        engine=engine, seed=seed, runs=len(alone), half=half, ticks=run['ticks'], sides=run['places'][0]['kinds'],
+        engine=engine, mod=edition(alone), seed=seed, runs=len(alone), half=half, ticks=run['ticks'], sides=run['places'][0]['kinds'],
         sent=group['sent'], units=sum(group['kinds'].values()), hit=group['hit'], broken=min(entered.values()),
         entered=sorted(entered.values()), buildings=len(plain), last=max((row[0] for row in plain), default=None),
         by_class=run['inside']['main']['class'], value=run['inside']['main']['value'],
@@ -183,7 +191,7 @@ def collect(runs):
     for pair in (' -> '.join(pair) for pair in PAIRS):
         gains[pair] = report.get(f'all {pair}') or next(row for name, row in report.items() if name.endswith(f' {pair}'))
     return dict(
-        engines=engines, runs=len(chosen['base']), seeds=len({seed for _, seed in chosen['base']}), ticks=ticks,
+        engines=engines, mod=edition(chosen['alone'] | chosen['model']), runs=len(chosen['base']), seeds=len({seed for _, seed in chosen['base']}), ticks=ticks,
         arms={arm: {name: dict(value=total([of(run) for run in rows.values()]), between=spread(rows, of, total))
                     for name, (_, of, total) in SHOWN.items()} for arm, rows in chosen.items()},
         course={arm: course(rows, ticks) for arm, rows in chosen.items()},

@@ -184,11 +184,12 @@ end
 
 -- Second-chance eviction kept a use flag and a hand; its entries line up as
 -- never witnessed. The reconnaissance turn was kept per nest window; it is one for
--- the map now (operation_planner), so the windows' turns go.
+-- the map now (operation_planner), so the windows' turns go. The hits on a nest were
+-- counted per nest; a fight is one of its base now (engagements.on_damage).
 function registry.migrate(s)
   if not s then return end
   s.replace=nil
-  for _,e in ipairs(s.nests or {}) do e.used,e.recon_turn=nil,nil end
+  for _,e in ipairs(s.nests or {}) do e.used,e.recon_turn,e.damage_burst=nil,nil,nil end
   queues(s)
 end
 

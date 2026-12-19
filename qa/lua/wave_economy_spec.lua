@@ -22,6 +22,89 @@ do
   assert(s.peak_tick==65,"a destroyed facility must count even immediately after a scratch")
 end
 
+-- The settings are the base values and the difficulty scales them, as the table of the
+-- economy says: income, pollution income and bank, what the brood may hold (never above the
+-- limit of active animals), the least size of a clutch, how long it waits alone, whether a
+-- base starts its own cycle, and how many clutches strike together.
+do
+  local function of(level,economy)
+    local r=budget.rules{difficulty=level,economy=economy or {}}
+    return table.concat({r.income,r.pollution_income,r.credit_cap,r.loss_income,r.start_credits,r.active_limit,r.recruit_max,
+      r.brood_stock,r.brood_clutches,r.clutch_share,r.clutch_deposit,tostring(r.aimed),r.alone_ticks,tostring(r.own_cycle),r.joint_strikes},' ')
+  end
+  local function given(changes)
+    local e={}
+    for _,option in ipairs(require('campaign.wave_settings')) do e[option.key]=changes and changes[option.key] or option.default end
+    return e
+  end
+  assert(of('easy',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 false 36000 false 1',of('easy',given()))
+  assert(of('medium',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 false 36000 false 1',of('medium',given()))
+  assert(of('hard',given())=='3 18 270 8 12 180 60 144 12 0.75 1.25 true 3600 true 1',of('hard',given()))
+  assert(of('nightmare',given())=='8 36 360 8 12 180 60 180 16 1 1 true 1200 true 3',of('nightmare',given()))
+  local own={income=5,pollution_income=0,credit_cap=101,active_limit=40,max_fronts=2}
+  assert(of('medium',given(own))=='5 0 101 8 12 40 60 40 8 0.5 0.5 false 36000 false 1',of('medium',given(own)))
+  assert(of('hard',given(own))=='7 0 151 8 12 40 60 40 12 0.75 1.25 true 3600 true 1',of('hard',given(own)))
+  assert(of('nightmare',given(own))=='20 0 202 8 12 40 60 40 16 1 1 true 1200 true 2',of('nightmare',given(own)))
+  assert(budget.rules{difficulty='nightmare',economy=given{active_limit=300}}.brood_stock==300,'the limit of active animals does not raise the brood')
+  -- Scouts and a small clutch keep their places whatever the limit.
+  for _,level in ipairs{'medium','nightmare'} do
+    assert(budget.rules{difficulty=level,economy=given{active_limit=1}}.brood_stock==8,level..': a low limit leaves no place for a scout')
+    assert(budget.rules{difficulty=level,economy=given{active_limit=9}}.brood_stock==9)
+  end
+  -- Without attacks on a clean factory a clutch waits for a native group as on Medium.
+  for _,row in ipairs{{'hard',3600},{'nightmare',1200}} do
+    for setting,ticks in pairs{off=36000,scouts=36000,['scouts-and-attacks']=row[2]} do
+      assert(budget.rules{difficulty=row[1],exploring=setting}.alone_ticks==ticks,row[1]..' with '..setting..': the wait alone')
+    end
+  end
+  -- The setting of exploring is a ceiling over the difficulty.
+  local function explores(level,setting)
+    local r=budget.rules{difficulty=level,exploring=setting}
+    return (r.roam and r.roam.tiles..'/'..r.roam.after or '-')..' '..tostring(r.own_cycle)
+  end
+  for _,row in ipairs{{'easy','- false','- false','- false'},{'medium','- false','192/216000 false','192/216000 false'},
+    {'hard','- false','288/108000 false','288/108000 true'},{'nightmare','- false','384/54000 false','384/54000 true'}} do
+    for i,setting in ipairs{'off','scouts','scouts-and-attacks'} do
+      assert(explores(row[1],setting)==row[i+1],row[1]..' with '..setting..': '..explores(row[1],setting))
+    end
+  end
+  for level,radius in pairs{hard=144,nightmare=320} do
+    assert(budget.rules{difficulty=level}.relay_radius==radius,level..': a messenger walks another way')
+  end
+end
+print('PASS the difficulty scales the settings of the economy')
+
+-- A young colony has nothing of its difficulty yet, and all of it from evolution 0.2 on.
+for evolution,part in pairs{[0]=0,[.05]=.25,[.1]=.5,[.2]=1,[.9]=1} do
+  assert(math.abs(budget.grown(evolution)-part)<1e-9,'grown at '..evolution)
+end
+print('PASS a colony grows into its difficulty')
+
+-- The hits of a blow of several bases start a rest of a minute on Nightmare, those of
+-- other attacks one of 30. A blow counts for one pause, and for none once it is older than
+-- 18,000 ticks: what hits then is another attack.
+do
+  local function rests(age)
+    local r=budget.rules{difficulty='nightmare',dynamic_pauses=true,economy={}}
+    local bank=budget.new(0,r)
+    local lasts={}
+    for round=1,2 do
+      local from=100000*round
+      if age and round==1 then budget.blow(bank,from-age) end
+      budget.pressure(bank,from,r,3)
+      local tick=from
+      while budget.defense_only(bank,r,tick) do tick=tick+60 end
+      lasts[round]=tick-from
+    end
+    return table.concat(lasts,' ')
+  end
+  assert(rests(0)=='3780 1980','after a blow: '..rests(0))
+  assert(rests(18000)=='3780 1980','after a blow with a long way: '..rests(18000))
+  assert(rests(18001)=='1980 1980','after a blow that never hit: '..rests(18001))
+  assert(rests()=='1980 1980','after other attacks: '..rests())
+end
+print('PASS the colony rests longer after a blow of several bases')
+
 local enemy, pollute={},100
 storage={}
 game={forces={enemy=enemy}}
@@ -64,7 +147,7 @@ for tick=1815,72000,15 do
   advance(state,rules,tick,registry)
   assert(calls-previous<=8,'a game update scanned more than its local window')
 end
-assert(state.credits==180 and state.maturity==100,'72 full seven-animal nests cannot mature while holding reserves')
+assert(state.credits==360 and state.maturity==100,'72 full seven-animal nests cannot mature while holding reserves')
 
 -- The two populated sources belong to separate census batches. The third
 -- sample contains only empty sites, so any continued strength needs evidence.
@@ -114,14 +197,14 @@ for i=1,3 do
   assert(offer.recruit_limit==60 and budget.book(state,100+i,60,t,offer))
   assert(not budget.book(state,200+i,1,t,offer),'second front used same offer in same tick')
 end
-assert(state.spent==180 and state.credits==0 and budget.active_units(state)==180)
+assert(state.spent==180 and state.credits==180 and budget.active_units(state)==180)
 budget.release_missing(state,{[101]=60,[102]=60,[103]=59})
 assert(budget.active_units(state)==179,'lost animal still consumes a slot')
 budget.release_missing(state,{[101]=60,[102]=60})
 assert(budget.active_units(state)==120 and state.spent==180,'closing a front refunded or retained its animals')
 local lowered=assert(budget.offer(state,poor,74000,2,true),'an open recon slot no longer kept the offer')
 assert(lowered.front_gate=='all_fronts_committed','lowered map limits admitted an additional front')
-assert(state.credits<=20)
+assert(state.credits==30,'the lowered bank of Hard holds one and a half times 20')
 
 local constrained=budget.new(0,poor)
 local dry_rules=budget.rules{difficulty='medium',economy={start_credits=2,income=0,pollution_income=0,loss_income=0}}
@@ -148,7 +231,7 @@ do
     for t=15,18000,15 do budget.advance(s,rules,t,indexed) end
     return s.last_income
   end
-  assert(peak(1)==14 and peak(120)==14,'pollution disappeared when the census aligned with payday')
+  assert(peak(1)==44 and peak(120)==44,'pollution disappeared when the census aligned with payday')
 end
 
 -- A nest that went without its death event (a script's destroy(), the map editor)
@@ -192,7 +275,24 @@ for cycle=1,5 do
   if cycle==1 then maximum=loss.credits else assert(loss.credits<=maximum) end
   settled=loss.credits
 end
-assert(maximum==10 and settled==2,'revenge must be bounded and return to baseline')
+assert(maximum==12 and settled==8,'revenge must be bounded and return to baseline')
+
+-- Who clears the nests leaves a poorer colony, on Nightmare too: without spare units at
+-- living nests two thirds of the base income are gone after ten minutes, and the bank
+-- shrinks to its opening size.
+do
+  local cleared=budget.new(0,rules)
+  cleared.maturity,cleared.credits=100,360
+  assert(budget.cap(cleared,rules)==360)
+  local first
+  for period=1,20 do
+    advance(cleared,rules,period*1800,{nests={},index={}})
+    first=first or cleared.last_income
+  end
+  assert(first==23 and cleared.last_income==8,'the income of a cleared colony: '..first..', '..cleared.last_income)
+  assert(budget.cap(cleared,rules)==12 and cleared.credits==12,'a cleared colony keeps its bank')
+end
+print('PASS a colony without its nests grows poor')
 
 local legacy=budget.new(0)
 legacy.booked[7]=true;legacy.credits=4;legacy.spent=5
@@ -213,6 +313,8 @@ settings={global={},startup={['fed-role-units']={value='on'}}}
 data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
 dofile('mod/settings.lua')
 settings.global['fed-wave-start'].value=15
+-- The map's path penalty is not under test here.
+settings.global['fed-native-pathing'].value=false
 storage={}
 game.tick=0;game.connected_players={};game.is_multiplayer=function() return false end
 dofile('mod/control.lua')

@@ -5,9 +5,9 @@
 -- defense, reconnaissance, colony jobs and scout breeding, and never recruits idle
 -- units for an attack.
 --
--- * An attacker at a nest is met at once by every unit the nest can spare. Once it
---   hit twice and the nest has none to spare, the nearest nest that sees it too sends
---   its surplus.
+-- * An attacker at a nest is met at once by every unit the nest can spare, on Medium and
+--   above. The defense costs no credit. What other nests and the waves at home do about the
+--   attack is decided beside it (campaign.nest_help).
 -- * A draft has one place for reconnaissance, then building while room remains. A
 --   trail or an escort takes the reconnaissance place while one is available: short
 --   scouts never reach a distant factory. A probe takes turns with whichever of them
@@ -15,8 +15,8 @@
 --   a permanent easy target cannot hide every other opportunity. When none of them
 --   leaves, a nest breeds scouts while they are short.
 -- * What holds missions back: front pacing, the last front, which colony jobs leave to
---   the defense, the unit limit, the bank and its recon credits, the recon slots, and the
---   garrison of each nest.
+--   the defense on Hard and above until one runs, the unit limit, the bank and its recon
+--   credits, the recon slots, and the garrison of each nest.
 local contacts = require("field.contact_map")
 local recruitment = require("field.recruitment")
 local engagements = require("field.engagements")
@@ -58,42 +58,19 @@ local function slot_open(v,offer)
   return not offer.front_gate
 end
 
--- The nearest nest within 48 tiles that sees the alarm's attacker too and can spare
--- defenders above its garrison, with their number and the garrison.
-local function relief(s,alarm,rules)
-  local home=alarm.nest
-  local neighbors=home.surface.find_entities_filtered{position=home.position,radius=48,type="unit-spawner",force=home.force,limit=16}
-  local function distance(n)
-    return (n.position.x-home.position.x)^2+(n.position.y-home.position.y)^2
-  end
-  table.sort(neighbors,function(a,b)
-    local da,db=distance(a),distance(b)
-    return da<db or (da==db and a.unit_number<b.unit_number)
-  end)
-  for _,n in ipairs(neighbors) do
-    if n~=home and n.active and s.index[n.unit_number] and contacts.at_nest(n,alarm.attacker) then
-      local garrison=3+colonies.garrison(n)
-      local count=recruitment.capacity(n,math.min(6,rules.recruit_limit),garrison,alarm.attacker)
-      if count>0 then return n,count,garrison end
-    end
-  end
+-- Whether a colony job may take a front. The offer keeps the last one for the defense; while a
+-- nest is defended (every operation is a defense) it serves as that already, so whoever pokes
+-- nests does not stop the colonies from growing.
+local function building_open(s,offer)
+  return offer.building_open or not offer.front_gate and next(s.operations)~=nil
 end
 
 -- The defense against the alarm's attacker: the group's id and its size.
-local function defend(s,offer,tick)
-  local alarm=s.alarm
-  local nest=alarm.nest
-  local id,count=engagements.defend(s,offer,tick,nest,alarm.attacker,true)
-  if not id and alarm.burst.hits>=2 then
-    local donor,spare,garrison=relief(s,alarm,offer)
-    if donor then
-      nest=donor
-      offer.recruit_limit=spare
-      id,count=engagements.defend(s,offer,tick,nest,alarm.attacker,true,garrison)
-    end
-  end
+local function defend(s,defense,tick)
+  local nest,attacker=s.alarm.nest,s.alarm.attacker
+  local id,count=engagements.defend(s,defense,tick,nest,attacker,true)
   if not id then return end
-  session.assign(id,'defend:'..nest.unit_number..':'..alarm.attacker.unit_number,tick)
+  session.assign(id,'defend:'..nest.unit_number..':'..attacker.unit_number,tick)
   s.alarm=nil
   return id,count
 end
@@ -123,8 +100,14 @@ local function scent_origin(account,s,tick,sighting,rules)
   end
 end
 
--- Give a recent industry sighting and the next polluted nest one place each
--- in the normal four-nest window. The other places continue rotating, and an
+-- The nest from which scouts roam, where there is no polluted one.
+local function roam_origin(account,s,tick,rules)
+  local nest=budget.roam_nursery(account,s,tick,rules)
+  return nest and s.nests[s.index[nest.unit_number]]
+end
+
+-- Give a recent industry sighting and the next polluted nest, or the one scouts roam from,
+-- one place each in the normal four-nest window. The other places continue rotating, and an
 -- unvisited origin gives no negative evidence about an otherwise live promise.
 local function origins(s,tick,rules)
   local entries={}
@@ -132,8 +115,8 @@ local function origins(s,tick,rules)
   local sighting
   if not rules.front_gate then sighting=origin_reports.take(s,tick) end
   if sighting then entries[#entries+1]=sighting end
-  local scent=scent_origin(storage.fed_director,s,tick,sighting,rules)
-  if scent then entries[#entries+1]=scent end
+  local scent=scent_origin(storage.fed_director,s,tick,sighting,rules) or roam_origin(storage.fed_director,s,tick,rules)
+  if scent and scent~=sighting then entries[#entries+1]=scent end
   for _=1,math.min(4,#s.nests) do
     if #entries==4 then break end
     local e=s.nests[s.offer]
@@ -143,12 +126,8 @@ local function origins(s,tick,rules)
   return entries,sighting~=nil
 end
 
-local function scout_nursery(s,tick)
-  return budget.scout_nursery(storage.fed_director,s,tick)
-end
-
-function planner.scout_nursery(tick)
-  return scout_nursery(engagements.state(),tick)
+function planner.scout_nursery(tick,rules)
+  return budget.scout_nursery(storage.fed_director,engagements.state(),tick,rules)
 end
 
 -- The turn of a place of the drafts of a window, or of the whole map, from 1.
@@ -191,7 +170,7 @@ end
 -- has drafted before, and on a map of many nests the probes, which stand last, would
 -- never leave.
 local function draft(s,offer,tick)
-  local recon,trails,probes,building={},{},{},{}
+  local recon,trails,probes,roams,building={},{},{},{},{}
   local memo=intelligence.draft_memo()
   local review=review_window(s,tick)
   review.scans=review.scans+1
@@ -211,6 +190,7 @@ local function draft(s,offer,tick)
   -- Members of one base offer their base's missions under one identity.
   local offered_intel={}
   local checked_colonies={}
+  local fronts_open=building_open(s,offer)
   local function colony_offers(nest)
     local id=nest.unit_number
     if checked_colonies[id] then return end
@@ -233,17 +213,18 @@ local function draft(s,offer,tick)
             -- A trail or an escort carries the stocked scout its proposal
             -- required; other reconnaissance a stocked scout or a spare unit
             -- of the member it leaves from.
-            if kinds.follows_trail(spec.kind) then trails[#trails+1]=spec
+            if spec.kind=='roam' then roams[#roams+1]=spec
+            elseif kinds.follows_trail(spec.kind) then trails[#trails+1]=spec
             elseif spare(spec.nest) or brood.take_scout(spec.nest) then
               local pool=spec.kind=='probe' and probes or recon
               pool[#pool+1]=spec
             end
           end
         end
-        if offer.building_open then colony_offers(e.nest) end
+        if fronts_open then colony_offers(e.nest) end
       else count_reason(review,"inactive_origin") end
     end
-    if offer.building_open and offer.model_missions and (offer.difficulty=="hard" or offer.difficulty=="nightmare") then
+    if fronts_open and offer.model_missions and (offer.difficulty=="hard" or offer.difficulty=="nightmare") then
       for _=1,2 do
         local nest=colonies.next_origin(tick)
         if nest then colony_offers(nest) end
@@ -252,7 +233,9 @@ local function draft(s,offer,tick)
   end
   local round=turn(window,'draft_round')
   local scouting=#trails>0 and trails or searches_first(s,recon)
-  for _,spec in ipairs(probes) do scouting[#scouting+1]=spec end
+  for _,last in ipairs{probes,roams} do
+    for _,spec in ipairs(last) do scouting[#scouting+1]=spec end
+  end
   local list={}
   list[1]=pick(scouting,s,'recon_turn')
   for pass=0,math.min(#building,3-#list)-1 do list[#list+1]=building[(round+pass-1)%#building+1] end
@@ -266,19 +249,20 @@ local function start(s,v,offer,tick)
   return missions.launch(s,v,offer,tick)
 end
 
--- What leaves now: the party's id, its size and the ledger that books it (recon or
--- front). Without an offer nothing does; gate is why the fronts are closed.
+-- What leaves now: the party's id, its size and what it is booked as (recon, front or
+-- defense). Without an offer nothing does; gate is why the fronts are closed.
 function planner.launch(offer,tick,gate)
   local s=engagements.state()
   if gate then count_reason(review_window(s,tick),gate) end
   if not offer then return end
-  if not offer.front_gate and offer.reserve and engagements.has_alarm(tick) then
-    local id,count=defend(s,offer,tick)
+  if offer.defense and engagements.has_alarm(tick) then
+    local id,count=defend(s,offer.defense,tick)
     if id then
       count_reason(review_window(s,tick),'emergency_defense')
-      return id,count,'front'
+      return id,count,'defense'
     end
   end
+  if offer.front_gate and not offer.recon_open then return end
   for _,v in ipairs(draft(s,offer,tick)) do
     if v.kind=='escort' then funnel.count('escorts_offered',1,'escort') end
     local id,count=start(s,v,offer,tick)
@@ -295,16 +279,16 @@ function planner.launch(offer,tick,gate)
     end
   end
   -- Breeding scouts is paid from recon credits and takes no slot.
-  brood.top_up_scouts(tick,offer,planner.scout_nursery(tick))
+  brood.top_up_scouts(tick,offer,planner.scout_nursery(tick,offer))
 end
 
--- Reference play only defends its nests: idle units are never recruited for
--- an attack.
-function planner.try_operation(rules, tick)
+-- Reference play only defends its nests, on Hard and above as ever: idle units are never
+-- recruited for an attack.
+function planner.try_operation(defense, tick)
   local s = engagements.state()
-  if rules.recruit_limit < 1 or not (rules.reserve and engagements.has_alarm(tick)) then return end
+  if not (defense and defense.reserve and engagements.has_alarm(tick)) then return end
   local a = s.alarm
-  local id, count = engagements.defend(s,rules,tick,a.nest,a.attacker)
+  local id, count = engagements.defend(s,defense,tick,a.nest,a.attacker)
   if id then s.alarm=nil return id,count end
 end
 

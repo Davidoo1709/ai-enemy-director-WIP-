@@ -36,7 +36,7 @@ local function nest(id,x)
 end
 local a,b,c,d=nest(10,0),nest(11,96),nest(12,192),nest(13,640)
 local unit=entity(30,'unit',point(0)); unit.force=enemy
-local rules={reserve=true,alternate_route=true,difficulty='nightmare'}
+local rules={reserve=true,relay_radius=144,alternate_route=true,difficulty='nightmare'}
 local bases=require('field.bases')
 local function state()
   local s={nests={{id=10,nest=a},{id=11,nest=b},{id=12,nest=c},{id=13,nest=d}},index={[10]=1,[11]=2,[12]=3,[13]=4}}
@@ -237,7 +237,7 @@ assert(intel.step(s,revisit,unit,7950,true).outcome=='success')
 -- holds the search back.
 assert(not proposal(s,a,11600,'search'),'repeated empty radar did not reduce local interest')
 local unlearned_search
-for _,v in ipairs(intel.propose(s,a,11600,{reserve=true,alternate_route=true,difficulty='nightmare',experience=false})) do
+for _,v in ipairs(intel.propose(s,a,11600,{reserve=true,relay_radius=144,alternate_route=true,difficulty='nightmare',experience=false})) do
   if v.kind=='search' then unlearned_search=v end
 end
 assert(unlearned_search,'learning switch did not disable decoy bias')

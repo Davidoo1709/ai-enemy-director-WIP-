@@ -51,7 +51,7 @@ local function group(x,y,count)
     local u=f.entity('unit','small-biter',x,y,f.enemy)
     u.health,u.commandable=300,{}
     u.prototype.speed=.25
-    u.prototype.attack_parameters={cooldown=30,damage_modifier=1,ammo_type={action={{type='direct',
+    u.prototype.attack_parameters={cooldown=30,range=1,damage_modifier=1,ammo_type={action={{type='direct',
       action_delivery={{type='instant',target_effects={{type='damage',damage={amount=60,type='physical'}}}}}}}}}
     members[i]=u
   end
@@ -294,7 +294,7 @@ do
   reset{card(260,0)}
   book.defenses={gun(50,200,12),gun(51,260,0)}
   for i=1,2 do
-    book.breaches={hole(200,-20,10000+5000*i)}
+    book.breaches={hole(150,-20,10000+5000*i)}
     g=group(5,0,8)
     wave=gathered(g,10000+5000*i)
     move(g,wave.staging.x,wave.staging.y)
@@ -706,11 +706,11 @@ do
     book.traps=nil
     return open_score..' '..shut_score..' '..open_ways..' / '..shut_ways
   end
-  assert(filed({gap(100,5)})=='-2 0 100,5 direct / direct left right',filed({gap(100,5)}))
-  assert(filed(nil,{hole(100,5)})=='-2 0 100,5 direct / direct left right',filed(nil,{hole(100,5)}))
+  assert(filed({gap(100,5)})=='-2 0 100,5 direct / around direct left right',filed({gap(100,5)}))
+  assert(filed(nil,{hole(100,5)})=='-2 0 100,5 direct / around direct left right',filed(nil,{hole(100,5)}))
   goal.weak_point=nil
   -- A gap its card was not seen through gives a corridor, not a bonus.
-  assert(filed({gap(100,5)})=='0 0 100,5 direct / direct left right',filed({gap(100,5)}))
+  assert(filed({gap(100,5)})=='0 0 100,5 direct / around direct left right',filed({gap(100,5)}))
   book.weak_points,book.breaches=nil,nil
 
   -- The scouts: a new trail looks through a filed gap again, not through a trap, and a

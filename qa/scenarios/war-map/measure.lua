@@ -101,6 +101,14 @@ local function working(s)
   return n
 end
 
+-- What the Director holds and has sent so far, nil without it.
+local function bank()
+  if not remote.interfaces['factorio-enemy-director'] then return end
+  local d=remote.call('factorio-enemy-director','status')
+  return {credits=d.credits,cap=d.credit_cap,income=d.last_income,pollution=d.local_pollution,
+    sent=d.funnel.waves_dispatched,cards=d.funnel.cards_delivered,bought=d.waves.cycle.bought,alone=d.waves.cycle.alone,pacing=d.pacing}
+end
+
 -- One row every 600 ticks. Nothing is added up here that an event did not count.
 function measure.sample(r,s,tick)
   if r.finished then return end
@@ -108,7 +116,7 @@ function measure.sample(r,s,tick)
     units=s.count_entities_filtered{force='enemy',type='unit'},
     nests=s.count_entities_filtered{force='enemy',type='unit-spawner'},
     turrets=s.count_entities_filtered{force='player',type={'ammo-turret','electric-turret'}},
-    working=working(s),evolution=game.forces.enemy.get_evolution_factor(s),pollution=s.get_total_pollution()}
+    working=working(s),evolution=game.forces.enemy.get_evolution_factor(s),pollution=s.get_total_pollution(),director=bank()}
 end
 
 function measure.finish(r,s)

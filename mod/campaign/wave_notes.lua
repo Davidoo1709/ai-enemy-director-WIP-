@@ -89,9 +89,10 @@ end
 
 -- The sector the wave was sent to by its last order (ruling T37-3): the breach
 -- it was called to, also on its way back from there, the target it stages for
--- while it holds, whatever its plan strikes, else its target. Nil while it
--- marches a trail.
+-- while it holds, whatever its plan strikes, else its target. For a wave that defends a
+-- nest it is the sector of that. Nil while it marches a trail.
 local function sent_to(wave)
+  if wave.phase=='defending' then return wave.defense.sector end
   local target=wave.phase=='holding' and wave.aim or wave.target
   return wave.breach_sector or target and target.sector
 end
@@ -313,12 +314,16 @@ local function join_unreachable(into,from)
   for _,sector in ipairs(ordered.keys(from)) do bases.note_unreachable(into,sector,from[sector].seen) end
 end
 
+-- The way the wave is inside by, else the one its front came in by before it died there
+-- (breach.regroup).
+local function way_in(wave) return wave.inside or wave.entered end
+
 -- What a wave that came in through a hole makes of it (ruling T37-12): 'won' as soon as
 -- it destroyed a building behind it, also while it fights on, and once it is on its way
 -- back or at its end 'open' when it did, or 'trap' when it did not and lost half its
 -- dispatch slots, with the slots lost. nil while it has nothing new to say.
 local function verdict(wave,ending)
-  local way=wave.inside
+  local way=way_in(wave)
   if not way or way.told then return end
   if way.beside and not way.razed then return end
   local out=not ending and (wave.phase=='dispatched' or wave.phase=='breach')
@@ -351,7 +356,7 @@ function notes.deliver(s,wave,tick,ending)
   intel.file_breaches(book,own.breaches)
   intel.close_breaches(book,own)
   if judged then
-    local way=wave.inside
+    local way=way_in(wave)
     if judged=='trap' then traps.file(book,way.position,lost,way.tick)
     elseif not way.beside then (judged=='open' and traps.clear or traps.won)(book,way.position) end
     way.known,way.told=way.razed,judged~='won' or nil
@@ -466,7 +471,8 @@ end
 -- the base, not even how they died.
 function notes.file_loss(s,wave,tick)
   local base,way=bases.get(s,wave.base),wave.way
-  if base and way and not (wave.inside and (wave.inside.known or wave.inside.told)) then
+  local came=way_in(wave)
+  if base and way and not (came and (came.known or came.told)) then
     traps.lose(base.book,way.position,wave.half_of or wave.id,way.slots,tick)
   end
   local sector,slots=sent_to(wave),0

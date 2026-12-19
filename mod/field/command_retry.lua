@@ -1,5 +1,6 @@
 -- Recovers a Director party whose own group command failed or was deleted:
--- a mission, an operation (a recall included) or an escort. The state lives in the party table, keyed by the order it repeats.
+-- a mission, an operation (a recall included), an escort or the helpers of a nest. The state
+-- lives in the party table, keyed by the order it repeats.
 local funnel=require('field.funnel')
 local limits=require('field.command_limits')
 local retry={}
@@ -20,6 +21,8 @@ local function party_of(s,id)
   if trip then return trip,trip.spec.kind end
   local op=s.operations[id]
   if op then return op,op.kind end
+  local helper=s.helpers and s.helpers[id]
+  if helper then return helper,'help' end
   local parent=s.escort_parents and s.operations[s.escort_parents[id]]
   local rescue=parent and parent.battle and parent.battle.rescue
   if rescue and rescue.id==id then return rescue,parent.kind end

@@ -19,9 +19,13 @@
 --   alone   the clutches of a base to which no engine group comes, and an open hole
 --   razed   a small wave at an outpost without a defense, and the guarded group beyond it
 --   inside  a wave that breaks a wall line, and the buildings behind it
+--   round   a wave that knows a walled line of turrets and the open side beyond its end
+--   half    the losses of the same wave when its base knows half of the line
+--   blind   its losses when the base knows no turret of it
 --   trap    a gap with hidden guns that kills two waves, and the waves after them
 --   far     a trap near the nest and the target far behind it
 --   hole    a wall a wave opens, the next wave, and the one after it is closed
+--   aside   the same with a way to the target that no turret the base knows fires on
 --   behind  waves that stage behind a hole they walked through, one of them merged there
 --   held    a wave at a building that takes no harm, and the next wave
 --   joined  a Director clutch that joins its base's next wave, over the unit limit
@@ -47,6 +51,7 @@ local intel=require('field.intelligence')
 local adoption=require('campaign.wave_adoption')
 local roster=require('campaign.wave_roster')
 local chain=require('campaign.wave_chain')
+local wave_log=require('campaign.wave_log')
 local waves=require('campaign.waves')
 local brood=require('campaign.brood')
 local work=require('campaign.work_phases')
@@ -899,11 +904,13 @@ function walled.update(q,tick)
   finish(q)
 end
 
--- A group of the named units beside the nest that the product adopts: it takes
--- the engine's own groups alone, so this one passes for such a group.
-local function adopted(q,name,count,tick)
+-- A group of the named units beside the nest that the product adopts, and of as many
+-- small spitters as given: it takes the engine's own groups alone, so this one passes for
+-- such a group.
+local function adopted(q,name,count,tick,spitters)
   local list={}
   for i=1,count do list[i]=name end
+  for _=1,spitters or 0 do list[#list+1]='small-spitter' end
   local group=group_at(q.s,at(q.o,24,0),list)
   local eligible=adoption.eligible
   adoption.eligible=function() return true end
@@ -1494,6 +1501,92 @@ function line.update(q,tick)
   finish(q)
 end
 
+-- round ---------------------------------------------------------------------
+
+-- The operator's line: a wall with a pair of guns every 16 tiles, one gun alone in one
+-- place, and the factory behind it. The wall ends 48 tiles south of the straight way. The
+-- base knows every gun. The wave, an attack chain, walks round the end: until the target
+-- has fallen no unit of it comes into a reach, and wall and guns are whole.
+-- Where the base knows the line only as far as the straight way (half), or not at all (blind),
+-- these are measurements: the wave sees the rest from 30 tiles at most and is beaten at the
+-- line. They log what it loses and whether what is left of it destroys the target (razed:
+-- on 2.1.25 its spitters do in half). They expect that this rest does not stand at the line
+-- to the end, and half that the wave turns to the way round at all.
+local round_end={limit=12000}
+variants.round=round_end
+variants.half=setmetatable({known=0},{__index=round_end})
+variants.blind=setmetatable({known=-math.huge},{__index=round_end})
+local LINE={from=-200,to=48,single=8,x=176}
+
+function round_end.setup(q)
+  q.o={x=4000,y=4000}
+  q.s=prepare(q.o,-64,-256,320,192)
+  q.base=base_with_card(q,232)
+  q.target=q.s.find_entities_filtered{name='assembling-machine-1'}[1]
+  q.line,q.guns,q.base.book.defenses={},{},{}
+  for y=LINE.from,LINE.to do q.line[#q.line+1]=build(q.s,'stone-wall',at(q.o,LINE.x+0.5,y+0.5)) end
+  for y=LINE.from+8,LINE.to,16 do
+    for x=LINE.x+4,LINE.x+(y==LINE.single and 4 or 7),3 do
+      local gun=build(q.s,'gun-turret',at(q.o,x,y))
+      gun.insert{name='firearm-magazine',count=50}
+      q.line[#q.line+1],q.guns[#q.guns+1]=gun,gun
+      if y<=(variants[q.variant].known or LINE.to) then
+        table.insert(q.base.book.defenses,{id=gun.unit_number,name=gun.name,type=gun.type,
+          position={x=gun.position.x,y=gun.position.y},reach=18,seen=game.tick})
+      end
+    end
+  end
+  q.wave=adopted(q,'medium-biter',16,game.tick,8)
+  q.units,q.far,q.near,q.m.phases,q.m.track={},-math.huge,math.huge,{},{}
+  for i,u in ipairs(q.wave.group.members) do q.units[i]=u end
+end
+
+function round_end.update(q,tick)
+  local wave,m=q.wave,q.m
+  if m.phases[#m.phases]~=wave.phase then m.phases[#m.phases+1]=wave.phase end
+  if wave.corridor then
+    m.corridor=wave.corridor.kind
+    m.turned=m.turned or m.corridor=='around'
+  end
+  m.chain=m.chain or wave.support~=nil
+  if wave.group.valid and (tick-q.start)%300==0 then
+    m.track[#m.track+1]=math.floor(wave.group.position.x-q.o.x)..','..math.floor(wave.group.position.y-q.o.y)..' '..table_size(wave.members)
+  end
+  local living=0
+  for _,u in ipairs(q.units) do
+    if u.valid then
+      living=living+1
+      if math.abs(u.position.x-q.o.x-LINE.x)<2 then q.far=math.max(q.far,u.position.y-q.o.y) end
+      for _,gun in ipairs(q.guns) do
+        if gun.valid then q.near=math.min(q.near,math.sqrt((u.position.x-gun.position.x)^2+(u.position.y-gun.position.y)^2)) end
+      end
+    end
+  end
+  if q.target.valid and waves.state().records[wave.id] and tick-q.start<round_end.limit-1 then return end
+  local hurt=0
+  for _,e in ipairs(q.line) do
+    if not e.valid or e.health<e.max_health then hurt=hurt+1 end
+  end
+  m.events={}
+  for i,event in ipairs(wave_log.rows().waves[1] and wave_log.rows().waves[1].events or {}) do
+    m.events[i]=event.what..' '..(event.tick-q.start)..(event.at and ' '..event.at.x-q.o.x..','..event.at.y-q.o.y or '')
+  end
+  m.ended,m.living,m.hurt,m.nearest,m.passed=tick-q.start,living,hurt,round(q.near),round(q.far)
+  if variants[q.variant].known then
+    m.razed=not q.target.valid
+    expect(q,tick-q.start<round_end.limit-1,'the rest of the wave stands at the line to the end')
+    expect(q,q.variant~='half' or m.turned,'the wave looked for no way round the rest of the line')
+    return finish(q)
+  end
+  expect(q,not q.target.valid,'the target behind the line stands')
+  expect(q,m.corridor=='around' and m.chain,'the wave went by '..tostring(m.corridor)..(m.chain and '' or ' without a support group'))
+  expect(q,hurt==0,hurt..' walls and guns of the line are damaged')
+  expect(q,living==#q.units,(#q.units-living)..' units died on the way')
+  expect(q,q.near>18,'a unit came '..round(q.near)..' tiles near a gun')
+  expect(q,q.far>LINE.to+18,'the wave passed the line at '..round(q.far)..', not beyond its end')
+  finish(q)
+end
+
 -- trap ----------------------------------------------------------------------
 
 -- The base knows an assembler with one turret, and a gap in the wall on its way there.
@@ -1611,8 +1704,11 @@ end
 -- A closed wall with two turrets well behind it. The first wave opens it and comes home. The
 -- next one is sent through that hole, comes in there, and destroys what was built
 -- inside since. Then the wall is closed again: the third sees it and goes on without it.
-local hole={limit=40000}
+-- The target lies under both turrets, or 6 tiles farther on where they do not reach: then a
+-- way round them is under no fire, but nobody saw it open, and it would end at the wall.
+local hole={limit=40000,goal=202}
 variants.hole=hole
+variants.aside=setmetatable({goal=208},{__index=hole})
 local LINE=176
 
 local function walls_of(q) return q.s.find_entities_filtered{name='stone-wall'} end
@@ -1620,7 +1716,7 @@ local function walls_of(q) return q.s.find_entities_filtered{name='stone-wall'} 
 local function hole_next(q)
   local book=q.base.book
   book.cards,book.defenses={},{}
-  q.goal=card(q,208,0,1,0)
+  q.goal=card(q,variants[q.variant].goal,0,1,0)
   -- Nearer than 24 tiles they would stand at the hole again, and it would be none.
   for i,y in ipairs{-16,16} do
     local p=at(q.o,LINE+20,y)
@@ -1651,11 +1747,12 @@ function hole.setup(q)
   hole_next(q)
 end
 
--- The breaches of the wall that the list holds.
-local function holes(list)
+-- The breaches of the wall on the side of the nest that the list holds. A wave that went round
+-- the turrets opens another side as well (aside), which the third wave never sees.
+local function holes(q,list)
   local found={}
   for _,b in ipairs(list or {}) do
-    if b.type=='wall' then found[#found+1]=b end
+    if b.type=='wall' and math.abs(b.position.x-q.o.x-LINE)<2 then found[#found+1]=b end
   end
   return found
 end
@@ -1668,7 +1765,7 @@ function hole.update(q,tick)
   if wave.way and not row.way then row.way=round(wave.way.position.y-q.o.y) end
   if #q.m.waves==3 and not row.saw then
     local shut=true
-    for _,b in ipairs(holes(book.breaches)) do shut=shut and intel.closed(notes.of(wave),b)~=nil end
+    for _,b in ipairs(holes(q,book.breaches)) do shut=shut and intel.closed(notes.of(wave),b)~=nil end
     if shut then
       row.saw,row.offered=tick-q.start,0
       for _,w in ipairs(order.weak_points(q.base,wave,wave.target,order.seen(storage.fed_combat,wave),tick)) do
@@ -1680,13 +1777,16 @@ function hole.update(q,tick)
   local n=#q.m.waves
   row.ended,row.phase,row.razed,row.fell=tick-q.start,wave.phase,not q.goal.valid,q.walls-#walls_of(q)
   expect(q,row.razed and wave.phase=='done','wave '..n..' ended as '..wave.phase..' with the target '..(row.razed and 'gone' or 'standing'))
-  expect(q,#holes(book.breaches)>0,'the base knows no hole after wave '..n)
+  expect(q,#holes(q,book.breaches)>0,'the base knows no hole after wave '..n)
   if n==1 then
     expect(q,row.fell>0 and not row.way,'the first wave found a way in')
-    q.first=holes(book.breaches)[1]
+    q.open={}
+    for i,b in ipairs(holes(q,book.breaches)) do q.open[i]=b.position.y-q.o.y end
   elseif n==2 then
-    expect(q,row.way and math.abs(row.way-(q.first.position.y-q.o.y))<=4,'the second wave was not sent through the hole')
-    expect(q,row.inside and math.abs(row.inside.y-(q.first.position.y-q.o.y))<=4,'the second wave did not come in through it')
+    local known=false
+    for _,y in ipairs(q.open) do known=known or row.way and math.abs(row.way-y)<=4 end
+    expect(q,known,'the second wave was not sent through a hole the first one opened')
+    expect(q,row.inside and row.way and math.abs(row.inside.y-row.way)<=4,'the second wave did not come in through it')
     for _,p in ipairs(q.all) do
       if not q.s.find_entity('stone-wall',p) then build(q.s,'stone-wall',p) end
     end
@@ -1694,7 +1794,7 @@ function hole.update(q,tick)
   else
     expect(q,row.saw and row.offered==0 and not row.way,'the third wave plans with a hole it saw closed')
     expect(q,row.fell>0,'the third wave came in without a hole')
-    for _,b in ipairs(holes(book.breaches)) do expect(q,b.tick>q.closed,'the base still knows the hole that was closed') end
+    for _,b in ipairs(holes(q,book.breaches)) do expect(q,b.tick>q.closed,'the base still knows the hole that was closed') end
     return finish(q)
   end
   hole_next(q)

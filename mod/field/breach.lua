@@ -72,8 +72,10 @@
 --   its dispatch slots and 2 slots per seen turret around the hole, through the reach of
 --   one seen turret at the passage at most, else widen
 --   toward the side with fewer seen turrets, among the sides that have any (ties to
---   the left); with no seen turret on either side it pushes. A witness in focus
---   fire takes no move: the fall of a turret of its set, or of a wall on the way to
+--   the left); with no seen turret on either side it pushes. A witness on its way through
+--   the hole its plan leads through, more than 24 tiles from there, takes no move: a turret
+--   it met before the line and killed opens no way. Nor does one in focus
+--   fire: the fall of a turret of its set, or of a wall on the way to
 --   it, is part of its plan (ruling T37-1).
 -- * A wave that is inside as its order ends widens no more: it pushes, and goes on
 --   (ruling T37-11).
@@ -127,7 +129,8 @@ local SIGHT=36
 local LOOKS,OFF=3,crossing.off
 local TURRETS={'turret','ammo-turret','electric-turret','fluid-turret'}
 local WALLS={wall=true,gate=true}
-local CALLED={gathering=true,staging=true,holding=true,dispatched=true,breach=true}
+breach.walls=WALLS
+local CALLED={gathering=true,defending=true,staging=true,holding=true,dispatched=true,breach=true}
 local SENT={dispatched=true,breach=true}
 
 local function dist2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
@@ -784,6 +787,35 @@ function breach.passed(s,wave,tick,leaves)
   return beside and {position=beside,tick=tick,slots=wave.slots,beside=true}
 end
 
+-- The support group of a chain goes on as the wave: its front is gone. Whether the wave is
+-- inside was judged by the front, which may have died behind the hole while the support
+-- group never came through, so it is judged anew by the way of that group (its own track,
+-- none where the chain formed inside). A group that stands outside goes through the hole
+-- after its front, from where it stands, as a called wave does: sent straight on, it would
+-- tear at the wall between. Its order, or nil where the wave's own stands. What the front
+-- did inside stays with the wave (entered).
+function breach.regroup(s,wave,track,tick)
+  if not track then return end
+  local old=wave.inside
+  wave.track,wave.inside=track,nil
+  if not old then return end
+  if breach.passed(s,wave,tick,true) then
+    wave.inside,wave.track=old,nil
+    return
+  end
+  wave.entered=old
+  if not wave.breach then
+    if old.beside then return end
+    local hole
+    for _,b in ipairs(notes.of(wave).breaches) do
+      if dist2(b.position,old.position)==0 then hole=b end
+    end
+    wave.breach={point=point(old.position),type=hole and hole.type,near=hole and hole.near or {},done={}}
+  end
+  wave.breach.from=point(wave.group.position)
+  return push(wave)
+end
+
 -- The open hole nearest the wave within 24 tiles, among those in its notes and those its
 -- base knows: not closed as far as the two know, no trap, and farther than 24 tiles from
 -- the given place, if there is one; nil when none.
@@ -814,13 +846,20 @@ function breach.enter(s,wave,tick)
   return {kind='push',position=inward(wave.breach)}
 end
 
--- The wave can take an order of the breach entry now: waiting at its base, on its way
+-- The wave can take an order of the breach entry now: waiting at its base or defending a
+-- nest of it, on its way
 -- to or at its staging point or out at a target, not inside, not in focus fire, and not
 -- redirected within 1,800 ticks.
 function breach.callable(wave,entry,tick)
   return wave.group.valid and CALLED[wave.phase] and not wave.release_due and not wave.clutch
     and not wave.inside and next(wave.members)~=nil and not (wave.redirected and tick-wave.redirected<WAVE_COOLDOWN)
     and not suppresses(wave,entry.dead)
+end
+
+-- The wave goes through the hole its plan leads through, and what fell lies elsewhere.
+local function passes(wave,entry)
+  local w=wave.phase=='dispatched' and wave.corridor and wave.corridor.weak_point
+  return w and dist2(w.position,entry.position)>NEAR^2 or false
 end
 
 -- The entry's call reaches the wave.
@@ -866,7 +905,7 @@ function breach.update(s,tick,rules)
   st.processed,entry.called=tick,tick
   if not open(s,entry.base,entry,tick) then return result end
   local witness_wave=records[entry.wave]
-  if witness_wave and breach.callable(witness_wave,entry,tick) then
+  if witness_wave and breach.callable(witness_wave,entry,tick) and not passes(witness_wave,entry) then
     result[1]={wave=witness_wave,order=breach.order(witness_wave,entry,tick)}
   end
   local near={}

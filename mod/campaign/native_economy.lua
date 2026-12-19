@@ -16,9 +16,22 @@ end
 
 local cost = 'enemy_attack_pollution_consumption_modifier'
 local low, high = 'min_expansion_cooldown', 'max_expansion_cooldown'
-local fields = {pollution={cost}, enemy_expansion={low, high}}
+local penalty = 'general_entity_collision_penalty'
+local fields = {pollution={cost}, enemy_expansion={low, high}, path_finder={penalty}}
+-- Only these sections carry an enabled switch of the map.
+local switchable = {pollution=true, enemy_expansion=true}
+
+-- The price of going through an entity, by difficulty. The pathfinder goes through
+-- rocks and walls when the detour costs more than that, so a higher price makes units
+-- walk round them. Easy keeps the vanilla 10. The 2.0 engine needs about three times
+-- the price of 2.1 for the same detour (measured, not explained).
+local prices = {
+  ['2.0']={medium=100, hard=300, nightmare=1000},
+  ['2.1']={medium=30, hard=100, nightmare=300}
+}
 
 local function scaled(key, base, factor)
+  if key == penalty then return math.max(base, factor) end
   if key == cost then
     local value = base * factor
     if value == math.huge then return base end
@@ -34,7 +47,7 @@ local function sync_section(state, name, factor)
   local owned = state[name]
   if owned == false or (not factor and not owned) then return end
   local values = game.map_settings[name]
-  if not values.enabled then factor = nil end
+  if switchable[name] and not values.enabled then factor = nil end
   if not factor and not owned then return end
 
   local keys = fields[name]
@@ -76,14 +89,20 @@ local function sync_section(state, name, factor)
   end
 end
 
-function native.sync(options)
+-- The map is the Director's to change: its rules are on, it commands free units and
+-- Nauvis has enemies.
+local function active(options)
+  if not (options.enabled and options.recruitment == 'free-units') or game.simulation then return false end
+  local surface = game.surfaces.nauvis
+  return surface and not surface.peaceful_mode and not surface.no_enemies_mode
+end
+
+-- Each setting keeps its own state, so switching one never moves what the other lent.
+local function pace(options)
   local factor
-  if options.native_map_pacing and options.enabled and options.recruitment == 'free-units' and not game.simulation then
-    local surface = game.surfaces.nauvis
-    if surface and not surface.peaceful_mode and not surface.no_enemies_mode then
-      factor = factors[options.difficulty]
-      if factor == 1 then factor = nil end
-    end
+  if options.native_map_pacing and active(options) then
+    factor = factors[options.difficulty]
+    if factor == 1 then factor = nil end
   end
   local state = storage.fed_native_map_pacing
   if not factor and not state then return end
@@ -93,6 +112,30 @@ function native.sync(options)
   -- A neutral difficulty or temporarily inactive map releases ordinary ownership.
   -- Preserve any yielded sections until the player explicitly ends the opt-in.
   storage.fed_native_map_pacing = options.native_map_pacing and next(state) and state or nil
+end
+
+local function route(options)
+  local price
+  if options.native_pathing and active(options) then
+    local legacy = script.active_mods and script.active_mods.base:match('^2%.0%.')
+    price = prices[legacy and '2.0' or '2.1'][options.difficulty]
+  end
+  local state = storage.fed_native_pathing
+  if not price and not state then return end
+  state = state or {}
+  sync_section(state, 'path_finder', price)
+  storage.fed_native_pathing = options.native_pathing and next(state) and state or nil
+end
+
+-- True while either setting is on or still holds a value of the map.
+function native.engaged(options)
+  return options.native_map_pacing or options.native_pathing
+    or storage.fed_native_map_pacing ~= nil or storage.fed_native_pathing ~= nil
+end
+
+function native.sync(options)
+  pace(options)
+  route(options)
 end
 
 return native

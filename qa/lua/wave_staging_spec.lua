@@ -43,6 +43,11 @@ local bases=require('field.bases')
 local contacts=require('field.contact_map')
 local notes=require('campaign.wave_notes')
 local s=engagements.state()
+-- The waves of these cases come in on the straight line or beside it: their lone guns have
+-- an open side each, and a way round them is the matter of the last cases.
+local route=require('field.route')
+local find=route.find
+route.find=function() end
 
 local home=f.entity('unit-spawner','biter-spawner',0,0,f.enemy)
 s.nests[1]={id=home.unit_number,nest=home}
@@ -140,20 +145,21 @@ do
   game.map_settings.unit_group.max_unit_group_size=50
   assert(waves.target_slots(nightmare,1)==50,'the target size ignored max_unit_group_size')
   game.map_settings.unit_group.max_unit_group_size=200
-  assert(waves.target_slots(nightmare,1)==80)
+  assert(waves.target_slots(nightmare,1)==112)
   for name,ticks in pairs{easy=1800,medium=3600,hard=5400,nightmare=7200} do
     assert(waves.hold_deadline({difficulty=name},100)==100+ticks,name..' hold deadline')
   end
 end
 print('PASS target size and hold deadline by difficulty')
 
--- Staging lies outside reach + 12 of every seen turret, nearest the goal.
+-- Staging lies outside reach + 12 of every seen turret, before the first the walk from the
+-- base enters, nearest the goal.
 -- Flanks are rotated 60 degrees around the goal and exist only on standable
 -- ground and when less exposed than the direct approach.
 do
   local seen={gun(1,180,0),gun(2,100,0)}
   local p=staging.point(s,base.id,{x=200,y=0},'small-biter',seen)
-  assert(p and math.abs(p.x-150)<1e-6 and p.y==0,'the staging point is not the nearest clear point to the goal')
+  assert(p and math.abs(p.x-70)<1e-6 and p.y==0,'the staging point is not the nearest clear point before the turrets: '..p.x)
   for _,t in ipairs(seen) do assert(dist(p,t.position)>=t.reach+12-1e-6,'the staging point lies inside reach + 12') end
   local c=staging.corridors(s,base.id,{x=200,y=0},'small-biter',seen)
   assert(c.direct.exposure==2 and c.left and c.right and c.left.exposure==1 and c.right.exposure==1,'flanks missing')
@@ -202,7 +208,8 @@ do
     and walk.distraction==defines.distraction.by_damage)
   local kill,strike=wave.steps[wave.step+1],wave.steps[wave.step+2]
   assert(kill.type=='attack' and kill.target_id==1 and kill.distraction=='none','the covering turret is not attacked first')
-  assert(strike.type=='attack_area' and strike.destination.x==200 and strike.radius==16 and strike.distraction=='by_enemy')
+  -- The reach beside the goal ends 2 tiles before it.
+  assert(strike.type=='attack_area' and strike.destination.x==200 and strike.radius==2 and strike.distraction=='by_enemy')
   -- A wave that reaches its staging point after its deadline goes at once.
   local late=vanilla(5,0,3)
   local tardy=gathered(late,0)
@@ -1109,7 +1116,7 @@ do
   for tick=15,7200,15 do
     for _,wave in ipairs(list) do
       wave.group.state=tick%30==0 and defines.group_state.moving or defines.group_state.attacking_target
-      waves.hit{cause=wave.group.members[1],entity={valid=true,unit_number=1,type='wall',prototype={}},final_damage_amount=1,
+      waves.hit{cause=wave.group.members[1],entity={valid=true,unit_number=1,type='rocket-silo',prototype={}},final_damage_amount=1,
         final_health=8000-tick,tick=tick}
     end
     game.tick=tick
@@ -1218,3 +1225,208 @@ do
   for _,c in ipairs(notes.of(donor).cards) do assert(c.id~=56,'the donor took the invalid host\'s notes') end
 end
 print('PASS a donor whose host turned invalid mid-merge takes none of the host\'s notes')
+
+-- Ways round (route_spec holds the search itself). A line of gun pairs every 16 tiles on
+-- x = 300 from y = -200 to 72, one gun alone at y = 40; the factory lies behind it.
+route.find=find
+local function line(last)
+  local list={}
+  for y=-200,last or 72,16 do
+    list[#list+1]=gun(1000+#list,300,y)
+    if y~=40 then list[#list+1]=gun(1000+#list,302,y) end
+  end
+  return list
+end
+-- The least distance from the straight walk over the points to a reach of the turrets.
+local function clearance(points,turrets)
+  local least=math.huge
+  for i=1,#points-1 do
+    for k=0,40 do
+      local a,b=points[i],points[i+1]
+      local p={x=a.x+(b.x-a.x)*k/40,y=a.y+(b.y-a.y)*k/40}
+      for _,t in ipairs(turrets) do least=math.min(least,dist(p,t.position)-t.reach) end
+    end
+  end
+  return least
+end
+
+-- The wave walks all the legs to its staging point.
+local function to_staging(wave,g,tick)
+  while wave.phase=='staging' do
+    arrive(g,tick)
+    tick=tick+100
+  end
+end
+
+-- H1: the straight approach stages before the line, however far behind it the goal lies,
+-- and so do the flanks. The way round is offered where it is clearer, and stages at its
+-- first corner outside every reach.
+do
+  reset()
+  local seen=line()
+  for _,case in ipairs{{330,0},{330,40},{400,60}} do
+    local goal={x=case[1],y=case[2]}
+    local c=staging.corridors(s,base.id,goal,'small-biter',seen,9)
+    assert(c.direct.staging.x<272 and c.direct.staging.x>260 and c.direct.exposure>=3,'the direct staging point is '..c.direct.staging.x)
+    for _,side in ipairs{'left','right'} do
+      assert(not c[side] or clearance({base.anchor,c[side].staging},seen)>=0,'a wave walks to a flank through the line')
+    end
+    local way=c.around
+    assert(way and way.exposure==0 and #way.near<#c.direct.near and way.staging==way.path[2] and way.path[#way.path].x==goal.x,'no way round to '..case[1]..','..case[2])
+    assert(way.staging.y>72+18+12,'the way round stages at '..way.staging.y)
+    assert(clearance({way.path[1],way.path[2]},seen)>=12+9-3,'the walk to the staging point comes near the line')
+  end
+  -- Two guns stand on the straight way, one on the walk to the flank, which would be under
+  -- less fire in all: a wave would meet that one on the way to where it holds.
+  local alone=staging.corridors(s,base.id,{x=200,y=0},'small-biter',{gun(1,180,0),gun(2,120,10),gun(3,60,10)},2)
+  local met=staging.corridors(s,base.id,{x=200,y=0},'small-biter',{gun(1,180,0),gun(2,120,10),gun(3,60,10),gun(4,100,-25)},2)
+  assert(alone.left and alone.direct.exposure==3 and alone.left.exposure==1 and not met.left,'a wave holds on a flank behind a gun')
+  -- Behind the open end nothing stands in the way: no search and no way round.
+  local searched=0
+  route.find=function(...) searched=searched+1 return find(...) end
+  local open=staging.corridors(s,base.id,{x=330,y=130},'small-biter',seen,9)
+  assert(open.direct.exposure==0 and open.direct.staging.x==330 and not open.around and searched==0)
+  -- Where the goal alone is covered, the way round is no clearer.
+  open=staging.corridors(s,base.id,{x=200,y=0},'small-biter',{gun(1,200,0)},9)
+  assert(searched==1 and not open.around and open.direct.staging.x==170,'a way round that is no clearer was kept')
+  -- A walk outside the reach whose edge lies inside is no free way.
+  open=staging.corridors(s,base.id,{x=200,y=0},'small-biter',{gun(1,100,22)},9)
+  assert(open.direct.exposure==0 and #open.direct.near==1 and open.around and #open.around.near==0,'the group is led past a reach its edge comes into')
+  route.find=find
+  -- Its corners lie where the largest unit can stand.
+  local free=staging.corridors(s,base.id,{x=400,y=60},'small-biter',seen,9).around.path
+  local corner=free[2]
+  water=function(p) return dist(p,corner)<2 end
+  local moved=staging.corridors(s,base.id,{x=400,y=60},'small-biter',seen,9).around.path[2]
+  assert(dist(moved,corner)>=2 and dist(moved,corner)<=4,'a corner of the way lies in water')
+  water=function() return false end
+  free=staging.corridors(s,base.id,{x=344,y=0},'small-biter',seen,9).around.path
+  assert(#free>=4)
+  corner=free[3]
+  water=function(p) return dist(p,corner)<2 end
+  moved=staging.corridors(s,base.id,{x=344,y=0},'small-biter',seen,9).around.path[3]
+  assert(dist(moved,corner)>=2 and dist(moved,corner)<=4,'a later corner of the way lies in water')
+  water=function() return false end
+end
+print('PASS the straight approach stages before a line, and the way round its end is an approach where it is clearer')
+
+-- The operator's case: the wave goes to the corner before the end of the line, holds there,
+-- and walks round it to the goal: every leg keeps all its members out of reach, and its
+-- order at the goal is the strike. Each corner is a leg that brings its centre there.
+do
+  reset()
+  book({card(60,400,0)},line())
+  base.book.cards[1].position={x=344,y=0}
+  local g=vanilla(5,0,40)
+  local wave=gathered(g,0)
+  local spread=1.4*math.sqrt(40)
+  assert(wave.phase=='staging' and wave.staging.y>72+18+12,'the wave stages at '..wave.staging.y)
+  local track={{x=5,y=0},wave.staging}
+  f.awaited(100)
+  to_staging(wave,g,300)
+  assert(wave.phase=='holding')
+  f.awaited()
+  complete(g,900)
+  assert(wave.phase=='dispatched' and wave.corridor.kind=='around' and #wave.corridor.set==0)
+  local legs=#wave.steps-wave.step
+  assert(legs>=1,'no leg to a corner')
+  for i=wave.step,#wave.steps-1 do
+    local step,corner=wave.steps[i],wave.corridor.path[#wave.corridor.path-1-(#wave.steps-1-i)]
+    assert(step.type=='go_to' and step.through and step.plan and step.distraction=='by_damage' and dist(step.to,corner)<1e-9,
+      'step '..i..' is no leg to a corner of the way')
+    assert(dist(step.destination,step.to)>=8+spread-1e-6,'the centre of the group stops short of the corner')
+    track[#track+1]=step.to
+  end
+  local strike=wave.steps[#wave.steps]
+  assert(strike.type=='attack_area' and strike.strike and strike.destination.x==344 and strike.plan)
+  track[#track+1]=strike.destination
+  assert(clearance(track,base.book.defenses)>=spread,'a member of the wave comes into a reach: '..clearance(track,base.book.defenses))
+  while wave.phase=='dispatched' and wave.steps[wave.step].type=='go_to' do
+    move(g,wave.steps[wave.step].to)
+    complete(g,game.tick+100)
+  end
+  assert(g.command.type==defines.command.attack_area and g.command.destination.x==344,'the wave does not strike behind the line')
+end
+print('PASS a wave walks round the end of a line it knows, out of reach with every member, and strikes behind it')
+
+-- A wave that waits before the line elsewhere, or comes from beside it, goes to its staging
+-- point round the line as well, and so does one that moves off to another.
+do
+  reset()
+  book({card(60,400,60)},line())
+  local g=vanilla(5,0,9)
+  local wave=gathered(g,0)
+  move(g,{x=400,y=-150})
+  for _,walk in ipairs{{orders.walk(wave,{x=200,y=0},'by_damage'),'by_damage'},{orders.withdraw(wave,{x=200,y=0}),'none'}} do
+    local points={{x=400,y=-150}}
+    for _,step in ipairs(walk[1]) do
+      assert(step.type=='go_to' and step.distraction==walk[2] and not step.through)
+      points[#points+1]=step.to or step.destination
+    end
+    assert(#points>=3 and clearance(points,base.book.defenses)>=1.4*3,'the walk leads through the line')
+  end
+  local straight=orders.walk(wave,{x=400,y=0},'by_damage')
+  assert(#straight==1 and straight[1].destination.y==0 and not straight[1].to,'a free walk is no straight leg')
+  -- A wave whose base is gone knows what its own members saw.
+  wave.base=nil
+  assert(#orders.walk(wave,{x=200,y=0},'by_damage')==1)
+  notes.of(wave).defenses=line()
+  assert(#orders.walk(wave,{x=200,y=0},'by_damage')>=3,'a wave without a base walks into the turrets it saw')
+  for _,u in ipairs(g.members) do u.prototype=setmetatable({speed=0},{__index=u.prototype}) end
+  assert(#orders.walk(wave,{x=200,y=0},'by_damage')==1,'a group that cannot move looks for a way')
+end
+print('PASS a walk to a staging point goes round a known line')
+
+-- A line that is closed as far as a wave may walk: it goes to the place with one gun instead
+-- of two, kills what covers it there, one after another, and strikes.
+do
+  reset()
+  local guns={}
+  for y=-600,600,16 do
+    guns[#guns+1]=gun(2000+#guns,300,y)
+    if y~=40 then guns[#guns+1]=gun(2000+#guns,302,y) end
+  end
+  book({card(60,400,0)},guns)
+  local g=vanilla(5,0,60)
+  local wave=gathered(g,0)
+  wave.staging={x=5,y=0}
+  local c=staging.corridors(s,base.id,{x=400,y=0},'small-biter',guns,1.4*math.sqrt(60))
+  assert(c.around and c.around.exposure<c.direct.exposure,'the weakest place is no approach')
+  local crossed
+  for i=1,#c.around.path-1 do
+    local a,b=c.around.path[i],c.around.path[i+1]
+    if a.x<=300 and b.x>300 then crossed=a.y+(b.y-a.y)*(300-a.x)/(b.x-a.x) end
+  end
+  assert(math.abs(crossed-40)<=12,'the wave crosses at '..crossed)
+  local order=require('campaign.target_order')
+  c.around.kind='around'
+  local corridor=order.refresh(s,wave,c.around,0)
+  local steps=orders.plan_steps(wave,{kind='suppress',corridor=corridor})
+  local first
+  for i,step in ipairs(steps) do
+    assert(step.plan,'a step is no part of the plan')
+    if step.type=='attack' then first=first or i else assert(not first or i==#steps,'a walk among the attacks') end
+    if step.type=='go_to' then assert(clearance({step.to,step.to},guns)>=12,'a leg ends under fire') end
+  end
+  assert(first>1 and #steps-first==#corridor.set and steps[#steps].strike,'the turrets at the weakest place are not attacked first')
+end
+print('PASS a closed line is attacked at its weakest place')
+
+-- The halves of a wave share the steps of the way; one that takes over a leg fits a copy.
+do
+  reset()
+  book({card(60,344,0)},line())
+  local g=vanilla(5,0,16,'fed-tank-biter-3')
+  local wave=gathered(g,0)
+  to_staging(wave,g,300)
+  local second
+  for _,w in pairs(waves.state().records) do if w~=wave then second=w end end
+  assert(second and wave.steps[wave.step].through and second.steps[2]==wave.steps[wave.step] and second.corridor==wave.corridor,
+    'the halves do not go the same way')
+  local shared=second.steps[2]
+  local aimed=shared.destination
+  orders.refit(wave)
+  assert(wave.steps[wave.step]~=shared and shared.destination==aimed and wave.steps[wave.step].plan and wave.steps[wave.step].to.x==shared.to.x,
+    'the step of the other half was changed')
+end
+print('PASS the halves of a split wave go round on the same steps')

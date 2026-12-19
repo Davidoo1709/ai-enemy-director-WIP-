@@ -263,7 +263,7 @@ local function obey(g,tick)
   -- A leg that goes past its place to bring the group's centre there (orders.leg) ends at
   -- the place, as the engine ends it: the walk here leaves out the group's spread.
   local wave=require('campaign.wave_roster').wave(g.unique_id)
-  local step=not compound and wave and wave.group==g and wave.steps[wave.step]
+  local step=not compound and wave and (wave.group==g and wave.steps[wave.step] or wave.support and wave.support.step)
   local to=step and step.type=='go_to' and step.to
   if walk(g,to or c.destination,to and 0 or c.radius) then
     if compound then g.command.at=g.command.at+1 else complete(g,tick) end
@@ -273,8 +273,8 @@ end
 -- Runs the chain from the tick to at most 1,200 ticks after the contact.
 -- Returns the ticks from the contact until the support group has the goal in
 -- range (nil: never), and the tick each group first stood in the turret's
--- reach, or behind the hole.
-local function approach(g,support,start,goal,gun,hole)
+-- reach, or behind the hole. watch is called in every tick.
+local function approach(g,support,start,goal,gun,hole,watch)
   local range=math.huge
   for _,u in ipairs(support.members) do range=math.min(range,u.prototype.attack_parameters.range) end
   local contact,in_range,entered=nil,nil,{}
@@ -282,9 +282,10 @@ local function approach(g,support,start,goal,gun,hole)
   for tick=start+1,start+12000 do
     game.tick=tick
     if not contact then
-      if obey(g,tick) or math.abs(g.position.x-goal.x)<=1+1e-6 then contact,g.state=tick,G.attacking_target end
+      if obey(g,tick) or far(g,goal)<=1+1e-6 then contact,g.state=tick,G.attacking_target end
     end
     obey(support,tick)
+    if watch then watch() end
     if gun then
       for name,group in pairs{front=g,support=support} do
         if not entered[name] and far(group,gun.position)<gun.reach then entered[name]=tick end
@@ -1358,3 +1359,168 @@ do
   reset()
 end
 print('PASS a migrated save forms chains')
+
+-- A wave on its way round the end of a line (wave_staging, around): its support group goes
+-- the same way, corner by corner. The engine would lead a group sent straight to its
+-- place behind the line through the guns. Both stay 8 tiles out of every reach with all
+-- their members, for the engine lets some stray, and the support group has the goal in range as the front strikes. One that is not
+-- slower follows the front closely enough to need no corner.
+local passed=0
+for _,rows in ipairs{{{'biter',1,12},{'spitter',1,8}},{{'tank',1,8},{'spitter',1,30}},{{'biter',4,20},{'artillery',4,12}}} do
+  reset()
+  local guns={}
+  for y=-200,72,16 do
+    guns[#guns+1]=turret(3000+#guns,300,y)
+    guns[#guns+1]=turret(3000+#guns,302,y)
+  end
+  book({{id=50,name='assembling-machine-1',kind='assembling-machine',position={x=350,y=-40},seen=0,purpose_rank=3}},guns)
+  local g=squad(5,0,rows)
+  local wave=gathered(g,0)
+  local tick=0
+  while wave.phase=='staging' do
+    tick=tick+10
+    arrive(g,tick)
+  end
+  local support=wave.support and wave.support.group
+  assert(wave.corridor.kind=='around' and support,'the wave is no chain on a way round')
+  local corners=#wave.corridor.path-2
+  assert(corners>=2,'the way has one corner')
+  local least={front=math.huge,support=math.huge}
+  local function watch(name,group)
+    local spread=1.4*math.sqrt(#group.members)
+    for _,t in ipairs(guns) do
+      least[name]=math.min(least[name],math.sqrt((group.position.x-t.position.x)^2+(group.position.y-t.position.y)^2)-t.reach-spread)
+    end
+  end
+  local in_range=approach(g,support,tick,{x=350,y=-40},nil,nil,function()
+    watch('front',g)
+    watch('support',support)
+    local c=support.command
+    if c.type==C.go_to_location and wave.support.step and wave.support.step.to then passed=passed+1 end
+  end)
+  local what=rows[1][1]..' and '..rows[2][3]..' '..rows[2][1]
+  assert(least.front>=8 and least.support>=8,what..': the edge of a group came '..least.front..' / '..least.support..' to a reach')
+  assert(in_range and in_range<=600,what..': the support group comes '..tostring(in_range)..' ticks after the front')
+end
+assert(passed>0,'no support group was sent to a corner')
+print('PASS the support group goes round a line by the corners of its wave')
+
+-- A leg that ends short of its corner, as without ground past it, is done: the support group goes on to the
+-- next place and does not stand there waiting for the same order to be another.
+do
+  reset()
+  local guns={}
+  for y=-200,72,16 do guns[#guns+1]=turret(3000+#guns,300,y) end
+  book({{id=50,name='assembling-machine-1',kind='assembling-machine',position={x=350,y=-40},seen=0,purpose_rank=3}},guns)
+  local g=squad(5,0,{{'biter',1,12},{'spitter',1,30}})
+  local wave=gathered(g,0)
+  while wave.phase=='staging' do arrive(g,game.tick+10) end
+  local support=wave.support.group
+  move(support,wave.staging.x-60,wave.staging.y-30)
+  field(game.tick+120)
+  local corner=wave.support.step.to
+  assert(corner,'the support group goes to no corner')
+  local from=support.position
+  local far=math.sqrt((corner.x-from.x)^2+(corner.y-from.y)^2)
+  move(support,corner.x-(corner.x-from.x)*25/far,corner.y-(corner.y-from.y)*25/far)
+  complete(support,game.tick+10)
+  assert(support.command.type==C.go_to_location and (not wave.support.step.to or wave.support.step.to.x~=corner.x or wave.support.step.to.y~=corner.y),
+    'the support group stops before its corner')
+end
+print('PASS a support group whose leg ends short of a corner goes on')
+
+-- The front came in through a hole and died behind the line; the support group never did.
+-- The wave is inside no more, and goes through that hole, in place of the order that leads
+-- straight across the wall. What its front did there stays known for the base. A support
+-- group that came in as well goes on with its order inside.
+do
+  local crossing=require('field.line_crossing')
+  local of=crossing.of
+  -- The line lies on x = 176, with the hole at 176,20.
+  crossing.of=function(track,hole)
+    local crossed=track[1].x<176 and track[#track].x>179
+    return crossed and 'through' or nil,crossed and hole.position or nil
+  end
+  local hole={position={x=176,y=20},tick=400,type='wall',near={}}
+  local function beaten(kind,support_x)
+    local wave,g,support=marching(true)
+    notes.of(wave).breaches={hole}
+    if kind=='breach' then
+      wave.phase,wave.breach='breach',{entry=1,point={x=176,y=20},from={x=160,y=0},type='wall',near={},done={}}
+      wave.steps,wave.step={{type='attack_area',destination={x=183,y=40},radius=12,distraction='by_damage'}},1
+      wave.corridor=nil
+    else wave.steps,wave.step={{type='attack_area',destination={x=200,y=0},radius=16,distraction='by_enemy',strike=true}},1 end
+    waves.advance(wave,400)
+    move(g,185,20)
+    waves.poll(415,{})
+    assert(wave.inside and wave.inside.position.y==20,'the front is not inside')
+    wave.inside.razed=true
+    local way=wave.inside
+    -- Its own way, not the straight line from where it left.
+    move(support,165,60)
+    waves.poll(425,{})
+    move(support,support_x,support_x>176 and 20 or 13)
+    waves.poll(430,{})
+    local before=#support.log
+    while g.valid and g.members[1] do die(g.members[1],440) end
+    waves.poll(445,{})
+    assert(wave.group==support and not wave.support and #support.log==before+1,'the support group does not go on with one order')
+    return wave,support,way
+  end
+  for _,kind in ipairs{'breach','dispatched'} do
+    local wave,support,way=beaten(kind,170)
+    assert(not wave.inside and wave.entered==way and wave.phase=='breach' and wave.breach.pushed,kind..': the rest of the wave counts as inside')
+    local bent=false
+    for _,q in ipairs(wave.track) do bent=bent or q.x==165 and q.y==60 end
+    assert(bent,kind..': the way of the support group is not its own')
+    assert(not way.known)
+    -- Told at home, as its notes are.
+    move(support,5,0)
+    notes.deliver(storage.fed_combat,wave,446)
+    move(support,170,13)
+    assert(way.known,kind..': the base does not learn what the front destroyed behind the hole')
+    local step=wave.steps[1]
+    assert(step.type=='go_to' and step.through and support.command.type==C.go_to_location,kind..': it does not walk to the hole')
+    local last
+    for _,s in ipairs(wave.steps) do if s.through then last=s.to or s.destination end end
+    assert(near(last.x,176) and near(last.y,20) and wave.steps[#wave.steps].strike and near(wave.steps[#wave.steps].destination.x,200),
+      kind..': its way to the goal does not lead through the hole: '..last.x..','..last.y..' '..wave.steps[#wave.steps].destination.x)
+    -- Through it, the wave is inside by its own way.
+    move(support,170,20)
+    waves.poll(460,{})
+    move(support,190,20)
+    waves.poll(475,{})
+    assert(wave.inside and wave.inside~=way and wave.inside.slots==wave.slots,kind..': it did not come in itself')
+    wave,support,way=beaten(kind,185)
+    assert(wave.inside==way and not wave.entered and wave.phase==kind,kind..': a support group behind the line goes back out')
+  end
+  crossing.of=of
+end
+print('PASS the support group of a front that died inside goes in through the hole itself')
+
+-- A group in a fight at walls takes no order any more (2.1.25). A support group that takes
+-- the wave over out of one does so in a new group, with all its units and under the same
+-- record; so does a wave whose fight at walls is called off.
+do
+  local wave,g,support=marching(true)
+  local id,units=wave.id,{}
+  for i,u in ipairs(support.members) do units[i]=u end
+  support.state=defines.group_state.attacking_target
+  while g.members[1] do die(g.members[1],440) end
+  waves.poll(445,{})
+  local new=wave.group
+  assert(new~=support and new.valid and not support.valid and new.command and waves.state().records[id]==wave,'the group that fights at walls got the order')
+  assert(#new.members==#units and count(wave.members)==#units and waves.is_wave(new),'units were lost on the way to the new group')
+  wave.steps,wave.step={{type='attack_area',destination={x=200,y=0},radius=3,distraction='by_enemy',strike=true},
+    {type='attack_area',destination={x=240,y=0},radius=3,distraction='by_enemy',strike=true}},1
+  waves.advance(wave,900)
+  wave.completed=900
+  new.state=defines.group_state.attacking_target
+  for tick=915,915+3600,15 do
+    waves.hit{cause=new.members[1],entity={valid=true,unit_number=77,type='wall',prototype={}},final_damage_amount=1,final_health=5000-tick,tick=tick}
+    waves.poll(tick,{})
+  end
+  assert(wave.group~=new and not new.valid and wave.step==2 and at(wave.group.command,240) and #wave.group.members==#units,
+    'the fight at walls was not called off in a new group')
+end
+print('PASS a wave leaves a fight at walls in a new group')

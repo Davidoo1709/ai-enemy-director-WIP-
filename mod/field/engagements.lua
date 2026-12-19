@@ -16,10 +16,18 @@ local ordered=require("field.ordered")
 local work=require("campaign.work_phases")
 local roster=require("campaign.wave_roster")
 -- Every attack is a commanded wave (spec 5.2.12). The operations here are
--- defenses: a nest's free units against an attacker at the nest.
+-- defenses: a nest's free units against an attacker at the nest. Units of other nests that
+-- come to help are no operation but parties of their own (campaign.nest_help).
 local engagements = {}
 
 local ALARM_TICKS = 360
+-- A fight at a base goes on until none of its nests was hit for 600 ticks.
+local FIGHT_TICKS = 600
+-- Who comes to a fight attacks within 24 tiles of one point. It lies up to 12 tiles from
+-- the nest toward the attacker, so that it reaches as far as the nest sees (36 tiles) and
+-- the nest is in it.
+engagements.help_radius = 24
+local FORWARD = 12
 local OPERATION_TICKS = 3600
 
 function engagements.state()
@@ -110,6 +118,30 @@ function engagements.report_contact(event)
   intelligence.impact(s,nest,target,event.tick)
 end
 
+-- The fight at the nest's base, whichever of its nests is hit: since when, the last hit,
+-- where to help and the sector of that nest. No entity is kept: the nest and the attacker
+-- may be gone when somebody reads it.
+local function note_fight(s,entry,nest,attacker,tick)
+  if not entry.base then return end
+  s.fights=s.fights or {}
+  local fight=s.fights[entry.base]
+  if not fight then
+    fight={from=tick}
+    s.fights[entry.base]=fight
+  elseif tick-fight.last>FIGHT_TICKS then fight.from=tick end
+  local p,q=nest.position,attacker.position
+  local dx,dy=q.x-p.x,q.y-p.y
+  local share=math.min(1,FORWARD/math.max(1,math.sqrt(dx*dx+dy*dy)))
+  fight.last,fight.at,fight.sector=tick,{x=p.x+dx*share,y=p.y+dy*share},observations.sector(p)
+end
+
+-- The fight that goes on at the base, or nil.
+function engagements.fight(base_id,tick)
+  local s=storage.fed_combat
+  local fight=s and s.fights and s.fights[base_id]
+  return fight and tick-fight.last<=FIGHT_TICKS and fight or nil
+end
+
 function engagements.on_damage(event)
   local n, attacker = event.entity,event.cause
   if not observations.is_nest(n) or n.surface.peaceful_mode or n.surface.no_enemies_mode or not n.active or
@@ -119,14 +151,10 @@ function engagements.on_damage(event)
   local s = engagements.state()
   local entry=remember(s,n,event.tick)
   if not entry then return false end
-  local burst=entry.damage_burst
-  if not burst or event.tick-burst.started>ALARM_TICKS then
-    burst={started=event.tick,hits=0}
-    entry.damage_burst=burst
-  end
-  burst.hits=burst.hits+1
-  s.alarm={nest=n,attacker=attacker,tick=event.tick,burst=burst}
+  s.alarm={nest=n,attacker=attacker,tick=event.tick}
   s.alarms = s.alarms+1
+  entry.alarmed=event.tick
+  note_fight(s,entry,n,attacker,event.tick)
   return true
 end
 
@@ -168,11 +196,10 @@ local function start(s,rules,tick,nest,target,model,group,first,count)
   return op.id, count
 end
 
--- The nest's free units engage the attacker at the nest; defense_garrison
--- units (1 unless given) stay home. Idle units are recruited for nothing else.
-function engagements.defend(s,rules,tick,nest,attacker,model,defense_garrison)
+-- The nest's free units engage the attacker at the nest; one stays home.
+function engagements.defend(s,rules,tick,nest,attacker,model)
   if not engagements.target_available(s,attacker) then return end
-  local group,first,count=groups.recruit(nest,rules.recruit_limit,defense_garrison or 1,attacker)
+  local group,first,count=groups.recruit(nest,rules.recruit_limit,1,attacker)
   if not group then return end
   local id=start(s,rules,tick,nest,attacker,model,group,first,count)
   if not id then group.destroy() return end
@@ -210,14 +237,25 @@ function engagements.hit(cause,target,damage,remaining)
   end
 end
 
+-- The helpers of a nest hit somebody, or were hit.
+local function note_helper(s,group,tick)
+  local helper=group and s.helpers and s.helpers[group.unique_id]
+  if helper then helper.fought=tick end
+end
+
 function engagements.battle_damage(event)
   local s=storage.fed_combat
   if not s then return end
   local victim=event.entity
+  local cause=event.cause
+  if s.helpers and next(s.helpers) and cause and cause.valid and cause.type=="unit" and cause.force==game.forces.enemy then
+    note_helper(s,cause.commandable and cause.commandable.parent_group,event.tick)
+  end
   if victim.type=="unit" and victim.force==game.forces.enemy then
     local group=victim.commandable and victim.commandable.parent_group
     local op=group and s.operations[group.unique_id]
     if op and groups.owned(op) and (not op.recruits or op.recruits[victim.unit_number]) then battle.damage(op,event) end
+    note_helper(s,group,event.tick)
   elseif event.cause and event.cause.valid and event.cause.force==game.forces.enemy and event.cause.type=="turret" then
     for _,op in pairs(s.operations) do battle.worm_hit(op,event) end
   end
@@ -235,11 +273,13 @@ function engagements.death(entity)
       return
     end
   end
-  for _,trip in pairs(s.missions or {}) do
-    if trip.recruits and trip.recruits[entity.unit_number] then
-      trip.recruits[entity.unit_number]=nil
-      trip.deaths=(trip.deaths or 0)+1
-      return
+  for _,parties in ipairs{s.missions or {},s.helpers or {}} do
+    for _,party in pairs(parties) do
+      if party.recruits and party.recruits[entity.unit_number] then
+        party.recruits[entity.unit_number]=nil
+        party.deaths=(party.deaths or 0)+1
+        return
+      end
     end
   end
 end

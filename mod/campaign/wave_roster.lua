@@ -60,7 +60,8 @@ roster.ground_search=4
 -- How far the members of the wave's group stand from its centre: 1.4 tiles times the root
 -- of their number. The engine ends a group's walk once its centre is the radius and that
 -- far from the destination (both engines, 13 to 235 members, within a tile).
-function roster.spread(wave) return 1.4*math.sqrt(#wave.group.members) end
+function roster.spread(wave) return roster.spread_of(#wave.group.members) end
+function roster.spread_of(units) return 1.4*math.sqrt(units) end
 
 -- True when a tracked unit of the wave lives, in whatever group.
 function roster.living(wave)

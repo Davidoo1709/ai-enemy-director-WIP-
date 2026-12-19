@@ -63,7 +63,7 @@ local function retired(id)
     if id:sub(1,#prefix)==prefix then return true end
   end
 end
-local offer={difficulty='medium',model_missions=true,recruit_limit=2,alternate_route=true,recon_open=true,reserve=true}
+local offer={difficulty='medium',model_missions=true,recruit_limit=2,alternate_route=true,recon_open=true,reserve=true,relay_radius=144}
 
 -- A nest that sees a factory building and holds a delivered remote card
 -- starts neither a raid nor a lead. The card is a wave target instead: a
@@ -139,13 +139,13 @@ do
   assert(last and last.outcome=='failure' and last.note:find('End: lost.',1,true),
     'a defense whose units all died did not end lost: '..tostring(last and last.note))
   for i=1,3 do idle[i].valid=true end
-  -- A defense keeps the guards it is given at the nest, and one attacker is
-  -- engaged by one defense at a time.
+  -- A defense leaves one unit at the nest, and one attacker is engaged by one defense at a
+  -- time.
   reset()
   for _,u in ipairs(idle) do u.commandable.parent_group=nil end
-  local defense_rules={recruit_limit=6,reserve=true,front_limit=1}
-  local id,count=combat.defend(combat.state(),defense_rules,1930,nest,attacker,true,5)
-  assert(id and count==3,'a defense took guards it was told to keep: '..tostring(count))
+  local defense_rules={recruit_limit=30,reserve=true,help={},front_limit=1}
+  local id,count=combat.defend(combat.state(),defense_rules,1930,nest,attacker,true)
+  assert(id and count==#idle-1,'a defense left not one unit at the nest: '..tostring(count))
   assert(combat.defend(combat.state(),defense_rules,1931,nest,attacker,true)==nil,'a second defense engaged the same attacker')
   for _,u in ipairs(idle) do u.commandable.parent_group=nil end
 end

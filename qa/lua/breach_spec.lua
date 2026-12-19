@@ -149,13 +149,13 @@ local function places(wave,g)
   return list
 end
 -- The push of a wave that stands outside: its way through the passage at the point, then
--- attack_area (16, by_enemy) at the point, if one is given.
-local function pushes(wave,g,hx,hy,x,y)
+-- attack_area (by_enemy, radius 16 or the one given) at the point, if one is given.
+local function pushes(wave,g,hx,hy,x,y,radius)
   local hole,push=wave.steps[#wave.steps-1],wave.steps[#wave.steps]
   local way=places(wave,g)
   local at=way[#way]
   return g.command.type==defines.command.go_to_location and hole and hole.type=='go_to' and hole.through
-    and math.abs(at.x-hx)<1e-6 and math.abs(at.y-hy)<1e-6 and push.type=='attack_area' and push.radius==16
+    and math.abs(at.x-hx)<1e-6 and math.abs(at.y-hy)<1e-6 and push.type=='attack_area' and push.radius==(radius or 16)
     and push.distraction=='by_enemy' and (not x or push.destination.x==x and push.destination.y==y)
 end
 -- The wave walks its way through the passage, leg by leg.
@@ -234,8 +234,13 @@ do
     local outside=wave_at(10,radius+4,3,base.id)
     kill(t,100,w.group.members[1])
     inside.dispatch_slots=9
+    storage.fed_wave_log=nil
+    require('campaign.wave_log').sent(inside,nil,{},nil,nil,100)
     waves.field(120,rules(name))
     assert(inside.phase=='breach' and inside.redirected==120,name..': a wave within the call radius was not called')
+    local called=require('campaign.wave_log').rows().waves[1].events
+    assert(called and #called==1 and called[1].what=='called' and called[1].tick==120 and called[1].at.x==10 and called[1].at.y==8,
+      name..': the wave log does not know that the wave was called')
     assert(inside.dispatch_slots==9,name..': a call dispatched a wave already sent again')
     assert(outside.phase=='dispatched' and not outside.breach,name..': a wave beyond the call radius was called')
     local own=notes.of(inside)
@@ -508,7 +513,7 @@ do
   waves.field(4060,rules())
   assert(attack(dg,12,'by_damage',10,45))
   complete(dg,4300)
-  assert(d.phase=='breach' and d.breach.pushed and pushes(d,dg,10,40,42,40),'a wave held at an open hole')
+  assert(d.phase=='breach' and d.breach.pushed and pushes(d,dg,10,40,42,40,14),'a wave held at an open hole')
   -- A wave the call finds on the breach has no approach: it pushes there.
   reset()
   local x=wave_at(0,0,3,base.id)
@@ -617,10 +622,29 @@ do
   end
   w,g=witness{target={kind='trail'},staging={x=-20,y=0}}
   waves.field(120,rules())
-  assert(pushes(w,g,10,0,40,6),'a witness without a target does not push at the card behind the breach')
+  assert(pushes(w,g,10,0,40,6,12),'a witness without a target does not push at the card behind the breach')
   assert(lose(w,g)==require('field.contact_map').sector{x=0,y=0},'a loss of a wave without a target does not count where it fell')
 end
 print('PASS a witness pushes at its own target, and its losses count for that')
+
+-- A witness on its way through the hole its plan leads through keeps that way when it kills a
+-- turret that stands elsewhere, and one that is inside takes no move at all. One at that hole
+-- and one on another plan take theirs.
+do
+  for _,case in ipairs{{60,0,'dispatched',false,false},{20,0,'dispatched',false,true},{60,0,'dispatched',true,false},{nil,0,'dispatched',false,true}} do
+    reset()
+    local w,g=wave_at(0,0,12,base.id,{target={kind='sector',sector='nauvis/1,0',goal={x=90,y=0}}})
+    w.phase=case[3]
+    w.corridor=case[1] and {kind='weak',path={},weak_point={position={x=case[1],y=case[2]},radius=8}} or {kind='direct',path={}}
+    w.inside=case[4] and {position={x=60,y=0},tick=1,slots=12} or nil
+    local picket=turret(10,0)
+    kill(picket,100,g.members[1])
+    local moved=false
+    for _,row in ipairs(breach.update(s,160,rules())) do moved=moved or row.wave==w end
+    assert(moved==case[5],'the witness with its hole at '..tostring(case[1])..(moved and ' leaves' or ' keeps')..' its way')
+  end
+end
+print('PASS a witness keeps the way through its hole when it kills a turret elsewhere')
 
 -- A called wave goes to the hole first and strikes from there, wherever its straight way
 -- to its goal leads: the engine does not walk a group straight.
@@ -766,7 +790,7 @@ do
   assert(way(c)=='-38,2;10,2','a pair across the line made the gap: '..way(c))
   -- A wave the call finds on the hole has no approach: it pushes there, without a way.
   b,bg=called(9.5,0)
-  assert(way(b)=='' and attack(bg,16,'by_enemy',10,0),'a wave on the hole got a way '..way(b))
+  assert(way(b)=='' and attack(bg,8,'by_enemy',10,0),'a wave on the hole got a way '..way(b))
 end
 print('PASS a wave crosses at the middle of the gap from a place out of reach')
 

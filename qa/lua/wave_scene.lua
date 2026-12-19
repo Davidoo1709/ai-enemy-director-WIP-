@@ -1,7 +1,8 @@
 -- Two bases play the wave Director through mod/control.lua: native groups are
 -- adopted, wait at their bases, hold, merge and leave as chains, the field models answer
 -- in time and too late, a wave breaks a line and calls another, composed clutches hatch,
--- a clutch's hits start the pause, and a scout looks where a wave was lost. Units walk and
+-- a clutch's hits start the pause, and a scout looks where a wave was lost. On Nightmare a
+-- third base starts its own cycle and the clutches of the bases strike together. Units walk and
 -- fight in a small engine that decides nothing at random. checkpoints holds
 -- the whole saved state every 600 ticks and reached what the run came to, so
 -- replicas can be compared. Expects module_dir and qa_dir; loads(tick) is how
@@ -310,6 +311,20 @@ local function watch()
   if next(storage.fed_breaches.called) then reached.called=true end
   if storage.fed_director.peak_tick then reached.pause=true end
   for _,trip in pairs(storage.fed_combat.missions or {}) do reached['trip '..trip.spec.kind]=true end
+  for _,party in pairs(storage.fed_combat.helpers or {}) do reached['help '..party.phase]=true end
+  for _,row in pairs(storage.fed_cycle.bases) do
+    if row.clutch and not row.clutch.buyer then reached['own cycle']=true end
+    -- It waits for one with a longer walk.
+    if row.clutch and row.clutch.leaves then reached['joint strike']=true end
+  end
+end
+-- A player at a nest shoots at it once a second: {nest=, cause=}.
+local attack
+local function shoot_nest()
+  if attack and game.tick%60==0 then
+    raise('on_entity_damaged',{entity=attack.nest,cause=attack.cause,original_damage_amount=5,final_damage_amount=5,final_health=300,
+      force=f.player,damage_type={name='physical'}})
+  end
 end
 local function play(to)
   while game.tick<to do
@@ -319,6 +334,7 @@ local function play(to)
     destroyed={}
     move()
     shoot()
+    shoot_nest()
     host()
     nth[15]{tick=game.tick}
     watch()
@@ -399,6 +415,31 @@ gather(-3,3,12,0)
 play(12000)
 gather(2,602,155,0)
 play(14400)
+-- A nest of the first base is attacked while a small wave waits there.
+gather(-3,3,5,0)
+attack={nest=west,cause=f.entity('character','character',20,0,f.player)}
+play(15000)
+attack=nil
+play(17400)
+-- On Nightmare a base that never had a wave starts its own cycle once it knows a target, and
+-- the clutches that are ready leave together.
+settings.global['fed-difficulty'].value='nightmare'
+raise('on_runtime_mod_setting_changed',{setting='fed-difficulty'})
+local lone=nest(0,1200)
+for i=1,8 do raise('on_entity_spawned',{spawner=lone,entity=unit('small-biter',2,1200-i,lone)}) end
+local shed=build('assembling-machine','assembling-machine-1',100,1200,30000)
+built[#built+1]=shed
+for tick=17700,27000,300 do
+  -- The books see their factories standing and in reach, whatever the waves told them.
+  local first,second,third=bases.book(storage.fed_combat,west),bases.book(storage.fed_combat,south),bases.book(storage.fed_combat,lone)
+  second.cards,third.cards={card(far)},{card(shed)}
+  for _,book in ipairs{first,second,third} do
+    book.unreachable=nil
+    for _,c in ipairs(book.cards) do c.seen=game.tick end
+  end
+  storage.fed_director.credits=math.max(storage.fed_director.credits,60)
+  play(tick)
+end
 
 local questions,counts=require('campaign.wave_decisions').status(),require('field.funnel').status()
 for _,how in ipairs{'answered','late'} do

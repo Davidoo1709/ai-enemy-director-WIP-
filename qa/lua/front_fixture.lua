@@ -11,7 +11,7 @@ return function()
   -- The vanilla unit group settings (data/base/prototypes/map-settings.lua).
   game={forces={enemy=enemy,neutral={is_chunk_visible=unseen},player=player},tick=0,surfaces={nauvis=map},connected_players={player},is_multiplayer=function() return false end,
     map_settings={unit_group={min_group_radius=5,max_group_radius=30,min_group_gathering_time=3600,max_group_gathering_time=36000,
-      max_unit_group_size=200}}}
+      max_unit_group_size=200},path_finder={general_entity_collision_penalty=10}}}
   prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
   -- The values Factorio 2.0.77 and 2.1.25 report.
   defines={command={attack=1,go_to_location=2,compound=3,group=4,attack_area=5,wander=6,build_base=7,flee=8,stop=9},
@@ -33,6 +33,8 @@ return function()
       surface=map,position={x=x,y=y},force=force,prototype={vision_distance=32,speed=.2,collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},destructible=true}
     -- Spawners carry the spawning area and radius base-game spawners report
     -- on 2.1.25 (data/base/prototypes/entity/enemies.lua).
+    -- A unit has an attack range; what it deals a spec says.
+    if kind=='unit' then u.prototype.attack_parameters={range=1,cooldown=0} end
     if kind=='unit-spawner' then u.prototype.spawning_radius,u.prototype.spawning_spacing,u.prototype.radius=2,1,3.11 end
     world[#world+1]=u
     return u

@@ -11,8 +11,8 @@ local colonies=require('campaign.colonies')
 local lifetime=6*1800
 local options={difficulty='medium',experience=false,economy={start_credits=40,credit_cap=40,recruit_max=6}}
 
--- Nest i stands at x=i*100 and breathes levels[i]; its unit number is i.
-local function world(levels)
+-- Nest i stands at x=i*100, or where place(i) puts it, and breathes levels[i]; its unit number is i.
+local function world(levels,place)
   local f=fixture()
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,entity={['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
   storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
@@ -20,10 +20,11 @@ local function world(levels)
   f.map.get_pollution=function(p) return air[p.x] or 0 end
   local nests={}
   for i,level in ipairs(levels) do
-    nests[i]=f.entity('unit-spawner','biter-spawner',i*100,0,f.enemy)
+    local x=place and place(i) or i*100
+    nests[i]=f.entity('unit-spawner','biter-spawner',x,0,f.enemy)
     assert(nests[i].unit_number==i)
     combat.on_spawned{spawner=nests[i]}
-    air[i*100]=level
+    air[x]=level
   end
   local rules=budget.rules(options)
   rules.model_missions=true
@@ -177,6 +178,48 @@ do
   assert(looks==open,'open ground was read again')
 end
 print('PASS a nest a scout cannot walk away from is no scent origin')
+
+-- Nests on one closed island share one reading of its tiles, not one each, and each keeps the
+-- verdict its own search gives: a nest at the end of a long island can walk away over it, the
+-- one in its middle cannot. The verdicts do not depend on the order of the nests.
+do
+  local function island(x,y) return (x-300)^2+y^2<=60^2 end
+  local function strip(x,y) return x>=300 and x<=450 and math.abs(y)<=2 end
+  local function scene(levels,place,land)
+    local w=world(levels,place)
+    w.looks=0
+    w.f.map.get_tile=function(x,y)
+      w.looks=w.looks+1
+      local water=not land(x,y)
+      return {name=water and 'deepwater' or 'grass-1',collides_with=function(layer) return water and layer=='player' end}
+    end
+    storage.fed_director=w.state
+    budget.advance(w.state,w.rules,120,w.s)
+    return w
+  end
+  local alone=scene({5},function() return 300 end,island)
+  local crowd=scene({5,5,5,5,5,5,5,5},function(i) return 296+2*i end,island)
+  for i=1,8 do
+    assert(crowd.s.nests[crowd.s.index[i]].ground.open==false,'an island nest was not closed: '..i)
+  end
+  assert(#crowd.state.scent==0,'an island nest became a scent origin')
+  assert(crowd.looks<2*alone.looks,'eight nests of one island read its tiles '..crowd.looks..' times, one reads '..alone.looks)
+
+  -- Nest 3 stands in the middle of the strip and sees both ends within 96 tiles; nests 1 and 2 stand at the
+  -- ends and see one of them 150 tiles away.
+  local function strip_at(order) return function(i) return order[i] end end
+  local function verdicts(order)
+    local w=scene({5,5,5},strip_at(order),strip)
+    local out={}
+    for i,x in ipairs(order) do out[x]=w.s.nests[w.s.index[i]].ground.open end
+    return out
+  end
+  local first=verdicts{300,450,375}
+  assert(first[375]==false and first[300]==true and first[450]==true,'the nests of one strip did not keep their own verdicts')
+  local second=verdicts{375,450,300}
+  for x,open in pairs(first) do assert(second[x]==open,'the verdict of a nest depends on the order of the nests: '..x) end
+end
+print('PASS nests on one closed island share one reading and keep their own verdicts')
 
 -- The planner visits nests through colony proposals, one call per origin place.
 local visits

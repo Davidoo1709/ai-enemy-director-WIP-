@@ -411,6 +411,8 @@ do
     local op,u,t=scene(76,{{45,0,3}})
     trail.return_home(s,op,u,reason)
     equal(t.ended,reason,"reason the report gives")
+    local logged=require('campaign.wave_log').rows().trails
+    equal(logged[#logged]['end'],reason,"reason the trail log gives")
     for _=1,12 do walked(op,u) end
     counted(reason,name)
     -- A carrier lost on its way home: its trail had ended before.

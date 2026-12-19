@@ -26,7 +26,7 @@ local surface = {name='nauvis',index=1,count_tiles_filtered=function() return 0 
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
 local player = {index=1,valid=true,admin=true,force={index=1},gui={screen=gui(nil,{})}}
 local mp = false
-game={tick=0,forces={enemy=enemy,neutral={is_chunk_visible=function() return false end}},surfaces={nauvis=surface},map_settings={unit_group={max_unit_group_size=200}},is_multiplayer=function() return mp end,
+game={tick=0,forces={enemy=enemy,neutral={is_chunk_visible=function() return false end}},surfaces={nauvis=surface},map_settings={unit_group={max_unit_group_size=200},path_finder={general_entity_collision_penalty=10}},is_multiplayer=function() return mp end,
   connected_players={player},get_player=function(i) return i==1 and player end}
 local wire, packets, received = {}, {}, {}
 helpers={table_to_json=function(m) packets[#packets+1]=m return tostring(#packets) end,
@@ -83,6 +83,8 @@ local function setup()
   init()
 end
 setup()
+-- The first initialization of a map lends the path penalty of the difficulty (Medium on 2.1).
+assert(game.map_settings.path_finder.general_entity_collision_penalty==30,'a new map did not get the path penalty')
 local notice=assert(player.gui.screen.enemy_director_notice,'first initialization did not show the player notice')
 assert(player.opened~=notice, 'automatic notice took keyboard focus')
 handlers.on_player_joined_game{player_index=1}
@@ -129,6 +131,8 @@ assert(iface.status().status=='waiting','unproven host handshake activated map')
 h=prove(h)
 deliver(ready(h))
 assert(iface.status().status=='ready','live role readiness unavailable')
+assert(storage.fed_wave_log and storage.fed_trail_log,'a new world has no wave or trail log')
+assert(#iface.status().wave_log.waves==0 and #iface.status().wave_log.trails==0,'the status lacks the wave and trail log')
 handlers.on_gui_click{player_index=1,element=buttons.enemy_director_open}
 local panel=assert(player.gui.screen.enemy_director_panel)
 local toggle=assert(panel.live_rules.fields['fed-native-map-pacing'],'native map pacing checkbox missing')
@@ -167,7 +171,7 @@ local targets={radar(101,21),radar(102,29)}
 local units={}
 for i=1,12 do units[i]={valid=true,type='unit',name='small-biter',unit_number=i+10,force=enemy,active=true,
   commandable={spawner=nest,set_command=function() end},ai_settings={join_attacks=true},surface=surface,position={x=2,y=0},
-  prototype={speed=0.2,vision_distance=30,collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}} end
+  prototype={speed=0.2,vision_distance=30,attack_parameters={range=1,cooldown=0},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}} end
 local cars={}
 surface.find_entities_filtered=function(q)
   if q.type=='radar' then return targets elseif q.type=='unit' then return units elseif q.type=='car' then return cars end
@@ -175,12 +179,13 @@ surface.find_entities_filtered=function(q)
 end
 local group
 local formed=16
-surface.create_unit_group=function()
+surface.create_unit_group=function(q)
   formed=formed+1
-  group={unique_id=formed,valid=true,is_script_driven=true,members={},surface=surface,force=enemy}
-  group.add_member=function(u) u.commandable.parent_group=group group.members[#group.members+1]=u end
-  group.set_command=function(c) group.command=c end
-  group.destroy=function() group.valid=false end
+  group={unique_id=formed,valid=true,is_script_driven=true,members={},surface=surface,force=enemy,position=q.position}
+  local made=group
+  made.add_member=function(u) u.commandable.parent_group=made made.members[#made.members+1]=u end
+  made.set_command=function(c) made.command=c end
+  made.destroy=function() made.valid=false end
   group.start_moving=function() end
   return group
 end
@@ -194,7 +199,6 @@ local function strike(tick,hp)
   handlers.on_entity_damaged{tick=tick,entity=nest,cause=attacker,final_damage_amount=9,final_health=hp}
 end
 nest.health=200
--- Defense needs the reserve of Hard and above.
 settings.global['fed-difficulty'].value='hard'
 handlers.on_runtime_mod_setting_changed{setting='fed-difficulty',player_index=1}
 step(600)
@@ -203,8 +207,8 @@ strike(601,191) strike(610,182)
 step(615)
 assert(not group,'a defense was decided outside its phase')
 step(630)
-assert(group and group.command.target==attacker and #group.members==6 and iface.status().credits==credits-6,
-  'the nest was not defended at once, or the defense was not booked')
+assert(group and group.command.target==attacker and #group.members==6 and iface.status().credits==credits
+  and iface.status().active_fronts==1,'the nest was not defended at once, or the defense was not booked, or it was paid')
 assert(iface.status().operation_count==1 and not latest('observe','operation'),'a model was asked about the attack')
 handlers.on_entity_died{tick=game.tick,entity=units[2]}
 -- Every player defense that dies reaches the reconnaissance parties.
@@ -683,3 +687,81 @@ do
     and storage.fed_link.savings==nil and storage.fed_funnel.leads_offered==nil,'the configuration change kept a 0.20 raid')
 end
 print('PASS the configuration change retires 0.20 raids, savings and lead counts')
+
+-- A lasting attack on a nest through the real wiring (update 0.33, topic E): the nests of the
+-- base and the wave that gathers there answer, nothing is paid and no front is taken; a
+-- configuration change keeps them, reference mode ends them. A shot from out of sight is a card.
+do
+  local waves=require('campaign.waves')
+  local engagements=require('field.engagements')
+  local saved=settings.global['fed-difficulty'].value
+  settings.global['fed-difficulty'].value='medium'
+  defines.command.attack_area,defines.command.stop=5,8
+  defines.distraction={none=0,by_enemy=1,by_damage=4}
+  enemy.get_evolution_factor=function() return 0 end
+  setup()
+  local second={unit_number=2,valid=true,name='biter-spawner',type='unit-spawner',active=true,surface=surface,position={x=20,y=0},force=enemy,
+    health=350}
+  for i,u in ipairs(units) do
+    u.valid=true
+    u.commandable.parent_group,u.commandable.command,u.commandable.distraction_command=nil,nil,nil
+    u.commandable.spawner=i<=9 and second or nil
+    u.position={x=i<=9 and 20 or 2,y=1}
+  end
+  step(1)
+  handlers.on_entity_spawned{tick=1,spawner=nest}
+  handlers.on_entity_spawned{tick=1,spawner=second}
+  step(600)
+  local home=surface.create_unit_group{position={x=2,y=0},force=enemy}
+  for i=10,12 do home.add_member(units[i]) end
+  home.position,home.state=units[10].position,1
+  local base=engagements.state().nests[1].base
+  local wave=waves.register(home,base,game.tick)
+  wave.phase,wave.gathers,wave.steps='gathering',game.tick,{{type='stop',ticks=600,distraction='by_enemy'}}
+  waves.advance(wave,game.tick)
+  attacker.valid,attacker.position=true,{x=12,y=0}
+  nest.health=300
+  local credits=storage.fed_director.credits
+  for tick=601,721,30 do
+    step(tick)
+    strike(tick,200)
+  end
+  step(750)
+  local s=engagements.state()
+  local id,party=next(s.helpers or {})
+  assert(id and party.nest==second and party.phase=='help' and #party.group.members==7,'the other nest of the base did not help')
+  assert(wave.phase=='defending' and home.command.type==defines.command.attack_area,'the wave at home did not answer')
+  local status=iface.status()
+  assert(storage.fed_director.credits==credits and status.active_fronts==0 and not next(s.operations),'the help was booked')
+  assert(status.funnel.help_calls==1 and status.funnel.help_donors==1 and status.funnel.helpers_sent==7 and status.funnel.help_waves==1,
+    'the help is not counted')
+  configure()
+  assert(s.helpers[id] and party.group.valid,'a configuration change dissolved the helpers')
+  -- Once they were there they go home 600 ticks after the last hit.
+  step(1335)
+  assert(party.phase=='help','the helpers turned round on their way')
+  party.group.command=nil
+  handlers.on_ai_command_completed{unit_number=id,result=defines.behavior_result.success,tick=game.tick}
+  step(1350)
+  assert(party.phase=='home' and party.group.command.type==defines.command.go_to_location,'the helpers stayed after the fight')
+
+  local gun={unit_number=700,valid=true,type='artillery-turret',name='artillery-turret',health=2000,destructible=true,position={x=0,y=200},
+    surface=surface,force=player.force}
+  handlers.on_entity_damaged{tick=game.tick,entity=nest,cause=gun,final_damage_amount=40,final_health=160}
+  assert(#s.bases[base].book.cards==1 and s.bases[base].book.cards[1].id==700,'the base did not learn where the shell came from')
+  handlers.on_entity_damaged{tick=game.tick,entity=nest,final_damage_amount=40,final_health=120}
+  settings.global['fed-difficulty'].value='easy'
+  s.bases[base].book.cards,s.bases[base].shelled={},nil
+  handlers.on_entity_damaged{tick=game.tick,entity=nest,cause=gun,final_damage_amount=40,final_health=80}
+  assert(#s.bases[base].book.cards==0,'a shell told a base on Easy')
+  settings.global['fed-difficulty'].value='medium'
+
+  assert(party.group.valid and s.helpers[id]==party,'the scene has no helpers any more')
+  settings.global['fed-reference-mode'].value=true
+  handlers.on_runtime_mod_setting_changed{setting='fed-reference-mode',player_index=1}
+  assert(not party.group.valid and not engagements.state().helpers,'reference mode kept the helpers')
+  settings.global['fed-reference-mode'].value=false
+  settings.global['fed-difficulty'].value=saved
+  attacker.valid=false
+end
+print('PASS nests and the wave at home help through the real wiring')

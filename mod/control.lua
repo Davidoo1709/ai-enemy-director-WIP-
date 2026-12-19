@@ -9,8 +9,10 @@ local player_notice = require("interface.player_notice")
 local budget = require("campaign.wave_budget")
 local brood = require("campaign.brood")
 local planner = require("campaign.operation_planner")
+local nest_help = require("campaign.nest_help")
 local cycle = require("campaign.wave_cycle")
 local waves = require("campaign.waves")
+local wave_log = require("campaign.wave_log")
 local wave_notes = require("campaign.wave_notes")
 local engagements = require("field.engagements")
 local session = require("inference.map_session")
@@ -61,6 +63,7 @@ local function initialize()
   -- The bases stand now, so the old brood joins theirs.
   cycle.migrate()
   waves.migrate()
+  wave_log.migrate()
   storage.fed_reference_active=nil
   local profile=compatibility.describe(script.active_mods,settings.startup)
   profile.profiles,profile.turrets=weapons.summary(),compatibility.turrets()
@@ -146,15 +149,15 @@ script.on_event({
 }, function(event) panel.changed(event, mode(map_rules.get())) end)
 
 local live_settings = {
-  ["fed-native-map-pacing"] = true,
-  ["fed-difficulty"] = true, ["fed-dynamic-pauses"] = true,
+  ["fed-native-map-pacing"] = true, ["fed-native-pathing"] = true,
+  ["fed-difficulty"] = true, ["fed-dynamic-pauses"] = true, ["fed-exploring"] = true,
   ["fed-experience"] = true, ["fed-reference-mode"] = true,
   ["fed-host-port"]=true,["fed-game-port"]=true
 }
 script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
   if not (live_settings[event.setting] or map_rules.economy_setting[event.setting]) or not storage.fed_director then return end
   if not map_rules.accept_change(event.setting,event.player_index) then return end
-  if event.setting == "fed-difficulty" or event.setting == "fed-native-map-pacing" then
+  if event.setting == "fed-difficulty" or event.setting == "fed-native-map-pacing" or event.setting == "fed-native-pathing" then
     native_economy.sync(map_rules.get())
   end
   storage.fed_generation = storage.fed_generation + 1
@@ -162,6 +165,7 @@ script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
     waves.switch(map_rules.get())
     brood.suspend()
     missions.suspend(storage.fed_combat,game.tick)
+    nest_help.suspend()
     colonies.suspend()
     engagements.suspend()
     budget.release_missing(storage.fed_director, {})
@@ -209,9 +213,9 @@ script.on_event(defines.events.on_entity_damaged, function(event)
     colonies.on_damage(event)
   end
   if event.entity.type == "unit-spawner" then
-    if engagements.on_damage(event) and not o.reference then
-      intelligence.alarm(engagements.state(),event.entity,event.tick,o)
-    end
+    if engagements.on_damage(event) then
+      if not o.reference then intelligence.alarm(engagements.state(),event.entity,event.tick,o) end
+    elseif not o.reference and budget.defends(o.difficulty) then intelligence.shelled(engagements.state(),event) end
   else
     if event.entity.type=='unit' then
       missions.wounded(s,event.entity)
@@ -284,7 +288,7 @@ local function update(event)
   local options = map_rules.get()
   local phase = work.phase(event.tick)
   -- Factorio exposes no event for admin edits to peaceful mode or map settings.
-  if options and phase==0 and (options.native_map_pacing or storage.fed_native_map_pacing) then
+  if options and phase==0 and native_economy.engaged(options) then
     native_economy.sync(options)
   end
   -- Switching the map off, reference mode or peaceful mode dissolves every wave in place.
@@ -328,11 +332,12 @@ local function update(event)
     else waves.call(event.tick,wave_rules) end
   end
   if phase==0 and (rules.model_missions or storage.fed_brood) then
-    brood.update(event.tick,rules,planner.scout_nursery(event.tick))
+    brood.update(event.tick,rules,planner.scout_nursery(event.tick,rules))
   end
   -- Ready Director clutches leave their nests after the brood's work.
   if commanding and phase==0 then cycle.update(engagements.state(),event.tick,wave_rules) end
   local live,live_recon = engagements.update(event.tick, rules),{}
+  nest_help.tend(event.tick)
   if rules.model_missions then
     local s=engagements.state()
     for id in pairs(missions.update(s,event.tick,rules)) do
@@ -382,12 +387,13 @@ local function update(event)
   end
   budget.release_missing(state, live, live_recon)
   if phase~=2 then return end
+  nest_help.update(event.tick,rules,commanding)
   local offer, gate = budget.offer(state, rules, event.tick, table_size(live), engagements.has_alarm(event.tick),
-    table_size(live_recon), brood.scout_reserve(rules,planner.scout_nursery(event.tick)))
+    table_size(live_recon), brood.scout_reserve(rules,planner.scout_nursery(event.tick,rules)))
   local id,count,class
   if options.reference then
     -- Reference play has no reconnaissance. It only defends its nests.
-    if offer and not offer.front_gate then id,count=planner.try_operation(offer,event.tick) class="front" end
+    if offer and offer.defense then id,count=planner.try_operation(offer.defense,event.tick) class="defense" end
   else
     id,count,class=planner.launch(offer,event.tick,gate)
   end
@@ -399,8 +405,10 @@ local function update(event)
     if booked then missions.booked(engagements.state(),id) else missions.refused(engagements.state(),id,event.tick) end
   else
     -- A front the ledger refuses after launch keeps running; the refusal is counted.
-    booked=budget.book(state,id,count,event.tick,offer)
-    if not booked then funnel.count("bookings_refused",1,class) end
+    -- The defense of a nest is free of credits.
+    if class=="defense" then booked=budget.book_defense(state,id,count,event.tick,offer.defense)
+    else booked=budget.book(state,id,count,event.tick,offer) end
+    if not booked then funnel.count("bookings_refused",1,"front") end
   end
   if booked and not options.reference then session.booked(id,count,event.tick) end
 end
@@ -435,6 +443,7 @@ remote.add_interface("factorio-enemy-director", {
     result.colonies=colonies.status()
     result.brood=brood.status(nil,nil,game.tick)
     result.waves=waves.status()
+    result.wave_log=wave_log.rows()
     result.questions=decisions.status()
     result.work=work.status()
     local profile=storage.fed_compatibility

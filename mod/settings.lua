@@ -28,8 +28,16 @@ data:extend{
     default_value = false, order = 'b-a-b'
   },
   {
+    type = 'bool-setting', name = 'fed-native-pathing', setting_type = 'runtime-global',
+    default_value = true, order = 'b-a-b-a'
+  },
+  {
     type = 'bool-setting', name = 'fed-dynamic-pauses', setting_type = 'runtime-global',
     default_value = true, order = 'b-b'
+  },
+  {
+    type = 'string-setting', name = 'fed-exploring', setting_type = 'runtime-global',
+    default_value = 'scouts-and-attacks', allowed_values = {'off', 'scouts', 'scouts-and-attacks'}, order = 'b-c'
   },
   {
     type = 'bool-setting', name = 'fed-experience', setting_type = 'runtime-global',

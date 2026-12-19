@@ -3,6 +3,8 @@ local funnel={}
 -- Support counts of the scouting, defense and wave funnel. They never steer
 -- a decision. Every launched party ends in one outcome: reconnaissance
 -- returned, lost, timed out or failed; a defense ended.
+-- Nests that help each other: the calls of attacked bases, the nests and units that came,
+-- the waves at home that came, and the calls nobody followed because too many died there.
 -- Reconnaissance that was chosen and never left is unlaunched. Every attack is a
 -- commanded wave: waves adopted, dispatched, merged and released, and the
 -- Director clutches bought, and those that left their nests as a group of their
@@ -12,14 +14,15 @@ local funnel={}
 local KEYS={"recon_launched","recon_returned","recon_lost","recon_timeout","recon_failed","recon_unlaunched","cards_delivered",
   "waves_adopted","waves_dispatched","waves_merged","waves_released","clutches_bought","clutch_waves",
   "raids_launched","raids_ended","paid_objective_hits",
+  "help_calls","help_donors","helpers_sent","help_waves","help_refused",
   "command_failures","command_reissues","lost_routes","escorts_offered","escorts_launched",
   "scouts_hatched_auto","bookings_refused","look_extensions",
   "trail_end_budget","trail_end_no_gain","trail_end_blocked","trail_end_perimeter_done","trail_end_unguarded_target","trail_end_hit",
   "trail_end_water","trail_end_lure_continue","trail_end_lost","trail_end_timeout"}
 -- Defenses and their paid hits count by their kind. A front the ledger
 -- refuses to book after its launch counts by its class. A commanded wave's
--- failed and re-issued orders count as wave.
-local KINDS={"scout","trail","escort","relay","search","probe","defend","front","wave"}
+-- failed and re-issued orders count as wave, those of units that help a nest as help.
+local KINDS={"scout","trail","escort","relay","search","probe","roam","defend","help","front","wave"}
 local allowed,known={},{}
 for _,key in ipairs(KEYS) do allowed[key]=true end
 for _,kind in ipairs(KINDS) do known[kind]=true end

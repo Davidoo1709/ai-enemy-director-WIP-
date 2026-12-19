@@ -61,6 +61,8 @@ function world.get()
     initialized_tick = map.initialized_tick,
     difficulty = settings.global['fed-difficulty'].value,
     native_map_pacing = settings.global['fed-native-map-pacing'] and settings.global['fed-native-map-pacing'].value or false,
+    native_pathing = settings.global['fed-native-pathing'] and settings.global['fed-native-pathing'].value or false,
+    exploring = settings.global['fed-exploring'].value,
     economy = read_economy(),
     dynamic_pauses = settings.global['fed-dynamic-pauses'].value,
     experience = settings.global['fed-experience'].value,

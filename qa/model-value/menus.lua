@@ -122,7 +122,7 @@ if kind=='battle' then
     if q.shot then b.shot_tick=tick-20 end
     if not q.stalled then b.last_progress=tick-30 end
     local worm=q.worm and f.entity('turret','small-worm-turret',x0+5,4,f.enemy)
-    local options=orders.candidates(op,op.scout,tick,{reserve=true,alternate_route=false,front_limit=3})
+    local options=orders.candidates(op,op.scout,tick,{reserve=true,help={},alternate_route=false,front_limit=3})
     local public={}
     for i,v in ipairs(options) do
       public[i]={id=v.id,label=v.label or (v.phase=='defend' and 'Protect the threatened nest' or 'Continue to observed character')}

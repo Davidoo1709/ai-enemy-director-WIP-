@@ -1,4 +1,74 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.33.21
+Date: 2026-12-19
+  Features:
+    - Waves walk round the end of a line of turrets that their base has seen, up to twice
+      the direct way. A wave whose base knows nothing of the line still attacks it head-on.
+    - Scouts follow a turret line to its end, over several trips if need be, and their base
+      remembers it. Not for a line more than about 200 tiles from a nest or cut by a lake.
+    - Nests help each other when a fight at a nest lasts, and waves that gather nearby come
+      too. Medium: its own base, up to 8 units. Hard: within 96 tiles, 16. Nightmare: 160, 32.
+    - A nest answers a turret that shells it from out of sight. Helping costs no credits.
+    - New setting Exploring beyond your pollution. Where no nest smells smoke, scouts roam:
+      Medium after 60 minutes of the map, Hard after 30, Nightmare after 15.
+    - On Hard and Nightmare, a colony attacks a factory its scouts found without any pollution.
+      The new setting Exploring beyond your pollution can turn this off.
+    - New setting Let enemies walk round rocks and walls, on by default. Units pay more to
+      go through your buildings. Easy keeps the vanilla price.
+    - The support report of an admin lists the newest 16 waves with their trails and why each
+      one ended, and the newest 16 scouting trips.
+  Balancing:
+    - Hard and Nightmare colonies earn and save more, buy clutches only for a target they know
+      and attack without a native group. Medium and Easy are unchanged.
+    - Nightmare waves grow up to 112 units instead of 80. Waves wait at home for 3 minutes at
+      most on Hard and 2 on Nightmare, instead of 4.5 and 6.
+    - On Nightmare, bases up to 320 tiles apart tell each other what their scouts found.
+    - On Nightmare, several bases can save and strike together, each from its own side. After
+      such a strike the colony rests for a minute.
+    - A young colony, below evolution 0.2, grows into this and does not flood the first hour.
+    - Defending a nest costs no attack credits on any difficulty.
+  Bugfixes:
+    - The rest of a beaten wave no longer stands at your wall for the rest of the game.
+    - A wave under way no longer keeps the sightings that a change of mods made void.
+    - A scout that cannot get home is removed and no longer stands on the map for good.
+    - Nests on one closed island are read once, which removes a lag spike on large maps.
+    - Waves of a save from 0.32 plan their way anew after the update.
+---------------------------------------------------------------------------------------------------
+Version: 0.33.20
+Date: 2026-12-19
+  Features:
+    - Waves walk round the end of a line of turrets that their base has seen, up to twice
+      the direct way. A wave whose base knows nothing of the line still attacks it head-on.
+    - Scouts follow a turret line to its end, over several trips if need be, and their base
+      remembers it. Not for a line more than about 200 tiles from a nest or cut by a lake.
+    - Nests help each other when a fight at a nest lasts, and waves that gather nearby come
+      too. Medium: its own base, up to 8 units. Hard: within 96 tiles, 16. Nightmare: 160, 32.
+    - A nest answers a turret that shells it from out of sight. Helping costs no credits.
+    - New setting Exploring beyond your pollution. Where no nest smells smoke, scouts roam:
+      Medium after 60 minutes of the map, Hard after 30, Nightmare after 15.
+    - On Hard and Nightmare, a colony attacks a factory its scouts found without any pollution.
+      The new setting Exploring beyond your pollution can turn this off.
+    - New setting Let enemies walk round rocks and walls, on by default. Units pay more to
+      go through your buildings. Easy keeps the vanilla price.
+    - The support report of an admin lists the newest 16 waves with their trails and why each
+      one ended, and the newest 16 scouting trips.
+  Balancing:
+    - Hard and Nightmare colonies earn and save more, buy clutches only for a target they know
+      and attack without a native group. Medium and Easy are unchanged.
+    - Nightmare waves grow up to 112 units instead of 80. Waves wait at home for 3 minutes at
+      most on Hard and 2 on Nightmare, instead of 4.5 and 6.
+    - On Nightmare, bases up to 320 tiles apart tell each other what their scouts found.
+    - On Nightmare, several bases can save and strike together, each from its own side. After
+      such a strike the colony rests for a minute.
+    - A young colony, below evolution 0.2, grows into this and does not flood the first hour.
+    - Defending a nest costs no attack credits on any difficulty.
+  Bugfixes:
+    - The rest of a beaten wave no longer stands at your wall for the rest of the game.
+    - A wave under way no longer keeps the sightings that a change of mods made void.
+    - A scout that cannot get home is removed and no longer stands on the map for good.
+    - Nests on one closed island are read once, which removes a lag spike on large maps.
+    - Waves of a save from 0.32 plan their way anew after the update.
+---------------------------------------------------------------------------------------------------
 Version: 0.32.21
 Date: 2026-12-06
   Changes:

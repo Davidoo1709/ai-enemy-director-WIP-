@@ -182,7 +182,7 @@ end
 do
   local f,s,nest,bases=world()
   local intel=require('field.intelligence')
-  local rules={difficulty='medium',recruit_limit=1,reserve=true,alternate_route=false,experience=false}
+  local rules={difficulty='medium',recruit_limit=1,reserve=true,relay_radius=144,alternate_route=false,experience=false}
   local a,b,c=nest(0,0),nest(20,0),nest(0,20)
   local stranger=nest(100,0)
   local farther=nest(110,10)
@@ -201,6 +201,49 @@ do
   for _ in pairs(ids) do count=count+1 end
   assert(#relays==3 and count==1,'members offered '..count..' different relays')
   assert(relays[1].nest==b and relays[1].receiver==stranger,'the relay did not link the closest pair of members')
+  -- The stranger stands 80 tiles from the nearest member.
+  for radius,offers in pairs{[79]=false,[80]=true} do
+    rules.relay_radius=radius
+    bases.of(s,a).links=nil
+    local offered=false
+    for _,v in ipairs(intel.propose(s,a,200,rules)) do offered=offered or v.kind=='relay' end
+    assert(offered==offers,'a messenger with a reach of '..radius..' tiles')
+  end
+  rules.relay_radius=144
+  -- A base keeps its links for 1,800 ticks, and works them out anew when one of their nests is gone.
+  local home,near=bases.of(s,a),bases.near
+  local worked=0
+  bases.near=function(...) worked=worked+1 return near(...) end
+  home.links=nil
+  local links=bases.links(s,home,144,200)
+  assert(#links==1 and links[1].from==b and links[1].to==stranger and links[1].base==bases.of(s,stranger).id and worked==1,'the links of the base')
+  assert(bases.links(s,home,144,1999)==links and worked==1,'the links are worked out anew')
+  assert(bases.links(s,home,144,2000)~=links and worked==2,'the links are kept for ever')
+  assert(bases.links(s,home,79,2001)~=links and #bases.links(s,home,79,2002)==0 and worked==3,'another reach')
+  bases.links(s,home,144,2003)
+  stranger.active=false
+  local other=bases.links(s,home,144,2004)
+  assert(#other==1 and other[1].to==farther and worked==5,'a link to a nest that does not live')
+  stranger.active=true
+  -- A full registry forgets a nest that lives on: nobody carries a report to it or from it.
+  for _,gone in ipairs{stranger,b} do
+    home.links=nil
+    bases.links(s,home,144,2005)
+    local slot=s.index[gone.unit_number]
+    s.index[gone.unit_number]=nil
+    local rows=bases.links(s,home,144,2006)
+    assert(#rows>0,'no link beside the one to a forgotten nest')
+    for _,row in ipairs(rows) do assert(row.from~=gone and row.to~=gone,'a link of a nest that left the registry') end
+    s.index[gone.unit_number]=slot
+  end
+  bases.near,home.links=near,nil
+  -- A gun that shelled the base is its own matter: elsewhere nobody would forget it in time.
+  local card=bases.book(s,a).cards[1]
+  card.shelled=true
+  bases.links(s,home,144,200)
+  for _,v in ipairs(intel.propose(s,a,200,rules)) do assert(v.kind~='relay','a relay carries the gun that shelled a base') end
+  assert(not home.links,'a base that has nothing to report keeps its links in the save')
+  card.shelled=nil
   s.missions={[1]={base=bases.of(s,a).id,spec=relays[1]}}
   b.valid=false
   bases.remove(s,b.unit_number)

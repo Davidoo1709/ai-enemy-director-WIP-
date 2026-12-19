@@ -46,7 +46,7 @@ local function boot(reference)
   settings.global['fed-reference-mode']={value=reference or false}
   storage,chunks={},nil
   game={tick=0,forces={enemy=enemy,neutral={is_chunk_visible=function() return false end}},surfaces={nauvis=surface},connected_players={},
-    map_settings={unit_group={max_unit_group_size=200,min_group_radius=5,max_group_radius=30}},
+    map_settings={unit_group={max_unit_group_size=200,min_group_radius=5,max_group_radius=30},path_finder={general_entity_collision_penalty=10}},
     get_player=function() end,is_multiplayer=function() return false end}
   load_control()
   init()
@@ -83,7 +83,7 @@ local function wave(id,x)
   local waves=require('campaign.waves')
   local g={unique_id=id,valid=true,position={x=x,y=0},surface=surface,force=enemy,state=defines.group_state.moving}
   local u={unit_number=id*10,valid=true,type='unit',name='small-biter',position={x=x,y=0},surface=surface,force=enemy,health=15,
-    prototype={speed=0.2,vision_distance=30,collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},commandable={parent_group=g}}
+    prototype={speed=0.2,vision_distance=30,attack_parameters={range=1,cooldown=0},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},commandable={parent_group=g}}
   g.members={u}
   g.set_command=function(c) g.command=c end
   g.destroy=function() g.valid,g.command=false,nil end
@@ -105,11 +105,11 @@ end
 do
   local work=require('campaign.work_phases')
   storage={}
-  local keys={'nests_observed','waves_polled','breach_entries','follow_steps'}
-  local function is(a,b,c,d)
+  local keys={'nests_observed','waves_polled','breach_entries','follow_steps','route_searches','route_cells'}
+  local function is(a,b,c,d,e,f)
     local status=work.status()
-    assert(table_size(status)==4,'the work status holds other counts')
-    for i,n in ipairs{a,b,c,d} do assert(status[keys[i]]==n,keys[i]..' is '..tostring(status[keys[i]])..', not '..n) end
+    assert(table_size(status)==#keys,'the work status holds other counts')
+    for i,n in ipairs{a,b,c,d,e or 0,f or 0} do assert(status[keys[i]]==n,keys[i]..' is '..tostring(status[keys[i]])..', not '..n) end
   end
   is(0,0,0,0)
   assert(next(storage)==nil,'reading the counts wrote to the save')
@@ -120,7 +120,8 @@ do
   for _=1,1000 do work.count('follow_steps',2) end
   is(11,4,1,2000)
   work.status().waves_polled=99
-  is(11,4,1,2000)
+  work.count('route_searches',1) work.count('route_cells',400)
+  is(11,4,1,2000,1,400)
   print('PASS the declared work counts add up, and the store holds nothing else')
 end
 

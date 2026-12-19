@@ -209,5 +209,19 @@ assert(exported.raid_reviews==nil and same(exported.planner_reviews,director_sta
 director_status.funnel={recon_launched=9,raids_launched=2,raids_ended=1,by_kind={}}
 report.export(viewer)
 assert(exported.funnel.defenses_launched==0 and exported.funnel.defenses_ended==0,'a world without defenses reports some')
-assert(exported.schema_version==3,'the report changed its shape without a new schema version')
+assert(exported.schema_version==4,'the report changed its shape without a new schema version')
 print('PASS the report shows the live funnel stages under their own names')
+
+-- The wave and trail log: admins read both lists, others neither, and a status without them invents none.
+director_status.wave_log={waves={{id=7,base=1,tick=900,target={kind='sector'}}},trails={{base=1,tick=800,['end']='budget'}}}
+viewer.admin=false
+report.export(viewer)
+assert(exported.wave_log==nil and exported.trail_log==nil,'a non-admin report carries the wave or trail log')
+viewer.admin=true
+report.export(viewer)
+assert(same(exported.wave_log,director_status.wave_log.waves),'the report lost the wave log')
+assert(same(exported.trail_log,director_status.wave_log.trails),'the report lost the trail log')
+director_status.wave_log=nil
+report.export(viewer)
+assert(exported.wave_log==nil and exported.trail_log==nil,'an absent log was invented')
+print('PASS the report shows the wave and trail log to admins only')
