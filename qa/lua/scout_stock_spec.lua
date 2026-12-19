@@ -388,6 +388,45 @@ do
 end
 print('PASS scouts roam from one base after another where no smoke reaches a nest')
 
+-- When the scouts have another nest to roam from, the idle ones of the nests before go, so
+-- that never more than six live beside the new clutch. Where smoke reaches a nest, where the
+-- scout is out with a party, or where the clutch is not paid, they stay.
+do
+  local function living() return brood.status(nil,nil,0,true).scouts end
+  for _,case in ipairs{'roam','smoke','party'} do
+    local w=world('nightmare',true,20)
+    local tick,most=60,0
+    if case=='smoke' then w.account.scent={{id=w.nests[1].unit_number,value=5,tick=0}} end
+    for round=1,3 do
+      for i=1,20 do
+        w.account.recon_credits=8
+        if case=='smoke' then w.account.scent[1].tick=tick end
+        w.step(tick,w.nests[i])
+        w.step(tick+600,w.nests[i])
+        if case=='party' then
+          for _,u in ipairs(brood.scouts(w.nests[i])) do u.commandable.parent_group={} end
+        end
+        most=math.max(most,living())
+        tick=tick+1200
+      end
+      if case~='roam' then break end
+    end
+    if case=='roam' then assert(most<=8,'the scouts of old nests stay: '..most)
+    else assert(most>=40,case..': scouts with work went: '..most) end
+  end
+  local w=world('nightmare',true,4)
+  for i=1,3 do
+    w.account.recon_credits=8
+    w.step(60+1200*i,w.nests[i])
+    w.step(660+1200*i,w.nests[i])
+  end
+  local before=living()
+  w.account.recon_credits=0
+  w.step(6000,w.nests[4])
+  equal(living(),before,'the scouts that live after a clutch nobody could pay')
+end
+print('PASS scouts of the nests they roamed from before leave the stock')
+
 intel.propose=function(_,n)
   return {{source='intel',nest=n,kind='scout',position={x=64,y=0},id='scout:'..n.unit_number..':2:0',limit=1}}
 end
