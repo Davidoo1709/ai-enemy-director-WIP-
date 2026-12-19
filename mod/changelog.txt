@@ -2,7 +2,7 @@
 Version: 0.33.21
 Date: 2026-12-19
   Features:
-    - Waves walk round the end of a wall or turret line that their base has seen, up to twice
+    - Waves walk round the end of a line of turrets that their base has seen, up to twice
       the direct way. A wave whose base knows nothing of the line still attacks it head-on.
     - Scouts follow a turret line to its end, over several trips if need be, and their base
       remembers it. Not for a line more than about 200 tiles from a nest or cut by a lake.
@@ -32,7 +32,7 @@ Date: 2026-12-19
 Version: 0.33.20
 Date: 2026-12-19
   Features:
-    - Waves walk round the end of a wall or turret line that their base has seen, up to twice
+    - Waves walk round the end of a line of turrets that their base has seen, up to twice
       the direct way. A wave whose base knows nothing of the line still attacks it head-on.
     - Scouts follow a turret line to its end, over several trips if need be, and their base
       remembers it. Not for a line more than about 200 tiles from a nest or cut by a lake.

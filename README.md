@@ -10,7 +10,7 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, n
 
 ## What is new in 0.33
 
-- **Waves go round the end of a line.** When a base has seen where your wall or turret line ends, its waves walk round that end, up to twice the direct way, instead of along the outside under fire. A wave whose base knows nothing of the line still attacks it head-on.
+- **Waves go round the end of a line.** When a base has seen where your line of turrets ends, its waves walk round that end, up to twice the direct way, instead of along the outside under fire. A wave whose base knows nothing of the line still attacks it head-on.
 - **Scouts find the end.** A scout follows a line to its end, over several trips if need be, and its base remembers it.
 - **Nests help each other.** A fight that lasts calls the nests around: its own base on Medium, bases within 96 tiles on Hard and 160 on Nightmare. Easy has none.
 - **Hard and Nightmare are harder.** Their colonies earn and save more, and they attack even where your pollution reaches no nest. The setting **Exploring beyond your pollution** can limit this.
@@ -85,7 +85,7 @@ On a community megabase, measured with 0.30 and not measured again for 0.33, an 
 - **Close the gaps**, and cover your outposts. In a line of gun turrets, a gap opens where two turrets stand more than about 76 tiles apart; with laser turrets, about 88.
 - **Hunt the scouts** with robots, vehicles, spidertrons or your own gun. A dead scout reports nothing.
 - **Strengthen your weakest side first.** That is where the waves go.
-- **Close the end of a line, too.** A wall or a turret line that stops in the open is a way round for every wave whose base has seen it.
+- **Close the end of a line, too.** A line of turrets that stops in the open is a way round for every wave whose base has seen the end, and units walk round a short bare wall by themselves.
 - **Repair a hole at once.** Every wave nearby is on its way to it. Once an alien sees it closed, it is no target any more.
 - **Put turrets behind the wall too.** Waves that get in go for uncovered buildings first.
 - A powered **Swarm sensor** puts enemies within 12 tiles on your circuit network.

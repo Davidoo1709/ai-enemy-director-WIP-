@@ -6,7 +6,7 @@ A host program for Windows adds one small model, Liquid d1-2B. It may answer two
 
 ## What changed in 0.33?
 
-- **Ways round a line.** A wave walks round the end of a wall or turret line that its base has seen, up to twice the direct way, and no longer along the outside under fire. A wave whose base knows nothing of the line still attacks it head-on. A hole that a base knows keeps its rank, unless the base has also seen an open end of the line.
+- **Ways round a line.** A wave walks round the end of a line of turrets that its base has seen, up to twice the direct way, and no longer along the outside under fire. A wave whose base knows nothing of the line still attacks it head-on. A hole that a base knows keeps its rank, unless the base has also seen an open end of the line.
 - **Scouts follow a line to its end** and the base remembers it. How far is explained under "How do I stop the scouts?".
 - **Nests help each other.** The difficulty decides how far; see "What do the difficulty settings change?". Easy has none.
 - **Hard and Nightmare colonies earn more** and attack without a native group and without pollution at a nest. Medium and Easy are unchanged.
@@ -67,14 +67,14 @@ One known limit: a small group of spitters can stay where its last order ended. 
 
 ## What does an attack look like now?
 
-A small group waits at its base until it is a real wave. The wave goes where its base saw the fewest turrets, stops out of their reach and takes down the turrets that cover its way. If its base has seen the end of a wall or turret line on the way, the wave walks round that end, up to twice the direct way, instead of along the outside of the line under fire. It does not turn back.
+A small group waits at its base until it is a real wave. The wave goes where its base saw the fewest turrets, stops out of their reach and takes down the turrets that cover its way. If its base has seen the end of a line of turrets on the way, the wave walks round that end, up to twice the direct way, instead of along the outside of the line under fire. It does not turn back.
 
 When a wall or turret falls in sight of a wave, waves nearby are called to the hole. They widen it or go through, and inside they go for buildings without turret cover, power and running production first. The hole stays a target for ten minutes, or until an alien sees it closed. A hole that only killed them is a trap, and their base avoids it for good. [The steps in detail](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md#a-wave-step-by-step)
 
 ## How do I hold the waves off?
 
 - Strengthen your weakest side first. That is where the waves go.
-- Close the end of a line. A wall or a turret line that stops in the open is a way round for every wave whose base has seen it.
+- Close the end of a line. A line of turrets that stops in the open is a way round for every wave whose base has seen the end, and units walk round a short bare wall by themselves.
 - Repair a hole at once. Until then, every wave nearby is on its way to it.
 - Put turrets behind the wall too. Waves that get in go for uncovered buildings first.
 - Cover your outposts. One that stands apart without turrets is an early target.
@@ -120,7 +120,7 @@ Five more settings change the native enemies and the map. The first three start 
 - **Native biter and spitter hatching interval** (startup): the same percentages for how often nests hatch.
 - **Role units** (startup): see the next question.
 - **Let enemies walk round rocks and walls** (map setting, admins, on by default): the pathfinder pays more for going through a rock or a building, so units walk round short walls and rocks. A closed ring is still attacked. It applies to every enemy unit, also those of other mods. Switch it off before you remove the mod.
-- **Exploring beyond your pollution** (map setting, admins): **Scouts and attacks** (default), **Scouts** or **Off**. It is a ceiling above the difficulty. With **Scouts**, no colony attacks without pollution. With **Off**, scouts stay with the pollution as before.
+- **Exploring beyond your pollution** (map setting, admins): **Scouts and attacks** (default), **Scouts** or **Off**. It is a ceiling above the difficulty. With **Scouts**, a colony needs a group that your pollution raised before it begins to attack. With **Off**, scouts stay with the pollution as before.
 
 ## What are the role units, and how do I turn them on?
 

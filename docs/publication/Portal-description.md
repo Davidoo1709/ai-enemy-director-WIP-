@@ -19,7 +19,7 @@ The aliens on Nauvis attack together. Scouts follow your pollution and search yo
 
 ## What is new in 0.33
 
-- **Waves go round the end of a line.** When a base has seen where your wall or turret line ends, its waves walk round that end, up to twice the direct way, and no longer along the outside under turret fire.
+- **Waves go round the end of a line.** When a base has seen where your line of turrets ends, its waves walk round that end, up to twice the direct way, and no longer along the outside under turret fire.
 - **Scouts find the end.** A scout follows a line to its end, over several trips if need be, and its base remembers the end.
 - **Nests help each other.** A fight that lasts calls the nests around. How far depends on the difficulty.
 - **Hard and Nightmare are harder.** Their colonies earn and save more, and they attack even where your pollution reaches no nest.
@@ -57,7 +57,7 @@ A scout needs up to five trips to find a far end. In our tests it found the ends
 - **Hunt them** with robots, vehicles, spidertrons or your own gun. A dead scout reports nothing.
 - **Strengthen your weakest side first**, cover your outposts and put turrets behind the wall too.
 - **Repair a hole at once.** Every wave nearby is on its way to it.
-- **Close the end of a line, too.** A wall or a turret line that stops in the open is a way round for every wave that has seen it.
+- **Close the end of a line, too.** A line of turrets that stops in the open is a way round for every wave whose base has seen the end.
 
 ## Nests help each other
 
