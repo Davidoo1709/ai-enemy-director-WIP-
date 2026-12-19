@@ -673,19 +673,15 @@ end
 -- base, between the closest pair of living members, under the same identity
 -- whichever member proposes it. A report tied to a gap of the book carries a
 -- copy of the gap as it stands (ruling R6).
-local function relay(s,base,book,tick,rules,memo)
+local function relay(s,base,book,tick,rules)
   local reports={}
   for _,card in ipairs(book.cards) do if tick-card.seen<=report_ticks and card.hops<2 and not card.shelled then reports[#reports+1]=card end end
   if #reports==0 then return end
-  local links=memo and memo.links[base.id]
-  if not links then
-    links=bases.links(s,base,rules.relay_radius)
-    if memo then memo.links[base.id]=links end
-  end
+  local links=bases.links(s,base,rules.relay_radius,tick)
   for _,report in ipairs(reports) do
     for _,link in ipairs(links) do
       local to=link.to
-      local pursuit="relay:"..link.base.id..":"..report.id..":"..report.seen
+      local pursuit="relay:"..link.base..":"..report.id..":"..report.seen
       if live(to) and not visited(report,to.unit_number) and not pursued(s,base,pursuit) then
         local destination=bases.book(s,to)
         local copy=get(destination.cards,report.id)
@@ -709,7 +705,7 @@ end
 -- for every eligibility check. A draft memo, made for one draft and one rules
 -- table, keeps each nest's proposals, its spare check and each base's links
 -- for that draft. Nothing a proposal reads changes within one draft.
-function intel.draft_memo() return {proposals={},spare={},links={}} end
+function intel.draft_memo() return {proposals={},spare={}} end
 
 local function spare_in(spare,n,rules)
   local id=n.unit_number
@@ -830,7 +826,7 @@ function intel.propose(s,n,tick,rules,memo)
       end
     end
   end
-  local runner=rules.reserve and relay(s,base,book,tick,rules,memo)
+  local runner=rules.reserve and relay(s,base,book,tick,rules)
   if runner then result[#result+1]=runner end
   local prediction=learn and rules.alternate_route and survey.prediction(book,tick)
   local ore=prediction and shared('scout',prediction.position,'ore:'..prediction.pole)
