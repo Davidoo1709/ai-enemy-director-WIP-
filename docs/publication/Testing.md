@@ -42,6 +42,16 @@ In one row the model stands out: less production was destroyed inside the factor
 
 **The model in these runs.** Waves asked it 72 times, and 70 answers came in time. A typical answer took 126 ms on our test PC. An earlier version of the question offered every target the base knew. The model then sent one wave in five to a better defended place, and the mod destroyed 12% less with it than alone (interval -23% to -2%, 25 other seeds on each engine). That is why it now chooses only among targets that are no better defended than the one of the rule.
 
+**The same map in 0.33.** We ran the war map again with the code of 0.33 against 0.32.21, on Factorio 2.1.25, with evolution 0.7 and 60,000 ticks (16.7 minutes), the same seeds for both. These were test wars of a script against the mod, not real play. They are separate from the table above: fewer seeds, one engine, one arm and the difficulty set for each run.
+
+| Value destroyed per run, mean | 0.32.21 | 0.33 | Seeds |
+| --- | ---: | ---: | ---: |
+| Nightmare | 5,436 | 8,661 | 16 |
+| Hard | 4,265 | 4,942 | 8 |
+| Medium | 2,763 | 3,132 | 4 |
+
+On Nightmare the value destroyed is about 60% higher, and the interval of the difference does not hold zero (+1,846 to +4,618). On Hard and Medium the intervals hold zero, so we see no sure difference there. The number of seeds is small, and Nightmare is the only difficulty with a clear result. The units lost on Nightmare went from 543 to 939. In a second test, no native group forms and almost no pollution reaches a nest. There, Nightmare made no attack in 30 minutes with 0.32.21 (4 seeds) and 15 with 0.33 (8 seeds).
+
 **What the test does not show.** It is one kind of factory at one stage of the game and one difficulty. It says nothing about the first hours, megabases, Space Age weapons or games of many hours. A script is no human player. The figures are sums over many runs, and single runs differ a lot.
 
 ![A factory map from a test run: the line falls, and the buildings behind it fall in the order in which the waves reached them.](gallery/breakthrough.png)
@@ -62,6 +72,8 @@ python3 qa/war_runs.py --engine factorio-headless_linux_2.1.25.tar.xz --package 
 </details>
 
 ## Cost per tick
+
+These figures were measured with 0.30. We did not measure the megabase again for 0.33.
 
 ![Bars for the time of one update on a megabase, without and with the mod on two versions of Factorio, and the time of the Director's own script.](gallery/performance.png)
 
@@ -93,10 +105,14 @@ python qa/lua/test_replicas.py
 | `wave_adoption`, `waves_lifecycle`, `wave_cycle` | The Director takes over the game's attack groups, gathers them and fills them up. |
 | `wave_targets`, `outpost`, `target_order` | Where a wave goes and what it attacks first. |
 | `wave_staging`, `attack_chain`, `focus_fire` | The place before the defense, front and support, one turret after another. |
+| `route` | The way round the end of a line: the least exposed way, the cap of twice the direct way, the crossing where the fewest turrets fire. |
 | `breach`, `line_crossing` | The hole, the call, and the way inside. |
 | `traps`, `probe` | What a base avoids, and how it looks again. |
 | `composition`, `role_table`, `role_fairness`, `role_spawners` | The optional role units, their mixes, their limits and the startup setting. |
-| `wave_questions`, `nest_defense` | What the model is asked, and the rule when no answer comes. |
+| `wave_questions` | What the model is asked, and the rule when no answer comes. |
+| `nest_defense` | How a nest is defended, and how a fight that lasts calls the nests around: who comes, how many, and who stays. |
+| `native_economy` | The pathfinder price by difficulty and engine, and that the map's own value comes back. |
+| `wave_log`, `wave_log_waves` | The wave and trail log of the support report: bounds, order and size. |
 | `trail`, `perimeter`, `way_home`, `lost_routes`, `lure` | The scout on the pollution trail, along a line, on its way home, and after losses. |
 | `recon_ledger`, `scout_stock`, `wave_economy` | Budgets for scouting, scouts and waves. |
 | `migration_011`, `migration_020` | Saves from 0.11 and 0.20. |
@@ -108,8 +124,8 @@ python qa/lua/test_replicas.py
 The scenes in [`qa/scenarios`](../../qa/scenarios) build a small situation on a real Nauvis map and run it in Wube's headless engines, 2.0.77 and 2.1.25. A fixture answers in place of the Windows host where a scene needs one. A scene passes only when every assertion holds.
 
 ```sh
-python3 qa/compat21_scenarios.py --headless-archive factorio-headless_linux_2.1.25.tar.xz --package factorio-enemy-director_0.32.21.zip --previous-package factorio-enemy-director_0.20.21.zip --previous-package factorio-enemy-director_0.11.21.zip
-python3 qa/compat20_scenarios.py --engine factorio-headless_linux_2.0.77.tar.xz --package factorio-enemy-director_0.32.20.zip --previous-package factorio-enemy-director_0.20.20.zip --previous-package factorio-enemy-director_0.11.20.zip
+python3 qa/compat21_scenarios.py --headless-archive factorio-headless_linux_2.1.25.tar.xz --package factorio-enemy-director_0.33.21.zip --previous-package factorio-enemy-director_0.20.21.zip --previous-package factorio-enemy-director_0.11.21.zip
+python3 qa/compat20_scenarios.py --engine factorio-headless_linux_2.0.77.tar.xz --package factorio-enemy-director_0.33.20.zip --previous-package factorio-enemy-director_0.20.20.zip --previous-package factorio-enemy-director_0.11.20.zip
 ```
 
 Add `--case scout-loop` to run one scene. The two `--previous-package` files are older releases of the same edition: `migration-030` writes a save with 0.20 and `scout-loop` one with 0.11, and the new version loads it.
@@ -127,6 +143,12 @@ Add `--case scout-loop` to run one scene. The two `--previous-package` files are
 | `target-choice`, `purpose-targets` | Which building a group attacks first. |
 | `tech-progression`, `roles` | Role units hatch only when they are on, and only when your force can build a turret against them. |
 | `migration-030`, `mod-removed` | A 0.20 save goes on in 0.30, and a save goes on without the mod. |
+| `engine-calls` (`round`, `half`, `blind`, `aside`) | A wave goes round the end of a line its base knows, and what it does with a line its base knows half or not at all. |
+| `scout-loop` (`line-end`) | A scout follows a turret line to its end and files it. |
+| `nest-help` | A car shoots at a nest, and the units of another base come, fight and walk home. A wave that gathers there answers too. An artillery turret shells a nest from out of sight, and the next wave attacks it. |
+| `clean-factory` | Without any smoke, a scout roams, sees a factory 240 tiles away and walks home. The base attacks it on Hard and Nightmare, and only knows it on Medium. |
+| `idle-bank` | A full bank on a map without pollution: when each difficulty sends its first wave. |
+| `pathing` | A wall dropped before a target, the end of a wall line and a closed ring of walls, with the path price on and off. |
 | `pacing`, `settings`, `live-difficulty` | The settings do what they say, also during play. |
 
 </details>

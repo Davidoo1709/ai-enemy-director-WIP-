@@ -4,6 +4,19 @@ No. The mod is complete without it: its own rules gather the waves, choose the t
 
 A host program for Windows adds one small model, Liquid d1-2B. It may answer two questions: where a wave strikes, and what a group that defends a nest does. In our tests the model made no difference that stands out from the spread of the runs. It stays in the mod so that it can be tested further.
 
+## What changed in 0.33?
+
+- **Ways round a line.** A wave walks round the end of a wall or turret line that its base has seen, up to twice the direct way, and no longer along the outside under fire. A wave whose base knows nothing of the line still attacks it head-on. A hole that a base knows keeps its rank, unless the base has also seen an open end of the line.
+- **Scouts follow a line to its end** and the base remembers it. How far is explained under "How do I stop the scouts?".
+- **Nests help each other.** The difficulty decides how far; see "What do the difficulty settings change?". Easy has none.
+- **Hard and Nightmare colonies earn more** and attack without a native group and without pollution at a nest. Medium and Easy are unchanged.
+- **Exploring.** Scouts walk out where no nest smells your smoke. **Exploring beyond your pollution** sets how far a colony may go.
+- **Units walk round rocks and walls.** A map setting, on by default.
+- **Support report.** An admin's report lists the newest 16 waves with their trails and why each wave ended.
+- **Fixes.** Old sightings no longer stay with a wave after a change of mods. A closed island is read once, which removes a lag spike. A scout that cannot get home is removed. A beaten wave no longer stands at your wall for ever.
+
+[Changelog](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/mod/changelog.txt)
+
 ## What changed in 0.30?
 
 It is a major update.
@@ -21,8 +34,8 @@ Everything is still in development. [Changelog](https://github.com/Peckerhacker1
 
 **Playing solo or hosting with the model?** Use the Windows x64 host package for your Factorio series. It includes the matching game mod.
 
-- **Factorio 2.0.77** · [Game mod 0.32.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.32.20/factorio-enemy-director_0.32.20.zip) · [Windows host 0.32.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.32.20/factorio-enemy-director-host_0.32.20.zip)
-- **Factorio 2.1.25 and later 2.1 patches** · [Game mod 0.32.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.32.21/factorio-enemy-director_0.32.21.zip) · [Windows host 0.32.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.32.21/factorio-enemy-director-host_0.32.21.zip)
+- **Factorio 2.0.77** · [Game mod 0.33.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.33.20/factorio-enemy-director_0.33.20.zip) · [Windows host 0.33.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.33.20/factorio-enemy-director-host_0.33.20.zip)
+- **Factorio 2.1.25 and later 2.1 patches** · [Game mod 0.33.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.33.21/factorio-enemy-director_0.33.21.zip) · [Windows host 0.33.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.33.21/factorio-enemy-director-host_0.33.21.zip)
 
 ## How do I set up the model?
 
@@ -32,6 +45,10 @@ Everything is still in development. [Changelog](https://github.com/Peckerhacker1
 4. Load a map with hostile nests on Nauvis, open **AI Enemy Director** and wait for **Decision model ready**. Leave **Combat test without models** off.
 
 The model needs about 1.5 GB of graphics memory beside the game. With a card below 4,000 MiB, play with the mod alone, or run the model on the CPU with `.\Install-and-Play.ps1 -Action Install -Backend cpu`. [Windows host guide](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/packaging/Windows-Host-Guide.txt)
+
+## How do I update from 0.32?
+
+Back up the save first. It goes on in 0.33, but it cannot go back. Update the game mod in the Mods menu, and the Windows host with the new ZIP if you use it. Waves under way plan their way anew. The scouts, sightings and credits stay.
 
 ## How do I update from 0.20?
 
@@ -44,19 +61,20 @@ Use only the new folder from then on. The old installation with the second model
 
 ## Can I remove the mod from a save?
 
-Yes. Back up the save. If you scaled the native attacks in the map settings, turn that off and save. Then remove the mod. Its scouts disappear with it, the attack groups on the way finish their orders, and the base game forms new ones as always.
+Yes. Back up the save. If you scaled the native attacks in the map settings, turn that off and save. Do the same with **Let enemies walk round rocks and walls**: it is on by default, and the higher price of going through a building stays in the map when the mod is removed while the setting is on. Switching it off first gives the saved price back. Then remove the mod. Its scouts disappear with it, the attack groups on the way finish their orders, and the base game forms new ones as always.
 
 One known limit: a small group of spitters can stay where its last order ended. It attacks what comes near, but it does not go home.
 
 ## What does an attack look like now?
 
-A small group waits at its base until it is a real wave. The wave goes where its base saw the fewest turrets, stops out of their reach and takes down the turrets that cover its way. It does not turn back.
+A small group waits at its base until it is a real wave. The wave goes where its base saw the fewest turrets, stops out of their reach and takes down the turrets that cover its way. If its base has seen the end of a wall or turret line on the way, the wave walks round that end, up to twice the direct way, instead of along the outside of the line under fire. It does not turn back.
 
 When a wall or turret falls in sight of a wave, waves nearby are called to the hole. They widen it or go through, and inside they go for buildings without turret cover, power and running production first. The hole stays a target for ten minutes, or until an alien sees it closed. A hole that only killed them is a trap, and their base avoids it for good. [The steps in detail](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md#a-wave-step-by-step)
 
 ## How do I hold the waves off?
 
 - Strengthen your weakest side first. That is where the waves go.
+- Close the end of a line. A wall or a turret line that stops in the open is a way round for every wave whose base has seen it.
 - Repair a hole at once. Until then, every wave nearby is on its way to it.
 - Put turrets behind the wall too. Waves that get in go for uncovered buildings first.
 - Cover your outposts. One that stands apart without turrets is an early target.
@@ -64,12 +82,14 @@ When a wall or turret falls in sight of a wave, waves nearby are called to the h
 
 ## How do I stop the scouts?
 
-The pale **scout biter** is fast, does no damage and sees 40 tiles. On Medium and above it can follow your pollution for up to about 380 tiles. It stays at least 8 tiles outside the reach of every turret it has seen, or 16 when its base has lost scouts in every direction lately. Behind a complete line it sees:
+The pale **scout biter** is fast, does no damage and sees 40 tiles. On Medium and above it can follow your pollution for up to about 380 tiles. Where your pollution reaches no nest, it walks out in one direction after another instead, as far as the difficulty table says. It stays at least 8 tiles outside the reach of every turret it has seen, or 16 when its base has lost scouts in every direction lately. Behind a complete line it sees:
 
 - about 14 tiles behind gun turrets,
 - about 8 tiles behind laser turrets,
 - about 2 tiles behind flamethrower turrets,
 - nothing behind rocket turrets.
+
+A scout that meets a line follows it to its end, over several trips if the end is far, and its base remembers the end. In our tests it found the ends of lines up to about 200 tiles from a nest, in up to five trips. Two limits: a line that a lake cuts, and a line more than about 200 tiles from every nest, are not found. A wave whose base knows nothing of a line still attacks it head-on.
 
 Close the gaps: a scout needs a stretch of at least 24 tiles that stays 8 tiles outside every turret's reach, so gun turrets more than about 76 tiles apart, or laser turrets more than about 88. Robots, vehicles, spidertrons and you can catch a scout, and a dead scout reports nothing. Its base avoids that direction for five minutes. After two losses, the next scout can come with up to four escorts. [Scouts in detail](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md#scouts)
 
@@ -84,12 +104,23 @@ You can change the difficulty during play.
 | A hole calls waves within | 96 tiles | 128 tiles | 160 tiles | 192 tiles |
 | Scouting missions at once | 1 | 2 | 2 | 3 |
 | Scouts on the pollution trail | no | yes | yes | yes |
+| Nests that help an attacked nest | none | its own base | bases within 96 tiles | bases within 160 tiles |
+| Units that help, at most | - | 8 | 16 | 32 |
+| Scouts walk out where no nest smells smoke | no | after 60 min, up to 192 tiles | after 30 min, up to 288 tiles | after 15 min, up to 384 tiles |
+| Attacks where your pollution reaches no nest | no | no | yes | yes |
+| Walks round up to this much wall | vanilla | about 64 tiles | about 160 tiles | about 300 tiles |
 
-Three more settings change the native enemies. All of them start at the values of the base game.
+**Shared nest defence.** When a fight at a nest lasts, the nests around send their spare units, and a wave that gathers near the fight comes too. The nests also answer a turret that shells them from out of sight. All this costs the colony no credits. The units come from nests of the same base on Medium and from farther bases on Hard and Nightmare. It is slow over long ways, and a nest that falls within seconds is often gone before help comes.
+
+**Economy.** On Hard and Nightmare the colony earns and saves more: income, pollution income and bank are about 1.5 times the map's values on Hard, and on Nightmare 4, 3 and 2 times. Both difficulties buy a clutch of units only for a target their base knows. A base that knows one attacks without a native group, so it no longer waits for your pollution to raise one. A colony below evolution 0.2 grows into all this and does not flood the first hour. Medium and Easy are unchanged.
+
+Five more settings change the native enemies and the map. The first three start at the values of the base game, the last two are on by default.
 
 - **Scale native attack pollution cost and expansion cooldown** (map setting, admins): Easy 125% of the save's own values, Medium 100%, Hard 80%, Nightmare 60%. Turn it off and save before you remove the mod.
 - **Native biter and spitter hatching interval** (startup): the same percentages for how often nests hatch.
 - **Role units** (startup): see the next question.
+- **Let enemies walk round rocks and walls** (map setting, admins, on by default): the pathfinder pays more for going through a rock or a building, so units walk round short walls and rocks. A closed ring is still attacked. It applies to every enemy unit, also those of other mods. Switch it off before you remove the mod.
+- **Exploring beyond your pollution** (map setting, admins): **Scouts and attacks** (default), **Scouts** or **Off**. It is a ceiling above the difficulty. With **Scouts**, no colony attacks without pollution. With **Off**, scouts stay with the pollution as before.
 
 ## What are the role units, and how do I turn them on?
 
@@ -113,6 +144,8 @@ The preset sets up the world, and the Director's **Difficulty** sets its tactics
 
 ## What does it cost in UPS?
 
+These figures are from version 0.30. We did not measure the megabase again for 0.33, and we claim nothing new for it. Version 0.33 searches ways round lines and lets nests help each other, and Nightmare colonies attack more often, so it may cost more than 0.30 did. In a rough check on the test war map, the script of a Nightmare colony took clearly more time than in 0.32. Hard and Medium did not.
+
 We measured it on a community megabase that makes about 3,000 science packs a minute, without the host. An update took 28.2 ms without the mod and 29.3 ms with it on Factorio 2.1, and 20.5 ms and 20.8 ms on Factorio 2.0 (means of four runs of 3,600 ticks each, taken by turns; the runs of one kind differ by 2 to 3 ms). The script of the Director takes 0.4 ms a tick on average. It works every 15 ticks, for about 6 ms then, and in one of twenty cases for more than 12 to 17 ms. The longest step in 30,000 ticks took 61 ms. Our test PC runs this factory below 60 UPS even without the mod.
 
 The mod's own work, the groups and their pathfinding use part of the time of each tick. To measure it on your factory, compare two copies of the same save with and without the Director.
@@ -133,6 +166,8 @@ Built for clean vanilla Factorio. There is no support for other mods for now; ot
 
 Mods that only add enemy types, such as **Bob's Enemies** or **Armoured Biters**, are not blocked. Buildings from other mods can still be targets. Back up your save before you change its mod list.
 
+**Mods that replace the vanilla nests** (Factorio+, for example) are a limit. The Director knows the two nests of the base game by name. On a map whose nests are another mod's, it finds none: there are no scouts, no bases and no nest defence. It then leads only the attack groups that your pollution raises, and they march along the pollution to what they find. The panel looks healthy all the same. We do not support such maps, and we have not tested the Director with them.
+
 ## Why does the panel say "Waiting for host"?
 
 No host program answers. If you play without the model, that is how it should be, and the enemy follows the rules of the mod.
@@ -141,7 +176,7 @@ If you want the model, close Factorio on the hosting PC, start it through the ex
 
 ## Why does nothing happen on my map?
 
-Look at **Map rules** in the **AI Enemy Director** window. The game records **AI Enemy Director for new maps** and **Recruitment on new maps** when it first meets the mod on a map, also on an existing save. To change them, set them before you create a map, or load a backup from before the mod was added. The Director needs hostile nests on Nauvis and peaceful mode off.
+Look at **Map rules** in the **AI Enemy Director** window. The game records **AI Enemy Director for new maps** and **Recruitment on new maps** when it first meets the mod on a map, also on an existing save. To change them, set them before you create a map, or load a backup from before the mod was added. The Director needs hostile nests on Nauvis and peaceful mode off. If a mod replaces the nests of the base game, it finds none; see the question about other mods.
 
 ## Why does Active version show older releases?
 
@@ -149,6 +184,6 @@ Look at **Map rules** in the **AI Enemy Director** window. The game records **AI
 
 ## How do I report a problem?
 
-Open the affected map, select **AI Enemy Director → Save support report** and find `enemy-director-support.json` in Factorio's `script-output` folder. The report of an admin also shows the waves, the scouting trips and the questions to the model. For problems with the installation or the model, run `.\Install-and-Play.ps1 -Action Diagnostics` in the extracted host folder. It prints where the host report is.
+Open the affected map, select **AI Enemy Director → Save support report** and find `enemy-director-support.json` in Factorio's `script-output` folder. The report of an admin also shows the questions to the model, the scouting trips, and the newest 16 waves with the target each took, the way it walked and why it ended, and the newest 16 trips with where they went and why they turned. For problems with the installation or the model, run `.\Install-and-Play.ps1 -Action Diagnostics` in the extracted host folder. It prints where the host report is.
 
 Add the game and mod versions, the difficulty, the rough time and what you saw. Look through the files before you share them. [Report a problem](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/issues)
