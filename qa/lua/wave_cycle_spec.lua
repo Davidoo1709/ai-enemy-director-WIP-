@@ -913,7 +913,7 @@ do
   expect('each half of the bank',{credits=64,price=3},'10 11 1 at once')
   -- The first look that counts is at tick 120.
   expect('just before the end of the saving',{credits=40,till=5460},'0 0 40')
-  expect('two deposits at the end of the saving',{credits=40,till=5520},'14 16 10 at once')
+  expect('two deposits at the end of the saving',{credits=40,price=3,till=5520},'6 7 1 at once')
   expect('one deposit at the end of the saving',{credits=25,till=5520},'14 0 11')
   expect('less than a deposit',{credits=19,till=5520},'0 0 19')
   expect('a base alone',{credits=20,alone=true},'14 0 6')
