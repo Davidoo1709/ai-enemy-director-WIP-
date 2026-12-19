@@ -6,7 +6,7 @@ Use a separate mod folder and a disposable save for every run. The runners write
 
 ## The war map: three ways to play the same game
 
-This is the test behind the figures in the README. It asks what the mod changes for a player, and what the model adds.
+This is the test behind the figures in the README. It was played with version 0.30; the comparison of 0.33 with 0.32 stands at the end of this section. It asks what the mod changes for a player, and what the model adds.
 
 ![Bars for the base game, the mod alone and the mod with the model: runs in which the factory's line was broken, groups that followed, and the value destroyed inside and in all.](gallery/comparison.png)
 

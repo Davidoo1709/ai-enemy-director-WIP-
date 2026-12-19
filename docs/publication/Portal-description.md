@@ -22,7 +22,7 @@ The aliens on Nauvis attack together. Scouts follow your pollution and search yo
 - **Waves go round the end of a line.** When a base has seen where your line of turrets ends, its waves walk round that end, up to twice the direct way, and no longer along the outside under turret fire.
 - **Scouts find the end.** A scout follows a line to its end, over several trips if need be, and its base remembers the end.
 - **Nests help each other.** A fight that lasts calls the nests around. How far depends on the difficulty.
-- **Hard and Nightmare are harder.** Their colonies earn and save more, and they attack even where your pollution reaches no nest.
+- **Hard and Nightmare are harder.** Their colonies earn and save more, and they attack even where your pollution reaches no nest. Nightmare waves grow up to 112 units instead of 80, and several bases can strike together. A young colony grows into this.
 - **Units walk round rocks and walls.** A new map setting, on by default, raises the price of going through your buildings.
 
 ## A breakthrough

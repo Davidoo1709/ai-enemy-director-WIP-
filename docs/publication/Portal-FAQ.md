@@ -9,7 +9,7 @@ A host program for Windows adds one small model, Liquid d1-2B. It may answer two
 - **Ways round a line.** A wave walks round the end of a line of turrets that its base has seen, up to twice the direct way, and no longer along the outside under fire. A wave whose base knows nothing of the line still attacks it head-on. A hole that a base knows keeps its rank, unless the base has also seen an open end of the line.
 - **Scouts follow a line to its end** and the base remembers it. How far is explained under "How do I stop the scouts?".
 - **Nests help each other.** The difficulty decides how far; see "What do the difficulty settings change?". Easy has none.
-- **Hard and Nightmare colonies earn more** and attack without a native group and without pollution at a nest. Medium and Easy are unchanged.
+- **Hard and Nightmare colonies earn more** and attack without a native group and without pollution at a nest. Nightmare waves grow up to 112 units instead of 80, and waves of both wait at home for a shorter time. The economy of Medium and Easy is unchanged.
 - **Exploring.** Scouts walk out where no nest smells your smoke. **Exploring beyond your pollution** sets how far a colony may go.
 - **Units walk round rocks and walls.** A map setting, on by default.
 - **Support report.** An admin's report lists the newest 16 waves with their trails and why each wave ended.
@@ -99,8 +99,8 @@ You can change the difficulty during play.
 
 | | Easy | Medium | Hard | Nightmare |
 | --- | --- | --- | --- | --- |
-| Wave size, from evolution 0 to 1 | 8 to 32 | 12 to 48 | 16 to 64 | 20 to 80 |
-| Longest wait at home | 1.5 min | 3 min | 4.5 min | 6 min |
+| Wave size, from evolution 0 to 1 | 8 to 32 | 12 to 48 | 16 to 64 | 20 to 112 |
+| Longest wait at home | 1.5 min | 3 min | 3 min | 2 min |
 | A hole calls waves within | 96 tiles | 128 tiles | 160 tiles | 192 tiles |
 | Scouting missions at once | 1 | 2 | 2 | 3 |
 | Scouts on the pollution trail | no | yes | yes | yes |

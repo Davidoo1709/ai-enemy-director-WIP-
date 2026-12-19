@@ -13,8 +13,10 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, n
 - **Waves go round the end of a line.** When a base has seen where your line of turrets ends, its waves walk round that end, up to twice the direct way, instead of along the outside under fire. A wave whose base knows nothing of the line still attacks it head-on.
 - **Scouts find the end.** A scout follows a line to its end, over several trips if need be, and its base remembers it.
 - **Nests help each other.** A fight that lasts calls the nests around: its own base on Medium, bases within 96 tiles on Hard and 160 on Nightmare. Easy has none.
-- **Hard and Nightmare are harder.** Their colonies earn and save more, and they attack even where your pollution reaches no nest. The setting **Exploring beyond your pollution** can limit this.
-- **Units walk round rocks and walls.** A map setting, on by default.
+- **Hard and Nightmare are harder.** Their colonies earn and save more, and they attack even where your pollution reaches no nest. Nightmare waves grow up to 112 units instead of 80, and several bases can strike together. A young colony grows into this. The setting **Exploring beyond your pollution** can limit this.
+- **Units walk round rocks and walls.** A map setting, on by default. Switch it off and save before you remove the mod.
+
+[All changes](mod/changelog.txt)
 
 ## A breakthrough
 
@@ -30,7 +32,7 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, n
 
 ## What it changes, measured
 
-We played the same start saves three times: with the base game, with the mod alone, and with the mod and its model.
+With version 0.30 we played the same start saves three times: with the base game, with the mod alone, and with the mod and its model.
 
 ![Bars for the base game, the mod alone and the mod with the model: runs in which the factory's line was broken, groups that followed, and the value destroyed inside and in all.](docs/publication/gallery/comparison.png)
 *Base game, mod alone and mod with the model, on the same maps.*
@@ -49,7 +51,9 @@ Value is counted in raw resources: the ore, coal, stone and wood in what was des
 - **Inside the walls**, outposts included, the change from the base game to the mod alone is +140% (+99% to +194%). For everything that was destroyed it is +27% (+17% to +39%). Most of what falls inside falls in the outposts. The base game and the mod alone played 50 layouts on each version, so these two figures rest on 100 pairs of runs.
 - The model made no difference that stands out from the spread of the runs.
 
-The figures in brackets are 95% intervals, so they show how much is chance. The table shows the 25 factory layouts that all three played, on Factorio 2.0.77 and 2.1.25, and each run lasts about 17 minutes. It is one kind of factory at one stage of the game, with a player who has just reached chemical science, on Medium difficulty. A script plays the defender: it repairs, rebuilds and adds gun turrets. The test says nothing about other stages, other difficulties, long games or your own defenses. These figures are from 0.30. A new series of test wars for 0.33 showed about 60% more value destroyed on Nightmare than 0.32 did, and no sure difference on Hard and Medium. Those wars are a script against the mod, not real play. [How we test](docs/publication/Testing.md)
+The figures in brackets are 95% intervals, so they show how much is chance. The table shows the 25 factory layouts that all three played, on Factorio 2.0.77 and 2.1.25, and each run lasts about 17 minutes. It is one kind of factory at one stage of the game, with a player who has just reached chemical science, on Medium difficulty. A script plays the defender: it repairs, rebuilds and adds gun turrets. The test says nothing about other stages, other difficulties, long games or your own defenses. These figures are from 0.30. [How we test](docs/publication/Testing.md)
+
+**0.33 against 0.32.** On the same kind of map, with 32 layouts on each difficulty and without the model, Nightmare destroys about 30% more: 6,515 a run instead of 5,026. On Hard and Medium we see no sure difference. Where no pollution reaches the nests, Nightmare almost never attacked in 0.32 and now attacks about ten times in 30 minutes. Those wars are a script against the mod, not real play. [Figures and intervals](docs/publication/Testing.md#the-war-map-three-ways-to-play-the-same-game)
 
 On a community megabase, measured with 0.30 and not measured again for 0.33, an update took 20.5 ms without the mod and 20.8 ms with it on Factorio 2.0.77, and 28.2 and 29.3 ms on 2.1.25. The mod with the model was not measured there. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
 

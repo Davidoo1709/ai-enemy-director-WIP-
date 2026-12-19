@@ -245,8 +245,8 @@ def scouting_loop(trace):
     for point in (f'It stayed out of turret reach, about {min(trip["closest_clearance"].values()):.0f} tiles '
                   "clear at its closest, and still found the gap.",
                   "The report ties the objective to the gap: a wave on it goes through there.",
-                  "Counter: close every gap of 24 tiles or more and keep buildings out of the scout's "
-                  f'{trace["scout_vision"]}-tile sight.'):
+                  "Counter: close every gap of 24 tiles or more and the open ends of the line. Keep buildings "
+                  f'out of its {trace["scout_vision"]}-tile sight.'):
         for line in wrap(point, 19, 302):
             text(d, 922, y, line, 19)
             y += 24
@@ -476,8 +476,8 @@ def comparison(data):
                 "value": ("Everything, with walls and turrets", "destroyed value per run")}
     minutes = data["ticks"] / 3600
     image, d = panel("Breakthroughs and damage, measured",
-                     f'{data["runs"]} runs of each on Factorio {" and ".join(data["engines"])}, {minutes:.0f} minutes long, '
-                     "all from the same start saves.")
+                     f'Mod {data["mod"]}: {data["runs"]} runs of each on Factorio {" and ".join(data["engines"])}, '
+                     f"{minutes:.0f} minutes long, from the same start saves.")
     x = 1240
     for color, name in reversed(ARMS.values()):
         x -= font(19).getlength(name)
@@ -528,7 +528,7 @@ def comparison(data):
 
 def performance(data):
     engines = data["engines"]
-    image, d = panel("What it costs a megabase", f'{data["factory"]}, without the host.')
+    image, d = panel("What it costs a megabase", f'{data["factory"]}; mod {data["mod"]} without the host.')
     x = 1240
     for arm in ("alone", "base"):
         color, name = ARMS[arm]
@@ -611,7 +611,7 @@ def duration(ticks):
 
 
 def breakthrough(trace):
-    image, d = panel("A breakthrough", f'The strongest of {trace["runs"]} test runs of the mod alone, on Factorio {trace["engine"]}.')
+    image, d = panel("A breakthrough", f'The strongest of {trace["runs"]} test runs of mod {trace["mod"]} alone, on Factorio {trace["engine"]}.')
     plate(d, (29, 205, 700, 690), RECESS, recessed=True)
     half = trace["half"]
     view = TileView((31, 207, 698, 688), -half - 4, -half - 4, half + 4, half + 4)

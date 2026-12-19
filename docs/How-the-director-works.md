@@ -9,8 +9,8 @@ In the base game, pollution raises attack groups, and each group walks at your f
 | | Easy | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: | ---: |
 | Wave size at evolution 0 | 8 | 12 | 16 | 20 |
-| Wave size at evolution 1 | 32 | 48 | 64 | 80 |
-| Longest wait at home | 1.5 min | 3 min | 4.5 min | 6 min |
+| Wave size at evolution 1 | 32 | 48 | 64 | 112 |
+| Longest wait at home | 1.5 min | 3 min | 3 min | 2 min |
 
 An open hole in reach ends the wait at once. [Waves](../mod/campaign/waves.lua)
 

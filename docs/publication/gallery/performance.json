@@ -1,5 +1,6 @@
 {
   "factory": "A community megabase that makes about 3,000 science packs a minute",
+  "mod": "0.30",
   "host": false,
   "engines": [
     {
