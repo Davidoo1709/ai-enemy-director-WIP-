@@ -144,7 +144,7 @@ The preset sets up the world, and the Director's **Difficulty** sets its tactics
 
 ## What does it cost in UPS?
 
-These figures are from version 0.30. We did not measure the megabase again for 0.33, and we claim nothing new for it. Version 0.33 searches ways round lines and lets nests help each other, and Nightmare colonies attack more often, so it may cost more than 0.30 did. In a rough check on the test war map, the script of a Nightmare colony took clearly more time than in 0.32. Hard and Medium did not.
+These figures are from version 0.30. We did not measure the megabase again for 0.33, and we claim nothing new for it. Version 0.33 searches ways round lines and lets nests help each other, and Nightmare colonies attack more often, so it may cost more than 0.30 did. In a small check on our test war map, with three games each, the script took 0.30 ms a tick on Nightmare instead of 0.26 in 0.32, and 0.18 instead of 0.26 on Medium. Single games differ by more than that, so we see no sure difference. That map is far smaller than a megabase.
 
 We measured it on a community megabase that makes about 3,000 science packs a minute, without the host. An update took 28.2 ms without the mod and 29.3 ms with it on Factorio 2.1, and 20.5 ms and 20.8 ms on Factorio 2.0 (means of four runs of 3,600 ticks each, taken by turns; the runs of one kind differ by 2 to 3 ms). The script of the Director takes 0.4 ms a tick on average. It works every 15 ticks, for about 6 ms then, and in one of twenty cases for more than 12 to 17 ms. The longest step in 30,000 ticks took 61 ms. Our test PC runs this factory below 60 UPS even without the mod.
 

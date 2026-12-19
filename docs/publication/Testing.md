@@ -42,15 +42,17 @@ In one row the model stands out: less production was destroyed inside the factor
 
 **The model in these runs.** Waves asked it 72 times, and 70 answers came in time. A typical answer took 126 ms on our test PC. An earlier version of the question offered every target the base knew. The model then sent one wave in five to a better defended place, and the mod destroyed 12% less with it than alone (interval -23% to -2%, 25 other seeds on each engine). That is why it now chooses only among targets that are no better defended than the one of the rule.
 
-**The same map in 0.33.** We ran the war map again with the code of 0.33 against 0.32.21, on Factorio 2.1.25, with evolution 0.7 and 60,000 ticks (16.7 minutes), the same seeds for both. These were test wars of a script against the mod, not real play. They are separate from the table above: fewer seeds, one engine, one arm and the difficulty set for each run.
+**The same map in 0.33.** We ran the war map again with the code of 0.33 against 0.32.21, on Factorio 2.1.25, with evolution 0.7 and 60,000 ticks (16.7 minutes), the same seeds for both. These were test wars of a script against the mod, not real play. They are separate from the table above: other seeds (57 to 88), one engine, one arm and the difficulty set for each run. No change to 0.33 was made on the results of these seeds.
 
-| Value destroyed per run, mean | 0.32.21 | 0.33 | Seeds |
+| Value destroyed per run, mean of 32 | 0.32.21 | 0.33 | Difference, 95% interval |
 | --- | ---: | ---: | ---: |
-| Nightmare | 5,436 | 8,661 | 16 |
-| Hard | 4,265 | 4,942 | 8 |
-| Medium | 2,763 | 3,132 | 4 |
+| Nightmare | 5,026 | 6,515 | +578 to +2,402 |
+| Hard | 4,309 | 4,538 | −444 to +881 |
+| Medium | 4,998 | 4,320 | −1,833 to +435 |
 
-On Nightmare the value destroyed is about 60% higher, and the interval of the difference does not hold zero (+1,846 to +4,618). On Hard and Medium the intervals hold zero, so we see no sure difference there. The number of seeds is small, and Nightmare is the only difficulty with a clear result. The units lost on Nightmare went from 543 to 939. In a second test, no native group forms and almost no pollution reaches a nest. There, Nightmare made no attack in 30 minutes with 0.32.21 (4 seeds) and 15 with 0.33 (8 seeds).
+On Nightmare the value destroyed is about 30% higher, and the turrets destroyed went from 30 to 49 a run. The colony pays for it: it lost 927 units a run instead of 554. On Hard and Medium the intervals hold zero, so we see no sure difference in value there. Fewer walls fall on both, 26 instead of 48 a run on Hard and 33 instead of 69 on Medium, and on Medium slightly fewer attacks reach the factory, 13.3 instead of 14.7.
+
+In a second test on Nightmare, no native group forms and almost no pollution reaches a nest, for 30 minutes and with 16 seeds. With 0.32.21, one of the 16 factories was attacked at all, and nothing was destroyed. With 0.33 all 16 were attacked, about ten times each, and lost 3,488 in value on average.
 
 **What the test does not show.** It is one kind of factory at one stage of the game and one difficulty. It says nothing about the first hours, megabases, Space Age weapons or games of many hours. A script is no human player. The figures are sums over many runs, and single runs differ a lot.
 
@@ -73,7 +75,7 @@ python3 qa/war_runs.py --engine factorio-headless_linux_2.1.25.tar.xz --package 
 
 ## Cost per tick
 
-These figures were measured with 0.30. We did not measure the megabase again for 0.33.
+These figures were measured with 0.30. We did not measure the megabase again for 0.33. On the war map, three games of 60,000 ticks each on 2.1.25, the script of 0.33 took 0.30 ms a tick on Nightmare instead of 0.26 with 0.32.21, and 0.18 instead of 0.26 on Medium. Single games lie between 0.15 and 0.44 ms, so this shows no sure difference. The longest step was 29 ms with 0.33 and 39 ms with 0.32.21.
 
 ![Bars for the time of one update on a megabase, without and with the mod on two versions of Factorio, and the time of the Director's own script.](gallery/performance.png)
 

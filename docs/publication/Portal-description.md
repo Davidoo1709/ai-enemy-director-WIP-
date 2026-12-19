@@ -45,7 +45,7 @@ We played the same start saves three times: with the base game, with the mod alo
 
 So the mod breaks your main line about as often as the base game. The difference to look at is what happens after the wall is open. The test is one kind of factory at one stage of the game, Medium difficulty, 17 minutes per run, with a script that repairs and adds turrets. It says nothing about other stages, long games or your own defenses. These figures are from 0.30.
 
-For 0.33 we ran test wars of 17 minutes on the same kind of map, with the same 16 seeds against 0.32. On Nightmare the value destroyed was about 60% higher (5,436 against 8,661). On Hard we saw no sure difference, and on Medium none. These are test wars of a script against the mod, not real play. [All figures and how we test](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md)
+For 0.33 we ran test wars of 17 minutes on the same kind of map, with the same 32 seeds against 0.32. On Nightmare the value destroyed was about 30% higher (6,515 instead of 5,026). On Hard and Medium we saw no sure difference. Where no pollution reaches the nests, Nightmare almost never attacked in 0.32 and now attacks about ten times in 30 minutes. These are test wars of a script against the mod, not real play. [All figures and how we test](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md)
 
 ## Scouts and how to stop them
 
