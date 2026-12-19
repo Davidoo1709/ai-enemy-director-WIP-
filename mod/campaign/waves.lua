@@ -10,7 +10,8 @@
 --   ticks), the way home, or destroy(). The poll is only a safety net.
 -- * Mass (5.2.4, ruling WS-1): a wave below 0.8 of its target size waits at its base
 --   (phase gathering, since wave.gathers) for the next group or clutch of the base, which
---   leaves with it, at most three hold windows, fewer on Hard and Nightmare. An open hole in reach ends the wait. In
+--   leaves with it, at most three hold windows, fewer on Hard and Nightmare. An open hole in
+--   reach ends the wait. In
 --   front of the defence a wave waits only while another of its base is on its way to it.
 -- * Death: the last tracked member dying or leaving marks the wave, and the
 --   next 15-tick check finds it dead outside the poll budget.
@@ -1406,7 +1407,8 @@ local function stale(wave,tick,fights)
 end
 
 -- The wave fights on its order (a visit of every slot): 'held' once it made no headway for
--- 1,200 ticks, 'walls' once it fought nothing but walls for 3,600. Both times start with the order's first fight, and again after a lull.
+-- 1,200 ticks, 'walls' once it fought nothing but walls for 3,600. Both times start with the
+-- order's first fight, and again after a lull.
 local function stuck(wave,tick)
   local step=wave.steps[wave.step]
   if not orders.strikes(step) then return end

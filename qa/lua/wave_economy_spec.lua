@@ -81,15 +81,16 @@ end
 print('PASS a colony grows into its difficulty')
 
 -- The hits of a blow of several bases start a rest of a minute on Nightmare, those of
--- other attacks one of 30. A blow that never hit counts for the next pause, and only once.
+-- other attacks one of 30. A blow counts for one pause, and for none once it is older than
+-- 18,000 ticks: what hits then is another attack.
 do
-  local function rests(blow,level)
-    local r=budget.rules{difficulty=level or 'nightmare',dynamic_pauses=true,economy={}}
+  local function rests(age)
+    local r=budget.rules{difficulty='nightmare',dynamic_pauses=true,economy={}}
     local bank=budget.new(0,r)
     local lasts={}
     for round=1,2 do
-      if blow and round==1 then budget.blow(bank) end
       local from=100000*round
+      if age and round==1 then budget.blow(bank,from-age) end
       budget.pressure(bank,from,r,3)
       local tick=from
       while budget.defense_only(bank,r,tick) do tick=tick+60 end
@@ -97,8 +98,10 @@ do
     end
     return table.concat(lasts,' ')
   end
-  assert(rests(true)=='3780 1980','after a blow: '..rests(true))
-  assert(rests(false)=='1980 1980','after other attacks: '..rests(false))
+  assert(rests(0)=='3780 1980','after a blow: '..rests(0))
+  assert(rests(18000)=='3780 1980','after a blow with a long way: '..rests(18000))
+  assert(rests(18001)=='1980 1980','after a blow that never hit: '..rests(18001))
+  assert(rests()=='1980 1980','after other attacks: '..rests())
 end
 print('PASS the colony rests longer after a blow of several bases')
 

@@ -1031,6 +1031,22 @@ do
     assert(not row().own and not row().closed and (row().clutch or row().owed),case..': a native group starts no cycle')
     explore('scouts-and-attacks')
   end
+  -- The lone wave of a cycle that has ended dies before it was sent: no clutch is owed for it.
+  reset{difficulty='nightmare',evolution=.2,credits=100}
+  f.awaited()
+  opens()
+  for tick=hatch()+60,game.tick+12000,60 do
+    base.book.cards={card(60,200,0,tick)}
+    minute(tick)
+    if #units_out()>0 then break end
+  end
+  local lone=units_out()[1]
+  assert(lone and not lone.sent and row().own,'no lone wave on its way to its staging point')
+  explore('scouts')
+  minute(game.tick+60)
+  waves.dissolve(lone,'dead')
+  assert(row().closed and not row().owed,'a cycle that has ended owes a clutch')
+  explore('scouts-and-attacks')
   -- A native wave takes over the cycle that a base began itself.
   reset{difficulty='nightmare',evolution=.2,credits=100}
   opens()

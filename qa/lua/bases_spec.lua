@@ -224,11 +224,25 @@ do
   stranger.active=false
   local other=bases.links(s,home,144,2004)
   assert(#other==1 and other[1].to==farther and worked==5,'a link to a nest that does not live')
-  stranger.active,bases.near,home.links=true,near,nil
+  stranger.active=true
+  -- A full registry forgets a nest that lives on: nobody carries a report to it or from it.
+  for _,gone in ipairs{stranger,b} do
+    home.links=nil
+    bases.links(s,home,144,2005)
+    local slot=s.index[gone.unit_number]
+    s.index[gone.unit_number]=nil
+    local rows=bases.links(s,home,144,2006)
+    assert(#rows>0,'no link beside the one to a forgotten nest')
+    for _,row in ipairs(rows) do assert(row.from~=gone and row.to~=gone,'a link of a nest that left the registry') end
+    s.index[gone.unit_number]=slot
+  end
+  bases.near,home.links=near,nil
   -- A gun that shelled the base is its own matter: elsewhere nobody would forget it in time.
   local card=bases.book(s,a).cards[1]
   card.shelled=true
+  bases.links(s,home,144,200)
   for _,v in ipairs(intel.propose(s,a,200,rules)) do assert(v.kind~='relay','a relay carries the gun that shelled a base') end
+  assert(not home.links,'a base that has nothing to report keeps its links in the save')
   card.shelled=nil
   s.missions={[1]={base=bases.of(s,a).id,spec=relays[1]}}
   b.valid=false

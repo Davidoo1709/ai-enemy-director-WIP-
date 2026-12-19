@@ -31,7 +31,8 @@
 --   stand-off, by_enemy). Where the straight walk to its place would bring it into
 --   the reach of a seen turret that the way of the wave goes round, its order is a leg to
 --   the farthest corner of that way it can walk straight to, and the next one follows
---   there: the engine would lead it through the line by the shortest way. In a focus step (5.2.14) it makes the same attack
+--   there: the engine would lead it through the line by the shortest way. In a focus step
+--   (5.2.14) it makes the same attack
 --   once the front attacks the turret inside its reach, so the front still
 --   arrives first, and keeps to it while the turret stands.
 -- * An order that changes nothing is not given again: the same attack, an
@@ -51,7 +52,8 @@
 -- left for an attack, step=the last order given (a wave_orders step with
 -- aim=the point it was worked out for; nil once it failed), issued=its
 -- command's type, followed=the last follow step's tick, failed=the tick an
--- order last failed, or nil, passed=the last corner of the way it came to}. A step of the wave with head=true is a stop
+-- order last failed, or nil, passed=the last corner of the way it came to}. A step of the wave
+-- with head=true is a stop
 -- of the head start.
 local trail=require('field.trail')
 local route=require('field.route')

@@ -5,7 +5,8 @@
 --   adopted: the base buys the clutch that serves its second wave; the first
 --   wave goes with its nests' own mix. On Hard and Nightmare (rules.own_cycle) a base that
 --   knows a target it may attack and never had a wave starts its first cycle itself. Every
---   later dispatch (the first leg of a trail march included) orders the next cycle's clutch, unless the base's
+--   later dispatch (the first leg of a trail march included) orders the next cycle's
+--   clutch, unless the base's
 --   clutch still waits for its wave. A base has at most one clutch at a time.
 --   Its composition (5.5.3) is chosen when it can be bought. The clutch counts
 --   as bought in the tick the cycle ordered it, so a wave adopted while it is
@@ -17,8 +18,8 @@
 --   them would never leave it.
 -- * The owed clutch. A base that cannot buy its clutch owes it, the last one
 --   ordered and no more, and buys it as soon as it can: once the pause ends (ruling
---   N-9), the bank holds enough for half the target size, the base that has waited
---   longest first (rulings N-11 and N-12), its nests have room for half the target
+--   N-9), the bank holds the deposit for its target size (rules.clutch_deposit), the base
+--   that has waited longest first (rulings N-11 and N-12), its nests have room for half the target
 --   size or all they can ever have, and its called clutch is gone (ruling T37-8).
 --   Fighters that stand at their nests and leave no room are its clutch, so a
 --   base whose only nest they fill attacks with them: with a native group that
@@ -360,11 +361,12 @@ local function close_cycle(row)
 end
 
 -- A clutch, or a wave that may have taken one along, ended before it was sent, with
--- so many slots left: the base owes a clutch, unless it has one or ordered one since.
+-- so many slots left: the base owes a clutch, unless it has one or ordered one since, or
+-- its own cycle has ended.
 -- A clutch that died at its nests is owed for the wave that ordered it.
 local function owe(base_id,last,tick,buyer)
   local row,base=state().bases[base_id],bases.get(storage.fed_combat,base_id)
-  if row and base and storage.fed_director and not (row.clutch or row.owed) then
+  if row and base and storage.fed_director and not (row.closed or row.clutch or row.owed) then
     row.owed={buyer=buyer,from=point(base.anchor),last=last,tick=tick}
   end
 end
@@ -479,7 +481,7 @@ local function strike_together(s,base_id,tick,rules)
     end
   end
   for _,row in ipairs(party) do row.clutch.leaves=tick+math.min(JOINT_TICKS,math.floor(longest-row.walk)) end
-  if #party>1 then budget.blow(storage.fed_director) end
+  if #party>1 then budget.blow(storage.fed_director,tick) end
 end
 
 -- Whether the ready clutch goes alone now. looks tells that it has waited for a native group
@@ -538,8 +540,8 @@ end
 
 -- Every 60 ticks, after the brood hatched: a base that owes a clutch buys it when it
 -- can, a ready clutch leaves with a wave, for a hole or alone, and a base without a cycle
--- may start its own, which ends when the rules change. A base that left the registry ends its cycle; its stocked units stay at
--- their nests.
+-- may start its own, which ends when the rules change. A base that left the registry ends
+-- its cycle; its stocked units stay at their nests.
 function cycle.update(s,tick,rules)
   local root=rules.own_cycle and state() or storage.fed_cycle
   if not root then return end

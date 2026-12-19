@@ -29,7 +29,8 @@
 -- * One search from a base answers for all its targets (route.field, route.to), without the
 --   ground. The four newest are kept by everything they were worked out from, and with each
 --   the ways cut from it, so a peer that has none of them gets the same ways and only takes
---   longer. Whether a way leads over land is looked up each time: the ground can change. The work counters take a kept
+--   longer. Whether a way leads over land is looked up each time: the ground can change. The
+--   work counters take a kept
 --   field like a new one: a count of the misses would differ between peers.
 --
 -- Costs and lengths are whole numbers inside the search, and equal costs are taken in the

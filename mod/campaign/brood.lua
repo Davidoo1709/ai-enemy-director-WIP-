@@ -659,7 +659,8 @@ local function prune(s,kept,tick)
     if not record.unit.valid then forget(s,id,record)
     elseif record.unit.force==game.forces.enemy then
       rehome(s,id,record,tick)
-      rejoin(id,record,tick)
+      -- A scout without a home left is gone.
+      if record.unit.valid then rejoin(id,record,tick) end
     end
   end
 end

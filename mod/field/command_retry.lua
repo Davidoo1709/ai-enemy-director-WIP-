@@ -1,5 +1,6 @@
 -- Recovers a Director party whose own group command failed or was deleted:
--- a mission, an operation (a recall included), an escort or the helpers of a nest. The state lives in the party table, keyed by the order it repeats.
+-- a mission, an operation (a recall included), an escort or the helpers of a nest. The state
+-- lives in the party table, keyed by the order it repeats.
 local funnel=require('field.funnel')
 local limits=require('field.command_limits')
 local retry={}

@@ -311,6 +311,7 @@ do
   local late=216000
   local book=function(i) return require('field.bases').book(w.s,w.nests[i]) end
   local function nursery(tick) return planner.scout_nursery(tick or late,w.rules) end
+  for _,entry in ipairs(w.s.nests) do entry.ground={tick=0,open=true} end
   equal(nursery(late-1),nil,'a nursery before the first roaming trip')
   equal(nursery(),w.nests[1],'the base with the lowest id')
   book(1).cards={{id=7,position={x=0,y=0},seen=late}}
@@ -333,14 +334,16 @@ do
   equal(nursery(),w.nests[3],'a nest with smoke')
   equal(budget.roam_nursery(w.account,w.s,late,w.rules),nil,'a nest to roam from beside one with smoke')
   w.account.scent={}
-  -- Nests on islands are passed over. The ground of one nest is read in a call, and kept.
+  -- Nests on islands are passed over. The ground of one nest is read in a tick, and kept.
   local open_ground=require('field.open_ground')
   local ground,reads=open_ground.leaves,{}
   for _,entry in ipairs(w.s.nests) do entry.ground=nil end
   open_ground.leaves=function(nest) reads[#reads+1]=nest return nest==w.nests[3] end
-  equal(nursery(),nil,'the ground of the first nest')
-  equal(nursery(),nil,'the ground of the second nest')
-  equal(nursery(),w.nests[3],'the nests on islands')
+  equal(nursery(late+1),nil,'the ground of the first nest')
+  equal(nursery(late+1),nil,'another look in the same tick')
+  equal(#reads,1,'the nests read in one tick')
+  equal(nursery(late+2),nil,'the ground of the second nest')
+  equal(nursery(late+3),w.nests[3],'the nests on islands')
   assert(#reads==3 and reads[1]==w.nests[1] and reads[2]==w.nests[2],'the ground was read '..#reads..' times')
   open_ground.leaves=ground
   for _,entry in ipairs(w.s.nests) do entry.ground=nil end

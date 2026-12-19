@@ -126,13 +126,17 @@ local function link(s,base,radius)
 end
 
 -- The links of the base to others, each {base= an id, from=, to=, d=}. A base keeps them for
--- 1,800 ticks and anew once one of their nests is gone: nests do not move, and one that was
--- founded since can wait that long for a messenger.
+-- 1,800 ticks and anew once one of their nests is dead or has left its base, as a nest does
+-- that a full registry forgets: nests do not move, and one that was founded since can wait
+-- that long for a messenger.
 function bases.links(s,base,radius,tick)
   local kept=base.links
   if kept and kept.radius==radius and tick-kept.tick<LINKS_KEPT then
     local whole=true
-    for _,row in ipairs(kept.list) do whole=whole and living(row.from) and living(row.to) end
+    for _,row in ipairs(kept.list) do
+      local there=bases.of(s,row.to)
+      whole=whole and living(row.from) and living(row.to) and bases.of(s,row.from)==base and there~=nil and there.id==row.base
+    end
     if whole then return kept.list end
   end
   base.links={radius=radius,tick=tick,list=link(s,base,radius)}

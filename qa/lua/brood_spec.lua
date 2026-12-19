@@ -160,7 +160,15 @@ do
   local function stocked(id,name,homing,extra)
     local u={valid=true,unit_number=id,name=name,position={x=60,y=0},force=enemy,surface=surface}
     u.commandable={set_command=function(c) u.commandable.command=c end}
-    u.destroy=function(args) u.valid=false raised[id]=args and args.raise_destroy end
+    -- As a LuaEntity, a destroyed unit fails every read but its validity.
+    u.destroy=function(args)
+      raised[id]=args and args.raise_destroy
+      for key in pairs(u) do u[key]=nil end
+      setmetatable(u,{__index=function(_,key)
+        if key=='valid' then return false end
+        error('read '..tostring(key)..' of a destroyed unit',2)
+      end})
+    end
     for k,v in pairs(extra or {}) do u[k]=v end
     held.stock[id]={unit=u,origin=nest.unit_number,home=nest,homing=homing}
     held.stock_size=held.stock_size+1

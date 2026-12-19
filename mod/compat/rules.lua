@@ -109,7 +109,8 @@ function rules.install(next_profile,existing)
       end
     end
     -- Preserve the sighting and its age. A removed prototype cannot be a target.
-    -- Weak points, line ends, the stops along a line and dated defense sightings were measured with the old
+    -- Weak points, line ends, the stops along a line and dated defense sightings were measured
+    -- with the old
     -- weapon reaches, and the repair and fire rates of their classes with the
     -- old weapons; lost routes are only headings and stay, and so do the traps
     -- unless the turrets themselves changed. Hits still carried

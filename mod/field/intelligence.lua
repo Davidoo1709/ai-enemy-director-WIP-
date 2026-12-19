@@ -676,7 +676,10 @@ end
 local function relay(s,base,book,tick,rules)
   local reports={}
   for _,card in ipairs(book.cards) do if tick-card.seen<=report_ticks and card.hops<2 and not card.shelled then reports[#reports+1]=card end end
-  if #reports==0 then return end
+  if #reports==0 then
+    base.links=nil
+    return
+  end
   local links=bases.links(s,base,rules.relay_radius,tick)
   for _,report in ipairs(reports) do
     for _,link in ipairs(links) do

@@ -66,6 +66,7 @@ local opening_size = 6
 local young_below = .2
 -- Whatever the limit of active animals, so many places stay for scouts and a small clutch.
 local least_stock = 8
+local blow_lifetime = 18000
 local recruitment=require('field.recruitment')
 local open_ground=require('field.open_ground')
 local bases=require('field.bases')
@@ -363,7 +364,7 @@ end
 -- that know no target the one with the fewest full rounds of trips, one in each of the eight
 -- directions (ties: the lower id), and of its nests the first a scout can walk away from. A
 -- round stays at one base, so that not every base hatches scouts of its own for one trip.
--- At most one nest's ground is read anew in a call.
+-- At most one nest's ground is read anew in a tick, however often it is asked.
 function director.roam_nursery(state,registry,tick,rules)
   if not rules.roam or tick<rules.roam.after or #director.scent_origins(state,registry,tick)>0 then return end
   local rows={}
@@ -375,6 +376,10 @@ function director.roam_nursery(state,registry,tick,rules)
     for _,entry in ipairs(bases.members(registry,row.base)) do
       if usable(entry.nest) then
         local read=entry.ground and (entry.ground.open or current(entry.ground,tick))
+        if not read then
+          if state.roam_read==tick then return end
+          state.roam_read=tick
+        end
         if leaves(entry,tick,{}) then return entry.nest end
         if not read then return end
       end
@@ -464,8 +469,9 @@ function director.wave_rules(state,rules,tick)
 end
 
 -- Clutches of several bases left together: the pause that their hits start is a longer one, in
--- which the player rebuilds and the bank saves for the next blow.
-function director.blow(state) state.blow=true end
+-- which the player rebuilds and the bank saves for the next blow. One that has not hit by
+-- blow_lifetime is over, and what hits later is another attack.
+function director.blow(state,tick) state.blow=tick end
 
 -- A hit of a Director attack counts by its impact, within a second only the
 -- heaviest one. Impacts of three in all, with no gap above 600 ticks, start the
@@ -485,7 +491,7 @@ function director.pressure(state, tick, rules, impact)
   state.pressure_count=state.pressure_count+impact-previous
   if state.pressure_count >= 3 then
     state.peak_tick = tick
-    state.after_blow,state.blow = state.blow,nil
+    state.after_blow,state.blow = state.blow~=nil and tick-state.blow<=blow_lifetime,nil
     state.pressure_count = 0
   end
 end

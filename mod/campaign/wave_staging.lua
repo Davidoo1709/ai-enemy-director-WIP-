@@ -34,14 +34,16 @@
 -- * Around: the least exposed way to the goal that field/route finds, round the end of a
 --   defended line, or through it at the weakest place it can come to within twice the
 --   straight line. It is looked for only where the direct approach is exposed, or leads a
---   group of the wave's spread past a reach with less than 8 tiles to spare, and kept when it is less exposed
+--   group of the wave's spread past a reach with less than 8 tiles to spare, and kept when it is
+--   less exposed
 --   than that. It stages at its first corner, before the first turret it goes round: from
 --   there on the wave is on its attack plan and plans again for what it sees on the way.
 -- * The way home (ruling T37-16) goes round by a flank of the same kind: the line from
 --   the base to where the wave stands, rotated around the wave, up to its whole length.
 --   Seen turrets count there as traps do.
 -- * A corridor is {staging=, path=, exposure=, trapped=the tiles in traps, near=the ids of
---   the seen turrets to whose reach a member of the group comes nearer than 8 tiles, limit=how long a way
+--   the seen turrets to whose reach a member of the group comes nearer than 8 tiles, limit=how
+--   long a way
 --   round may be, route=what its search came to, for the support report}.
 local bases=require('field.bases')
 local trail=require('field.trail')

@@ -22,7 +22,8 @@
 -- * The party. The units of one donor are a group of their own in s.helpers, by its
 --   unique_id, pledged to it while it stands. It goes all the way to the fight, though that
 --   may be over by then: whoever destroys one nest is often at the next one. There it attacks
---   as long as the fight goes on or it fights itself, at most until its deadline, then walks home and is
+--   as long as the fight goes on or it fights itself, at most until its deadline, then walks
+--   home and is
 --   dissolved: its members are free units of their nest again. When that nest is dead they go
 --   to the nearest one of its base. Without a nest to go to, or when the walk fails, it is
 --   dissolved where it stands.
