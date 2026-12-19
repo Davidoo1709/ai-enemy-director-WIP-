@@ -20,6 +20,8 @@ Date: 2026-12-19
   Balancing:
     - Hard and Nightmare colonies earn and save more, buy clutches only for a target they know
       and attack without a native group. Medium and Easy are unchanged.
+    - On Nightmare, several bases can save and strike together, each from its own side. After
+      such a strike the colony rests for a minute.
     - A young colony, below evolution 0.2, grows into this and does not flood the first hour.
     - Defending a nest costs no attack credits on any difficulty.
   Bugfixes:
@@ -50,6 +52,8 @@ Date: 2026-12-19
   Balancing:
     - Hard and Nightmare colonies earn and save more, buy clutches only for a target they know
       and attack without a native group. Medium and Easy are unchanged.
+    - On Nightmare, several bases can save and strike together, each from its own side. After
+      such a strike the colony rests for a minute.
     - A young colony, below evolution 0.2, grows into this and does not flood the first hour.
     - Defending a nest costs no attack credits on any difficulty.
   Bugfixes:

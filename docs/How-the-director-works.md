@@ -139,7 +139,7 @@ The groups that your pollution raises cost no credits and are not limited by fro
 | A ready clutch goes without a native group after | 10 min | 10 min | 1 min | 20 s |
 | A base buys only for a target it knows | no | no | yes | yes |
 
-On Hard and Nightmare, a base that knows a target starts a cycle of its own, saves for it and attacks without waiting for a group that your pollution raised. A base that knows no target buys nothing, and its clutches stay at its nests as a reserve. On Medium and Easy nothing of this changes. [Economy](../mod/campaign/wave_budget.lua)
+On Hard and Nightmare, a base that knows a target starts a cycle of its own, saves for it and attacks without waiting for a group that your pollution raised. On Nightmare the colony saves for two bases when both wait for a clutch. Bases that are ready together set out so that they strike at about the same time, each from its own side, as many as fronts are allowed. After such a strike the colony rests for a minute instead of 30 seconds. A base that knows no target buys nothing, and its clutches stay at its nests as a reserve. On Medium and Easy nothing of this changes. [Economy](../mod/campaign/wave_budget.lua)
 
 ## Rules and the model
 

@@ -112,7 +112,7 @@ You can change the difficulty during play.
 
 **Shared nest defence.** When a fight at a nest lasts, the nests around send their spare units, and a wave that gathers near the fight comes too. The nests also answer a turret that shells them from out of sight. All this costs the colony no credits. The units come from nests of the same base on Medium and from farther bases on Hard and Nightmare. It is slow over long ways, and a nest that falls within seconds is often gone before help comes.
 
-**Economy.** On Hard and Nightmare the colony earns and saves more: income, pollution income and bank are about 1.5 times the map's values on Hard, and on Nightmare 4, 3 and 2 times. Both difficulties buy a clutch of units only for a target their base knows. A base that knows one attacks without a native group, so it no longer waits for your pollution to raise one. A colony below evolution 0.2 grows into all this and does not flood the first hour. Medium and Easy are unchanged.
+**Economy.** On Hard and Nightmare the colony earns and saves more: income, pollution income and bank are about 1.5 times the map's values on Hard, and on Nightmare 4, 3 and 2 times. Both difficulties buy a clutch of units only for a target their base knows. A base that knows one attacks without a native group, so it no longer waits for your pollution to raise one. On Nightmare, several bases can strike at about the same time, each from its own side, and the colony then rests for a minute. A colony below evolution 0.2 grows into all this and does not flood the first hour. Medium and Easy are unchanged.
 
 Five more settings change the native enemies and the map. The first three start at the values of the base game, the last two are on by default.
 

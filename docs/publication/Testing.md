@@ -146,7 +146,7 @@ Add `--case scout-loop` to run one scene. The two `--previous-package` files are
 | `engine-calls` (`round`, `half`, `blind`, `aside`) | A wave goes round the end of a line its base knows, and what it does with a line its base knows half or not at all. |
 | `scout-loop` (`line-end`) | A scout follows a turret line to its end and files it. |
 | `nest-help` | A car shoots at a nest, and the units of another base come, fight and walk home. A wave that gathers there answers too. An artillery turret shells a nest from out of sight, and the next wave attacks it. |
-| `clean-factory` | Without any smoke, a scout roams, sees a factory 240 tiles away and walks home. The base attacks it on Hard and Nightmare, and only knows it on Medium. |
+| `clean-factory` | Without any smoke, a scout roams, sees a factory 240 tiles away and walks home. The base attacks it on Hard and Nightmare. With **Scouts** it only knows the factory, with **Off** no scout hatches. When the player destroys the base while a scout stands at it, the scout goes too. |
 | `idle-bank` | A full bank on a map without pollution: when each difficulty sends its first wave. |
 | `pathing` | A wall dropped before a target, the end of a wall line and a closed ring of walls, with the path price on and off. |
 | `pacing`, `settings`, `live-difficulty` | The settings do what they say, also during play. |
