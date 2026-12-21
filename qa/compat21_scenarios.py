@@ -1,7 +1,8 @@
-"""Run the shipped gameplay scenarios in Wube's Linux 2.1.25 headless engine.
+"""Run the shipped gameplay scenarios in one of Wube's Linux 2.1 headless engines.
 
-Use Python 3.12+ on Linux or WSL. Supply the official archive from
-https://factorio.com/get-download/2.1.25/headless/linux64 and a built game ZIP.
+Use Python 3.12+ on Linux or WSL. Supply the official archive of an engine in
+ENGINES, for example https://factorio.com/get-download/2.1.28/headless/linux64,
+and a built game ZIP.
 The test creates private maps in the system temporary directory. Reports and
 engine logs are copied to --output after each scenario variant finishes.
 """
@@ -24,8 +25,13 @@ from compat20_scenarios import (
 )
 from engine_model_run import runtime_settings
 
-VERSION = '2.1.25'
-ARCHIVE_SHA256 = '78da2f5aa99e9e0af7586d6bf82c04aae91165d53036720dabb26e855688f3ae'
+# The oldest engine the 2.1 edition accepts and the newest one it was checked on,
+# with the SHA-256 that https://www.factorio.com/download/sha256sums/ lists.
+ENGINES = {
+    '2.1.25': '78da2f5aa99e9e0af7586d6bf82c04aae91165d53036720dabb26e855688f3ae',
+    '2.1.28': '5f207455970c4cfb9eee40c258c08122c7544a2b1f2bcf9d02bb94d901c33cbb',
+}
+NEWEST = '2.1.28'
 
 
 # Unpacks the game ZIP into mods and installs the scenario's control.lua in it as enemy-director-qa; returns the mod folder.
@@ -40,7 +46,7 @@ def install_in_mod(mods, directory, package):
     return fixture
 
 
-def run_variant(engine, scratch, evidence, package, directory, variant, previous=None):
+def run_variant(engine, engine_version, scratch, evidence, package, directory, variant, previous=None):
     name = variant['name']
     work = scratch / directory.name / name
     logs = work / 'logs'
@@ -72,7 +78,7 @@ def run_variant(engine, scratch, evidence, package, directory, variant, previous
         space_age = bool(variant.get('spaceAge'))
         mod_list(mods, qa=qa_name, active=not variant.get('createWithoutMod'), dlc=space_age)
         if variant.get('runtimeGlobalSettings') or variant.get('startupSettings'):
-            (mods/'mod-settings.dat').write_bytes(runtime_settings(VERSION, variant.get('runtimeGlobalSettings', {}),
+            (mods/'mod-settings.dat').write_bytes(runtime_settings(engine_version, variant.get('runtimeGlobalSettings', {}),
                 variant.get('startupSettings')))
         save = world / 'saves' / 'initial.zip'
         logged([*command, '--create', save, '--map-gen-seed', '104729'], logs/'create.log')
@@ -117,7 +123,7 @@ def main():
     parser.add_argument('--package', type=Path, default=client_package('2.1'))
     parser.add_argument('--previous-package', type=Path, action='append', default=[],
                         help='A previous 2.1 game ZIP that writes the checkpoints of migration variants; repeat for each series they name')
-    parser.add_argument('--headless-archive', type=Path, default=ROOT/f'out/factorio-headless_linux_{VERSION}.tar.xz')
+    parser.add_argument('--headless-archive', type=Path, default=ROOT/f'out/factorio-headless_linux_{NEWEST}.tar.xz')
     parser.add_argument('--output', type=Path, default=ROOT/'out/compat21-gameplay')
     parser.add_argument('--case', choices=[path.name for path in scenarios], action='append', help='Repeat to select scenarios')
     parser.add_argument('--jobs', type=int, choices=range(1, 9), default=3)
@@ -132,8 +138,10 @@ def main():
             if variant.get('previousPackage') and not previous_zip(variant, args.previous_package):
                 parser.error(f"{directory.name}/{variant['name']} requires --previous-package: {variant['previousPackage']}")
     package = args.package.resolve()
-    if digest(args.headless_archive) != ARCHIVE_SHA256:
-        parser.error(f'The supplied archive does not match Wube headless {VERSION}.')
+    archive_sha256 = digest(args.headless_archive)
+    engine_version = next((version for version, known in ENGINES.items() if known == archive_sha256), None)
+    if not engine_version:
+        parser.error(f"The supplied archive is none of Wube's headless engines {', '.join(ENGINES)}.")
     evidence = args.output.resolve() / uuid4().hex[:12]
     evidence.mkdir(parents=True)
     print(evidence, flush=True)
@@ -150,12 +158,12 @@ def main():
             info = json.loads(archive.read(snapshot.stem+'/info.json'))
         if (info['name'], info['factorio_version']) != (PRODUCT, '2.1'):
             parser.error('Supply the Factorio 2.1 edition of Enemy Director.')
-        report = dict(archive=snapshot.name, sha256=digest(snapshot), engine_archive=ARCHIVE_SHA256, results=[], failures=[])
+        report = dict(archive=snapshot.name, sha256=digest(snapshot), engine_archive=archive_sha256, results=[], failures=[])
         with tarfile.open(args.headless_archive) as archive:
             archive.extractall(scratch, filter='data')
         engine = scratch / 'factorio'
         version = subprocess.check_output([engine/'bin/x64/factorio', '--version'], text=True).splitlines()[0]
-        if f'Version: {VERSION} ' not in version:
+        if f'Version: {engine_version} ' not in version:
             raise RuntimeError(f'Unexpected engine: {version}')
         report['engine'] = version
         with ThreadPoolExecutor(args.jobs) as pool:
@@ -166,7 +174,7 @@ def main():
                 spec = directory / 'run.json'
                 variants = json.loads(spec.read_bytes()) if spec.is_file() else [dict(name=directory.name)]
                 for variant in variants:
-                    job = pool.submit(run_variant, engine, scratch/'maps', evidence, snapshot, directory, variant,
+                    job = pool.submit(run_variant, engine, engine_version, scratch/'maps', evidence, snapshot, directory, variant,
                         previous_zip(variant, previous))
                     jobs[job] = (directory.name, variant['name'])
             for job in as_completed(jobs):

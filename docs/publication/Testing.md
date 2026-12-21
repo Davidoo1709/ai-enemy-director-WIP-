@@ -127,10 +127,10 @@ python qa/lua/test_replicas.py
 
 ## 2. Scenes in both engines
 
-The scenes in [`qa/scenarios`](../../qa/scenarios) build a small situation on a real Nauvis map and run it in Wube's headless engines, 2.0.77 and 2.1.25. A fixture answers in place of the Windows host where a scene needs one. A scene passes only when every assertion holds.
+The scenes in [`qa/scenarios`](../../qa/scenarios) build a small situation on a real Nauvis map and run it in Wube's headless engines: 2.0.77, 2.1.25 as the oldest engine of the 2.1 edition, and 2.1.28 as the newest one checked. A fixture answers in place of the Windows host where a scene needs one. A scene passes only when every assertion holds.
 
 ```sh
-python3 qa/compat21_scenarios.py --headless-archive factorio-headless_linux_2.1.25.tar.xz --package factorio-enemy-director_0.33.21.zip --previous-package factorio-enemy-director_0.20.21.zip --previous-package factorio-enemy-director_0.11.21.zip
+python3 qa/compat21_scenarios.py --headless-archive factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.33.21.zip --previous-package factorio-enemy-director_0.20.21.zip --previous-package factorio-enemy-director_0.11.21.zip
 python3 qa/compat20_scenarios.py --engine factorio-headless_linux_2.0.77.tar.xz --package factorio-enemy-director_0.33.20.zip --previous-package factorio-enemy-director_0.20.20.zip --previous-package factorio-enemy-director_0.11.20.zip
 ```
 

@@ -38,7 +38,7 @@ from model_link import ModelLink, windows_path
 
 SCENE = ROOT / 'qa/scenarios/war-map'
 MOD = 'war-map'
-ENGINES = {engine.ARCHIVE_SHA256: engine.VERSION for engine in (engine20, engine21)}
+ENGINES = {engine20.ARCHIVE_SHA256: engine20.VERSION} | {sha256: version for version, sha256 in engine21.ENGINES.items()}
 TICKS = 60000
 DIFFICULTIES = ('easy', 'medium', 'hard', 'nightmare')
 # The quiet war starts with the bank of the default economy full.
