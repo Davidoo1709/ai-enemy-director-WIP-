@@ -162,3 +162,60 @@ do
   equal((w.sent(855)),17,'units once the guns are gone')
 end
 print('PASS nobody is sent to a fight through guns the bases around know')
+
+-- The guns that shoot at the nest are what the helpers come for, with the rest of their line:
+-- the outer ones of a long row stand beside the way of the nests at its ends.
+do
+  local function gun(id,x,y) return {id=id,name='gun-turret',type='ammo-turret',position={x=x,y=y},reach=18,seen=500} end
+  local function sent(more)
+    local w=scene({{0,1},{0,9,90},{0,9,-45}},'nightmare')
+    local guns={}
+    for y=-28,28,4 do guns[#guns+1]=gun(9100+y,16,y) end
+    for _,g in ipairs(more) do guns[#guns+1]=g end
+    w.book(1).defenses=guns
+    return select(2,w.sent(735))
+  end
+  local by=sent{}
+  assert(by[2]==6 and by[3]==6,'the guns at the fight keep the nests at the ends of their row away')
+  -- A gun on the way whose reach meets none of those that reach the fight is another place.
+  by=sent{gun(9001,0,60)}
+  assert(not by[2] and by[3]==6,'a nest sent its units through guns that are not at the fight')
+end
+print('PASS the line of guns at the fight keeps nobody away')
+
+-- Those that were asked longest ago come first, so that a nest with a free way has its turn
+-- again, however many stand behind guns nearer to the fight.
+do
+  local nests={{0,1}}
+  for i=1,10 do nests[#nests+1]={75,20,-45+9*i} end
+  nests[#nests+1]={-100,0}
+  local w=scene(nests,'nightmare')
+  local guns={}
+  for i=1,40 do guns[i]={id=9000+i,name='gun-turret',type='ammo-turret',position={x=45,y=-80+4*i},reach=18,seen=500} end
+  w.book(1).defenses=guns
+  for tick=180,540,60 do equal((w.sent(tick)),0,'units through guns, or from an empty nest') end
+  for _=1,20 do w.f.guard(w.nests[12],'small-biter') end
+  local by
+  for tick=600,900,60 do by=select(2,w.sent(tick)) end
+  assert((by[12] or 0)>0,'the nest with a free way was not asked again')
+end
+print('PASS nests behind guns do not hide one with a free way')
+
+-- The books of the bases around are joined for a nest that has units to send, and once for a
+-- fight: an empty nest is no reason to read them.
+do
+  local cover=require('field.turret_cover')
+  local reach2,reads=cover.reach2,0
+  cover.reach2=function(t) reads=reads+1 return reach2(t) end
+  local function read(units)
+    local w=scene({{0,1},{60,units},{0,units,60}},'nightmare')
+    w.book(1).defenses={{id=9000,name='gun-turret',type='ammo-turret',position={x=300,y=300},reach=18,seen=500}}
+    reads=0
+    w.sent(735)
+    return reads
+  end
+  equal(read(1),0,'books read for nests without units to spare')
+  equal(read(9),1,'books read for one fight with two donors')
+  cover.reach2=reach2
+end
+print('PASS the books are read once for a fight, and only for a nest with units')

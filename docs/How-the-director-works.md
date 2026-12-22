@@ -107,7 +107,7 @@ A nest that is attacked defends itself with its own units. When the fight lasts,
 | Nests that send units, at most | - | 2 | 4 | 6 |
 | Units, at most | - | 8 | 16 | 32 |
 
-A wave that gathers at a base in this radius comes too, and walks back afterwards. A nest also answers a turret, artillery turret or artillery wagon that shells it from more than 36 tiles away, even though no unit sees it: that turret becomes a target of the base, one at a time for each base, for a minute after its last shot. A nest sends nobody whose straight way leads through the reach of a turret its bases know, unless the fight itself is there. Nobody goes to a place where half as many helpers as would come have died lately. Helping costs no credits and no front. [Nest help](../mod/campaign/nest_help.lua)
+A wave that gathers at a base in this radius comes too, and walks back afterwards. A nest also answers a turret, artillery turret or artillery wagon that shells it from more than 36 tiles away, even though no unit sees it: that turret becomes a target of the base, one at a time for each base, for a minute after its last shot. A nest sends nobody whose straight way leads through the reach of a turret its bases know. The turrets that reach the fight, and the ones beside them in the same line, do not count: they are what the helpers come for. Nobody goes to a place where half as many helpers as would come have died lately. Helping costs no credits and no front. [Nest help](../mod/campaign/nest_help.lua)
 
 Help from far away is slow: a party from 160 tiles needs well over 1,600 ticks, and a nest that falls within seconds is gone by then.
 

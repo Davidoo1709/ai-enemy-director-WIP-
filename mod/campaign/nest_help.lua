@@ -15,8 +15,10 @@
 --   are bounded in all.
 --   One wave that gathers at home comes too (wave_home.defend_home).
 -- * No way through guns. A nest sends nobody whose straight way to the fight enters the reach
---   of a turret that the bases around know as standing, unless the fight itself lies in that
---   reach: a few units at a time would die there and never reach the nest under attack.
+--   of a turret that the bases around know as standing: a few units at a time would die there
+--   and never reach the nest under attack. The turrets at the fight are what they come for:
+--   those whose reach holds the fight, and those of the same line, whose reach meets that of
+--   one of them.
 -- * What it costs. No credit and no front: they are idle units, and they go home again. The
 --   pace of the attacks does not change by it.
 -- * No feeding. Nobody goes to a fight when the bases around have lately lost half as many as
@@ -61,7 +63,8 @@ local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
 -- The registry entries of the nests that may be asked now, the nearest to the fight first
 -- (ties to the lower unit number). Those that were asked since the call began come after all
--- others, so that many empty nests nearby do not hide a full one.
+-- others, the longest ago first, so that many nests nearby that are empty or behind guns do
+-- not hide a full one.
 local function donors(s,around,at,call,tick)
   local rows={}
   for _,base in ipairs(around) do
@@ -69,12 +72,12 @@ local function donors(s,around,at,call,tick)
       local n=e.nest
       if contacts.is_nest(n) and n.active and not (e.alarmed and tick-e.alarmed<=HIT_TICKS)
           and not (e.helps_from and tick<e.helps_from) then
-        rows[#rows+1]={entry=e,d=distance(n.position,at),asked=e.asked~=nil and e.asked>=call.from}
+        rows[#rows+1]={entry=e,d=distance(n.position,at),asked=e.asked and e.asked>=call.from and e.asked or -1}
       end
     end
   end
   table.sort(rows,function(a,b)
-    if a.asked~=b.asked then return b.asked end
+    if a.asked~=b.asked then return a.asked<b.asked end
     if a.d~=b.d then return a.d<b.d end
     return a.entry.id<b.entry.id
   end)
@@ -134,9 +137,8 @@ local function lost(s,around,at,tick)
   return most
 end
 
--- The turrets that may stand on the way to the fight: those the bases around know as
--- standing, by the latest that any of them heard, whose reach does not hold the fight.
-local function guns(around,at)
+-- The turrets the bases around know as standing, by the latest that any of them heard.
+local function standing(around)
   local rows,by_id={},{}
   for _,base in ipairs(around) do
     for _,d in ipairs(base.book.defenses or {}) do
@@ -151,9 +153,41 @@ local function guns(around,at)
   end
   local list={}
   for _,row in ipairs(rows) do
-    if bases.standing(row.turret) and distance(row.turret.position,at)>=turret_cover.reach2(row.turret) then list[#list+1]=row.turret end
+    if bases.standing(row.turret) then list[#list+1]=row.turret end
   end
   return list
+end
+
+-- Whether the straight way from a place to the fight is free of guns, as a function that joins
+-- the books of the bases around at its first question: most decisions ask none.
+local function ways(around,at)
+  local turrets
+  local holding,there={},{}
+  -- The turret stands at the fight: it reaches it, or its reach meets that of one that does.
+  local function at_fight(t)
+    if there[t.id]==nil then
+      there[t.id]=false
+      for _,h in ipairs(holding) do
+        if distance(h.position,t.position)<(h.reach+t.reach)^2 then
+          there[t.id]=true
+          break
+        end
+      end
+    end
+    return there[t.id]
+  end
+  return function(from)
+    if not turrets then
+      turrets=standing(around)
+      for _,t in ipairs(turrets) do
+        if distance(t.position,at)<turret_cover.reach2(t) then holding[#holding+1]=t end
+      end
+    end
+    for _,t in ipairs(turret_cover.near_walk(turrets,{from,at},0)) do
+      if not at_fight(t) then return false end
+    end
+    return true
+  end
 end
 
 -- Too many died there for so many to come.
@@ -177,21 +211,20 @@ local function answer(s,base,fight,looks,tick,rules,commanding)
   end
   local open=limit.units-call.units
   if open<1 or call.donors>=limit.donors or refused(call,dead,open) then return looks end
-  local going,spare,known={},0,guns(around,fight.at)
+  local going,spare,free={},0,ways(around,fight.at)
   for _,row in ipairs(donors(s,around,fight.at,call,tick)) do
     if looks<1 or spare>=open or call.donors+#going>=limit.donors then break end
     looks=looks-1
     local nest=row.entry.nest
+    local garrison=rules.reserve and 3 or 2
+    local units=recruitment.capacity(nest,open-spare,garrison,nil,true)
     row.entry.asked=tick
-    -- Its way to another fight may be free: only its turn in this call is over.
-    if turret_cover.exposure(known,{nest.position,fight.at})==0 then
-      local garrison=rules.reserve and 3 or 2
-      local units=recruitment.capacity(nest,open-spare,garrison,nil,true)
+    if units<1 then row.entry.helps_from=tick+EMPTY_TICKS
+    -- Behind guns only its turn in this call is over: its way to another fight may be free.
+    elseif free(nest.position) then
       row.entry.helps_from=tick+EMPTY_TICKS
-      if units>0 then
-        going[#going+1]={entry=row.entry,units=units,garrison=garrison}
-        spare=spare+units
-      end
+      going[#going+1]={entry=row.entry,units=units,garrison=garrison}
+      spare=spare+units
     end
   end
   if spare<1 or refused(call,dead,spare) then return looks end
