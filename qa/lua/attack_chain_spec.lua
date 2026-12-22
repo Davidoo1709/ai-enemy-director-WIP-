@@ -1433,6 +1433,29 @@ do
 end
 print('PASS a support group whose leg ends short of a corner goes on')
 
+-- The way ends at a turret that stands between the support group and that end: it fires there in any case, and all the same the
+-- group does not cut the corners through its reach. In a wood it stood in it for 4,000 ticks and died.
+do
+  local wave,g,support=marching(true)
+  book({},{turret(10,230,0,true)})
+  wave.steps={}
+  for i,p in ipairs{{260,60},{200,60},{200,10}} do
+    wave.steps[i]={type='go_to',destination={x=p[1],y=p[2]},radius=8,distraction='by_damage',through=true}
+  end
+  wave.steps[4]={type='attack',target_id=10,name='gun-turret',position={x=230,y=0},surface='nauvis',distraction='none'}
+  wave.step=1
+  move(support,260)
+  move(g,260,30)
+  -- A slower group goes on before its front.
+  for _,u in ipairs(support.members) do u.prototype.speed=.1 end
+  g.state,support.state,wave.focus,wave.support.passed=G.moving,G.moving,nil,nil
+  wave.support.from,wave.support.step={x=260,y=0},nil
+  chain.follow(wave_registry.state(),wave,500)
+  local to=wave.support.step.to
+  assert(to and to.y==60,'the support group is sent through the reach to '..wave.support.step.destination.x..','..wave.support.step.destination.y)
+end
+print('PASS a support group cuts no corner through the reach its way ends in')
+
 -- The front came in through a hole and died behind the line; the support group never did.
 -- The wave is inside no more, and goes through that hole, in place of the order that leads
 -- straight across the wall. What its front did there stays known for the base. A support
