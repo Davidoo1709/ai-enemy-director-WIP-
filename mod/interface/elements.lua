@@ -67,8 +67,8 @@ end
 function elements.checkbox(parent,setting,note)
   local row=elements.flow(parent,setting,'vertical',0)
   row.add{type='checkbox',name='box',state=false,caption={'mod-setting-name.'..setting},tags={fed_setting=setting}}
-  local label=elements.text(row,'note',note,elements.width-28,'grey_label')
-  label.style.left_margin=28
+  local label=elements.text(row,'note',note,elements.width-22,'grey_label')
+  label.style.left_margin=22
 end
 
 function elements.update_checkbox(parent,setting,state,admin)

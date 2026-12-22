@@ -15,7 +15,7 @@ local panel_name = 'enemy_director_panel'
 -- The shape of the window. One of another shape, kept open in a save, is built anew.
 local version = 1
 -- So high is the content of a tab: the window fits on a screen of 720 units.
-local content_height = 524
+local content_height = 512
 
 local tabs = {
   {name = 'overview', content = require('interface.overview_tab')},
@@ -47,7 +47,7 @@ local function build_titlebar(panel)
   local drag_space = titlebar.add{type = 'empty-widget', name = 'drag', style = 'draggable_space_header', ignored_by_interaction = true}
   drag_space.style.horizontally_stretchable = true
   drag_space.style.height = 24
-  -- The question mark sprite of the game is black, and so is this button.
+  -- The game's own question mark sprite is black, too dark for this button.
   local notice = titlebar.add{type = 'button', name = 'notice', caption = '?', style = 'frame_action_button',
     tooltip = {'enemy-director.notice-link'}, tags = {fed_action = 'notice'}}
   notice.style.font_color = {1, 1, 1}

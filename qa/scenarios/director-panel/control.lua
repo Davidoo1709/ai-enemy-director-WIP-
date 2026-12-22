@@ -42,6 +42,18 @@ local function read(element,shown)
     end
   end
   row.caption=element.caption
+  -- What the picture of the window is drawn from.
+  local style=element.style
+  row.box={style.minimal_width or 0,style.maximal_width or 0,style.minimal_height or 0,style.maximal_height or 0}
+  row.padding={style.left_padding or 0,style.top_padding or 0,style.right_padding or 0,style.bottom_padding or 0}
+  row.margin={style.left_margin or 0,style.top_margin or 0}
+  row.stretch=style.horizontally_stretchable
+  if element.type=='flow' or element.type=='frame' then row.direction=element.direction end
+  if element.type=='flow' then row.spacing=style[element.direction..'_spacing'] end
+  if element.type=='table' then row.columns,row.spacing,row.row_spacing=element.column_count,style.horizontal_spacing,style.vertical_spacing end
+  if element.type=='label' or element.type:find('button') then row.font=style.font end
+  if element.type:find('button') then row.toggled=element.toggled end
+  if element.type=='checkbox' then row.state=element.state end
   row.children={}
   for i,child in ipairs(element.children) do row.children[i]=read(child,shown) end
   return row

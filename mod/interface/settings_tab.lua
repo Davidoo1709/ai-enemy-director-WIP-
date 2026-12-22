@@ -42,7 +42,7 @@ function settings_tab.build(content)
   for _,row_of in ipairs(BEHAVIOUR) do elements.checkbox(behaviour,row_of.setting,{'fed-panel.note-'..row_of.setting}) end
 end
 
--- One or two sentences on what the rules of the chosen difficulty let the colonies do.
+-- What the rules of the chosen difficulty let the colonies do, in three short sentences.
 local function effect(rules)
   local help=rules.help
   local nests=not help and {'fed-panel.effect-help-none'} or help.radius>0 and {'fed-panel.effect-help',help.radius,help.units}

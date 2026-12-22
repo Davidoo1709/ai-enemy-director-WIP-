@@ -38,7 +38,7 @@ local function tiles(facts)
     local card=elements.card(row,tile.name,'horizontal')
     card.style.width=(elements.width-18)/3
     local content=elements.flow(card,'row','horizontal',8)
-    elements.icon(content,'icon',tile.sprite,40)
+    elements.icon(content,'icon',tile.sprite,32)
     local texts=elements.flow(content,'texts','vertical',0)
     texts.add{type='label',name='count',caption='0',style='frame_title'}
     texts.add{type='label',name='word',caption='',style='grey_label'}

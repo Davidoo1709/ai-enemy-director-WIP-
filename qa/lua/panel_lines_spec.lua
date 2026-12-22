@@ -415,6 +415,9 @@ do
     is(writes,0,'an update of '..name..' without news')
   end
   elements.put=put
+  local longer={caption={'key'}}
+  put(longer,'caption',{'key',7})
+  is(#longer.caption,2,'a text that got a parameter')
   tab('settings','waiting')
   is(window().body.pane.settings.content.difficulty.easy.button,button,'the button after updates')
   click(window().titlebar.close,'waiting')
