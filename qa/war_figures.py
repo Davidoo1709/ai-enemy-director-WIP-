@@ -2,6 +2,9 @@
 breakthrough beside the gallery, and the markers [[name]] in the texts.
 
 python -B qa/war_figures.py --base FOLDER --alone FOLDER --model FOLDER [--fill] [--text NAME=VALUE ...]
+python -B qa/war_figures.py --base FOLDER --alone FOLDER
+
+The second form writes the recorded breakthrough only, from the base game and the mod alone.
 
 Each folder is an output of qa/war_runs.py. The figure shows the seeds that every arm played on an engine, so all its
 bars come from the same start saves. The gains compare two arms over all seeds that both played, and the breakthrough is
@@ -99,7 +102,15 @@ def edition(runs):
     return versions.pop()
 
 
-def breakthrough(alone, base):
+def difficulty(rows):
+    """The difficulty that all rows of an arm with the mod were played on. qa/war_runs.py writes only what differs from the default."""
+    levels = {row['settings'].get('fed-difficulty', 'medium') for row in rows.values()}
+    if len(levels) != 1:
+        raise ValueError(f"The runs are on several difficulties: {', '.join(sorted(levels))}")
+    return levels.pop()
+
+
+def breakthrough(alone, base, level):
     """The run of the mod alone that destroyed the most inside the factory, as the figure draws it."""
     (engine, seed), run = max(alone.items(), key=lambda item: (item[1]['inside']['main']['value'], item[0]))
     half = run['places'][0]['half']
@@ -110,8 +121,8 @@ def breakthrough(alone, base):
              and max(abs(row[2]+.5), abs(row[3]+.5)) < half]
     group = next(g for g in run['groups'] if g['id'] == first)
     return dict(
-        engine=engine, mod=edition(alone), seed=seed, runs=len(alone), half=half, ticks=run['ticks'], sides=run['places'][0]['kinds'],
-        sent=group['sent'], units=sum(group['kinds'].values()), hit=group['hit'], broken=min(entered.values()),
+        engine=engine, mod=edition(alone), difficulty=level, seed=seed, runs=len(alone), half=half, ticks=run['ticks'], sides=run['places'][0]['kinds'],
+        sent=group.get('sent'), units=sum(group['kinds'].values()), hit=group.get('hit'), broken=min(entered.values()),
         entered=sorted(entered.values()), buildings=len(plain), last=max((row[0] for row in plain), default=None),
         by_class=run['inside']['main']['class'], value=run['inside']['main']['value'],
         median_value=median(r['inside']['main']['value'] for r in alone.values()),
@@ -179,6 +190,13 @@ def marks(result):
     return text
 
 
+def strongest(runs):
+    """The breakthrough of all seeds that the base game and the mod alone played."""
+    played = common(runs, PAIRS[0])[1]
+    level = difficulty({(engine, seed): runs[engine, 'alone'][seed] for engine, seed in played['alone']})
+    return breakthrough(**played, level=level)
+
+
 def collect(runs):
     engines, chosen = common(runs)
     ticks = {run['ticks'] for rows in chosen.values() for run in rows.values()}
@@ -196,7 +214,7 @@ def collect(runs):
                     for name, (_, of, total) in SHOWN.items()} for arm, rows in chosen.items()},
         course={arm: course(rows, ticks) for arm, rows in chosen.items()},
         gains=gains, model=answers([runs[engine, 'model'][seed]['decisions'] for engine, seed in chosen['model']])
-    ), breakthrough(**common(runs, PAIRS[0])[1])
+    ), strongest(runs)
 
 
 def fill(text, values):
@@ -212,20 +230,30 @@ def named(text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for arm in NAMES:
-        parser.add_argument(f'--{arm}', type=Path, required=True, help=f'Results of the arm: {NAMES[arm].lower()}')
+        parser.add_argument(f'--{arm}', type=Path, required=arm != 'model', help=f'Results of the arm: {NAMES[arm].lower()}')
     parser.add_argument('--results', type=Path, default=RESULTS)
     parser.add_argument('--breakthrough', type=Path, default=BREAKTHROUGH)
     parser.add_argument('--fill', action='store_true', help='Put the figures into the texts')
     parser.add_argument('--text', type=named, action='append', default=[], metavar='NAME=VALUE')
     args = parser.parse_args()
+    if args.fill and not args.model:
+        parser.error('--fill needs --model: the texts compare all three arms')
+    folders = {arm: str(getattr(args, arm)) for arm in NAMES if getattr(args, arm)}
     try:
-        result, trace = collect(arms.load([str(getattr(args, arm)) for arm in NAMES]))
+        # A folder may hold other arms too: each option takes its own.
+        runs = {key: rows for arm, folder in folders.items() for key, rows in arms.load([folder]).items() if key[1] == arm}
+        result, trace = collect(runs) if args.model else (None, strongest(runs))
     except ValueError as error:
         parser.exit(1, f'{parser.prog}: {error}\n')
     for path, data in ((args.results, result), (args.breakthrough, trace)):
+        if data is None:
+            continue
         # One key on a line, so that a change shows where it is.
         lines = ',\n'.join(f' {json.dumps(key)}: {json.dumps(value)}' for key, value in data.items())
         path.write_text(f'{{\n{lines}\n}}\n', encoding='utf-8', newline='\n')
+    if result is None:
+        print(args.breakthrough)
+        return
     values = {**marks(result), **dict(args.text)}
     for name, value in values.items():
         print(f'{name}: {value}')
