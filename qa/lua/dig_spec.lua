@@ -32,8 +32,9 @@ local function surface_of(rows)
     assert(area[2][1]-area[1][1]==dig.side and area[2][2]-area[1][2]==dig.side,'the search looks at more than its box')
     local found={}
     for _,e in ipairs(list) do
-      local p=e.position or e.bounding_box.left_top
-      if p.x>=area[1][1] and p.x<area[2][1] and p.y>=area[1][2] and p.y<area[2][2] then found[#found+1]=e end
+      -- The engine gives what reaches into the area as well.
+      local p,r=e.position or e.bounding_box.left_top,e.prototype and e.prototype.tile_width/2 or 0
+      if p.x+r>area[1][1] and p.x-r<area[2][1] and p.y+r>area[1][2] and p.y-r<area[2][2] then found[#found+1]=e end
     end
     return found
   end
@@ -135,7 +136,11 @@ assert(way(proof,true)=='2,45 2,44 2,46','three walls between what nobody can hu
 -- Two furnaces leave room for four tiles, one of them and the gap beside it for three.
 local furnaces=line({'.F..','....'},84)
 furnaces[42]='a..b'
-assert(select(2,way(furnaces,true):gsub(',',''))==2,'a group between furnaces: '..way(furnaces,true))
+assert(way(furnaces)=='2,41' and select(2,way(furnaces,true):gsub(',',''))==2,'a group between furnaces: '..way(furnaces,true))
+-- A gap at the edge of what it looks at is none.
+local edge=line({'.#.'},84)
+edge[42],edge[65]='a#b','...'
+assert(select(2,way(edge,true):gsub(',',''))==3,'it goes for a gap it sees one side of: '..way(edge,true))
 -- A way that failed is kept away from: 8 tiles, by its side.
 local long=line({'.#.'},84)
 long[42]='a#b'
@@ -164,6 +169,8 @@ for i=1,90 do flood[i]=('~'):rep(60) end
 flood[42]=('~'):rep(20)..'#'..('~'):rep(39)
 local surface=surface_of(flood)
 assert(dig.way(surface,{x=X+10.5,y=Y+41.5},{x=X+30.5,y=Y+41.5},{layers=LAYERS,forces=FORCES,price=price})==nil,'a way in a box of water')
+flood[42]=('~'):rep(20)..'X'..('~'):rep(39)
+assert(dig.way((surface_of(flood)),{x=X+10.5,y=Y+41.5},{x=X+30.5,y=Y+41.5},{layers=LAYERS,forces=FORCES,price=price})==nil,'a way where no tile is open')
 -- The search ends where nothing stands in the box, and takes any two places 28 tiles apart.
 local empty,_,_,asked=surface_of{'a'}
 assert(#dig.way(empty,{x=100,y=0},{x=128,y=0},{layers=LAYERS,forces=FORCES,price=price})==0 and asked()==1,'without a building it looks for no water')

@@ -2033,6 +2033,30 @@ do
   wave_watch.hit{cause=settled.members[1],entity={valid=true,unit_number=5,type='furnace',position={x=190,y=0},prototype={}},final_damage_amount=5,final_health=0,tick=2005}
   assert(not wave.breakin,'it never breaks in again')
 
+  -- A walk is left out for what comes after it.
+  wave,g=before_walls(180)
+  wave.breakin={shut={},failed=1,open=0}
+  wave.steps,wave.step={{type='go_to',destination={x=200,y=0},radius=8,distraction='by_damage'},orders.strike_at(wave,{x=240,y=0})},1
+  wave_steps.advance(wave,310)
+  fights(wave,315,375)
+  assert(digging(wave.group),'the case')
+  fights(wave,390,600)
+  assert(wave.breakin.barred and at(wave.group.command,240) and #wave.steps==1,'it goes on with a walk through the line')
+  -- One on its way home attacks nothing.
+  wave,g=before_walls(180)
+  wave.phase,wave.breakin='home',{shut={},failed=2,open=0,barred=true}
+  wave.steps,wave.step={{type='go_to',destination={x=200,y=0},radius=8,distraction='none'}},1
+  wave_steps.advance(wave,310)
+  for tick=315,600,15 do wave_dig.watch(wave,tick) end
+  assert(wave.group==g and wave.group.command.type==C.go_to_location,'a wave on its way home attacks the area')
+  -- Walls alone for 3,600 ticks end the way in and its order at once: that one counts as stale.
+  wave,g=before_walls(180)
+  fights(wave,315,375)
+  local after=wave.steps[#wave.steps]
+  wave_watch.lift(wave,400,'walls')
+  assert(wave.stale==1 and wave.breakin.barred and wave.steps[wave.step]==after and wave.group.command.type==C.attack_area
+    and at(wave.group.command,200),'after 3,600 ticks at walls it goes on as before')
+
   -- The clocks run on over the walls: no headway at the first way for 1,200 ticks, none at the second,
   -- then none at the area, which counts as stale. What falls or gets weaker is headway.
   wave,g=before_walls(180)
