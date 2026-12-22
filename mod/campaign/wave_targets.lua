@@ -23,7 +23,7 @@
 --    ticks, every 32-tile sector (contacts.sector) is represented by its card
 --    of the highest purpose rank, then nearest the base anchor, then the lowest
 --    id. Its score is the seen turrets whose reach the walk from the anchor to
---    that card enters (trail.exposure over the book's defense sightings not
+--    that card enters (trail.near_walk over the book's defense sightings not
 --    marked destroyed) + 0.5 x the sector's recent deaths (death memory), or the
 --    slots lost in the traps the walk enters when those are more. The walk is the straight
 --    one, or the way round (field/route) where fewer turrets fire on that: a card behind the
@@ -210,11 +210,15 @@ local function ways(base,rows,turrets)
   end
 end
 
+-- How many of the turrets fire on the walk. The list asks it for every card and turret of the
+-- base, so it takes the reading that works the distance out in place.
+local function firing(turrets,walk) return #trail.near_walk(turrets,walk,0) end
+
 local function score(s,base,row,turrets,tick,way)
   local card,book,walk=row.card,base.book,{base.anchor,row.card.position}
-  local seen,lost=trail.exposure(turrets,walk),(traps.exposure(book,walk))
+  local seen,lost=firing(turrets,walk),(traps.exposure(book,walk))
   local round=seen>0 and way(card)
-  local fewer=round and trail.exposure(turrets,round)
+  local fewer=round and firing(turrets,round)
   if fewer and fewer<seen then row.way,seen,lost=round,fewer,math.max(lost,(traps.exposure(book,round))) end
   local dead=deaths.count(s,base.id,row.sector,tick)
   local gap=card.weak_point and trail.find_weak_point(book.weak_points or {},card.weak_point)
