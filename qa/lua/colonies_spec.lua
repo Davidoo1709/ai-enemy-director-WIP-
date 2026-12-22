@@ -560,6 +560,56 @@ do
   g.position={x=-60,y=0}
   colonies.update(2115,rules)
   assert(g.command.destination.x==3,"founders were sent on through a closed line")
+
+  -- A daughter behind such a line does not keep the convoys from the one founded after it, and the convoy that did not
+  -- leave has failed for it.
+  local far
+  n,far,book=known(line)
+  local w,sites=game.surfaces.nauvis,storage.fed_colonies.sites
+  local near=w.native(n,-60,0,110)
+  sites[far.unit_number].supplied=true
+  local function refused(nest,tick,name)
+    local party=assert(job(nest,tick,name))
+    assert(not colonies.launch(party,rules,tick) and #parties()==0,"a party left for a closed line")
+    return party.other
+  end
+  local function brings(child,tick)
+    local spec=assert(job(n,tick,"supply"))
+    assert(spec.other==child.unit_number and colonies.launch(spec,rules,tick),"the convoy goes to another daughter")
+    local g=parties()[1]
+    move(g,child.position)
+    g.position=child.position
+    for i=1,20 do if #parties()>0 then colonies.update(tick+15*i,rules) end end
+    assert(#parties()==0 and sites[child.unit_number].supplied,"the convoy brought nothing")
+  end
+  assert(refused(n,300,"supply")==far.unit_number and sites[far.unit_number].failed==1)
+  brings(near,300)
+  assert(sites[far.unit_number].supplied)
+  sites[near.unit_number].next_supply=900
+  brings(near,900)
+  assert(not job(far,600,"seek-supply") and not job(far,600,"evacuate"),"one convoy that did not leave cuts it off")
+  assert(refused(n,2100,"supply")==far.unit_number)
+  assert(sites[far.unit_number].failed==2 and not sites[far.unit_number].supplied and colonies.status().failed==2)
+  assert(job(far,2100,"evacuate"),"a daughter behind a closed line does not give up")
+  -- It asks a neighbour, and where no way leads to that the next one.
+  local shut,open=w.nest(226,0),w.nest(200,33)
+  book.defenses[#book.defenses+1]={id=990,name="gun-turret",type="ammo-turret",position={x=230,y=0},reach=18,seen=100}
+  storage.fed_combat.nests[2]={id=far.unit_number,nest=far}
+  storage.fed_combat.index[far.unit_number]=2
+  bases.migrate(storage.fed_combat)
+  bases.book(storage.fed_combat,far).defenses=book.defenses
+  w.units(far,3)
+  assert(not job(far,2399,"seek-supply") and refused(far,2400,"seek-supply")==shut.unit_number)
+  assert(assert(job(far,2400,"seek-supply")).other==open.unit_number,"it asks the neighbour it cannot reach again and again")
+  -- A supplier that has no way to it is none.
+  sites[far.unit_number].supplier,sites[far.unit_number].supplier_until=n.unit_number,99999
+  assert(refused(n,3900,"supply")==far.unit_number and not sites[far.unit_number].supplier,"it waits for a supplier that cannot come")
+  -- The line falls: it is served again.
+  bases.book(storage.fed_combat,n).defenses={}
+  brings(near,4530)
+  assert(not job(n,5699,"supply"))
+  brings(far,5700)
+  assert(sites[far.unit_number].failed==0 and not job(far,5999,"seek-supply"))
 end
 print("PASS convoys go round the turrets their base knows")
 print("PASS colony settlement, live supplies, alternate supplier, map rules, warnings, rail crossings, competition, jobs of old saves, units of a clutch, a spent convoy that turns home and large maps")

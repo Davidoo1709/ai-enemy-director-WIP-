@@ -284,6 +284,13 @@ local function fights(wave,tick)
     and wave.hurt~=nil and tick-wave.hurt<=wave_steps.lull_ticks
 end
 
+-- A barred wave is at the building it was turned to (wave_dig). While its units look for the way there they read as
+-- walking, but the clocks of its fight run on.
+local function turned(wave)
+  local step=wave.steps[wave.step]
+  return step~=nil and step.raze==true and step.serves~=nil
+end
+
 -- Safety net, every 15-tick slot: every wave a member event marked, or whose group
 -- is gone, has its members settled, then at most 4 records
 -- round-robin by unique_id get the full check (with the scan and the
@@ -343,7 +350,7 @@ function waves.poll(tick,rules)
     local wave=s.records[id]
     if wave and wave.group.valid then
       if roster.fights(wave.group) then wave.fought=tick end
-      local why=fights(wave,tick) and wave_watch.stuck(wave,tick)
+      local why=(fights(wave,tick) or turned(wave)) and wave_watch.stuck(wave,tick)
       if why then wave_watch.lift(wave,tick,why)
       elseif wave.focus then followed=followed+wave_watch.watch(wave,tick) end
     end

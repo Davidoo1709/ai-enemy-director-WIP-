@@ -142,6 +142,39 @@ end
 do
   local function plan(slow) return {slow=slow,near={},estimate={killable=true,win=1,trapped=0,prior_known=true,damage_taken=0,time_under_fire=0}} end
   assert(order.ahead(plan(1),plan(2))==true and order.ahead(plan(2),plan(1))==false and order.ahead(plan(2),plan(1.9))==nil and order.ahead(plan(nil),plan(2))==nil)
+  -- The order holds for any three: what goes before one that goes before a third goes before that as well, and what is
+  -- alike to two of them does not part them. A way that is barer than another by the measure of the staging lies before it.
+  local ways={}
+  for _,slow in ipairs{1,1.2,1.4,1.7,2,2.5,2.9,3.3,4,5,8} do
+    for _,near in ipairs{0,1} do
+      for _,cost in ipairs{0,1} do
+        local way=plan(slow)
+        way.near[1],way.estimate.damage_taken=near==1 and 7 or nil,cost
+        ways[#ways+1]=way
+      end
+    end
+    local way=plan(slow)
+    way.estimate={killable=false}
+    ways[#ways+1]=way
+  end
+  local before={}
+  for i,a in ipairs(ways) do
+    before[i]={}
+    for j,b in ipairs(ways) do before[i][j]=order.ahead(a,b) end
+  end
+  for i=1,#ways do
+    assert(before[i][i]==nil)
+    for j=1,#ways do
+      local ij=before[i][j]
+      assert(ij==nil and before[j][i]==nil or ij==not before[j][i],'two ways both go first')
+      if i%5==1 and j%5==1 and staging.barer(ways[i],ways[j]) then assert(ij,'a much barer way does not go first') end
+      for k=1,#ways do
+        if ij~=false and before[j][k]~=false then
+          assert(before[i][k]==((ij or before[j][k]) or nil),'no order among ways of the slowness '..ways[i].slow..', '..ways[j].slow..' and '..ways[k].slow)
+        end
+      end
+    end
+  end
 end
 
 -- What fires on the way fires as long as the wood holds the group.

@@ -254,6 +254,14 @@ end
 -- much as on that of the other.
 function staging.barer(a,b) return a.slow<=BARER*b.slow end
 
+-- How wooded the last leg of a direct or flank corridor is, in whole steps of that size. A corridor that is barer than
+-- another lies at least one step below it, and by steps any number of them has one order.
+function staging.wooded(corridor)
+  local slow,steps=corridor.slow*BARER,0
+  while slow>=1 do slow,steps=slow*BARER,steps+1 end
+  return steps
+end
+
 -- The corridor round to the goal from the base's anchor, or from where the wave stands with
 -- what its way may still be long; nil when there is none, or no unit can stand at its first
 -- corner.

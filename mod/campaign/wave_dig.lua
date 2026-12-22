@@ -24,7 +24,7 @@
 --   1,200 (wave_watch), it looks for a way in that keeps 8 tiles from there. When that
 --   fails as well, or there is none, it is barred: it attacks the area of its target,
 --   where the engine finds what it can, and what it gives up then counts toward its way home. The clocks of
---   its fight run on over the whole way in. Once it has razed something behind the line it may try again.
+--   its fight run on over the whole way in, and while it turns from the area to a building it sees and back. Once it has razed something behind the line it may try again.
 --   What failed belongs to its goal: a wave that goes on to another, more than 16 tiles away, tries twice there
 --   too, but not at the places that failed.
 -- * The way in is part of its plan: no breach calls the wave away from it, while the
