@@ -252,11 +252,11 @@ class ReplicaTest(unittest.TestCase):
             machine.g.join()
             machine.g.advance(140)
         self.assertEqual(plain(host.g.storage), plain(guest.g.storage))
-        self.assertEqual((host.g.phase_lines, guest.g.phase_lines, plainly.g.phase_lines), (8, 8, 0))
+        self.assertEqual((host.g.phase_lines, guest.g.phase_lines, plainly.g.phase_lines), (16, 16, 0))
         for machine in (host, guest):
             machine.g.profile_phases(False)
             machine.g.advance(300)
-            self.assertEqual(machine.g.phase_lines, 8)
+            self.assertEqual(machine.g.phase_lines, 16)
         plainly.g.advance(300)
         self.assertEqual(plain(host.g.storage), plain(guest.g.storage))
         states = [plain(machine.g.storage) for machine in (host, plainly)]

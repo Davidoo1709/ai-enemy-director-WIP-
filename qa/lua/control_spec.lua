@@ -847,6 +847,28 @@ do
 end
 print('PASS hits, births, group joins and ticks read no setting, and a hit nobody records ends at once')
 
+-- A player's change of a port in a multiplayer game is taken back, and the player is told.
+do
+  setup()
+  local said={}
+  player.print=function(text) said[#said+1]=text end
+  local name='fed-host-port'
+  local function change(index)
+    settings.global[name]={value=61999}
+    handlers.on_runtime_mod_setting_changed{setting=name,player_index=index}
+    return settings.global[name].value
+  end
+  mp=true
+  assert(change(1)==61344 and #said==1 and said[1][1]=='enemy-director.port-kept' and said[1][2]==61344,'the port jumped back without a word')
+  handlers.on_runtime_mod_setting_changed{setting=name,player_index=1}
+  assert(#said==1,'taking the change back was told as well')
+  mp=false
+  assert(change(1)==61999 and #said==1,'a change in single player was refused')
+  settings.global[name]={value=61344}
+  player.print=nil
+end
+print('PASS a refused change of a port is told to the player')
+
 -- The panel goes on in the combat test without models: the contacts the watch dropped leave it.
 do
   setup()

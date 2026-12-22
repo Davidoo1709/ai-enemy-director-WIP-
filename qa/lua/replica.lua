@@ -10,7 +10,7 @@ script={active_mods={base=engine_version},on_event=function(e,f) for _,k in ipai
   on_nth_tick=function(n,f) nths[n]=f end}
 commands={add_command=function(name,_,f) command_handlers[name]=f end}
 local player={index=1,admin=true,valid=true,gui={screen=gui_fixture(nil,{},1)}}
-local guest={index=2,admin=true,valid=true,gui={screen=gui_fixture(nil,{},2)}}
+local guest={index=2,admin=true,valid=true,print=function() end,gui={screen=gui_fixture(nil,{},2)}}
 package.preload['mod-gui']=function() return {get_button_flow=function() return {enemy_director_open=true} end} end
 settings={global={},startup={}}
 data={extend=function(_,rows) for _,r in ipairs(rows) do settings.global[r.name]={value=r.default_value} end end}
@@ -28,7 +28,7 @@ end
 helpers={table_to_json=to_json,json_to_table=from_json,
   send_udp=function(port,body,index) if routes(index) then physical_send(port,body) end end,
   recv_udp=function(index) if routes(index) then physical_recv(index) end end,
-  create_profiler=function() return {stop=function() end} end}
+  create_profiler=function() return {stop=function() end,add=function() end} end}
 -- The log is the machine's own; its times differ between machines.
 phase_lines=0
 log=function() phase_lines=phase_lines+1 end

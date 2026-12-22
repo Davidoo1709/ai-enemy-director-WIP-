@@ -47,6 +47,7 @@ function world.accept_change(name,player_index)
   if current==previous then return false end
   if player_index and game.is_multiplayer() then
     settings.global[name]={value=previous}
+    game.get_player(player_index).print{'enemy-director.port-kept',previous}
     return false
   end
   storage.fed_host_options[name]=current
