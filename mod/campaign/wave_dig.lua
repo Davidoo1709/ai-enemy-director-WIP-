@@ -147,6 +147,8 @@ function wave_dig.fail(wave,tick,done)
   b.barred=done or b.failed>=WAYS or nil
   if done then return end
   if b.barred and step and SENT[wave.phase] then return barred(wave,tick) end
+  -- The next way gets its own 1,200 ticks, but not its own 3,600 at walls.
+  if wave.siege then wave.siege.from=tick end
   if not b.barred then wave.dug,wave.met=nil,true end
   wave_groups.pull_out(wave,function() wave_steps.advance(wave,tick) end)
 end

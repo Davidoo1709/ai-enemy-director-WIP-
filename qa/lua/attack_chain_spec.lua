@@ -2130,9 +2130,17 @@ do
   local ways,seen,barred_at={},{},nil
   for tick=315,12000,15 do
     if not wave_registry.state().records[wave.id] or wave.phase=='home' then ended=tick break end
-    fights(wave,tick,tick,function() scratch(wave,tick) end)
+    -- It walks to the second place for a while before it hits anything there.
+    local walks=ways[2] and tick<=ways[2]+90
+    fights(wave,tick,tick,function()
+      if walks then move(wave.group,wave.group.position.x+(tick/15%2==0 and 1.5 or -1.5))
+      elseif digging(wave.group) or barred_at then scratch(wave,tick) end
+    end)
     local y=dug_at(wave)
-    if y and not seen[y] then ways[#ways+1],seen[y]=tick,true end
+    if y and not seen[y] then
+      ways[#ways+1],seen[y]=tick,true
+      assert(wave.steps[wave.step].serves.target_id==turret_id,'way '..#ways..' leads to something else')
+    end
     if wave.breakin and wave.breakin.barred then barred_at=barred_at or tick end
   end
   assert(#ways==2 and ways[2]>=ways[1]+1200 and ways[2]<=ways[1]+1290,'the ways in begin at '..table.concat(ways,', '))
