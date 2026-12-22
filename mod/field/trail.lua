@@ -1141,7 +1141,8 @@ end
 function trail.open_traps(book,looked)
   local list=book.traps or {}
   for i=#list,1,-1 do
-    local gone,guarded=(looked and looked(list[i]) or 0)>list[i].seen,false
+    local look=looked and looked(list[i])
+    local gone,guarded=look and look>list[i].seen,false
     for _,d in ipairs(book.defenses) do
       if trail.covered({d},list[i].position) then
         guarded=guarded or bases.standing(d)
