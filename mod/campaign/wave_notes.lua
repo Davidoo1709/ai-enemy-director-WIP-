@@ -16,6 +16,8 @@
 --     breaches={{position, tick, type, near}}, -- near as in the book, below
 --     closed={[place]=tick}|nil,  -- breaches of the book whose hole a member saw
 --                                 -- closed again (intelligence.note_closed)
+--     open_traps={[place]=tick}|nil, -- traps of the book a member saw without a
+--                                 -- turret (intelligence.note_open_traps)
 --     deaths={[sector]={[damage_type]=slots}},  -- the base has not been told of:
 --                                 -- the sector the wave was sent to, else where
 --                                 -- they died
@@ -75,7 +77,6 @@ local bases=require('field.bases')
 local registry=require('field.nest_registry')
 local ordered=require('field.ordered')
 local weapons=require('compat.weapons')
-local trail=require('field.trail')
 local traps=require('field.traps')
 local notes={call_radius={easy=96,medium=128,hard=160,nightmare=192}}
 local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
@@ -238,6 +239,7 @@ function notes.observe(s,wave,tick)
     base and bases.lures(base.book,tick) or {})
   intel.confirm(own,base and base.book,unit,tick)
   intel.note_closed(own,base and base.book,unit,tick)
+  intel.note_open_traps(own,base and base.book,unit,tick,defenses)
   judge(wave,own,unit,cards,defenses,tick)
   local seen,fresh={},{}
   for _,d in ipairs(defenses) do
@@ -302,7 +304,7 @@ local function pending(own,book)
   for sector in pairs(own.water or {}) do
     if not (book.water and book.water[sector]) then return true end
   end
-  return own.sightings_changed or own.gone or own.missing or own.closed or own.unreachable or own.lures or lure(own)
+  return own.sightings_changed or own.gone or own.missing or own.closed or own.open_traps or own.unreachable or own.lures or lure(own)
     or #own.cards>0 or next(own.deaths)~=nil or #own.breaches>0 or next(own.repair)~=nil or #fired(own)>0
 end
 
@@ -363,7 +365,7 @@ function notes.deliver(s,wave,tick,ending)
     elseif not way.beside then (judged=='open' and traps.clear or traps.won)(book,way.position) end
     way.known,way.told=way.razed,judged~='won' or nil
   end
-  trail.open_traps(book)
+  intel.open_traps(book,own)
   intel.file_water(book,own.water)
   join_unreachable(book,own.unreachable)
   for _,sector in ipairs(ordered.keys(own.deaths)) do
@@ -385,8 +387,8 @@ function notes.deliver(s,wave,tick,ending)
   for _,row in ipairs(own.lures or {}) do bases.note_lure(book,row.position,row.seen) end
   registry.witness(s,nest.unit_number,tick)
   own.cards,own.breaches,own.deaths,own.repair={},{},{},{}
-  own.sightings_changed,own.gone,own.missing,own.closed,own.water,own.unreachable,own.lures=nil,nil,nil,nil,nil,nil,nil
   own.help_deaths=nil
+  own.sightings_changed,own.gone,own.missing,own.closed,own.open_traps,own.water,own.unreachable,own.lures=nil,nil,nil,nil,nil,nil,nil,nil
   return true
 end
 
@@ -453,9 +455,11 @@ function notes.absorb(s,into,from)
     a.help_deaths[sector]=(a.help_deaths[sector] or 0)+b.help_deaths[sector]
   end
   a.breaches=intel.merge_breaches(a.breaches,b.breaches)
-  for _,place in ipairs(ordered.keys(b.closed)) do
-    a.closed=a.closed or {}
-    a.closed[place]=math.max(a.closed[place] or 0,b.closed[place])
+  for _,name in ipairs{'closed','open_traps'} do
+    for _,place in ipairs(ordered.keys(b[name])) do
+      a[name]=a[name] or {}
+      a[name][place]=math.max(a[name][place] or 0,b[name][place])
+    end
   end
   intel.close_breaches(a,a)
   for _,class in ipairs(ordered.keys(b.repair)) do

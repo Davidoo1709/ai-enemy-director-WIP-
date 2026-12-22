@@ -1646,7 +1646,8 @@ function trap.update(q,tick)
     expect(q,row.phase=='done' and #book.cards==0,'wave '..n..' did not come home with its notes')
   end
   if n==TRAPPED then
-    q.m.trap={lost=round(book.traps[1].lost),old=tick-book.traps[1].seen}
+    local known=(book.traps or {})[1]
+    q.m.trap=known and {lost=round(known.lost),old=tick-known.seen}
     return finish(q)
   end
   for _,u in ipairs(q.units) do

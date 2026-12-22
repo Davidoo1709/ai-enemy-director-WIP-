@@ -36,9 +36,6 @@ function colonies.raid_allowed(n,tick,rules)
   return supplied(e,tick)==true
 end
 
--- No nest keeps more units at home than its difficulty says.
-function colonies.garrison() return 0 end
-
 local function candidate(e,job,p,limit,minimum,other)
   local x,y=math.floor(p.x),math.floor(p.y)
   local key=other and other.id or (x..":"..y)

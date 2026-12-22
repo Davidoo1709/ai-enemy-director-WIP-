@@ -17,8 +17,6 @@ local recruitment=require('field.recruitment')
 
 intel.propose=function() return {} end
 colonies.propose=function() return {} end
-local guards={}
-colonies.garrison=function(n) return guards[n] or 0 end
 bridge.request=function(role) assert(role=='tactic','the '..role..' model was asked about an attack on a nest') return true end
 
 -- Nests at the given x, each with its free units; the attacker stands at 8.
@@ -36,7 +34,6 @@ local function scene(nests,difficulty)
   rules.model_missions=true
   storage.fed_director=budget.new(0,rules)
   storage.fed_director.maturity=100
-  guards={}
   local w={f=f,nests={},units={},rules=rules}
   for i,row in ipairs(nests) do
     local n=f.entity('unit-spawner','biter-spawner',row[1],row[3] or 0,f.enemy)
@@ -228,9 +225,8 @@ print('PASS a lasting fight calls the nests around, nearest first, within the ca
 
 do
   local w=scene{{0,1},{20,9}}
-  guards[w.nests[2]]=2
   w.fight(615,735)
-  equal(total((w.help(750))),4,'the help took the garrison')
+  equal(total((w.help(750))),6,'the help took the garrison')
   w=scene{{0,1},{20,3}}
   w.fight(615,735)
   equal(total((w.help(750))),0,'the help left three units or fewer at home')
