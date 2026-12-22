@@ -332,8 +332,8 @@ for _,group in ipairs{a,b,c} do order(group,{{x=100,y=0}}) end
 look(1320,10)
 a.position={x=-9,y=0}
 look(1380,10)
-b.valid=false
-b.position,b.command,b.state=nil,nil,nil
+for key in pairs(b) do b[key]=nil end
+setmetatable(b,{__index=function(_,key) assert(key=='valid','a read of a group that is gone') return false end})
 look(1440,10)
 c.command=nil
 look(1500,300)
@@ -353,6 +353,12 @@ look(1620,10)
 order(a,{{x=0,y=50}})
 look(1680,300)
 assert(not storage.fed_native_walks)
+a,b=party(),party()
+for _,group in ipairs{a,b} do order(group,{{x=100,y=0}}) end
+b.position={x=9,y=0}
+look(1690,10)
+a.position={x=9,y=0}
+look(1700,300)
 print('PASS the price of the map holds until a party in woods sets out')
 
 -- An order of several parts: the engine looks for each way as that part begins, and takes the parts it has done
@@ -378,6 +384,24 @@ look(1920,10)
 a.position={x=100,y=102}
 look(1980,300)
 assert(not storage.fed_native_walks,'the party is not forgotten after its last wood')
+-- The wood lies on the second part only, which begins long after the order. Another party has waited before that,
+-- and what it took does not count for this one.
+fresh()
+trees={{x=95,y=205,n=900}}
+a,parts=party(),{{},{}}
+order(a,{{x=100,y=0},{x=100,y=200}},{type=3,commands=parts})
+priced(300)
+a.position={x=20,y=0}
+look(1020,300)
+b=party(0,200)
+order(b,{{x=100,y=200}})
+look(1080,10)
+b.position={x=9,y=200}
+look(1140,300)
+a.position={x=100,y=0}
+table.remove(parts,1)
+for tick=6000,7140,60 do look(tick,10) end
+look(7200,300)
 print('PASS each part of an order through woods has the price of the map as it begins')
 
 -- No party, and no number of them one after the other, keeps the price low: 1,200 ticks on end, then as long a rest.
