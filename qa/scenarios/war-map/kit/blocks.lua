@@ -1,8 +1,6 @@
 -- The blocks a factory is made of. Each is drawn from its own first tile, with
 -- its belt running east; the base turns it by the frame it gives (s.at). gear
--- names what the player of this base has: belt, inserter, quick (the inserter
--- where much passes), long, pole, reach (tiles a pole
--- supplies to each side), furnace, machine and chest.
+-- names what the player of this base has (kit/gear.lua).
 local lines=require('kit.lines')
 local blocks={}
 
@@ -22,13 +20,14 @@ function blocks.mine(s,gear,land,ore,pairs,amount)
   lines.belt(s,gear.belt,{{0,0},{7*pairs-1,0}})
 end
 
--- A furnace column: the belt brings ore on one lane and coal on the other, the
--- plates leave on two belts that join behind the last furnace. Electric furnaces
--- need no coal. n furnaces stand on each side; the plates leave at n*width+2, 0.
+-- A furnace column of n furnaces on each side. Its belt begins at -2, where the
+-- ore comes in from the north and the coal from the south, so that each has a
+-- lane; electric furnaces need no coal. The plates leave on two belts that join
+-- behind the last furnace, at n*width+1, 0.
 function blocks.smelter(s,gear,n)
   local w=WIDTH[gear.furnace]
   local last=n*w
-  lines.belt(s,gear.belt,{{0,0},{last-1,0}})
+  lines.belt(s,gear.belt,{{-2,0},{last-1,0}})
   for _,side in ipairs{-1,1} do
     local function row(d) return side<0 and -d or d end
     for k=0,n-1 do
@@ -55,7 +54,7 @@ function blocks.steam(s,gear,pairs,flow)
       s.put('boiler',i,0,{direction='north'})
       s.put('steam-engine',i,-5,{direction='north'})
       s.put('steam-engine',i,-10,{direction='north'})
-      s.put(gear.boiler_inserter or gear.inserter,i+1,2,{direction='south'})
+      s.put(gear.boiler,i+1,2,{direction='south'})
     end
     if k<pairs-1 then s.put('pipe',7*k+6,1) end
     s.put(gear.pole,7*k+3,2)
@@ -106,6 +105,15 @@ function blocks.row(s,gear,list,lift)
     lines.belt(s,gear.belt,{{4*lift[1]-3,6},{4*lift[2]-3,6}})
     s.put(gear.inserter,4*lift[2]-3,5,{direction='south'})
   end
+end
+
+-- Red and green science from a belt with iron on one lane and copper on the
+-- other: 36 tiles of machines that hand on what they make, and the labs among them.
+function blocks.science(s,gear)
+  blocks.row(s,gear,{{recipe='copper-cable',feed=true,pass='>'},{recipe='electronic-circuit',feed=true,pass='>'},
+    {recipe='inserter',feed=true,pass='<',out='belt'},{recipe='iron-gear-wheel',feed=true,pass='>'},
+    {recipe='transport-belt',feed=true,pass='>'},{recipe='logistic-science-pack',pass='>'},{lab=3,pass='<'},
+    {recipe='automation-science-pack',feed=true,pass='<'},{recipe='iron-gear-wheel',feed=true}},{3,6})
 end
 
 -- The end of a belt: inserters on both sides fill chests, which the player empties.

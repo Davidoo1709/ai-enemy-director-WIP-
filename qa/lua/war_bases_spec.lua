@@ -137,5 +137,5 @@ local function check(name,seeds)
   assert(n==(base.turns==false and 1 or seeds>=32 and 8 or n),name..' lies in '..n..' ways only')
 end
 
-for _,name in ipairs{'classic','corner'} do check(name,32) end
+for _,name in ipairs{'classic','corner','frontier','woods'} do check(name,32) end
 print('PASS the bases of the war map have power, no loose inserter and lie in every way')

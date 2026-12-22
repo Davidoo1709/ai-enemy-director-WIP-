@@ -1,6 +1,7 @@
 -- The plan of a war: one of the bases (bases/NAME.lua), drawn from one random
 -- generator, so the map seed alone decides it, with the way it lies: turned by
 -- quarters and mirrored. Positions are relative to the middle of the base.
+local area=require('area')
 local site=require('kit.site')
 local turn=require('kit.turn')
 local plan={}
@@ -23,6 +24,16 @@ local function turned_place(t,place)
   return {name=place.name,x=x,y=y,half=place.half,outline=outline,line=place.line,kinds=kinds}
 end
 
+-- What lies farther than this from every place belongs to a line between them,
+-- and the player walks it by himself (player.walk_line).
+local BESIDE=8
+local function between(places,row)
+  for _,place in ipairs(places) do
+    if area.depth(place,row.x-place.x,row.y-place.y)>-BESIDE then return false end
+  end
+  return true
+end
+
 -- places, buildings and nests, and of the ground water, ore, cliffs and trees.
 function plan.draw(base,random)
   local t=base.turns==false and turn.NONE or turn.new(0,0,random(0,3),random(2)==2)
@@ -32,7 +43,12 @@ function plan.draw(base,random)
   for i,place in ipairs(drawn.places) do places[i]=turned_place(t,place) end
   for i,nest in ipairs(drawn.nests) do
     nests[i]=nest
+    -- How its ring of spawners lies.
+    nest.turn=nest.turn or random(0,359)
     nest.x,nest.y=turn.point(t,nest.x,nest.y)
+  end
+  if base.turns~=false then
+    for _,row in ipairs(s.rows) do row.line=between(places,row) or nil end
   end
   return {places=places,buildings=s.rows,nests=nests,quarters=t.quarters,flip=t.flip,
     water=drawn.water or {},ore=drawn.ore or {},cliffs=drawn.cliffs or {},trees=drawn.trees or {}}

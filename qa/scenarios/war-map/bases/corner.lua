@@ -8,8 +8,7 @@ local lines=require('kit.lines')
 local grid=require('kit.grid')
 local new_land=require('kit.land')
 
-local gear={belt='transport-belt',inserter='inserter',quick='fast-inserter',long='long-handed-inserter',
-  pole='medium-electric-pole',reach=3.5,furnace='stone-furnace',machine='assembling-machine-1',chest='iron-chest'}
+local gear=require('kit.gear').green
 
 -- The inner line, from its north-western corner clockwise.
 local RING={{-48,-56},{23,-56},{23,-32},{50,-32},{50,4},{35,4},{35,44},{-48,44}}
@@ -56,10 +55,8 @@ local function steel(s)
   lines.belt(s,gear.belt,{{-3,-30},{-24,-30},{-24,-37}})
   lines.belt(s,gear.belt,{{-3,-31},{-4,-31},{-4,-37}})
   lines.belt(s,gear.belt,{{-28,-43},{-24,-43},{-24,-39}})
-  lines.belt(s,gear.belt,{{-24,-38},{-23,-38}})
   blocks.smelter(s.at(-22,-38),gear,6)
   lines.belt(s,gear.belt,{{-8,-38},{-7,-38},{-7,-41},{-4,-41},{-4,-39}})
-  lines.belt(s,gear.belt,{{-4,-38},{-3,-38}})
   blocks.smelter(s.at(-2,-38),gear,6)
   blocks.depot(s.at(12,-38),gear,1)
 end
@@ -78,9 +75,7 @@ local function draw(s)
   lines.belt(s,gear.belt,{{13,27},{13,-5}})
   lines.belt(s,gear.belt,{{13,-7},{13,-10},{20,-10},{20,-19}})
   steel(s)
-  lines.belt(s,gear.belt,{{20,-20},{19,-20}})
   blocks.smelter(s.at(19,-19,2),gear,6)
-  lines.belt(s,gear.belt,{{11,18},{10,18}})
   blocks.smelter(s.at(10,19,2),gear,6)
   blocks.steam(s.at(-40,26),gear,3,'west')
   blocks.pump(s,-41,27)
@@ -88,10 +83,7 @@ local function draw(s)
   lines.belt(s,gear.belt,{{4,-20},{-2,-20},{-2,-1}})
   lines.belt(s,gear.belt,{{-5,18},{-7,18},{-7,10},{-2,10},{-2,1}})
   lines.belt(s,gear.belt,{{-2,0},{-40,0}})
-  blocks.row(s.at(-3,1,2),gear,{{recipe='copper-cable',feed=true,pass='>'},{recipe='electronic-circuit',feed=true,pass='>'},
-    {recipe='inserter',feed=true,pass='<',out='belt'},{recipe='iron-gear-wheel',feed=true,pass='>'},
-    {recipe='transport-belt',feed=true,pass='>'},{recipe='logistic-science-pack',pass='>'},{lab=3,pass='<'},
-    {recipe='automation-science-pack',feed=true,pass='<'},{recipe='iron-gear-wheel',feed=true}},{3,6})
+  blocks.science(s.at(-3,1,2),gear)
   blocks.row(s.at(-30,0),gear,{{recipe='copper-cable',feed=true,out='chest'},{recipe='firearm-magazine',feed=true,out='chest'},
     {recipe='copper-cable',feed=true,pass='>'},{recipe='electronic-circuit',feed=true,out='chest'}})
   blocks.depot(s.at(-40,1,2),gear,2)
@@ -101,10 +93,10 @@ local function draw(s)
   return {places={{name='main',x=0,y=0,outline={{-48,-56},{24,-56},{24,-32},{51,-32},{51,5},{36,5},{36,45},{-48,45}},
       kinds={north='double',east='double',south='single',west='gate'}}},
     nests={
-      {x=128,y=-92,turn=s.random(0,359),spawners=3,worms=3,worm='small-worm-turret'},
-      {x=164+s.random(0,16),y=20+s.random(-20,20),turn=s.random(0,359),spawners=4,worms=4,worm='medium-worm-turret'},
-      {x=s.random(-40,40),y=-172,turn=s.random(0,359),spawners=4,worms=4,worm='medium-worm-turret'},
-      {x=-156,y=s.random(20,100),turn=s.random(0,359),spawners=3,worms=3,worm='small-worm-turret'}},
+      {x=128,y=-92,spawners=3,worms=3,worm='small-worm-turret'},
+      {x=164+s.random(0,16),y=20+s.random(-20,20),spawners=4,worms=4,worm='medium-worm-turret'},
+      {x=s.random(-40,40),y=-172,spawners=4,worms=4,worm='medium-worm-turret'},
+      {x=-156,y=s.random(20,100),spawners=3,worms=3,worm='small-worm-turret'}},
     water=land.water,ore=land.ore,cliffs=land.cliffs,trees=land.trees}
 end
 
