@@ -5,7 +5,7 @@
 --              factory together, and after both died the next attack leaves within five minutes
 --   hard       the first wave leaves within four minutes, the next one within ten
 --   medium     the first base has one native group, its first wave, and buys a clutch for the
---              next one: it waits ten minutes at its nests, then it leaves alone
+--              next one: once hatched it waits ten minutes at its nests, then it leaves alone
 -- Whoever bites the factory dies, as under strong turrets. Everything the enemy does is the
 -- product's and the engine's.
 local engagements=require('field.engagements')
@@ -94,8 +94,9 @@ local function finish(q,level)
   if limit.waits then
     local alone=q.left[2]
     assert(first.native and alone.base==first.base,level..': the clutch is not of the base that had a wave')
-    local wait=alone.tick-q.bought
-    assert(wait>=limit.waits and wait<=limit.waits+3600,level..': the clutch left '..wait..' ticks after it was bought')
+    assert(q.ready,level..': the base bought no clutch')
+    local wait=alone.tick-q.ready
+    assert(wait>=limit.waits and wait<=limit.waits+600,level..': the clutch left '..wait..' ticks after it was ready')
     return
   end
   assert(first.tick<=limit.first,level..': the first wave left after '..first.tick..' ticks')
@@ -136,7 +137,9 @@ script.on_event(defines.events.on_tick,(function(native)
     end
     if not q.full or event.tick%60~=0 then return end
     departures(q,event.tick)
-    if not q.bought and storage.fed_cycle and storage.fed_cycle.bought>0 then q.bought=event.tick-q.full end
+    -- The last clutch that stood ready at the first base.
+    local row=q.native and storage.fed_cycle.bases[q.left[1].base]
+    if row and row.clutch and row.clutch.ready then q.ready=row.clutch.ready-q.full end
     local over=#q.left>=limit.count
     local last=LIMIT+(limit.waits or 0)
     local spent=event.tick-q.full>=last
@@ -144,7 +147,7 @@ script.on_event(defines.events.on_tick,(function(native)
       q.done=true
       local state=storage.fed_director
       log('IDLE-BANK '..level..' '..helpers.table_to_json{full=q.credits,left=q.left,bites=q.bites,income=state.last_income,
-        credits=state.credits,bought=storage.fed_cycle and storage.fed_cycle.bought,bought_at=q.bought,tick=event.tick-q.full})
+        credits=state.credits,bought=storage.fed_cycle and storage.fed_cycle.bought,ready=q.ready,tick=event.tick-q.full})
       assert(not spent,level..': only '..#q.left..' waves left in '..last..' ticks, bites at '..helpers.table_to_json(q.bites))
       finish(q,level)
       log('ENEMY-DIRECTOR-PASS idle-bank')
