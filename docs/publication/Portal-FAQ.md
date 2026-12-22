@@ -11,7 +11,7 @@ A host program for Windows adds one small model, Liquid d1-2B. It may answer two
 - **It remembers its dead.** A line that beat a wave stays a bad place to attack, also a few tiles further along where the same turrets fire.
 - **Small colonies.** On Hard and Nightmare a colony with few nests was poorer than on Medium. Now it can always save for one whole wave.
 - **Scouts** step round trees, rocks and cliffs beside your wall, and report buildings and turrets that are gone.
-- **Knowledge** lasts over updates of Factorio and of other mods. See "How do I update, and what happens to my save?".
+- **Knowledge** lasts over updates of Factorio and of other mods. See the question about updates.
 - **Worms** that a colony sets beside a nest under attack follow evolution. They were always small before.
 - **Windows host.** A start that fails says why, for example a port that another program uses.
 
@@ -79,7 +79,7 @@ Five more settings change the native enemies and the map. The first three start 
 
 - **Scale native attack pollution cost and expansion cooldown** (map setting, admins): Easy 125% of the save's own values, Medium 100%, Hard 80%, Nightmare 60%. Turn it off and save before you remove the mod.
 - **Native biter and spitter hatching interval** (startup): the same percentages for how often nests hatch.
-- **Role units** (startup): see the next question.
+- **Role units** (startup): see "What are the role units, and how do I turn them on?".
 - **Let enemies walk round rocks and walls** (map setting, admins, on by default): the pathfinder pays more for going through a rock or a building, so units walk round short walls and rocks. A closed ring is still attacked. It applies to every enemy unit, also those of other mods. Switch it off before you remove the mod.
 - **Exploring beyond your pollution** (map setting, admins): **Scouts and attacks** (default), **Scouts** or **Off**. It is a ceiling above the difficulty. With **Scouts**, a colony needs a group that your pollution raised before it begins to attack. With **Off**, scouts stay with the pollution as before.
 

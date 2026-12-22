@@ -1,6 +1,6 @@
 # How the Director works
 
-In the base game, pollution raises attack groups, and each group walks at your factory on its own. The Director leaves the raising to the game and takes over what comes after: when a group leaves, where it strikes, what it attacks first and what the others do when it opens a hole. It uses only what the colony's own units have seen. A nest measures the pollution in the chunks around it, because a nest absorbs what reaches its own chunk. Of the rest of the map only the ground is read, water and land, and nothing that you built.
+In the base game, pollution raises attack groups, and each group walks at your factory on its own. The Director leaves the raising to the game and takes over what comes after: when a group leaves, where it strikes, what it attacks first and what the others do when it opens a hole. It uses only what the colony's own units have seen. A nest measures the pollution in the chunks around it, because a nest absorbs what reaches its own chunk. Of the rest of the map only the ground is read, water and land.
 
 ![A drawn scene in seven steps: a scout walks along a turret line and reports to its nests, the colony saves and hatches a wave, the wave forms up out of reach, breaks through at one point, and the hole calls another wave.](publication/gallery/attack.png)
 
@@ -18,7 +18,7 @@ The size counts places, as the game's own groups do. On Factorio 2.1 a small or 
 
 An open hole in reach ends the wait at once. [Waves](../mod/campaign/waves.lua)
 
-**2. It chooses a target.** An open hole nearby comes first. Next come outposts that lie apart, have no turret cover and can be reached without passing one. After that, the base looks at all areas it knows and takes the one with the weakest defense seen on the way and the fewest recent losses. A known gap makes an area more attractive. A building that was seen counts for ten minutes, a turret until a unit sees it gone. A base that has seen nothing sends its wave along the pollution. [Targets](../mod/campaign/wave_targets.lua)
+**2. It chooses a target.** An open hole nearby comes first. Next come outposts that lie apart, have no turret cover and can be reached without passing through turret fire. After that, the base looks at all areas it knows and takes the one with the weakest defense seen on the way and the fewest recent losses. A known gap makes an area more attractive. A building that was seen counts for ten minutes, a turret until a unit sees it gone. A base that has seen nothing sends its wave along the pollution. [Targets](../mod/campaign/wave_targets.lua)
 
 - **Turrets count by their damage**, compared with a gun turret: from half a one up to four. A flamethrower turret weighs more than a gun turret.
 - **Losses count for the guns that caused them.** Where the same turrets also fire on the way to the next area, the dead count there too, so a wave does not try the same line again a few tiles further along.
