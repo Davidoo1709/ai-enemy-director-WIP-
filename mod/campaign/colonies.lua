@@ -75,7 +75,8 @@ local function due(mother,child,tick)
       supplier=nil
     end
   end
-  return (supplier or child.parent)==mother.id and tick>=child.next_supply
+  -- One behind a closed way does not keep the convoys from the others.
+  return (supplier or child.parent)==mother.id and tick>=child.next_supply and not closed(mother,child.nest.position,tick)
 end
 
 local function supply_target(st,e,tick)
@@ -106,6 +107,22 @@ local function defer_partner(e,id,tick)
   if #tried>=4 then table.remove(tried,1) end
   tried[#tried+1]={id=id,until_tick=tick+1800}
   e.partner_retries=tried
+end
+
+-- The convoy did not bring the daughter anything: after the second time in a row it is without supply and
+-- asks elsewhere.
+local function undelivered(child,origin,tick)
+  child.failed=math.min(2,child.failed+1)
+  if child.failed>=2 then
+    child.supplied=false
+    if child.supplier==origin then
+      defer_partner(child,origin,tick)
+      child.supplier=nil
+    end
+  end
+  child.next_supply=tick+300
+  local counts=sites.state().counts
+  counts.failed=counts.failed+1
 end
 
 local function waiting_for_partner(e,id,tick)
@@ -264,14 +281,20 @@ local function owned(m)
       and sites.distance(cmd.destination,m.commanded)<0.01
 end
 
+-- No party leaves for a closed way: for the daughter it is a convoy that failed, for the nest that asks a neighbour a
+-- partner that did not help.
+local function refuse(spec,tick)
+  local e=sites.get(spec.nest)
+  close(e,spec.destination,tick)
+  if spec.job=="supply" then undelivered(sites.state().sites[spec.other],e.id,tick)
+  elseif spec.job=="seek-supply" then defer_partner(e,spec.other,tick) end
+end
+
 function colonies.launch(spec,rules,tick)
   if not colonies.valid(spec,tick,rules) then return end
   local n=spec.nest
   local via,open=way(n,n.position,spec.destination)
-  if not open then
-    close(sites.get(n),spec.destination,tick)
-    return
-  end
+  if not open then return refuse(spec,tick) end
   local group,_,count=groups.recruit(n,math.min(spec.limit,rules.recruit_limit),1,nil,true)
   if not group then return end
   if #group.members<spec.min_count then group.destroy() return end
@@ -421,18 +444,7 @@ local function finish(m,e,tick,success,can_release)
     local child=st.sites[m.spec.other]
     if child and child.incoming==m.id then
       child.incoming=nil
-      if not success then
-        child.failed=math.min(2,child.failed+1)
-        if child.failed>=2 then
-          child.supplied=false
-          if child.supplier==m.origin then
-            defer_partner(child,child.supplier,tick)
-            child.supplier=nil
-          end
-        end
-        child.next_supply=tick+300
-        st.counts.failed=st.counts.failed+1
-      end
+      if not success then undelivered(child,m.origin,tick) end
     end
   end
   if m.spec.job=="seek-supply" and not success and e then defer_partner(e,m.spec.other,tick) end
