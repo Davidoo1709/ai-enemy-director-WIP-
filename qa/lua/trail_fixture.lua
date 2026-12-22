@@ -7,6 +7,7 @@ local deadlines=require("field.deadlines")
 local bases=require("field.bases")
 local contacts=require("field.contact_map")
 local live=dofile("qa/lua/live_object.lua")
+local rules=dofile("qa/lua/engine_rules.lua")
 
 return function()
   local f={rules={difficulty="medium",alternate_route=true,experience=false}}
@@ -32,6 +33,7 @@ return function()
   surface.get_pollution=function(p) watched(p) return f.air(p) end
   surface.entity_prototype_collides=function(_,p) watched(p) return f.blocked(p) or f.wet(point(math.floor(p.x),math.floor(p.y))) end
   surface.find_entities_filtered=function(q)
+    rules.search(q)
     watched(q.position,q.radius)
     local kinds,result={},{}
     for _,k in ipairs(type(q.type)=="table" and q.type or {q.type}) do kinds[k]=true end

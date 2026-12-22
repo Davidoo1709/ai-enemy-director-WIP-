@@ -11,6 +11,7 @@
 package.path=module_dir..'/?.lua;'..package.path
 local f=dofile(qa_dir..'/front_fixture.lua')()
 local canonical=dofile(qa_dir..'/canonical.lua')
+local rules=dofile(qa_dir..'/engine_rules.lua')
 local ordered=dofile(module_dir..'/field/ordered.lua')
 local C,D=defines.command,defines.distraction
 defines.events=setmetatable({},{__index=function(_,name) return name end})
@@ -75,7 +76,7 @@ local function load_mod()
   end
   handlers,nth={},{}
   script={active_mods={base='2.1.25'},on_init=function(h) configure=h end,on_configuration_changed=function() end,
-    on_event=function(e,h) for _,name in ipairs(type(e)=='table' and e or {e}) do handlers[name]=h end end,
+    on_event=function(e,h,...) rules.registration(e,h,...) for _,name in ipairs(type(e)=='table' and e or {e}) do handlers[name]=h end end,
     on_nth_tick=function(n,h) nth[n]=h end,register_on_object_destroyed=function(object) return object.unique_id end}
   dofile(module_dir..'/control.lua')
 end
@@ -147,7 +148,10 @@ local function unit(name,x,y,home)
   u.prototype,u.health,u.max_health=unit_prototype(name),name:find('tank',1,true) and 120 or 40,120
   u.ai_settings={join_attacks=true,allow_try_return_to_spawner=true}
   u.commandable={spawner=home}
-  function u.commandable.set_command(c) u.commandable.command,u.since=c,game.tick end
+  function u.commandable.set_command(c)
+    rules.command(c)
+    u.commandable.command,u.since=c,game.tick
+  end
   function u.commandable.set_distraction_command(c) u.commandable.distraction_command=c end
   function u.destroy() u.valid=false end
   units[#units+1]=u

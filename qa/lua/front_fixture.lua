@@ -1,5 +1,6 @@
 -- Native map and unit-group services shared by the Lua front scenarios.
 local live=dofile((qa_dir or 'qa/lua')..'/live_object.lua')
+local rules=dofile((qa_dir or 'qa/lua')..'/engine_rules.lua')
 return function()
   local enemy={get_friend=function() return false end,get_cease_fire=function() return false end}
   local function unseen() return false end
@@ -60,6 +61,7 @@ return function()
     return found
   end
   function map.find_entities_filtered(q)
+    rules.search(q)
     if q.position and not q.radius then return standing_at(q) end
     local kinds,found={},{}
     for _,kind in ipairs(type(q.type)=='table' and q.type or {q.type}) do kinds[kind]=true end
@@ -109,7 +111,7 @@ return function()
   end
   local function guard(nest,name)
     local u=entity('unit',name,nest.position.x+1,nest.position.y,enemy)
-    u.commandable={spawner=nest,set_command=function(c) u.commandable.command=c end}
+    u.commandable=live('LuaCommandable',{valid=true,spawner=nest,set_command=function(c) u.commandable.command=c end})
     u.ai_settings={join_attacks=true,allow_try_return_to_spawner=true}
     return u
   end
