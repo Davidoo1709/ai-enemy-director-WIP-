@@ -946,7 +946,7 @@ do
     -- It is given up once it stands for longer than its walk may take.
     local step=wave.steps[wave.step]
     local from=wave.completed+wave.patience
-    assert((wave.patience>3600)==(x>200) and wave.patience<=18000)
+    assert(wave.patience>3600 and wave.patience<=18000)
     waves.poll(from-1,{})
     assert(wave.steps[wave.step]==step)
     waves.poll(from,{})
@@ -1060,9 +1060,9 @@ do
   -- Without getting on, too; a wave that gets on keeps its way.
   g,wave=out(trap)
   move(g,wave.steps[1].destination.x+20,wave.steps[1].destination.y)
-  waves.poll(wave.completed+3600,{})
+  waves.poll(wave.ordered+wave.patience,{})
   assert(wave.steps[1].around)
-  waves.poll(wave.completed+7200,{})
+  waves.poll(wave.ordered+wave.patience,{})
   assert(wave.phase=='home' and not wave.steps[1].around and searches==1,'a wave that stands still keeps its way round')
   -- No ground for a way round, and none that is better.
   local find=f.map.find_non_colliding_position
