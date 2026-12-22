@@ -31,7 +31,7 @@ def place_at(path, tick):
 def flow(canvas, ways, width):
     """Lays the ways over the canvas, brighter where more animals went. ways: polylines in pixels of the canvas."""
     # So much of the ground a single way covers, and all of them together at most.
-    share, most, cover = .12, .8, Image.new("L", canvas.size)
+    share, most, cover = .1, .8, Image.new("L", canvas.size)
     for way in ways:
         left, top = (max(0, math.floor(min(axis) - width)) for axis in zip(*way))
         right, bottom = (min(end, math.ceil(max(axis) + width)) for axis, end in zip(zip(*way), canvas.size))

@@ -255,7 +255,7 @@ def way_home(game, trace):
             return sheet.image
         return world, world.draw(under)
 
-    world, ground = view(-90, -104, 35, SIZE, 15, 470)
+    world, ground = view(-87.8, -104, 37.2, SIZE, 15, 470)
     sheet = Sheet(game, ground)
     sheet.title("The way home", "A new gun beside its trail: the scout goes round it.")
     gx, gy = world.at(*gun["at"])
@@ -266,11 +266,11 @@ def way_home(game, trace):
     sheet.text(px + 30, py + 30, "its trail", LABEL, color=SOFT, halo=5)
     left, top, right, bottom = sheet.label(1810, 250, "Sees a gun that was not there", f"{events['gun_seen_distance']:.1f} tiles away, too near", number=1)
     sheet.leader((left, (top + bottom) / 2), world.at(x + 1.6, y - 1))
-    sheet.label(1220, 660, "Goes round it", f"{nearest:.1f} tiles away or more", number=2, anchor="right")
-    sheet.label(1180, HEIGHT - 220, "Home", "to report", number=3, anchor="right")
+    sheet.label(1170, 660, "Goes round it", f"{nearest:.1f} tiles away or more", number=2, anchor="right")
+    sheet.label(1120, HEIGHT - 220, "Home", "to report", number=3, anchor="right")
     near = 560, 380
     box = (MARGIN + 14, HEIGHT - MARGIN - 44 - near[1], MARGIN + 14 + near[0], HEIGHT - MARGIN - 44)
     _, picture = view(x - 2.9, y - 2.5, x + 2.9, near, 30)
     sheet.camera(box, picture)
-    sheet.note(f"Factorio {trace['game']}. Before this the scout had backed out, and the test had put it back at 1.", x=MARGIN, anchor="ls")
+    sheet.note(f"Factorio {trace['game']}. The test has put the scout back at 1.", x=MARGIN, anchor="ls")
     return sheet.image

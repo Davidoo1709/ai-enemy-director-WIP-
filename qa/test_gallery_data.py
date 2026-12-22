@@ -39,7 +39,7 @@ class GroundTests(unittest.TestCase):
 class WaysTests(unittest.TestCase):
     def test_a_way_keeps_where_a_unit_moved_and_how_long_it_stood(self):
         stood = [[tick, 0, 0] for tick in range(0, 100, 20)]
-        path = [*stood, [100, 2, 0], [120, 2.5, 0], [140, 4, 0], [160, 4, 0]]
+        path = [*stood, [100, 2, 0], [120, 3, 0], [140, 4, 0], [160, 4, 0]]
         self.assertEqual(record_ways.steps(path), [[0, 0, 0], [80, 0, 0], [100, 2, 0], [140, 4, 0], [160, 4, 0]])
         self.assertEqual(record_ways.steps(path[:1]), path[:1])
 

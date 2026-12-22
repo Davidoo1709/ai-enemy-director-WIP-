@@ -176,7 +176,7 @@ def performance(game, data):
         for seat, (key, color) in enumerate((("base", BASE), ("mod", NEW))):
             runs, level = engine["update_ms"][key], y + 98 + 106 * seat
             sheet.block((zero, level, at(mean(runs)), level + 84), color, radius=8, corners=(False, True, True, False))
-            sheet.text(zero + 24, level + 58, f"{mean(runs):.1f} ms", 48, weight="Bold", color=DARK)
+            sheet.text(at(max(runs)) + 34, level + 58, f"{mean(runs):.1f} ms", 48, weight="Bold")
             for run in runs:
                 sheet.disc(at(run), level + 42, 13, DARK)
                 sheet.disc(at(run), level + 42, 9, INK)

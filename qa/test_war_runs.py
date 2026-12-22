@@ -13,13 +13,14 @@ import war_runs
 
 
 def row(seed, value, arm='base', inside=(), outposts=0, **changes):
-    """inside: the ticks at which a group got behind the line of the main place; outposts: value lost within their walls."""
+    """inside: the ticks at which a group got behind the line of the main place; outposts: value lost within their walls. Of walls fell 70 more than value."""
     worth = 100*len(inside)
     run = dict(inside=dict(units=5*len(inside), places=dict(main=min(inside)) if inside else {}, value=worth+outposts,
                            main=dict(value=worth, **{'class': {'power': worth} if inside else {}}),
                            outposts=dict(value=outposts, **{'class': {'production': outposts} if outposts else {}}),
                            **{'class': {'power': worth, 'production': outposts} if inside else {}}),
-               groups=[dict(id=9)] + [dict(id=i, inside=dict(main=tick)) for i, tick in enumerate(inside)], value=dict(total=value), destroyed=dict(total=3, first=900, **{'class': {'walls': 2, 'turrets': 1}}),
+               groups=[dict(id=9)] + [dict(id=i, inside=dict(main=tick)) for i, tick in enumerate(inside)],
+               value=dict(total=value + 70, **{'class': dict(walls=70)}), destroyed=dict(total=3, first=900, **{'class': {'walls': 2, 'turrets': 1}}),
                aliens=dict(lost=50))
     return dict(dict(engine='2.1.28', engine_sha256='e', scene_sha256='s', ticks=60000, start_world_sha256=f'w{seed}',
                      arm=arm, seed=seed, run=run), **changes)
@@ -33,7 +34,7 @@ def units(one, other):
 class CompareTests(unittest.TestCase):
     def test_gain_is_the_ratio_of_sums(self):
         one = {s: row(s, v) for s, v in ((1, 100), (2, 1000), (3, 10000))}
-        twice = {s: row(s, 2*r['run']['value']['total'], 'alone') for s, r in one.items()}
+        twice = {s: row(s, 2*compare.destroyed(r['run']), 'alone') for s, r in one.items()}
         whole = compare.compare(units(one, twice))['measures']['value']
         self.assertEqual((whole['first'], whole['second']), (11100, 22200))
         for key in ('gain', 'lower', 'upper'):
@@ -145,7 +146,7 @@ class CompareTests(unittest.TestCase):
                     given = {'base': base} if base else {}
                     (Path(folder)/f'{base}-{seed}.json').write_text(json.dumps(row(seed, value, **given)))
             self.assertEqual(compare.bases([folder]), ['classic', 'corner'])
-            values = {base: {r['run']['value']['total'] for r in compare.load([folder], base)['2.1.28', 'base'].values()}
+            values = {base: {compare.destroyed(r['run']) for r in compare.load([folder], base)['2.1.28', 'base'].values()}
                       for base in ('classic', 'corner')}
             self.assertEqual(values, dict(classic={10}, corner={500}))
 

@@ -1,63 +1,52 @@
 {
-  "factory": "A community megabase that makes about 3,000 science packs a minute",
-  "mod": "0.30",
-  "host": false,
-  "engines": [
-    {
-      "engine": "2.0.77",
-      "ticks_per_run": 3600,
-      "update_ms": {
-        "base": [
-          19.464,
-          20.514,
-          20.512,
-          21.315
-        ],
-        "mod": [
-          20.14,
-          21.205,
-          20.287,
-          21.516
-        ]
-      },
-      "script": {
-        "ticks": 30000,
-        "per_tick_ms": 0.3794,
-        "slot_ticks": 15,
-        "slot_ms": {
-          "mean": 5.688,
-          "p95": 11.817,
-          "max": 41.609
-        }
-      }
-    },
-    {
-      "engine": "2.1.25",
-      "ticks_per_run": 3600,
-      "update_ms": {
-        "base": [
-          29.564,
-          27.661,
-          27.101,
-          28.394
-        ],
-        "mod": [
-          32.674,
-          29.028,
-          27.733,
-          27.637
-        ]
-      },
-      "script": {
-        "ticks": 30000,
-        "per_tick_ms": 0.4206,
-        "slot_ticks": 15,
-        "slot_ms": {
-          "mean": 6.306,
-          "p95": 16.507,
-          "max": 61.441
-        }
-      }
-    }
-  ]
+ "mod": "0.34",
+ "base": "large",
+ "ticks": 1200,
+ "difficulty": "nightmare",
+ "engines": [
+  {
+   "engine": "2.0.77",
+   "update_ms": {
+    "base": [
+     2.1965,
+     2.9321
+    ],
+    "mod": [
+     2.5947,
+     3.3495
+    ]
+   },
+   "script_ms": {
+    "regular": 0.1665,
+    "handlers": 0.0362
+   },
+   "slot_ms": {
+    "mean": 2.4669,
+    "p95": 8.09,
+    "max": 29.665
+   }
+  },
+  {
+   "engine": "2.1.28",
+   "update_ms": {
+    "base": [
+     2.1248,
+     3.821
+    ],
+    "mod": [
+     2.6461,
+     2.3512
+    ]
+   },
+   "script_ms": {
+    "regular": 0.1314,
+    "handlers": 0.0426
+   },
+   "slot_ms": {
+    "mean": 1.9467,
+    "p95": 5.323,
+    "max": 35.45
+   }
+  }
+ ]
 }
