@@ -259,7 +259,7 @@ local function resisted(hits,resistances)
   return total
 end
 
--- How long the units need to tear a building down, as a function of its prototype: the ticks, nil
+-- How long the units need to tear a building down, as a function of its prototype and its quality: the ticks, nil
 -- for one they cannot hurt. Biters need room beside it: 12 get at a wall of one tile, and 8 more at
 -- each tile a building is larger (30 small biters: 300 ticks for a wall, as measured); spitters
 -- all shoot.
@@ -274,8 +274,8 @@ function order.felling(members)
     end
     kind.count=kind.count+1
   end
-  return function(proto)
-    local health=proto.get_max_health()
+  return function(proto,quality)
+    local health=proto.get_max_health(quality)
     local near,far,biters=0,0,0
     for _,kind in ipairs(list) do
       local a=kind.attack

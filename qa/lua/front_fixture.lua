@@ -33,13 +33,14 @@ return function()
   local function entity(kind,name,x,y,force)
     sequence=sequence+1
     local u={unit_number=sequence,name=name,type=kind,valid=true,active=true,health=100,max_health=100,
-      surface=map,position={x=x,y=y},force=force,tile_width=1,tile_height=1,prototype={vision_distance=32,speed=.2,collision_mask={layers={player=true}},tile_width=1,tile_height=1,
+      surface=map,position={x=x,y=y},force=force,quality={name='normal'},tile_width=1,tile_height=1,prototype={vision_distance=32,speed=.2,collision_mask={layers={player=true}},tile_width=1,tile_height=1,
       get_max_health=function() return 100 end,collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},destructible=true}
     -- Spawners carry the spawning area and radius base-game spawners report
     -- on 2.1.25 (data/base/prototypes/entity/enemies.lua).
     -- A unit has an attack range; what it deals a spec says.
     if kind=='unit' then u.prototype.attack_parameters={range=1,cooldown=0} end
     if kind=='unit-spawner' then u.prototype.spawning_radius,u.prototype.spawning_spacing,u.prototype.radius=2,1,3.11 end
+    u.get_health_ratio=function() return u.health/u.max_health end
     u=live('LuaEntity',u)
     world[#world+1]=u
     return u
@@ -82,6 +83,7 @@ return function()
     end
     return found
   end
+  function map.count_entities_filtered(q) return #map.find_entities_filtered(q) end
   -- A unit group with the fields. What a spec records on it stays readable.
   local RECORDS={log=true,joined=true,started=true}
   local function group(fields) return live('LuaCommandable',fields,RECORDS) end

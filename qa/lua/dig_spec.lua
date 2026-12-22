@@ -10,6 +10,8 @@ local dig=require('field.dig')
 local X,Y=100,-40
 local KINDS={['#']={'wall',1,40},G={'gate',1,40},H={'wall',1,120},S={'solar-panel',3,30},F={'furnace',2,20},X={'wall',1}}
 local LAYERS,FORCES={player=true},{f.player}
+local NORMAL={name='normal'}
+local function whole() return 1 end
 local function surface_of(rows)
   local built,water,cliffs,from,to={},{},{},nil,nil
   for j,line in ipairs(rows) do
@@ -18,7 +20,7 @@ local function surface_of(rows)
       local kind=KINDS[c]
       if kind then
         local off=(kind[2]-1)/2
-        built[#built+1]={valid=true,unit_number=j*1000+i,type=kind[1],name=kind[1]..(kind[3] or ''),position={x=p.x+off,y=p.y+off},
+        built[#built+1]={valid=true,quality=NORMAL,get_health_ratio=whole,unit_number=j*1000+i,type=kind[1],name=kind[1]..(kind[3] or ''),position={x=p.x+off,y=p.y+off},
           prototype={is_building=true,tile_width=kind[2],tile_height=kind[2],price=kind[3]}}
       elseif c=='~' then water[#water+1]={position={x=X+i-1,y=Y+j-1}}
       elseif c=='C' then
@@ -130,7 +132,7 @@ assert(select(2,way(ends_near,true):gsub(',',''))==1,'a group walks round a line
 local mixed_line=line({'.H.'},84)
 mixed_line[42],mixed_line[45]='aHb','.#.'
 assert(way(mixed_line)=='2,45','a group goes through hard walls beside a weak one: '..way(mixed_line))
--- The price may be anything a mod makes of it: above 1,000 tiles, more than three minutes of a small
+-- The price may be anything a mod makes of it: above 200 tiles, more than 1,000 ticks of a small
 -- group's work, a building counts as one nobody can hurt, and the search ends in any case.
 local function priced(cost,wide)
   local surface,from,to=surface_of(tall{'.#.','a#b','.#.'})
@@ -140,8 +142,27 @@ local function priced(cost,wide)
   debug.sethook()
   return list
 end
-for _,cost in ipairs{1000,.3,17.5} do assert(#priced(cost)==1 and #priced(cost,true)==3,'a price of '..cost) end
-for _,cost in ipairs{1000.5,1e12,1e300,math.huge,0/0} do assert(priced(cost)==nil and priced(cost,true)==nil,'a price of '..cost) end
+for _,cost in ipairs{200,.3,17.5} do assert(#priced(cost)==1 and #priced(cost,true)==3,'a price of '..cost) end
+for _,cost in ipairs{200.5,1000,1e12,1e300,math.huge,0/0} do assert(priced(cost)==nil and priced(cost,true)==nil,'a price of '..cost) end
+-- What is left of a building is what it costs, and one of a better quality costs more: three walls in a line, one shot
+-- down or one of them a rare one.
+local function chosen(change,pick)
+  local surface,from,to=surface_of(line({'.#.'},84))
+  from,to={x=X+.5,y=Y+41.5},{x=X+2.5,y=Y+41.5}
+  local find=surface.find_entities_filtered
+  surface.find_entities_filtered=function(q)
+    local found=find(q)
+    for _,e in ipairs(found) do if e.position then change(e,math.floor(e.position.y-Y)+1) end end
+    return found
+  end
+  local list=dig.way(surface,from,to,{layers=LAYERS,forces=FORCES,price=pick or price})
+  assert(#list==1)
+  return math.floor(list[1].position.y-Y)+1
+end
+assert(chosen(function() end)==42,'the case')
+assert(chosen(function(e,y) if y==45 then e.get_health_ratio=function() return .1 end end end)==45,'a wall shot down to a tenth costs as much as a whole one')
+local function graded(proto,quality) return proto.price*(quality.name=='legendary' and 2.5 or 1) end
+assert(chosen(function(e,y) if y~=46 then e.quality={name='legendary'} end end,graded)==46,'a legendary wall costs as much as a normal one')
 -- What it cannot hurt is closed, and no group gets by right beside it.
 local proof=line({'.X.'},84)
 proof[42]='aXb'
@@ -165,7 +186,7 @@ do
   local surface,from,to=surface_of(pumps)
   local list={}
   for y=1,84 do
-    list[y]={valid=true,unit_number=y,type='pump',name='pump',position={x=X+1.5,y=Y+y},tile_width=1,tile_height=2,
+    list[y]={valid=true,quality=NORMAL,get_health_ratio=whole,unit_number=y,type='pump',name='pump',position={x=X+1.5,y=Y+y},tile_width=1,tile_height=2,
       prototype={is_building=true,tile_width=2,tile_height=1,price=40}}
   end
   for y=84,1,-1 do if y%2==0 then table.remove(list,y) end end
@@ -180,6 +201,27 @@ assert(way(long)=='2,42')
 local second=way(long,false,{{x=X+1.5,y=Y+41.5}})
 assert(second=='2,33' or second=='2,51','the second way in lies at '..tostring(second))
 print('PASS every building in the way counts for what it takes to tear it down')
+
+-- The work has an end. A field of panels as deep as the box has its way. One built all over with small buildings
+-- round a goal that nobody can get at would take the whole box.
+local function field(size,cost,ring)
+  local list={}
+  for y=-24,23,size do for x=-10,19,size do
+    local hard=ring and math.max(math.abs(x-16),math.abs(y))==1
+    list[#list+1]={valid=true,quality=NORMAL,get_health_ratio=whole,unit_number=#list+1,name=hard and 'hard' or 'field',position={x=x+size/2,y=y+size/2},
+      prototype={is_building=true,tile_width=size,tile_height=size,price=not hard and cost or nil}}
+  end end
+  local tolls=0
+  local ground={find_entities_filtered=function(q) return q.type and {} or list end,count_tiles_filtered=function() return 0 end}
+  debug.sethook(function() tolls=tolls+1 end,'',1000)
+  local found=dig.way(ground,{x=-11.5,y=.5},{x=16.5,y=.5},{layers=LAYERS,forces=FORCES,price=price,wide=true})
+  debug.sethook()
+  return found,tolls
+end
+for _,cost in ipairs{10,30,60,200} do assert(field(3,cost),'no way through panels at '..cost) end
+local found,tolls=field(1,200,true)
+assert(found==nil and tolls<1200,'the search takes '..tolls..' thousand steps')
+print('PASS a building costs what is left of it, and the search has an end')
 
 -- The goal is often a point on the way: in a building, that is not in the way, and on closed ground
 -- the way leads to an open tile near it.

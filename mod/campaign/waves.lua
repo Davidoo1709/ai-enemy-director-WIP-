@@ -275,12 +275,22 @@ local function check(wave,tick)
   end
 end
 
+-- The wave is in a fight when its group, or its chain's support group, attacks its target or
+-- what distracted it, or when one that is out was hit by a turret lately: units that look for a way
+-- to it read as walking.
+local function fights(wave,tick)
+  if roster.fights(wave.group) or wave.support~=nil and roster.fights(wave.support.group) then return true end
+  return (wave.phase=='staging' or wave_registry.sent_phases[wave.phase]==true)
+    and wave.hurt~=nil and tick-wave.hurt<=wave_steps.lull_ticks
+end
+
 -- Safety net, every 15-tick slot: every wave a member event marked, or whose group
 -- is gone, has its members settled, then at most 4 records
 -- round-robin by unique_id get the full check (with the scan and the
 -- delivery), then every wave that stands before walls goes in (wave_dig), every wave that
 -- fights is noted (a fight reads otherwise for 2 ticks of every 30, which every visit of a
--- wave may meet), its fight without headway is given up, and every focused wave's turret is watched. A marked wave stays
+-- wave may meet), its fight without headway is given up, also one in which it only stands
+-- under fire, and every focused wave's turret is watched. A marked wave stays
 -- in the round-robin, so every wave gets a full check within ceil(n/4) slots. Returns
 -- the number of distinct waves visited and the follow steps the watch gave.
 function waves.poll(tick,rules)
@@ -311,7 +321,6 @@ function waves.poll(tick,rules)
       check(wave,tick)
     end
   end
-  local followed=0
   for _,id in ipairs(ids) do
     local wave=s.records[id]
     if wave and wave.group.valid then
@@ -322,13 +331,19 @@ function waves.poll(tick,rules)
         breach.track(wave)
         if STAYING[wave.phase] then wave.track.from=nil end
       end
-      wave_dig.watch(wave,tick)
     end
-    -- A wave that ended there has no group any more.
+  end
+  for _,id in ipairs(wave_dig.turns(s.records)) do
+    local wave=s.records[id]
+    if wave and wave.group.valid then wave_dig.watch(wave,tick) end
+  end
+  local followed=0
+  for _,id in ipairs(ids) do
+    -- A wave that ended there has no record any more.
+    local wave=s.records[id]
     if wave and wave.group.valid then
-      local fighting=roster.fights(wave.group)
-      if fighting then wave.fought=tick end
-      local why=fighting and wave_watch.stuck(wave,tick)
+      if roster.fights(wave.group) then wave.fought=tick end
+      local why=fights(wave,tick) and wave_watch.stuck(wave,tick)
       if why then wave_watch.lift(wave,tick,why)
       elseif wave.focus then followed=followed+wave_watch.watch(wave,tick) end
     end
@@ -389,15 +404,6 @@ function waves.field(tick,rules)
     end
   end
   return done
-end
-
--- The wave is in a fight when its group, or its chain's support group, attacks its target or
--- what distracted it, or when one that is out was hit by a turret lately: units that look for a way
--- to it read as walking.
-local function fights(wave,tick)
-  if roster.fights(wave.group) or wave.support~=nil and roster.fights(wave.support.group) then return true end
-  return (wave.phase=='staging' or wave_registry.sent_phases[wave.phase]==true)
-    and wave.hurt~=nil and tick-wave.hurt<=wave_steps.lull_ticks
 end
 
 -- What a wave does, for the player to read. A fight reads otherwise for some ticks of every 30

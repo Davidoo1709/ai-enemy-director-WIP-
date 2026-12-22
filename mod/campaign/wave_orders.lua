@@ -327,7 +327,8 @@ end
 -- The targets a wave does not go for again (wave.aside, the 64 newest): {id=} of a
 -- building that was its goal or that it gave up, {position=} of a strike that could not
 -- reach its place or had no end, with everything within 16 tiles of it. A turret seen is a
--- target like a building once the wave goes on.
+-- target like a building once the wave goes on. gave marks what it gave up: its goal is set aside as it
+-- sets out for it.
 local function set_aside(wave,row)
   wave.aside=wave.aside or {}
   table.insert(wave.aside,row)
@@ -345,21 +346,29 @@ local function aside(wave,card)
   return any,any and held
 end
 
+-- Whether the wave has given the card up: never what it attacks now, and its target only by itself, not with
+-- a place near by.
+function orders.gave_up(wave,card)
+  local step,own=wave.steps[wave.step],wave.target and wave.target.card
+  if step and step.target_id==card.id then return false end
+  for _,row in ipairs(wave.aside or {}) do
+    if row.gave and (row.id==card.id or not (own and own.id==card.id) and means(row,card)) then return true end
+  end
+  return false
+end
+
 -- The strike or the razing the step stands for has failed for good, is stale or makes no
 -- headway. What it fought for without end (held) counts again once nothing else is left
 -- (orders.further).
 function orders.give_up(wave,step,held)
   local last=step and step.commands and step.commands[#step.commands] or step
   if not (last and (last.raze or last.strike)) then return end
-  set_aside(wave,{id=last.target_id,position=last.destination,held=held})
+  set_aside(wave,{id=last.target_id,position=last.destination,held=held,gave=true})
   local goal=wave.target and wave.target.card
   for _,row in ipairs(held and wave.aside or {}) do
     if row.id and row.id==(last.target_id or goal and goal.id) then row.held=true end
   end
 end
-
--- Whether the wave has set the card aside, for whatever reason.
-function orders.passed_over(wave,card) return (aside(wave,card)) end
 
 -- What the wave gave up without headway among the rows {card=, held=} is a target again.
 local function take_back(wave,rows)
