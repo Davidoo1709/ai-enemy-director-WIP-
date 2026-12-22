@@ -101,9 +101,9 @@ do
   end
   local wave=gathered(g,10)
   assert(wave and wave.group==g and table_size(wave.members)==2 and wave.adopted==10,'an eligible group was not adopted')
-  settings.global['fed-reference-mode'].value=true
+  require('campaign.map_rules').change('fed-reference-mode',true)
   assert(not gathered(vanilla{unit(home)},11),'reference mode adopted a group')
-  settings.global['fed-reference-mode'].value=false
+  require('campaign.map_rules').change('fed-reference-mode',false)
   assert(not gathered(vanilla({unit(home)},{command=defines.command.build_base}),12),'an expansion party was adopted')
 end
 print('PASS a gathered vanilla group is adopted only when every condition holds')
@@ -199,14 +199,14 @@ do
   local escort,scout=unit(home),unit(home,'fed-scout-biter-1')
   local party=f.map.create_unit_group{position={x=5,y=0},force=f.enemy}
   s.missions={[party.unique_id]={id=party.unique_id,group=party,recruits={[escort.unit_number]=true}}}
-  settings.global['fed-reference-mode'].value=true
+  require('campaign.map_rules').change('fed-reference-mode',true)
   local gathering=vanilla{unit(home)}
   for _,u in ipairs{escort,scout} do
     gathering.add_member(u)
     waves.unit_added{group=gathering,unit=u,tick=35}
     assert(u.commandable.parent_group==gathering and u.commandable.command==nil,'reference mode moved a unit')
   end
-  settings.global['fed-reference-mode'].value=false
+  require('campaign.map_rules').change('fed-reference-mode',false)
   s.missions={}
 end
 print('PASS the recon guard stays off while the Director does not command')

@@ -289,7 +289,7 @@ function ui.changed(event, status)
           value = element.state
         end
         if value ~= nil and value ~= settings.global[field.key].value then
-          settings.global[field.key] = {value = value}
+          world.change(field.key, value)
         end
       end
       update_panel(player, panel, world.get(), status)

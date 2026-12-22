@@ -124,7 +124,7 @@ local function sector_score(sector,tick)
   end
 end
 local function rules(difficulty) return {difficulty=difficulty or 'medium'} end
-local function difficulty(name) settings.global['fed-difficulty'].value=name end
+local function difficulty(name) require('campaign.map_rules').change('fed-difficulty',name) end
 local function attack(g,radius,distraction,x,y)
   local c=g.command
   return c.type==defines.command.attack_area and c.radius==radius and c.distraction==defines.distraction[distraction]

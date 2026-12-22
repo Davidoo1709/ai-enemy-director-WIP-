@@ -176,7 +176,7 @@ local function reset(o)
   o=o or {}
   waves.dissolve_all('disabled')
   storage.fed_cycle,storage.fed_brood,storage.fed_assaults=nil,nil,nil
-  settings.global['fed-difficulty'].value=o.difficulty or 'medium'
+  map_rules.change('fed-difficulty',o.difficulty or 'medium')
   evolution=o.evolution or 0
   storage.fed_director=budget.new(0,rules())
   -- A mature colony: the bank's cap is the configured one.
@@ -732,7 +732,7 @@ end
 for _,case in ipairs{'nightmare','hard','medium','easy','scouts','blind','pause','bankless'} do
   local level=({nightmare='nightmare',hard='hard',medium='medium',easy='easy'})[case] or 'nightmare'
   -- The setting that lets the colonies scout only.
-  settings.global['fed-exploring'].value=case=='scouts' and 'scouts' or 'scouts-and-attacks'
+  map_rules.change('fed-exploring',case=='scouts' and 'scouts' or 'scouts-and-attacks')
   reset{difficulty=level,evolution=.2,credits=100}
   f.awaited()
   if case=='blind' then base.book.cards={} end
@@ -760,7 +760,7 @@ for _,case in ipairs{'nightmare','hard','medium','easy','scouts','blind','pause'
     assert(gathered(vanilla(5,0,5),game.tick+10).slots==19 and not row().clutch,case..': the native group left the clutch behind')
   else assert(not started and eggs()==0,case..': the base started a cycle of its own') end
 end
-settings.global['fed-exploring'].value='scouts-and-attacks'
+map_rules.change('fed-exploring','scouts-and-attacks')
 print('PASS a base that knows a target starts its own cycle without a native group')
 
 -- The least clutch: after a wave of the whole target size it is half of it on Medium, three
@@ -997,7 +997,7 @@ print('PASS the look for a target is cheap')
 -- the setting allows it again the cycle begins anew with the units that stand there. A base
 -- that had a native group goes on, and waits for the next one as long as on Medium.
 do
-  local function explore(value) settings.global['fed-exploring'].value=value end
+  local function explore(value) map_rules.change('fed-exploring',value) end
   for _,case in ipairs{'scouts','off'} do
     reset{difficulty='nightmare',evolution=.2,credits=100}
     f.awaited()
@@ -2876,8 +2876,10 @@ do
     fresh()
     waits()
     if case=='peaceful' then f.map.peaceful_mode=true else storage.enemy_director.enabled=false end
+    map_rules.init()
     local on=waves.switch(map_rules.get())
     f.map.peaceful_mode,storage.enemy_director.enabled=false,true
+    map_rules.init()
     assert(not on and #units_out()==0 and not g.valid,case..': a waiting wave stays commanded')
   end
 end

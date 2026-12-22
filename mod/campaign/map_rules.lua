@@ -3,11 +3,12 @@ local wave_settings=require('campaign.wave_settings')
 local economy_settings={}
 for _,setting in ipairs(wave_settings) do economy_settings[setting.name]=true end
 world.economy_setting=economy_settings
-local economy
+-- The map's rules with the live settings as the last reader saw them. They come from the
+-- synchronized settings alone, so a joining peer reads the same; every change drops them.
+local rules
 
 local function read_economy()
-  if economy then return economy end
-  economy={}
+  local economy={}
   for _,setting in ipairs(wave_settings) do
     local value=settings.global[setting.name]
     economy[setting.key]=value and value.value or setting.default
@@ -17,7 +18,7 @@ end
 local host_settings={['fed-host-port']=true,['fed-game-port']=true}
 
 function world.init()
-  economy=nil
+  rules=nil
   if not storage.enemy_director then
     storage.enemy_director = {
       enabled = settings.global['fed-map-enabled'].value,
@@ -37,8 +38,10 @@ function world.init()
 end
 
 function world.accept_change(name,player_index)
-  if economy_settings[name] then economy=nil end
-  if not host_settings[name] then return true end
+  if not host_settings[name] then
+    rules=nil
+    return true
+  end
   local current=settings.global[name].value
   local previous=storage.fed_host_options[name]
   if current==previous then return false end
@@ -50,24 +53,37 @@ function world.accept_change(name,player_index)
   return true
 end
 
+-- The panel's change. The next reader sees it, also before the event of the change came.
+function world.change(name,value)
+  settings.global[name]={value=value}
+  rules=nil
+end
+
+local function live(name)
+  return settings.global[name].value
+end
+
+-- Every hit and every tick reads the rules, so all readers share one table and only read it.
 function world.get()
   local map = storage.enemy_director
   if not map then return nil end
+  if rules then return rules end
 
-  return {
+  rules = {
     enabled = map.enabled,
     recruitment = map.recruitment,
     surface_scope = map.surface_scope,
     initialized_tick = map.initialized_tick,
-    difficulty = settings.global['fed-difficulty'].value,
-    native_map_pacing = settings.global['fed-native-map-pacing'] and settings.global['fed-native-map-pacing'].value or false,
-    native_pathing = settings.global['fed-native-pathing'] and settings.global['fed-native-pathing'].value or false,
-    exploring = settings.global['fed-exploring'].value,
+    difficulty = live('fed-difficulty'),
+    native_map_pacing = live('fed-native-map-pacing'),
+    native_pathing = live('fed-native-pathing'),
+    exploring = live('fed-exploring'),
     economy = read_economy(),
-    dynamic_pauses = settings.global['fed-dynamic-pauses'].value,
-    experience = settings.global['fed-experience'].value,
-    reference = settings.global['fed-reference-mode'].value
+    dynamic_pauses = live('fed-dynamic-pauses'),
+    experience = live('fed-experience'),
+    reference = live('fed-reference-mode')
   }
+  return rules
 end
 
 return world

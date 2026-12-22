@@ -204,9 +204,20 @@ local damage_filters={{filter='type',type='unit-spawner'},{filter='type',type='r
   {filter='type',type='wall'},{filter='type',type='gate'},{filter='type',type='unit'},{filter='type',type='inserter'}}
 for _,kind in ipairs(weapons.facilities) do damage_filters[#damage_filters+1]={filter='type',type=kind} end
 for _,kind in ipairs(weapons.other_building_types()) do damage_filters[#damage_filters+1]={filter='type',type=kind} end
+-- Nothing records a hit on a unit without a group, in no party and no wave, unless another
+-- unit or a worm dealt it. Fire on a crowd raises such a hit for every unit in every tick.
+local function unnoticed(unit,cause)
+  local kind=cause and cause.valid and cause.type
+  if kind=="unit" or kind=="turret" then return false end
+  local ai=unit.commandable
+  return not (ai and ai.parent_group)
+end
 script.on_event(defines.events.on_entity_damaged, function(event)
+  if event.final_damage_amount<=0 then return end
   local o=map_rules.get()
-  if not o or not o.enabled or o.recruitment~="free-units" or game.simulation or event.final_damage_amount <= 0 then return end
+  if not o or not o.enabled or o.recruitment~="free-units" or game.simulation then return end
+  local victim=event.entity
+  if victim.surface.name~="nauvis" or victim.type=="unit" and unnoticed(victim,event.cause) then return end
   local s=storage.fed_combat
   if not o.reference then
     engagements.battle_damage(event)
@@ -416,29 +427,31 @@ script.on_nth_tick(15, function(event) work.run(update,event) end)
 
 remote.add_interface("factorio-enemy-director", {
   status = function()
-    local result = map_rules.get()
+    local options = map_rules.get()
     local state = storage.fed_director
-    if not result or not state then return {status="initializing",active_fronts=0} end
-    result.status = mode(result)
+    if not options or not state then return {status="initializing",active_fronts=0} end
+    local rules = budget.rules(options)
+    local result = {}
+    for key, value in pairs(options) do result[key] = value end
+    result.status = mode(options)
     result.generation = storage.fed_generation
     result.active_fronts = table_size(state.booked)
     result.operation_count = state.operations
     result.units_committed = state.spent
     result.active_units = budget.active_units(state)
-    result.credit_cap = budget.cap(state,budget.rules(result))
+    result.credit_cap = budget.cap(state,rules)
     result.last_income = state.last_income
     result.local_pollution = state.local_pollution
     result.recent_nest_losses = state.recent_losses
     result.brood_spent = state.brood_spent or 0
     result.credits = state.credits
     -- Reconnaissance waits for its own credits and slots.
-    local rules = budget.rules(result)
     result.recon_credits = state.recon_credits
     result.recon_cap = rules.recon_cap
     result.recon_limit = rules.recon_limit
     result.active_recon = table_size(state.recon_booked)
     result.scent_origins = #state.scent
-    result.pacing = budget.phase(state, budget.rules(result), game.tick)
+    result.pacing = budget.phase(state, rules, game.tick)
     result.combat = engagements.status()
     result.colonies=colonies.status()
     result.brood=brood.status(nil,nil,game.tick)
