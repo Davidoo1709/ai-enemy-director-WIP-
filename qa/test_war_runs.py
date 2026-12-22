@@ -145,7 +145,7 @@ class CompareTests(unittest.TestCase):
                     given = {'base': base} if base else {}
                     (Path(folder)/f'{base}-{seed}.json').write_text(json.dumps(row(seed, value, **given)))
             self.assertEqual(compare.bases([folder]), ['classic', 'corner'])
-            values = {base: {r['run']['value']['total'] for r in compare.load([folder], base)['2.1.25', 'base'].values()}
+            values = {base: {r['run']['value']['total'] for r in compare.load([folder], base)['2.1.28', 'base'].values()}
                       for base in ('classic', 'corner')}
             self.assertEqual(values, dict(classic={10}, corner={500}))
 
@@ -230,9 +230,9 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual((mods/'war-map_1.0.0/config.lua').read_text(), "return {base='corner',ticks=600,speed=1000,quiet=true}\n")
         self.assertTrue((mods/'war-map_1.0.0/bases/corner.lua').is_file() and (mods/'war-map_1.0.0/kit/site.lua').is_file())
         self.assertEqual(self.play(['base'], base='corner'), ['base'])
-        self.assertEqual(json.loads((self.root/'2.1.25-corner-base-0004.json').read_bytes())['base'], 'corner')
+        self.assertEqual(json.loads((self.root/'2.1.28-corner-base-0004.json').read_bytes())['base'], 'corner')
         self.assertEqual(self.play(['base']), ['base'])
-        self.assertNotIn('base', json.loads((self.root/'2.1.25-base-0004.json').read_bytes()))
+        self.assertNotIn('base', json.loads((self.root/'2.1.28-base-0004.json').read_bytes()))
 
     def test_the_bases_to_play(self):
         self.assertEqual(war_runs.chosen(None), ['classic'])
