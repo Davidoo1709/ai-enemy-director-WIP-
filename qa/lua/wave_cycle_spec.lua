@@ -692,8 +692,8 @@ for _,case in ipairs{{'nightmare',.2,1200},{'nightmare',.7,1200},{'hard',.2,3600
 end
 print('PASS the difficulty and the evolution set how long a clutch waits for a native group')
 
--- The short wait asks for a target the base may attack. With an old card, one that may be a
--- decoy or one out of reach the clutch waits its 36,000 ticks; so it does through a pause.
+-- The short wait asks for a target the base may attack. With an old card, a lone one that may
+-- be a decoy or one out of reach the clutch waits its 36,000 ticks; so it does through a pause.
 for _,case in ipairs{'old','lured','unreachable','paused'} do
   reset{difficulty='nightmare',evolution=.5,credits=100}
   f.awaited()
@@ -707,7 +707,7 @@ for _,case in ipairs{'old','lured','unreachable','paused'} do
   if case=='lured' then bases.lures=function() return {{position={x=200,y=0},tick=ready}} end end
   if case=='paused' then storage.fed_director.grace_until=ready+3001 end
   local known=contacts.lured
-  if case=='lured' then contacts.lured=function(cards) local all={} for _,c in ipairs(cards) do all[c.id]=true end return all end end
+  if case=='lured' then contacts.lured=function(cards) local all={} for _,c in ipairs(cards) do all[c.id]=true end return all,all end end
   for tick=ready+60,ready+3000,60 do sees(tick) minute(tick) end
   assert(row().clutch and #units_out()==0,case..': the clutch left without a target or in a pause')
   contacts.lured=known

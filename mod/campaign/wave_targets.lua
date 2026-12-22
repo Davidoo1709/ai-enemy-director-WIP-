@@ -36,7 +36,8 @@
 --    first; ties go to the higher purpose rank, the nearer goal, the lower card id. A
 --    lured card (5.7.6: unguarded, with at most two others beside it, near a spot where a
 --    wave found no more, targets.lured) comes after every other: it stands for its sector, and is a
---    target, only when nothing else is left. A sector a wave of the base could not walk
+--    target, only when nothing else is left, one that stands alone where a wave found
+--    nothing else after the others. A sector a wave of the base could not walk
 --    to, or attacked without headway, in the last 18,000 ticks comes last of all
 --    (rulings T37-2 and T37-15): no path is checked in advance.
 -- 4. No witnessed target (no current card, or no base): the wave marches the
@@ -84,7 +85,8 @@ function targets.seen(s,base_id)
   return base and standing(base.book) or {}
 end
 
--- The book's cards that may be decoys, as a set of ids (contacts.lured).
+-- The book's cards that may be decoys, as a set of ids, and those of them that stand alone
+-- where a wave found nothing else (contacts.lured).
 function targets.lured(book,tick) return contacts.lured(book.cards or {},bases.lures(book,tick)) end
 
 -- The card's outpost: the book's cards chained to it within 32 tiles, one
@@ -141,11 +143,13 @@ end
 function targets.outpost(book,card,tick,seen) return outpost(book,card,tick,seen or standing(book)) end
 
 -- The order of the sectors: those out of reach last, before them the lured
--- cards, then lower score, higher purpose rank, nearer goal, lower card id. Rows
--- carry unreachable, lured, score (nil while unscored), rank, distance, card.
+-- cards, those that stand alone after the others, then lower score, higher purpose rank, nearer goal,
+-- lower card id. Rows carry unreachable, lured, alone, score (nil while unscored), rank,
+-- distance, card.
 local function before(a,b)
   if a.unreachable~=b.unreachable then return b.unreachable end
   if a.lured~=b.lured then return b.lured end
+  if a.alone~=b.alone then return b.alone end
   if a.score~=b.score then return a.score<b.score end
   if a.rank~=b.rank then return a.rank>b.rank end
   if a.distance~=b.distance then return a.distance<b.distance end
@@ -168,12 +172,12 @@ end
 
 -- Each sector's representative card among the base's current cards, by sector.
 local function representatives(base,tick)
-  local rows,lured={},targets.lured(base.book,tick)
+  local rows,lured,alone={},targets.lured(base.book,tick)
   for _,card in ipairs(base.book.cards or {}) do
     if current(card,tick) then
       local sector=contacts.sector(card.position)
-      local row={card=card,sector=sector,lured=lured[card.id] or false,unreachable=unreachable(base.book,sector,tick),
-        score=0,rank=card.purpose_rank or 0,distance=distance(base.anchor,card.position)}
+      local row={card=card,sector=sector,lured=lured[card.id] or false,alone=alone[card.id] or false,
+        unreachable=unreachable(base.book,sector,tick),score=0,rank=card.purpose_rank or 0,distance=distance(base.anchor,card.position)}
       local old=rows[sector]
       if not old or before(row,old) then rows[sector]=row end
     end
@@ -181,14 +185,15 @@ local function representatives(base,tick)
   return rows
 end
 
--- A current card of the base that a wave may attack now, neither a possible decoy nor out of
--- reach, the nearest of the highest rank, or nil. It weighs no defence, so it is cheap enough
--- to be asked again and again.
+-- A current card of the base that a wave may attack now, neither a possible decoy that stands
+-- alone nor out of reach, the nearest of the highest rank, or nil. A few buildings side by side
+-- may be a small factory: a base that knows nothing else goes on attacking them, down to the
+-- last one. It weighs no defence, so it is cheap enough to be asked again and again.
 function targets.known(s,base_id,tick)
   local base=bases.get(s,base_id)
   local best
   for _,row in pairs(base and representatives(base,tick) or {}) do
-    if not row.lured and not row.unreachable and (not best or before(row,best)) then best=row end
+    if not row.alone and not row.unreachable and (not best or before(row,best)) then best=row end
   end
   return best and best.card
 end

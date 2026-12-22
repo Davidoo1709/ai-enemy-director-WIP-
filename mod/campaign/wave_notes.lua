@@ -31,7 +31,7 @@
 --     firing={[turret id]={from, last, till}}|nil, -- the turrets firing on it now
 --     spot={id, position, found, others={[id]=true}, company, single=tick, told}|nil,
 --                                 -- what it found where its target's card sent it (judge)
---     lures={{position, seen}}|nil,  -- lures of earlier spots and merged waves,
+--     lures={{position, seen, company}}|nil, -- lures of earlier spots and merged waves,
 --                                 -- until the base is told of them
 --     scanned=tick}               -- the last scan (one scan per tick)
 --   book.defenses[i].destroyed = tick  -- a survivor saw the turret gone;
@@ -62,8 +62,9 @@
 --   book.vanished = {{id, seen=tick}}     -- cards whose spot a unit saw without
 --                                         -- the building (intelligence.forget_cards),
 --                                         -- the 32 newest
---   book.lures = {{position, seen}}       -- spots where a wave found only the
+--   book.lures = {{position, seen, company}} -- spots where a wave found only the
 --                                         -- building it was sent to and at most two more
+--                                         -- (company=true where there were any)
 --                                         -- (bases.note_lure), the 16 newest
 --   book.deaths, book.help_deaths         -- death_memory.lua
 --   book.traps, book.lost_ways            -- traps.lua
@@ -174,7 +175,7 @@ end
 local function keep_lure(own)
   local spot=lure(own)
   if not spot then return end
-  bases.note_lure(own,spot.position,spot.single)
+  bases.note_lure(own,spot.position,spot.single,spot.others and true)
   spot.told=true
 end
 
@@ -384,7 +385,7 @@ function notes.deliver(s,wave,tick,ending)
     own.fire[class]=nil
   end
   keep_lure(own)
-  for _,row in ipairs(own.lures or {}) do bases.note_lure(book,row.position,row.seen) end
+  for _,row in ipairs(own.lures or {}) do bases.note_lure(book,row.position,row.seen,row.company) end
   registry.witness(s,nest.unit_number,tick)
   own.cards,own.breaches,own.deaths,own.repair={},{},{},{}
   own.help_deaths=nil
@@ -467,7 +468,7 @@ function notes.absorb(s,into,from)
     if not old or old.tick<rep.tick then a.repair[class]=rep end
   end
   keep_lure(b)
-  for _,row in ipairs(b.lures or {}) do bases.note_lure(a,row.position,row.seen) end
+  for _,row in ipairs(b.lures or {}) do bases.note_lure(a,row.position,row.seen,row.company) end
   intel.file_water(a,b.water)
   join_unreachable(a,b.unreachable)
   for _,class in ipairs(ordered.keys(b.fire)) do

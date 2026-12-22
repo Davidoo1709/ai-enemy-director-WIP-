@@ -9,6 +9,7 @@ local bases=require("field.bases")
 local contacts=require("field.contact_map")
 local funnel=require("field.funnel")
 local notes=require("campaign.wave_notes")
+local targets=require("campaign.wave_targets")
 function table_size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local function point(x,y) return {x=x,y=y or 0} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
@@ -542,3 +543,47 @@ do
   equal(wave.notes.cards[1].kind,'electric-pole',"the first card of a wave near a lure")
 end
 print("PASS a lone unguarded card near a lure ranks below every other card")
+
+-- A base that knows only a small factory goes on attacking it after a wave that found no more
+-- there, down to the last building, but not a building that stood alone from the start
+-- (targets.known: on Hard and Nightmare a base without such a card buys no clutch).
+do
+  -- What the base may attack once a wave has seen the buildings and told of them.
+  local function left(build,after)
+    local book=scene()
+    local e=plant(300,0)
+    build(e)
+    for i,unit in ipairs(units) do book.cards=book.cards or {} book.cards[i]=card_of(unit) end
+    local wave,u=wave_at(290,0,book.cards[1])
+    look(wave,u,290,0,100)
+    report(wave,110)
+    equal(#book.lures,1,"lures at the small factory")
+    if after then after(book) end
+    local card=targets.known(s,bases.of(s,n).id,120)
+    return card and card.id==e.unit_number,book
+  end
+  local function company() plant(300,12) end
+  local function razed(book) table.remove(book.cards,2) end
+  assert(left(company),"a wave at a factory of two buildings ended the attacks on it")
+  assert(left(company,razed),"the last building of a factory was taken for a lone decoy")
+  assert(not left(function() end),"a lone decoy is a target at once")
+  -- A lure of a wave that stopped short of the base goes the way of a merge.
+  assert(left(company,function(book)
+    local wave=wave_at(20,0)
+    wave.notes={cards={},defenses={},breaches={},deaths={},repair={},lures=book.lures}
+    book.lures=nil
+    local host=wave_at(20,0)
+    notes.absorb(s,host,wave)
+    report(host,115)
+    equal(book.lures and #book.lures,1,"lures after a merge")
+    razed(book)
+  end),"a merge forgot that the lure had company")
+  -- Of a lone decoy and such a factory a wave takes the factory, whatever their worth.
+  local _,book=left(company)
+  bases.note_lure(book,point(-300),100)
+  local lone=card_of(arsenal(-300,0))
+  lone.purpose_rank=5
+  table.insert(book.cards,1,lone)
+  equal(targets.candidates(s,bases.of(s,n).id,120,16)[1].card.id,book.cards[2].id,"first of a lone decoy and a small factory")
+end
+print("PASS a small factory stays a target of its base when a wave found no more there")
