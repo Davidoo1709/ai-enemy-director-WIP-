@@ -455,7 +455,8 @@ end
 
 -- The base knows a target: its ready clutch gets the tick it leaves (clutch.leaves), and with
 -- it those of other bases that know one, at most rules.joint_strikes in all, those that have
--- waited longest (ties to the lowest base id). The one with the longest walk leaves now.
+-- waited longest (ties to the lowest base id). One that cannot go takes no place from them.
+-- The one with the longest walk leaves now.
 -- While another base hatches a clutch they wait for it.
 local function strike_together(s,base_id,tick,rules)
   if not targets.known(s,base_id,tick) then return end
@@ -470,9 +471,10 @@ local function strike_together(s,base_id,tick,rules)
     local x,y=rows[a].clutch.ready,rows[b].clutch.ready
     return x<y or (x==y and a<b)
   end)
+  table.insert(ids,1,base_id)
   local party,longest={},0
-  for i=0,math.min(rules.joint_strikes-1,#ids) do
-    local id=i==0 and base_id or ids[i]
+  for _,id in ipairs(ids) do
+    if #party==rules.joint_strikes then break end
     local list=brood.free(id,true)
     local card=#list>0 and targets.known(s,id,tick)
     if card then
