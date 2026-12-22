@@ -175,8 +175,8 @@ print('PASS a wave is logged as it leaves, with its target, candidates, corridor
 reset()
 base.book.cards,base.book.defenses,base.book.weak_points={card(70,0,-300,5),card(71,200,0,3)},{},nil
 local collides,find=f.map.entity_prototype_collides,f.map.find_non_colliding_position
-f.map.entity_prototype_collides=function(_,p) return p.y<-150 end
-f.map.find_non_colliding_position=function(_,p) if p.y>=-150 then return {x=p.x,y=p.y} end end
+f.map.entity_prototype_collides=function(_,p) return p.y<-100 end
+f.map.find_non_colliding_position=function(_,p) if p.y>=-100 then return {x=p.x,y=p.y} end end
 calls=0
 g=vanilla(5,0,12)
 wave=f.sets_out(waves,g,600)

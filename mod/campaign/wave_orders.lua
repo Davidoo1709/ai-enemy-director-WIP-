@@ -60,7 +60,7 @@ local function command(step)
 end
 
 -- Whether every member of the group is a spitter or artillery.
-local function all_ranged(group)
+function orders.all_ranged(group)
   for _,unit in ipairs(group.members) do
     if unit.valid and units.role(unit.name)~='ranged' then return false end
   end
@@ -73,7 +73,7 @@ end
 -- the hole.
 function orders.issue(wave,step)
   local c=command(step)
-  if step.dig and all_ranged(wave.group) then c.distraction=defines.distraction.by_enemy end
+  if step.dig and orders.all_ranged(wave.group) then c.distraction=defines.distraction.by_enemy end
   wave.group.set_command(c)
   wave.issued=c.type
 end
@@ -476,6 +476,9 @@ function orders.instead(s,wave,step)
   return {step}
 end
 
+-- The attack on the one turret, none where no member sees it stand.
+function orders.against(wave,turret) return attacks_on(wave,{{card=turret}}) end
+
 -- The attacks on the walls of the way in (field/dig), in their order.
 function orders.through(walls)
   local steps={}
@@ -585,6 +588,15 @@ end
 function orders.plan_default(s,wave,tick,leaving,sent)
   local _,option=order.options(s,wave,tick,leaving,sent)
   return option and orders.take(wave,option)
+end
+
+-- The plan of a wave that is at the line already: it kills the turrets on the straight way to its
+-- target one by one, then strikes there. It walks to no staging point: that would lead it out of the
+-- fire and back in.
+function orders.plan_here(s,wave,tick)
+  local corridor=order.from_here(s,wave,tick)
+  orders.take(wave,{kind=#corridor.set>0 and 'suppress' or 'direct',corridor=corridor,steps={}})
+  return orders.focus_steps(wave,corridor)
 end
 
 -- True once a wave on the compound dispatch has its corridor's staging point

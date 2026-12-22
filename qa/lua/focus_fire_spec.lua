@@ -621,7 +621,8 @@ do
   assert(wave.plan=='breach' and g.command.type==defines.command.compound)
   sightings[wave.id]={turret(40,'light-turret',205,10,240)}
   waves.poll(3615,{})
-  assert(g.command.type==defines.command.attack and ahead(wave)=='attack 40; attack_area 180,60; attack_area 200,0',
+  -- It stands 40 tiles before its target and not yet at the gap.
+  assert(g.command.type==defines.command.go_to_location and ahead(wave)=='go_to 169,56; attack 40; attack_area 180,60; attack_area 200,0',
     'the re-planned breach is '..ahead(wave))
 end
 print('PASS a newly seen turret re-plans a breach whose corridor had no set')
@@ -1024,20 +1025,20 @@ do
     return tick,fails
   end
   local function beyond(x) return function(to) return to.x>x end end
-  -- The walk to the staging point fails, which lies at the target, or the strike
-  -- alone: a turret beside each card, so many tiles off, moves the staging point
-  -- away. The wave kills the nearer one first, and strikes past the other at once.
-  for off,plan in pairs{[0]='none',[25]='suppress',[27]='direct'} do
+  -- The strike fails, or the walk to the staging point 40 tiles before the target
+  -- (none). A turret beside each card, so many tiles off, moves that point
+  -- on. The wave kills the nearer one first, and strikes past the other at once.
+  for off,plan in pairs{[-1]='none',[0]='direct',[25]='suppress',[27]='direct'} do
     local guarded=off>0
     reset()
     book({far,reachable},guarded and {turret(41,'gun-turret',200,off),turret(42,'gun-turret',off,300)} or nil)
     base.book.unreachable=nil
     local g=vanilla(5,0,10)
     local wave=gathered(g,0)
-    local line=beyond(190)
-    assert(wave.target.card==far and line(wave.staging)~=guarded,'the island is not the best target, or the wave stages at '..wave.staging.x)
+    local line=beyond(plan=='none' and 150 or 190)
+    assert(wave.target.card==far and line(wave.staging)==(plan=='none'),'the island is not the best target, or the wave stages at '..wave.staging.x)
     local tick,fails=play(g,wave,0,line,true)
-    assert(wave.plan==(guarded and plan or nil),'the wave went by '..tostring(wave.plan))
+    assert(wave.plan==(plan~='none' and plan or nil),'the wave went by '..tostring(wave.plan))
     assert(fails==3 and base.book.unreachable[island],'the base does not know the sector its wave could not walk to')
     local learned=base.book.unreachable[island].seen
     assert(learned<tick)
@@ -1283,6 +1284,10 @@ do
   assert(wave.phase=='breach' and g.command.radius==breach.widen_radius,'the wave was not called')
   wave.notes.defenses[1].destroyed=1000
   arrive(g,1000)
+  -- It goes in through the hole first.
+  for tick=1010,1050,10 do
+    if g.command.type==defines.command.go_to_location then arrive(g,tick) end
+  end
   assert(g.command.type==defines.command.attack_area and g.command.radius==16 and g.command.destination.x==200,
     'the widening was followed by '..ahead(wave))
   arrive(g,1100)

@@ -22,6 +22,7 @@ local bases=require('field.bases')
 local breach=require('field.breach')
 local contacts=require('field.contact_map')
 local seen_turret=require('field.seen_turret')
+local units=require('campaign.brood_units')
 local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
 local order=require('campaign.target_order')
@@ -145,7 +146,8 @@ function wave_watch.hit(event)
     -- What a wave does before a wall (wave_dig).
     local support=wave.support
     local side=support and event.cause.commandable.parent_group==support.group and support or wave
-    side.struck=event.tick
+    -- Spitters of the front that shoot over a wall do not bring its biters on.
+    side[units.role(event.cause.name)=='ranged' and 'shot' or 'struck']=event.tick
     if WALLS[event.entity.type] and side.issued~=defines.command.attack then side.torn=event.tick end
   end
   local focus=wave and wave.focus

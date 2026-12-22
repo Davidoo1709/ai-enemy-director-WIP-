@@ -1641,13 +1641,28 @@ do
   other.steps={{type='go_to',destination={x=200,y=0},radius=8,distraction='by_damage'}}
   wave_steps.advance(other,310)
   assert(count_searches(wave,315,390)=='375 390','two waves look in one slot: '..table.concat(asked,' '))
-  -- A wave that walks to its staging point, holds or walks home does not go in.
-  for _,phase in ipairs{'staging','holding','home'} do
+  -- A wave that holds, waits at its nests or fights for one does not go in.
+  for _,phase in ipairs{'holding','gathering','defending'} do
     wave,g=before_walls(180)
     wave.phase=phase
     for tick=315,615,15 do wave_dig.watch(wave,tick) end
     assert(not digging(g),phase..': it goes in')
   end
+  -- One on its way home does, and walks on.
+  wave,g=before_walls(180)
+  wave.phase='home'
+  wave.steps,wave.step={{type='go_to',destination={x=200,y=0},radius=8,distraction='none'}},1
+  wave_steps.advance(wave,310)
+  fights(wave,315,375)
+  assert(digging(wave.group) and wave.phase=='home','a wave on its way home stands before a wall')
+  local failed=require('campaign.wave_completion').failed
+  wave.group.command=nil
+  failed(wave,400)
+  wave.waiting=nil
+  failed(wave,470)
+  assert(wave.phase=='home' and wave.group.valid,'a wall it cannot tear down ends its way home')
+  fall(digging(wave.group) or placed[71],wave.group,540)
+  assert(wave.group.command.type==C.go_to_location and wave.group.command.destination.x==200,'it forgot its way home')
   -- A wave of an older save does not know when it got its order.
   wave,g=before_walls(180)
   wave.ordered,wave.issued=nil,C.attack_area
@@ -1660,6 +1675,23 @@ do
   assert(wave.group==g,'an attack of an older save, which does not say where')
   require('field.dig').walls=walls
   print('PASS it looks for the way in only where it stands still, and seldom')
+
+  -- The spitters of a front that is no chain do not count for its biters, only for themselves.
+  for _,melee in ipairs{4,0} do
+    raise_walls(180)
+    wave,g=marching(true)
+    wave_registry.state().dug=nil
+    local other=wave_registry.register(mixed(175,0,melee,4),base.id,300)
+    other.phase,other.sent='dispatched',true
+    other.steps={{type='attack',target_id=wave.focus.id,name='gun-turret',position={x=190,y=0},surface='nauvis',distraction='none'}}
+    wave_steps.advance(other,310)
+    local group=other.group
+    wave.phase='holding'
+    fights(other,315,600,function(tick)
+      if other.group==group then hit(group.members[#group.members],wave.focus.id,'ammo-turret',tick) end
+    end)
+    assert((other.group~=group)==(melee>0),melee..' biters and spitters that shoot over the wall')
+  end
 
   -- A strike in which its front hits a wall ends in the next slot: it goes in at one place and
   -- attacks what stands at the goal one by one.

@@ -385,20 +385,22 @@ function waves.field(tick,rules)
   return done
 end
 
--- The wave is in a fight when its group, or its chain's support group,
--- attacks its target or what distracted it.
-local function fights(wave)
-  return roster.fights(wave.group) or (wave.support~=nil and roster.fights(wave.support.group))
+-- The wave is in a fight when its group, or its chain's support group, attacks its target or
+-- what distracted it, or when one that is out was hit by a turret lately: units that look for a way
+-- to it read as walking.
+local function fights(wave,tick)
+  if roster.fights(wave.group) or wave.support~=nil and roster.fights(wave.support.group) then return true end
+  return (wave.phase=='staging' or wave_registry.sent_phases[wave.phase]==true)
+    and wave.hurt~=nil and tick-wave.hurt<=wave_steps.lull_ticks
 end
 
 -- What a wave does, for the player to read. A fight reads otherwise for some ticks of every 30
 -- (waves.poll), so one that was seen lately still goes on.
 local function deed(wave,tick)
-  if wave_registry.sent_phases[wave.phase] then
-    if fights(wave) or wave.fought and tick-wave.fought<=wave_steps.lull_ticks then return 'fight' end
+  if wave.phase=='staging' or wave_registry.sent_phases[wave.phase] then
+    if fights(wave,tick) or wave.fought and tick-wave.fought<=wave_steps.lull_ticks then return 'fight' end
     return wave.phase=='breach' and 'breach' or 'coming'
   end
-  if wave.phase=='staging' then return 'coming' end
   if wave.phase=='adopted' then return 'gathering' end
   return wave.phase
 end
@@ -446,7 +448,7 @@ function waves.status()
     status.commanded=status.commanded+1
     if wave.phase=='holding' then status.holding=status.holding+1
     elseif wave.phase=='breach' then status.breaches=status.breaches+1
-    elseif fights(wave) then status.engaged=status.engaged+1 end
+    elseif fights(wave,game.tick) then status.engaged=status.engaged+1 end
   end
   for reason,n in pairs(s.released) do status.released[reason]=n end
   return status

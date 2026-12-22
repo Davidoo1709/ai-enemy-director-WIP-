@@ -246,7 +246,7 @@ do
     from=step.destination
     if i<#wave.steps then arrive(g,i*3000) end
   end
-  assert(wave.phase=='staging' and g.command.destination.x==900)
+  assert(wave.phase=='staging' and g.command.destination.x==860)
 end
 print('PASS every walk is cut into legs of at most 3,000 ticks')
 
@@ -410,11 +410,11 @@ do
   waves.decide(360,rules())
   base.book.cards={card(39,0,200)}
   arrive(g,500)
-  assert(wave.target.card.id==39 and wave.staging.y==200)
+  assert(wave.target.card.id==39 and wave.staging.y==160)
   arrive(g,700)
-  base.book.defenses[4]=gun(4,10,200)
+  base.book.defenses[4]=gun(4,10,160)
   waves.decide(780,rules())
-  assert(wave.phase=='staging' and wave.staging.y<200,'the wave did not stage again for its new target')
+  assert(wave.phase=='staging' and wave.staging.y<160,'the wave did not stage again for its new target')
   -- Past its deadline a wave goes; it does not move first.
   wave,g=staged()
   learn(2,150)
@@ -434,7 +434,7 @@ do
   base.book.cards[2]=card(37,0,-200)
   water=function(p) return (p.y>-40 or p.x>50) and dist(p,{x=150,y=0})>2 end
   waves.decide(160,rules())
-  assert(wave.phase=='staging' and wave.target.card.id==37 and wave.staging.y==-200 and wave.restaged==0,
+  assert(wave.phase=='staging' and wave.target.card.id==37 and wave.staging.y==-160 and wave.restaged==0,
     'the wave did not turn to the target it can stage for')
   -- A wave on its way to the point comes to the new one, and the two merge.
   local lg
@@ -1030,7 +1030,7 @@ do
   local island=card(42,0,-300)
   island.purpose_rank=5
   book({island,card(43,200,0)})
-  water=function(p) return p.y<-150 end
+  water=function(p) return p.y<-100 end
   g=vanilla(5,0,3)
   wave=gathered(g,0)
   assert(wave.phase=='staging' and wave.target.card.id==43,'the wave did not stage for the next candidate')
@@ -1040,7 +1040,7 @@ do
   -- with a reachable fourth candidate.
   book({card(44,0,-300,0),card(45,-300,0,0),card(46,0,300,0),card(51,100,0,0)})
   for i=1,3 do base.book.cards[i].purpose_rank=3 end
-  water=function(p) return math.abs(p.x)>150 or math.abs(p.y)>150 end
+  water=function(p) return math.abs(p.x)>100 or math.abs(p.y)>100 end
   g=vanilla(5,0,3)
   searches=0
   local released=wave_registry.state().released.no_staging or 0
