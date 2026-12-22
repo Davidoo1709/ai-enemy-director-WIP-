@@ -41,7 +41,8 @@ local prices = {
 -- that part begins. Meanwhile the group's place does not move, not even when it was on the way. One
 -- search took 10 to 530 ticks for up to 400 tiles, at most 1,010 for 600 tiles of wood, and several at once share
 -- the engine's time. Units that fall behind look for ways of their own later on, so the price stays low for 300 ticks more.
--- It is low for at most 1,200 ticks on end, then it rests for as long.
+-- Each tick of it is paid back by one without it. Once 1,200 are open it rests until all are paid: many parties one
+-- after the other get it for no more than half of the time.
 local beyond, longest = 300, 1200
 
 local function scaled(key, base, factor)
@@ -129,10 +130,11 @@ local function pace(options)
   storage.fed_native_map_pacing = options.native_map_pacing and next(state) and state or nil
 end
 
--- storage.fed_native_walks = {parties=, waited=, opened=, rests=}: the parties under way through woods by
--- the id of their group, when one of them last waited for its way, since when the map has its own price, and until
--- when it does not get it again. A party holds its group, for each part of its order whether that leads through
--- woods, how many parts are left with the one it is on, and since when and from where it waits for its way.
+-- storage.fed_native_walks = {parties=, waited=, low=, used=, looked=, rests=}: the parties under way through woods by
+-- the id of their group, when one of them last waited for its way, whether the map has its own price now, how many ticks of it are
+-- not paid back, when they were last counted, and whether it rests until they are. A party holds its group, for
+-- each part of its order whether that leads through woods, how many parts are left with the one it is on, and since
+-- when and from where it waits for its way.
 
 local function fights(group)
   local states = defines.group_state
@@ -164,16 +166,18 @@ local function waits(walks, tick)
   return any
 end
 
+-- Counts the ticks since the last look: with the map's own price, or paid back.
+local function count(walks, tick)
+  local passed = tick - walks.looked
+  walks.used = walks.low and walks.used + passed or math.max(0, walks.used - passed)
+  walks.looked = tick
+  if walks.used >= longest then walks.rests = true elseif walks.used == 0 then walks.rests = nil end
+end
+
 -- Whether the map gets its own price: a party waits for its way, or did less than 300 ticks ago.
 local function lowers(walks, tick)
-  if not walks.waited or tick - walks.waited >= beyond then return false end
-  if walks.rests and tick < walks.rests then return false end
-  if walks.opened and tick - walks.opened >= longest then
-    walks.opened, walks.rests = nil, tick + longest
-    return false
-  end
-  walks.opened, walks.rests = walks.opened or tick, nil
-  return true
+  walks.low = not walks.rests and walks.waited ~= nil and tick - walks.waited < beyond
+  return walks.low
 end
 
 local function route(options)
@@ -184,12 +188,10 @@ local function route(options)
   end
   local state, walks = storage.fed_native_pathing, storage.fed_native_walks
   if walks and price and not (state and state.path_finder == false) then
+    count(walks, game.tick)
     if waits(walks, game.tick) then walks.waited = game.tick end
     if lowers(walks, game.tick) then price = 0
-    else
-      walks.opened = nil
-      if not next(walks.parties) and game.tick >= (walks.rests or 0) then storage.fed_native_walks = nil end
-    end
+    elseif not next(walks.parties) and walks.used == 0 then storage.fed_native_walks = nil end
   else storage.fed_native_walks = nil end
   if not price and not state then return end
   state = state or {}
@@ -209,7 +211,7 @@ function native.walk(group, points)
   end
   if walks then walks.parties[group.unique_id] = nil end
   if not any then return end
-  walks = walks or {parties={}}
+  walks = walks or {parties={}, used=0, looked=tick}
   storage.fed_native_walks = walks
   walks.parties[group.unique_id] = {group=group, woods=parts, left=#parts, since=tick, from={x=points[1].x, y=points[1].y}}
   if not parts[1] then return end
