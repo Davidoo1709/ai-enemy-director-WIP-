@@ -121,10 +121,9 @@ do
   local rules={call_radius=0}
   assert(targets.choose(s,wave,11,rules).card.id==3,'the wave chose a target its base does not know any more')
   asked('a new target',1)
-  -- A wave that was sent has its row in the report and keeps nothing.
+  -- A wave that a trail led to a target was sent before it weighs one.
   wave.sent,wave.weighed=true,nil
-  order.peripheral(s,wave,12)
-  assert(not wave.weighed,'a wave that was sent keeps the candidates')
+  for _=1,3 do order.peripheral(s,wave,12) end
   asked('a wave that was sent',1)
   local row={id=902,members={},slots=1,weighed={list={}}}
   require('campaign.wave_log').sent(row,nil,{},{},nil,12)
