@@ -125,7 +125,7 @@ local function keep_best(cards,from,limit,lured,held)
     local order=ranked(cards,from,nil,lured)
     local worst=order[#cards]
     for i=#order,1,-1 do
-      if not (held and held[order[i].id]) then worst=order[i] break end
+      if not (order[i].shelled or held and held[order[i].id]) then worst=order[i] break end
     end
     for i,card in ipairs(cards) do
       if card==worst then table.remove(cards,i) break end
