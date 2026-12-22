@@ -342,24 +342,25 @@ observations.decoys=2
 function observations.together(a,b) return distance2(a,b)<=together^2 end
 
 -- The cards, by id, that stand unguarded, with at most two others beside them, within 32
--- tiles of a lure.
+-- tiles of a lure, and those of them that stand alone near one where a wave found nothing else.
 function observations.lured(cards,lures)
-  local function few(card)
+  local function company(card)
     local others=0
     for _,other in ipairs(cards) do
       if other~=card and observations.together(card.position,other.position) then others=others+1 end
     end
-    return others<=observations.decoys
+    return others
   end
-  local set={}
-  for _,lure in ipairs(lures) do
-    for _,card in ipairs(cards) do
-      if not set[card.id] and card.guns==0 and distance2(card.position,lure.position)<=lure_radius^2 and few(card) then
-        set[card.id]=true
-      end
+  local set,alone={},{}
+  for _,card in ipairs(cards) do
+    local near,lone=false,false
+    for _,lure in ipairs(card.guns==0 and lures or {}) do
+      if distance2(card.position,lure.position)<=lure_radius^2 then near,lone=true,lone or not lure.company end
     end
+    local others=near and company(card)
+    if near and others<=observations.decoys then set[card.id],alone[card.id]=true,lone and others==0 or nil end
   end
-  return set
+  return set,alone
 end
 
 -- Every sighting is ordered the same way: lures last, then observed risk, then
