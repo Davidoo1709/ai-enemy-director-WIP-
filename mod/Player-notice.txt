@@ -6,4 +6,4 @@ Local AI decisions run on the Windows host. No game data goes to a service on th
 
 The project's own code is provided as is under the MIT License. Compatibility with every save, hardware configuration or set of mods is not guaranteed. Mandatory rights and remedies under applicable law remain available. Third-party components have their own licenses.
 
-To read this notice in the game, open AI Enemy Director and select Read player notice.
+To read this notice in the game, open AI Enemy Director and select the ? button.

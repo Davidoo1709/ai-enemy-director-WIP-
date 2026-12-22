@@ -68,7 +68,7 @@ do
   local list=gathering(4)
   local number={}
   for i,wave in ipairs(list) do wave.base,number[wave]=list[1].base,i end
-  log.join=function(host,donor) met[#met+1]=number[host]..'<'..number[donor] return join(host,donor) end
+  log.join=function(host,donor,tick) met[#met+1]=number[host]..'<'..number[donor] return join(host,donor,tick) end
   local plain=pairs
   dofile('qa/lua/descending_pairs.lua')
   decide(60)

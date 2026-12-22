@@ -9,8 +9,8 @@ script={active_mods={base=engine_version},on_event=function(e,f) for _,k in ipai
   on_init=function(f) initialize=f end,on_configuration_changed=function(f) reconfigure=f end,
   on_nth_tick=function(n,f) nths[n]=f end}
 commands={add_command=function(name,_,f) command_handlers[name]=f end}
-local player={index=1,admin=true,valid=true,gui={screen=gui_fixture(nil,{},1)}}
-local guest={index=2,admin=true,valid=true,print=function() end,gui={screen=gui_fixture(nil,{},2)}}
+local player={index=1,admin=true,valid=true,display_resolution={width=1920,height=1080},display_scale=1,gui={screen=gui_fixture(nil,{},1)}}
+local guest={index=2,admin=true,valid=true,display_resolution={width=1920,height=1080},display_scale=1,print=function() end,gui={screen=gui_fixture(nil,{},2)}}
 local buttons={gui_fixture(nil,{},1),gui_fixture(nil,{},2)}
 package.preload['mod-gui']=function() return {get_button_flow=function(p) return buttons[p.index] end} end
 settings={global={},startup={}}

@@ -44,6 +44,7 @@ local wave_home=require('campaign.wave_home')
 local wave_completion=require('campaign.wave_completion')
 local wave_groups=require('campaign.wave_groups')
 local wave_watch=require('campaign.wave_watch')
+local engagements=require('field.engagements')
 local waves={poll_budget=4}
 
 local BUDGET,STALE,RESTAGES=waves.poll_budget,wave_steps.stale_ticks,wave_dispatch.restages
@@ -411,6 +412,7 @@ function waves.situation(options,tick)
     seen[now]=true
     if OUT[now] then out=out+1 end
   end
+  if engagements.defending() then seen.defending=true end
   for _,now in ipairs(DEEDS) do
     if seen[now] then return now,out end
   end
@@ -419,14 +421,18 @@ function waves.situation(options,tick)
   return budget.recon_parties(state)>0 and 'scouting' or 'quiet',out
 end
 
--- The newest attacks and how they went (wave_log.recent): one that still runs fights, walks
--- home or is on its way.
+-- The newest attacks and how they went (wave_log.recent): one that still runs fights, is on
+-- its way or walks home. Of a split wave the half with the more pressing deed speaks.
 function waves.attacks(limit,tick)
   return wave_log.recent(limit,function(id)
-    local wave=storage.fed_waves and storage.fed_waves.records[id]
-    if not wave then return end
-    local now=deed(wave,tick)
-    return (now=='fight' or now=='home') and now or 'coming'
+    local seen={}
+    for _,wave in pairs(storage.fed_waves and storage.fed_waves.records or {}) do
+      if wave.id==id or wave.half_of==id then
+        local now=deed(wave,tick)
+        seen[(now=='fight' or now=='home') and now or 'coming']=true
+      end
+    end
+    return seen.fight and 'fight' or seen.coming and 'coming' or seen.home and 'home' or nil
   end)
 end
 

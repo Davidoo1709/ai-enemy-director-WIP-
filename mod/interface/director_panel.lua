@@ -14,8 +14,9 @@ local open_name = 'enemy_director_open'
 local panel_name = 'enemy_director_panel'
 -- The shape of the window. One of another shape, kept open in a save, is built anew.
 local version = 1
--- So high is the content of a tab: the window fits on a screen of 720 units.
-local content_height = 512
+-- The content of a tab is 512 units high, so that no tab needs a scroll bar. Where the screen
+-- has no room for that it is what the frame, the title and the tabs (112 units) leave of it.
+local content_height, frame_height, least_height = 512, 112, 120
 
 local tabs = {
   {name = 'overview', content = require('interface.overview_tab')},
@@ -64,13 +65,22 @@ local function build(player)
     local head = pane.add{type = 'tab', name = tab.name .. '_tab', caption = {'fed-panel.tab-' .. tab.name}}
     local scroll = pane.add{type = 'scroll-pane', name = tab.name, style = 'naked_scroll_pane',
       horizontal_scroll_policy = 'never', vertical_scroll_policy = 'auto-and-reserve-space'}
-    scroll.style.height = content_height
     scroll.style.left_padding = 8
     tab.content.build(elements.flow(scroll, 'content', 'vertical', 8))
     pane.add_tab(head, scroll)
   end
   pane.selected_tab_index = chosen(player.index)
   return panel
+end
+
+-- Fits the window to the screen of the player; one that changes its size comes to the middle.
+local function fit(player, panel)
+  local room = math.floor(player.display_resolution.height / player.display_scale) - frame_height
+  local height = math.max(least_height, math.min(content_height, room))
+  local pane = panel.body.pane
+  if pane[tabs[1].name].style.maximal_height == height then return end
+  for _, tab in ipairs(tabs) do pane[tab.name].style.height = height end
+  panel.force_auto_center()
 end
 
 -- How the mod runs: the model's state, or that there is nothing for it to do.
@@ -108,7 +118,9 @@ function ui.sync(player, status)
   toolbar(player)
   local panel = player.gui.screen[panel_name]
   if not panel or not world.get() then return end
-  if fits(panel) then update(player, panel, status) else ui.open(player, status) end
+  if not fits(panel) then return ui.open(player, status) end
+  fit(player, panel)
+  update(player, panel, status)
 end
 
 function ui.open(player, status)
@@ -122,7 +134,8 @@ function ui.open(player, status)
   end
   if not panel then
     panel = build(player)
-    if place then panel.location = place else panel.force_auto_center() end
+    fit(player, panel)
+    if place then panel.location = place end
   end
   update(player, panel, status)
   player.opened = panel
@@ -157,6 +170,8 @@ function ui.click(event, status)
   local player, element = source(event)
   if not player or player_notice.click(player, element) then return end
   local panel, tags = player.gui.screen[panel_name], element.tags
+  -- The buttons of an older window meant something else.
+  if panel and not fits(panel) then return ui.open(player, status) end
   if tags.fed_action and (panel or tags.fed_action == 'open') then
     actions[tags.fed_action](player, panel, status)
   elseif panel and tags.fed_value then

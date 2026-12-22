@@ -9,6 +9,12 @@ for name in ('add add_tab anchor auto_center badge_text caption children clear c
     .. 'surface_index switch_state tabs tags text toggled tooltip type valid value visible zoom'):gmatch('%S+') do
   attributes[name] = true
 end
+-- Setting the height of a style sets its least and its greatest height, as in the engine.
+local function style()
+  return setmetatable({}, {__newindex=function(self, key, value)
+    if key == 'height' then self.minimal_height, self.maximal_height = value, value else rawset(self, key, value) end
+  end})
+end
 local function gui(parent, spec, index)
   if parent and spec.name then
     assert(not attributes[spec.name], 'a child with the name of an attribute: ' .. spec.name)
@@ -16,7 +22,7 @@ local function gui(parent, spec, index)
   end
   rules.text(spec.caption)
   rules.text(spec.tooltip)
-  local element = {name=spec.name or '', type=spec.type, parent=parent, style={}, children={}, valid=true,
+  local element = {name=spec.name or '', type=spec.type, parent=parent, style=style(), children={}, valid=true,
     caption=spec.caption, items=spec.items, enabled=true, visible=true,
     player_index=parent and parent.player_index or index or 1, tags=spec.tags or {}, tooltip=spec.tooltip or '',
     sprite=spec.sprite, state=spec.state, value=spec.value, toggled=spec.toggled or false}

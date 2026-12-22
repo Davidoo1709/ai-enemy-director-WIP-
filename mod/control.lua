@@ -142,7 +142,8 @@ on_event({defines.events.on_player_created, defines.events.on_player_joined_game
   sync_player(event)
   player_notice.show(game.get_player(event.player_index))
 end)
-on_event({defines.events.on_player_promoted, defines.events.on_player_demoted}, sync_player)
+on_event({defines.events.on_player_promoted, defines.events.on_player_demoted,
+  defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed}, sync_player)
 
 on_event(defines.events.on_gui_click, function(event) panel.click(event, mode(map_rules.get())) end)
 on_event(defines.events.on_gui_closed, function(event) panel.closed(event) end)

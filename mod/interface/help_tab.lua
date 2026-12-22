@@ -6,6 +6,9 @@ local help_tab={}
 local LIGHTS={ready='working',loading='yellow',degraded='not_working',['port-conflict']='not_working'}
 -- The states in which the steps to the model help.
 local STEPS={waiting=true,degraded=true,['port-conflict']=true}
+-- In a multiplayer game the model runs beside the server: nobody who joins can add one, and no
+-- player can change a port.
+local SHARED={waiting='model-shared-text',['port-conflict']='model-port-conflict-shared-text'}
 
 function help_tab.build(content)
   local card=elements.card(content,'model','vertical')
@@ -35,8 +38,7 @@ function help_tab.update(content,view)
   local status,shared,port=view.status,view.shared,view.game_port
   elements.put(content.model.row.light,'sprite',elements.light(LIGHTS[status] or 'inactive'))
   elements.put(content.model.row.title,'caption',{'fed-panel.model-'..status})
-  -- In a multiplayer game the model runs beside the server, and nobody who joins can add one.
-  local words=shared and STEPS[status] and 'model-shared-text' or 'model-'..status..'-text'
+  local words=shared and SHARED[status] or 'model-'..status..'-text'
   elements.put(content.model.words,'caption',{'fed-panel.'..words,port})
   elements.put(content.check,'visible',status~='disabled' and status~='reference')
   elements.allow(content.check,view.admin,{'fed-panel.check-help'})
