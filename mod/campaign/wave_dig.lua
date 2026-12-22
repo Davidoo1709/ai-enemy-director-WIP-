@@ -176,6 +176,14 @@ local function record(wave)
   return b
 end
 
+-- The wave tries no other way in to its goal (the support report tells of it).
+local function bar(wave,tick)
+  local b=record(wave)
+  if b.barred then return end
+  b.barred=true
+  wave_log.event(wave,'barred',wave.group.position,nil,tick)
+end
+
 -- True for a wave that found no way in to its goal.
 function wave_dig.barred(wave)
   local b=failures(wave)
@@ -193,7 +201,7 @@ end
 -- its target; a walk is left out.
 local function barred(wave,tick)
   local step=wave.steps[wave.step]
-  record(wave).barred=true
+  bar(wave,tick)
   if step.type=='go_to' and wave.steps[wave.step+1] then return go_on(wave,{},tick) end
   go_on(wave,{orders.around(step)},tick)
 end
@@ -209,7 +217,7 @@ function wave_dig.fail(wave,tick,done)
     table.remove(wave.steps,wave.step)
     step=wave.steps[wave.step]
   until not (step and step.dig)
-  b.barred=done or b.failed>=WAYS or nil
+  if done or b.failed>=WAYS then bar(wave,tick) end
   if done then return end
   if b.barred and step and SENT[wave.phase] then return barred(wave,tick) end
   -- The next way gets its own 1,200 ticks, but not its own 3,600 at walls.

@@ -2018,13 +2018,14 @@ do
   -- A way in that fails: nobody of the front hits what it was sent at for 200 ticks, or it makes no
   -- headway for 1,200. Then it goes in elsewhere, once, and after that it attacks the area.
   local function dug_at(wave) local e=digging(wave.group) return e and e.position.y end
-  local function gave_up(wave)
+  local function told(wave,what)
     local n=0
     for _,row in ipairs(require('campaign.wave_log').rows().waves) do
-      if row.id==wave.id then for _,event in ipairs(row.events or {}) do n=n+(event.what=='gave_up' and 1 or 0) end end
+      if row.id==wave.id then for _,event in ipairs(row.events or {}) do n=n+(event.what==what and 1 or 0) end end
     end
     return n
   end
+  local function gave_up(wave) return told(wave,'gave_up') end
   wave,g=before_walls(180)
   fights(wave,315,570)
   local place=dug_at(wave)
@@ -2041,6 +2042,7 @@ do
   fights(wave,1020,1320)
   assert(wave.breakin.barred and wave.group.command.type==C.attack_area and wave.group.command.destination.x==190
     and wave.steps[wave.step].strike and gave_up(wave)==2,'after two ways it does not turn on the area')
+  assert(told(wave,'barred')==1,'the wave log tells '..told(wave,'barred')..' times that it is barred')
   -- It looks for no third way, whatever it hits, until it has razed something behind the line.
   local settled=wave.group
   fights(wave,1335,2000,function(tick) hit(wave.group.members[1],at_wall.unit_number,'wall',tick) end)
@@ -2399,8 +2401,13 @@ do
     wave_dig.watch(wave,tick)
   end
   assert(wave.group==g and not wave.breakin and cut>5,'it leaves a turret it clears its way to')
+  local logged
+  local log_event=require('campaign.wave_log').event
+  require('campaign.wave_log').event=function(w,what,...) logged=logged or w==wave and what return log_event(w,what,...) end
   for tick=1515,2200,15 do wave_dig.watch(wave,tick) end
+  require('campaign.wave_log').event=log_event
   assert(wave_dig.barred(wave) and wave.group.command.type==C.attack_area,'before trees that do not fall it stands')
+  assert(logged=='barred','the wave log does not tell that an open way barred it')
   gun.valid=false
   plant(0)
   -- Each turret has its own two looks.
