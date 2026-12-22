@@ -2094,6 +2094,22 @@ do
   fights(wave,2130,2160)
   assert(wave.stale==1 and at(wave.group.command,260) and wave.group~=g,'a barred wave fights on at '..tostring(wave.group.command.destination.x)..' stale '..wave.stale)
 
+  -- A front of spitters alone hits it with what it spits.
+  wave,g=before_walls(180)
+  for i=#g.members,1,-1 do g.members[i]=nil end
+  local spitters=mixed(175,0,0,4)
+  for i,u in ipairs(spitters.members) do g.members[i],wave.members[u.unit_number]=u,u u.commandable.parent_group=g end
+  fights(wave,315,375)
+  local spat_at=digging(wave.group)
+  fights(wave,390,900,function(tick) if tick%90==0 then hit(wave.group.members[1],spat_at.unit_number,'wall',tick) end end)
+  assert(digging(wave.group)==spat_at and not wave.breakin,'spitters give up the wall they spit at')
+  -- It may walk to the wall as long as it takes.
+  wave,g=before_walls(180)
+  fights(wave,315,375)
+  local far_wall=digging(wave.group)
+  fights(wave,390,900,function(tick) move(wave.group,175-(tick/15)%2*1.5) end)
+  assert(digging(wave.group)==far_wall and not wave.breakin,'it gives up a wall on its way there')
+
   -- The clocks run on over the walls: no headway at the first way for 1,200 ticks, none at the second,
   -- then none at the area, which counts as stale. What falls or gets weaker is headway.
   wave,g=before_walls(180)
@@ -2104,14 +2120,16 @@ do
     wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=id,type='wall',position={x=180,y=0},prototype={}},
       final_damage_amount=5,final_health=health or 90,tick=tick}
   end
-  local ways,seen={},{}
+  local ways,seen,barred_at={},{},nil
   for tick=315,12000,15 do
     if not wave_registry.state().records[wave.id] or wave.phase=='home' then ended=tick break end
     fights(wave,tick,tick,function() scratch(wave,tick) end)
     local y=dug_at(wave)
     if y and not seen[y] then ways[#ways+1],seen[y]=tick,true end
+    if wave.breakin and wave.breakin.barred then barred_at=barred_at or tick end
   end
   assert(#ways==2 and ways[2]>=ways[1]+1200 and ways[2]<=ways[1]+1290,'the ways in begin at '..table.concat(ways,', '))
+  assert(barred_at>=ways[2]+1200,'the second way got '..barred_at-ways[2]..' ticks')
   assert(ended and ended<8000 and wave.breakin.barred and gave_up(wave)==4,'a wave that cannot get in ends at '..tostring(ended)..' after '..gave_up(wave))
   -- A wall that falls now and then keeps it at the line for 300 ticks more, not for good.
   wave,g=before_walls(180,182,184)

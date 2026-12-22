@@ -15,8 +15,8 @@
 --   building that is not what it came for, in such an attack leaves it: it goes in the same way, and attacks
 --   what stands at its goal one by one (wave_orders.instead). A front that waits for its support
 --   group waits no more. So does one that razes a building and hits only others instead (wave_watch).
--- * It tries twice. Where it makes no headway for 1,200 ticks (wave_watch), or nobody of the front hit what
---   it was sent at for 200, it looks for a way in that keeps 8 tiles from there. When that
+-- * It tries twice. Where it makes no headway for 1,200 ticks (wave_watch), or its front stands and hits
+--   nothing for 200, it looks for a way in that keeps 8 tiles from there. When that
 --   fails as well, or there is none, it is barred: it attacks the area of its target,
 --   where the engine finds what it can, and what it gives up then counts toward its way home. The clocks of
 --   its fight run on over the whole way in. Once it has razed something behind the line it may try again.
@@ -52,6 +52,11 @@ local SENT=wave_registry.sent_phases
 -- The phases in which a wave is on a way.
 local WALKS={staging=true,dispatched=true,breach=true,home=true}
 
+-- The tick the front hit something last. What its spitters hit counts where nobody else is left.
+local function last_hit(wave)
+  return math.max(wave.struck or 0,orders.all_ranged(wave.group) and wave.shot or 0)
+end
+
 -- The front neither moved nor hit anything for 60 ticks of its order.
 local function stands(wave,tick)
   local p,last=wave.group.position,wave.stands
@@ -64,9 +69,7 @@ local function stands(wave,tick)
     wave.met=nil
     return true
   end
-  if tick-math.max(last.tick,wave.ordered or 0,wave.struck or 0)<STAND then return false end
-  -- What the spitters hit counts where nobody else is left.
-  return tick-(wave.shot or 0)>=STAND or not orders.all_ranged(wave.group)
+  return tick-math.max(last.tick,wave.ordered or 0)>=STAND and tick-last_hit(wave)>=STAND
 end
 
 -- The member of the front that stands nearest its centre: the centre itself may lie in a
@@ -206,8 +209,7 @@ function wave_dig.watch(wave,tick)
   local still=stands(wave,tick)
   if not (WALKS[wave.phase] and step) or wave.waiting or wave.release_due then return end
   if step.dig then
-    local focus=wave.focus
-    if still and focus and tick-math.max(focus.tick,focus.hit or 0)>=UNHIT then wave_dig.fail(wave,tick) end
+    if still and tick-math.max(wave.ordered,last_hit(wave))>=UNHIT then wave_dig.fail(wave,tick) end
     return
   end
   local torn=wave.torn and wave.torn>=(wave.ordered or 0)
