@@ -286,6 +286,17 @@ do
     kill(turret(i*100+5,500),0,w.group.members[1])
   end
   assert(#breach.state().queue==16,'the breach queue holds '..#breach.state().queue..' entries')
+  assert(breach.state().queue[1].id==1,'an entry that has not called yet lost its place')
+  -- Entries whose call is over make room, the oldest first, but not the one that still calls.
+  local queue=breach.state().queue
+  for i=1,3 do queue[i].called=60 end
+  breach.state().calls={entry=queue[1].id,waves={1}}
+  local calling,oldest,next_one=queue[1],queue[2],queue[3]
+  local late=wave_at(1900,500,2,1019)
+  kill(turret(1905,500),60,late.group.members[1])
+  assert(#queue==16 and queue[16].wave==late.id,'a hole calls nobody while the calls before it are over')
+  assert(queue[1]==calling and queue[2]==next_one and breach.entry(oldest.id)==nil,'the wrong entry made room')
+  assert(queue[3].called==nil)
   reset()
   local a=wave_at(0,0,3,base.id)
   local b=wave_at(0,300,3,base.id+1)
@@ -309,6 +320,24 @@ do
   assert(not next(called),'the call of a base that calls no more is held for good')
 end
 print('PASS the queue holds 16 entries, processes one per 60 ticks, and a base calls once per 600 ticks')
+
+-- An artillery turret that stood beside the hole as it opened is not one rebuilt there
+-- (INTEL-9).
+do
+  reset()
+  local w=wave_at(0,0,5,base.id)
+  local t=turret(10,0)
+  local gun=f.entity('artillery-turret','artillery-turret',12,0,f.player)
+  saw(w,{t})
+  kill(t,100,w.group.members[1])
+  local book=base.book
+  book.breaches,book.defenses={notes.of(w).breaches[1]},{{id=gun.unit_number,name='artillery-turret',type='artillery-turret',
+    position={x=12,y=0},reach=0,seen=200}}
+  assert(#breach.weak_points(book,{x=-200,y=0},{x=30,y=0},300)==1,'a standing artillery turret closed the hole beside it')
+  book.breaches,book.defenses=nil,{}
+  gun.valid=false
+end
+print('PASS a turret that stood beside a hole does not close it')
 
 -- A wave is redirected at most once per 1,800 ticks, and an entry calls all of them
 -- (ruling WS-1), the nearest first.

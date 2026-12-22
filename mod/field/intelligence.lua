@@ -20,9 +20,8 @@ local fresh_ticks, report_ticks, search_ticks, memory_ticks = 1800, bases.report
 -- bounds the book's current cards and its older ones alike.
 local trip_cards, trip_defenses, book_cards, book_defenses, searches_per_base = 24, 64, 12, 256, 2
 -- A book and a trip hold their 16 newest breaches of walls and gates and their
--- 16 newest of turrets. A wall breach stands for its line 24 tiles around; a
--- turret within 3 tiles stands at its spot.
-local kept_breaches,breach_gap,breach_spot=16,24,3
+-- 16 newest of turrets. A wall breach stands for its line 24 tiles around.
+local kept_breaches,breach_gap=16,24
 -- A turret whose reach comes this near a walk is one a way round may meet.
 local way_margin=24
 -- A messenger tells of the turrets this near the building it reports.
@@ -118,8 +117,9 @@ end
 -- lures its base knows.
 function intel.rank_cards(cards,from,lures) return ranked(cards,from,nil,contacts.lured(cards,lures)) end
 
--- Drop the lowest-ranked cards beyond the limit, those held by id last. The
--- rest keep their order.
+-- Drop the lowest-ranked cards beyond the limit, last of all those held by id and the
+-- gun that shells a nest of the base (intel.shelled), which has one at most. The rest keep
+-- their order.
 local function keep_best(cards,from,limit,lured,held)
   while #cards>limit do
     local order=ranked(cards,from,nil,lured)
@@ -291,11 +291,7 @@ function intel.defense_died(op,unit,e,tick)
     local t=notes.trail or notes.caution
     if t then trail.forget(t,e.unit_number) end
   end
-  local near={}
-  for _,x in ipairs(unit.surface.find_entities_filtered{position=p,radius=breach_spot,type=weapons.turrets}) do
-    if x~=e and x.valid and dist(x.position,unit.position)<=units.sight(unit)^2 then near[x.unit_number]=true end
-  end
-  table.insert(notes.breaches,1,{position=p,tick=tick,type=e.type,near=near})
+  table.insert(notes.breaches,1,{position=p,tick=tick,type=e.type,near=contacts.standing_at(e,unit)})
   notes.breaches=bound_breaches(notes.breaches)
   notes.bearer=op.scout.unit_number
 end

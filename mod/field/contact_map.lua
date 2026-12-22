@@ -337,6 +337,17 @@ function observations.closed(unit,p)
   return false
 end
 
+-- The other turrets the unit sees standing within 3 tiles of a dead defense, as a set of
+-- unit numbers: they are not rebuilt there (only a player's can match a sighting).
+observations.breach_spot=3
+function observations.standing_at(dead,unit)
+  local near,sight={},units.sight(unit)
+  for _,e in ipairs(dead.surface.find_entities_filtered{position=dead.position,radius=observations.breach_spot,type=weapons.turrets}) do
+    if e~=dead and e.valid and distance2(e.position,unit.position)<=sight^2 then near[e.unit_number]=true end
+  end
+  return near
+end
+
 -- Objectives within 24 tiles of each other stand together. A lone building may
 -- be a decoy (spec 5.7.6): a spot where a wave found nothing else is a lure.
 local together,lure_radius=24,32
@@ -374,5 +385,4 @@ function observations.rank_sighting(a,b)
   return a.id<b.id
 end
 
--- Sparse, relative sketch. Unknown cells stay unknown, including off-map cells.
 return observations
