@@ -275,7 +275,8 @@ end
 -- Safety net, every 15-tick slot: every wave a member event marked, or whose group
 -- is gone, has its members settled, then at most 4 records
 -- round-robin by unique_id get the full check (with the scan and the
--- delivery), then every wave that stands before walls goes in (wave_dig), and every other one that fights is noted (a fight reads otherwise
+-- delivery), then every wave that stands before walls goes in (wave_dig), and every other one that
+-- fights is noted (a fight reads otherwise
 -- for 2 ticks of every 30, which every visit of a wave may meet), its fight without
 -- headway is given up, and every focused wave's turret is watched. A marked wave stays
 -- in the round-robin, so every wave gets a full check within ceil(n/4) slots. Returns
