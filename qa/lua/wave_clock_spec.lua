@@ -153,6 +153,22 @@ do
 end
 print('PASS a walk that runs out of time is no arrival')
 
+-- One that stands within 16 tiles of the point has arrived, also when its group finished
+-- without a word: the two waves are one.
+for _,finished in ipairs{false,true} do
+  local holds,comes=meeting()
+  comes.group.position=at(280)
+  if finished then comes.group.state,comes.group.command=defines.group_state.finished,nil end
+  poll(15,4740,function()
+    holds.completed=game.tick
+    return comes.phase~='staging'
+  end)
+  equal(comes.phase,'merged','the wave that stands at the point')
+  equal(holds.slots,5,'the slots of the two waves')
+  assert(not (comes.notes and comes.notes.unreachable),'the sector of a wave that arrived is out of reach')
+end
+print('PASS a wave that stands at its staging point has arrived')
+
 -- One that was moved to another staging point decides where it stands, as after a failed order.
 do
   local _,comes=meeting()

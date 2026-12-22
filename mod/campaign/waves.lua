@@ -1393,15 +1393,22 @@ local function attacking(group)
   return group.valid and (group.state==defines.group_state.attacking_target or group.state==defines.group_state.attacking_distraction)
 end
 
+-- The wave is on the last leg to its staging point and farther from it than waves merge.
+local function short_of_staging(wave)
+  if wave.phase~='staging' or wave.steps[wave.step+1] then return false end
+  local p,q=wave.group.position,wave.staging
+  return (p.x-q.x)^2+(p.y-q.y)^2>MERGE_NEAR^2
+end
+
 -- The wave's order is stale: it goes on without it, and after the second in a row home,
--- but never out of a fight. A walk to a staging point that got nowhere has failed: the wave
--- is not there, and joins nobody from afar.
+-- but never out of a fight. A walk that ends short of the staging point has failed: the wave
+-- joins nobody from afar.
 local function stale(wave,tick,fights)
   wave.stale_tick=tick
   if not fights then
     wave.stale=wave.stale+1
     if wave.stale>=STALE_LIMIT then return waves.release(wave,'stale') end
-    if wave.phase=='staging' and not (wave.release_due or wave.steps[wave.step+1]) then return give_up(wave,tick) end
+    if short_of_staging(wave) and not wave.release_due then return give_up(wave,tick) end
   end
   orders.give_up(wave,wave.steps[wave.step],fights)
   proceed(wave,tick)
