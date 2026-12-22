@@ -560,8 +560,8 @@ do
   leaves(wave)
   for _=1,4 do poll() end
   assert(wave.phase=='dispatched' and not wave.inside and wave.track,'a wave that walked back out of the hole is inside')
-  f.bury(turret)
-  for _,w in ipairs(wall) do f.bury(w) end
+  turret.valid=false
+  for _,w in ipairs(wall) do w.valid=false end
 
   -- Nothing stands any more where the wave walks past on its way to its staging point: an
   -- outpost of turrets was razed there (review 8). It leaves from before the next one, so it
@@ -645,7 +645,7 @@ do
   move(g,202,0)
   poll()
   assert(wave.inside and wave.inside.position.x==100,'the way of a wave begins anew with each target')
-  for _,e in ipairs(guns) do f.bury(e) end
+  for _,e in ipairs(guns) do e.valid=false end
 end
 print('PASS a wave that holds behind a hole is inside once it leaves')
 

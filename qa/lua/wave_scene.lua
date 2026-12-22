@@ -7,9 +7,11 @@
 -- the whole saved state every 600 ticks and reached what the run came to, so
 -- replicas can be compared. Expects module_dir and qa_dir; loads(tick) is how
 -- often this machine loads the game anew at the tick, as a client that joins does.
+-- before_slot, where a spec gives it, runs before every slot with the nests of the scene.
 package.path=module_dir..'/?.lua;'..package.path
 local f=dofile(qa_dir..'/front_fixture.lua')()
 local canonical=dofile(qa_dir..'/canonical.lua')
+local rules=dofile(qa_dir..'/engine_rules.lua')
 local ordered=dofile(module_dir..'/field/ordered.lua')
 local C,D=defines.command,defines.distraction
 defines.events=setmetatable({},{__index=function(_,name) return name end})
@@ -74,7 +76,7 @@ local function load_mod()
   end
   handlers,nth={},{}
   script={active_mods={base='2.1.25'},on_init=function(h) configure=h end,on_configuration_changed=function() end,
-    on_event=function(e,h) for _,name in ipairs(type(e)=='table' and e or {e}) do handlers[name]=h end end,
+    on_event=function(e,h,...) rules.registration(e,h,...) for _,name in ipairs(type(e)=='table' and e or {e}) do handlers[name]=h end end,
     on_nth_tick=function(n,h) nth[n]=h end,register_on_object_destroyed=function(object) return object.unique_id end}
   dofile(module_dir..'/control.lua')
 end
@@ -146,7 +148,10 @@ local function unit(name,x,y,home)
   u.prototype,u.health,u.max_health=unit_prototype(name),name:find('tank',1,true) and 120 or 40,120
   u.ai_settings={join_attacks=true,allow_try_return_to_spawner=true}
   u.commandable={spawner=home}
-  function u.commandable.set_command(c) u.commandable.command,u.since=c,game.tick end
+  function u.commandable.set_command(c)
+    rules.command(c)
+    u.commandable.command,u.since=c,game.tick
+  end
   function u.commandable.set_distraction_command(c) u.commandable.distraction_command=c end
   function u.destroy() u.valid=false end
   units[#units+1]=u
@@ -298,6 +303,7 @@ local function host()
   end
 end
 
+local built_nests={}
 -- What the run came to.
 reached={}
 checkpoints={}
@@ -336,6 +342,7 @@ local function play(to)
     shoot()
     shoot_nest()
     host()
+    if before_slot then before_slot(built_nests) end
     nth[15]{tick=game.tick}
     watch()
     if game.tick%600==0 then checkpoints[#checkpoints+1]=game.tick..' '..canonical(storage) end
@@ -365,12 +372,16 @@ local function nest(x,y)
   local n=f.entity('unit-spawner','biter-spawner',x,y,f.enemy)
   n.prototype.result_units={{unit='small-biter',spawn_points={{evolution_factor=0,weight=1}}}}
   n.prototype.spawn_cooldown={min=360,max=150}
+  built_nests[#built_nests+1]=n
   return n
 end
 local west,side,south=nest(0,0),nest(10,4),nest(0,600)
 local east=build('assembling-machine','assembling-machine-1',250,0,300)
 local north=build('assembling-machine','assembling-machine-1',0,-219,300)
 local far=build('assembling-machine','assembling-machine-1',200,600,30000)
+-- What a card tells of a factory, also once it is gone.
+local function facts(e) return {unit_number=e.unit_number,type=e.type,name=e.name,position=e.position} end
+local far_facts=facts(far)
 local distant=build('assembling-machine','assembling-machine-1',-250,0,300)
 local guns={gun(236,-14),gun(234,0),gun(236,14),gun(0,-216),gun(190,594),gun(190,606),gun(-236,0)}
 for _,e in ipairs{east,north,far,distant,guns[1],guns[2],guns[3],guns[4],guns[5],guns[6],guns[7]} do built[#built+1]=e end
@@ -429,10 +440,11 @@ local lone=nest(0,1200)
 for i=1,8 do raise('on_entity_spawned',{spawner=lone,entity=unit('small-biter',2,1200-i,lone)}) end
 local shed=build('assembling-machine','assembling-machine-1',100,1200,30000)
 built[#built+1]=shed
+local shed_facts=facts(shed)
 for tick=17700,27000,300 do
   -- The books see their factories standing and in reach, whatever the waves told them.
   local first,second,third=bases.book(storage.fed_combat,west),bases.book(storage.fed_combat,south),bases.book(storage.fed_combat,lone)
-  second.cards,third.cards={card(far)},{card(shed)}
+  second.cards,third.cards={card(far_facts)},{card(shed_facts)}
   for _,book in ipairs{first,second,third} do
     book.unreachable=nil
     for _,c in ipairs(book.cards) do c.seen=game.tick end

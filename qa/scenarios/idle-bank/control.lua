@@ -1,10 +1,11 @@
 -- What a full bank does on a map without pollution (update 0.33, block 10). Two bases of three
--- nests know a building each of one clean factory, a near and a far one, and no native group
--- ever forms.
+-- nests know a building each of one clean factory, a near and a far one, and the engine forms
+-- no group.
 --   nightmare  within two minutes both bases have sent a whole wave each, which reach the
 --              factory together, and after both died the next attack leaves within five minutes
 --   hard       the first wave leaves within four minutes, the next one within ten
---   medium     nobody leaves within five minutes: there a clutch waits for a native group
+--   medium     the first base has one native group, its first wave, and buys a clutch for the
+--              next one: it waits ten minutes at its nests, then it leaves alone
 -- Whoever bites the factory dies, as under strong turrets. Everything the enemy does is the
 -- product's and the engine's.
 local engagements=require('field.engagements')
@@ -12,12 +13,13 @@ local intelligence=require('field.intelligence')
 local budget=require('campaign.wave_budget')
 local map_rules=require('campaign.map_rules')
 local waves=require('campaign.waves')
+local adoption=require('campaign.wave_adoption')
 local wave_registry=require('campaign.wave_registry')
 
 local O={x=900,y=0}
 local EVOLUTION=.5
 local LIMIT=33000  -- The scene ends with its figures when the waves have not left by then.
-local LIMITS={nightmare={first=7200,next=18000,bases=2,apart=900,count=5},hard={first=14400,next=36000,bases=1,count=3},medium={none=18000}}
+local LIMITS={nightmare={first=7200,next=18000,bases=2,apart=900,count=5},hard={first=14400,next=36000,bases=1,count=3},medium={waits=36000,count=2}}
 
 local function at(x,y) return {x=O.x+x,y=O.y+y} end
 
@@ -69,16 +71,31 @@ local function departures(q,tick)
   for _,wave in pairs(wave_registry.state().records) do
     if not q.seen[wave.id] then
       q.seen[wave.id]=true
-      q.left[#q.left+1]={base=wave.base,tick=tick-q.full,slots=wave.slots}
+      q.left[#q.left+1]={base=wave.base,tick=tick-q.full,slots=wave.slots,native=wave.id==q.native or nil}
     end
   end
+end
+
+-- Six biters gather at the first base, as a group of the engine does.
+local function native_group(q,tick)
+  local group=game.surfaces.nauvis.create_unit_group{position=at(-120,-24),force='enemy'}
+  for i=1,6 do group.add_member(build('small-biter',at(-126+2*i,-24),'enemy')) end
+  local eligible=adoption.eligible
+  adoption.eligible=function() return true end
+  waves.on_gathered{group=group,tick=tick}
+  adoption.eligible=eligible
+  q.native=group.unique_id
+  assert(wave_registry.state().records[q.native],'the group became no wave')
 end
 
 local function finish(q,level)
   local limit=LIMITS[level]
   local first=q.left[1]
-  if limit.none then
-    assert(not first,level..': a clutch left without a native group')
+  if limit.waits then
+    local alone=q.left[2]
+    assert(first.native and alone.base==first.base,level..': the clutch is not of the base that had a wave')
+    local wait=alone.tick-q.bought
+    assert(wait>=limit.waits and wait<=limit.waits+3600,level..': the clutch left '..wait..' ticks after it was bought')
     return
   end
   assert(first.tick<=limit.first,level..': the first wave left after '..first.tick..' ticks')
@@ -113,17 +130,22 @@ script.on_event(defines.events.on_tick,(function(native)
     end
     if q.done then return end
     -- The nests hatch their own units first, and the grace period passes.
-    if event.tick==q.start+1200 then enrich(q,event.tick) end
+    if event.tick==q.start+1200 then
+      enrich(q,event.tick)
+      if limit.waits then native_group(q,event.tick) end
+    end
     if not q.full or event.tick%60~=0 then return end
     departures(q,event.tick)
-    local over=limit.none and event.tick-q.full>=limit.none or not limit.none and #q.left>=limit.count
-    local spent=event.tick-q.full>=LIMIT
+    if not q.bought and storage.fed_cycle and storage.fed_cycle.bought>0 then q.bought=event.tick-q.full end
+    local over=#q.left>=limit.count
+    local last=LIMIT+(limit.waits or 0)
+    local spent=event.tick-q.full>=last
     if spent or over and (not limit.apart or q.bites[1] and q.bites[2]) then
       q.done=true
       local state=storage.fed_director
       log('IDLE-BANK '..level..' '..helpers.table_to_json{full=q.credits,left=q.left,bites=q.bites,income=state.last_income,
-        credits=state.credits,bought=storage.fed_cycle and storage.fed_cycle.bought,tick=event.tick-q.full})
-      assert(not spent,level..': only '..#q.left..' waves left in '..LIMIT..' ticks, bites at '..helpers.table_to_json(q.bites))
+        credits=state.credits,bought=storage.fed_cycle and storage.fed_cycle.bought,bought_at=q.bought,tick=event.tick-q.full})
+      assert(not spent,level..': only '..#q.left..' waves left in '..last..' ticks, bites at '..helpers.table_to_json(q.bites))
       finish(q,level)
       log('ENEMY-DIRECTOR-PASS idle-bank')
       script.finish_test(true)

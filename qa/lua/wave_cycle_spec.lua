@@ -56,7 +56,7 @@ local function group_of(members,x,y)
   g.set_command=function(c) assert(g.valid,'a command for an invalid group') g.command=c g.log[#g.log+1]=c end
   g.start_moving=function() end
   g.destroy=function()
-    for _,u in ipairs(g.members) do u.commandable.parent_group,u.commandable.command=nil,nil end
+    for _,u in ipairs(g.members) do if u.valid then u.commandable.parent_group,u.commandable.command=nil,nil end end
     g.valid,g.members=false,{}
   end
   g.add_member=function(u)
@@ -1414,9 +1414,8 @@ for _,case in ipairs{'died','taken apart'} do
   local tick,clutch_slots=game.tick,clutch.slots
   if case=='died' then
     for _,u in ipairs{table.unpack(clutch.group.members)} do
-      u.valid=false
       waves.entity_died{entity=u,damage_type={name='bullet'},tick=tick+10}
-      u.commandable.parent_group=nil
+      u.valid=false
     end
     clutch.group.members={}
   else
@@ -1737,6 +1736,9 @@ do
   gathered(vanilla(0,605,5),0)
   gathered(vanilla(5,0,5),0)
   storage.fed_director.credits=7
+  assert(row().waits==row_of(other).waits)
+  cycle.on_dispatch(s,{id=1,base=other.id,slots=5},30,rules())
+  assert(chosen==0,'of two bases that wait since the same tick the one with the higher id bought')
   minute(60)
   assert(row().clutch and row_of(other).owed,'two bases that wait since the same tick hold each other up')
   -- One that finds no room any more is out of the line.
@@ -2217,8 +2219,8 @@ for _,case in ipairs{'back','died'} do
     assert(row().clutch and not row().owed,'the base owes a clutch beside its own')
   else
     for _,u in ipairs{table.unpack(clutch.group.members)} do
-      u.valid=false
       waves.entity_died{entity=u,damage_type={name='bullet'},tick=tick+130}
+      u.valid=false
     end
     clutch.group.members={}
     waves.poll(tick+135,{})
@@ -2341,7 +2343,7 @@ do
   arrives(guard)
   minute(due+180)
   assert(not guard.homing)
-  f.bury(second)
+  second.valid=false
   local function none(tick,why)
     local wave=gathered(vanilla(5,0,3),tick)
     assert(wave.slots==3 and wave.mix=='nests','a wave took '..wave.slots-3 ..' hatchlings '..why)
@@ -2380,7 +2382,7 @@ do
   count[home.unit_number],count[second.unit_number]=nil,#clutch
   minute(tick+60)
   for _,u in ipairs(clutch) do assert(storage.fed_brood.stock[u.unit_number].homing,'a hatchling does not walk to its nest') end
-  f.bury(second)
+  second.valid=false
   minute(tick+120)
   for _,u in ipairs(clutch) do assert(born.standby(u,u.commandable.command),'a hatchling does not wait at the nest beside it') end
   local wave=gathered(vanilla(5,0,3),tick+130)
@@ -2407,7 +2409,7 @@ for _,part in ipairs{false,true} do
     brood.start_assault(home,2,0,rules(),base.id,nil,1e6)
     jobs[home.unit_number].due=600
   end
-  f.bury(second)
+  second.valid=false
   minute(120)
   if part then
     minute(600)
@@ -2629,8 +2631,8 @@ do
   local g=vanilla(5,0,1)
   local wave=gathered(g,0)
   local u=g.members[1]
-  u.valid=false
   waves.entity_died{entity=u,damage_type={name='bullet'},tick=10}
+  u.valid=false
   waves.poll(15,{})
   assert(not wave_registry.state().records[wave.id] and waves.status().cycle.outcomes.destroyed==1,'a destroyed wave was not reported')
   -- A released wave walks home and is back.
@@ -2675,8 +2677,8 @@ do
   wave_notes.of(cw).defenses[1]={id=1,name='gun-turret',type='ammo-turret',position={x=180,y=0},reach=18,seen=0,
     destroyed=due+90}
   for _,u in ipairs(cw.group.members) do
-    u.valid=false
     waves.entity_died{entity=u,damage_type={name='bullet'},tick=due+110}
+    u.valid=false
   end
   waves.poll(due+120,{})
   local e=evidence(front,due+120)

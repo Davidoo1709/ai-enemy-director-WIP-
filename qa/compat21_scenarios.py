@@ -20,7 +20,7 @@ from uuid import uuid4
 from zipfile import ZipFile
 
 from compat20_scenarios import (
-    ROOT, PRODUCT, client_package, digest, logged, mod_list, native_server, stage, stage_scenario_modules,
+    ROOT, PRODUCT, VERSION, client_package, digest, logged, mod_list, native_server, stage, stage_scenario_modules,
     previous_zip, stage_scenario_prototypes, write_json, install_observer,
 )
 from engine_model_run import runtime_settings
@@ -32,6 +32,8 @@ ENGINES = {
     '2.1.28': '5f207455970c4cfb9eee40c258c08122c7544a2b1f2bcf9d02bb94d901c33cbb',
 }
 NEWEST = '2.1.28'
+# The engines each edition of the mod is checked on.
+CHECKED = {'2.0': (VERSION,), '2.1': tuple(ENGINES)}
 
 
 # Unpacks the game ZIP into mods and installs the scenario's control.lua in it as enemy-director-qa; returns the mod folder.
@@ -123,7 +125,7 @@ def main():
     parser.add_argument('--package', type=Path, default=client_package('2.1'))
     parser.add_argument('--previous-package', type=Path, action='append', default=[],
                         help='A previous 2.1 game ZIP that writes the checkpoints of migration variants; repeat for each series they name')
-    parser.add_argument('--headless-archive', type=Path, default=ROOT/f'out/factorio-headless_linux_{NEWEST}.tar.xz')
+    parser.add_argument('--headless-archive', type=Path, default=ROOT/f'out/engines/factorio-headless_linux_{NEWEST}.tar.xz')
     parser.add_argument('--output', type=Path, default=ROOT/'out/compat21-gameplay')
     parser.add_argument('--case', choices=[path.name for path in scenarios], action='append', help='Repeat to select scenarios')
     parser.add_argument('--jobs', type=int, choices=range(1, 9), default=3)

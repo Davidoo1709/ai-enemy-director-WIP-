@@ -135,7 +135,7 @@ python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package 
 
 It is a community megabase that makes about 3,000 science packs a minute, without the host. An update took 28.2 ms without the mod and 29.3 ms with it on Factorio 2.1, and 20.5 ms and 20.8 ms on Factorio 2.0 (means of four runs of 3,600 ticks each, taken by turns; the runs of one kind differ by 2 to 3 ms). The regular work of the script, without its event handlers, took 0.4 ms a tick on average: about 6 ms every 15 ticks, and in one of twenty cases more than 12 to 17 ms. The longest step in 30,000 ticks took 61 ms. The time of the whole update contains the handlers. Our test PC ran this factory below 60 UPS even without the mod.
 
-[`qa/megabase_save.py`](../../qa/megabase_save.py) with `--paired` runs a supplied save by turns without and with the mod, and compares the time of a whole update. [`qa/work_phase_times.py`](../../qa/work_phase_times.py) measures the script time of the Director itself, slot by slot, and that of its event handlers. Both run on a quiet machine:
+[`qa/megabase_save.py`](../../qa/megabase_save.py) with `--paired` runs a supplied save by turns without and with the mod, and compares the time of a whole update. [`qa/work_phase_times.py`](../../qa/work_phase_times.py) measures the script time of the Director itself, slot by slot, and that of its event handlers. The mean per tick it prints is the sum of both. Both tools run on a quiet machine:
 
 ```sh
 python3 qa/megabase_save.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.34.21.zip --save factory.zip --output out/update-time --paired --ticks 3600 --runs 4
@@ -150,6 +150,8 @@ The more than 100 specs in [`qa/lua`](../../qa/lua) load the modules from `mod/`
 python qa/lua/check_swarm.py
 python qa/lua/test_replicas.py
 ```
+
+`check_swarm.py` gives every spec a process of its own, as many at a time as there are cores, and reports every spec that fails. With the path of one spec it runs only that one.
 
 `test_replicas.py` runs a host and a guest in two separate Lua machines and checks that their game state stays the same. Multiplayer depends on it.
 
@@ -175,6 +177,7 @@ python qa/lua/test_replicas.py
 | `relay`, `book_turrets`, `compat_rules` | What messengers carry, which turrets a base keeps, and which updates let it forget. |
 | `recon_ledger`, `scout_stock`, `wave_economy`, `difficulty_order` | Budgets for scouting, scouts and waves, and that a harder colony is never the poorer one. |
 | `migration_011`, `migration_020` | Saves from 0.11 and 0.20. |
+| `silent_deaths` | A whole game in which units, groups and a nest vanish without an event, as when another mod removes them. |
 
 </details>
 
@@ -208,7 +211,7 @@ Add `--case scout-loop` to run one scene. The `--previous-package` files are old
 | `scout-loop` (`closed-wall`) | A scout that a closed wall holds gives the way up and comes home in time. |
 | `nest-help` | A car shoots at a nest, and the units of another base come, fight and walk home. A wave that gathers there answers too. An artillery turret shells a nest from out of sight, and the next wave attacks it. |
 | `clean-factory` | Without any smoke, a scout roams, sees a factory 240 tiles away and walks home. The base attacks it on Hard and Nightmare. With **Scouts** it only knows the factory, with **Off** no scout hatches. When the player destroys the base while a scout stands at it, the scout goes too. |
-| `idle-bank` | A full bank on a map without pollution: when each difficulty sends its first wave. |
+| `idle-bank` | A full bank on a map without pollution: when Nightmare and Hard send their waves, and that on Medium a bought clutch waits ten minutes for a group of the game before it leaves alone. |
 | `pathing` | A wall dropped before a target, the end of a wall line and a closed ring of walls, with the path price on and off. |
 | `pacing`, `settings`, `live-difficulty` | The settings do what they say, also during play. |
 
@@ -216,10 +219,10 @@ Add `--case scout-loop` to run one scene. The `--previous-package` files are old
 
 ## 3. The Windows host and the real model
 
-[`qa/engine_model_run.py`](../../qa/engine_model_run.py) runs the game ZIP against the packaged host with Liquid d1-2B on a private headless server. [`qa/megabase_live.py`](../../qa/megabase_live.py) runs the same host on a private copy of an existing world.
+[`qa/engine_model_run.py`](../../qa/engine_model_run.py) runs the game ZIP against the packaged host with Liquid d1-2B on a private headless server. The model decides two things, and each has its scene: `wave` asks it where a wave strikes, `defense` what a group that defends a nest does. A scene passes once the answer is applied. [`qa/megabase_live.py`](../../qa/megabase_live.py) runs the same host on a private copy of an existing world.
 
 ```powershell
-python qa/engine_model_run.py --factorio $factorioExe --zip $gameZip --host-exe $hostDll --installed-host $modelInstall --normal-damage --output $privateOutput
+python qa/engine_model_run.py --factorio $factorioExe --zip $gameZip --host-exe $hostDll --installed-host $modelInstall --scene wave --output $privateOutput
 ```
 
 `qa/HostChecks/check_models.py` checks the host and its model server without the game. The scripts in [`qa/model-value`](../../qa/model-value) compare the model's answers with the rules on recorded situations.

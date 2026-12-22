@@ -241,6 +241,10 @@ do
   -- A front not confirmed for 600 ticks is watched no more, also when shed.
   run(game.tick+660)
   assert(next(s.watch_nests)==nil,'an old front stayed watched')
+  -- Neither is one whose nest left the registry.
+  s.watch_nests[9999]=game.tick
+  run(game.tick+60)
+  assert(next(s.watch_nests)==nil,'a front without a nest stayed watched')
   print('PASS nests are observed by count: eight per slot, and at most 32 watched fronts in phase 1')
 end
 

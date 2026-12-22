@@ -50,9 +50,11 @@ end
 
 -- The nest was attacked, which witnesses it, and dies.
 local function clear(s,n,registry,bases,tick)
-  registry.witness(s,n.unit_number,tick)
+  local id=n.unit_number
+  registry.witness(s,id,tick)
+  bases.remove(s,id)
   n.valid=false
-  bases.remove(s,n.unit_number)
+  return id
 end
 
 -- 300 nests live all game while 400 others are founded, attacked and cleared.
@@ -78,8 +80,7 @@ do
   local nests={}
   for i=1,registry.limit do nests[i]=spawn() end
   for i=1,100 do
-    clear(s,nests[i],registry,bases,i)
-    bases.remove(s,nests[i].unit_number)
+    bases.remove(s,clear(s,nests[i],registry,bases,i))
   end
   s.refused_until=1000
   local new={}
@@ -108,8 +109,8 @@ do
   assert(s.index[back.unit_number],'a living nest lost its place as a cleared one')
   local base=bases.of(s,back)
   assert(#base.members==1 and base.members[1]==back.unit_number)
-  back.valid=false
   bases.remove(s,back.unit_number)
+  back.valid=false
   assert(not s.bases[base.id],'the base of a dead nest stayed')
   indexed(s)
   queued(s)

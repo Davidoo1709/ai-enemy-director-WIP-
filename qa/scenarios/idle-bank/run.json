@@ -1,3 +1,3 @@
 [{"name":"nightmare","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
  {"name":"hard","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard"},"seconds":230},
- {"name":"medium","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium"}}]
+ {"name":"medium","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium"},"ticks":75000,"seconds":600}]

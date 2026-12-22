@@ -630,9 +630,8 @@ do
   local command=g.command
   for i=1,5 do
     local u=table.remove(g.members)
-    u.valid=false
     waves.entity_died{entity=u,damage_type={name='bullet'},tick=4000+i}
-    u.commandable.parent_group=nil
+    u.valid=false
     waves.poll(4005+15*i,{})
   end
   assert(wave.phase=='dispatched' and wave.slots==1 and g.command==command,'a wave under fire turned back: '..wave.phase)

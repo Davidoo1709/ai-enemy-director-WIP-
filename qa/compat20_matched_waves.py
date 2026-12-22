@@ -8,6 +8,8 @@ import subprocess
 from uuid import uuid4
 from zipfile import ZipFile
 
+from compat21_scenarios import CHECKED
+
 ROOT = Path(__file__).resolve().parents[1]
 
 # Hold out complete defensive layouts. A different randomized map seed on this
@@ -77,7 +79,7 @@ def engine(command, logfile):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package", required=True, type=Path)
-    parser.add_argument("--exe", type=Path, required=True, help="Path to Factorio 2.0.77 or 2.1.25 for the corresponding release")
+    parser.add_argument("--exe", type=Path, required=True, help="Path to a Factorio that the release was checked on (CHECKED in compat21_scenarios.py)")
     parser.add_argument("--layout", choices=tuple(LAYOUTS), default="reference")
     args = parser.parse_args()
     folder = ROOT / "out/compat-matched-waves" / uuid4().hex[:12]
@@ -97,9 +99,8 @@ def main():
     game_data = exe.parents[2]/"data"
     base_version = json.loads((game_data/"base/info.json").read_bytes())["version"]
     series=info["factorio_version"]
-    expected={"2.0":"2.0.77", "2.1":"2.1.25"}.get(series)
-    if not expected or base_version != expected:
-        parser.error(f"The {series} package requires the pinned engine {expected} (found {base_version}).")
+    if base_version not in CHECKED.get(series, ()):
+        parser.error(f"The {series} package was not checked on the engine {base_version}.")
     copyfile(package,mods/package.name)
     enabled = ["base", director, fixture]
     save_json(mods/"mod-list.json", {"mods":[{"name":name, "enabled":name in enabled} for name in

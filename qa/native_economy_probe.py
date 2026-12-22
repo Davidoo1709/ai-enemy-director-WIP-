@@ -15,10 +15,10 @@ from uuid import uuid4
 from zipfile import ZipFile
 
 from compat20_scenarios import PRODUCT, ROOT, digest, logged, mod_list, stage, write_json
+from compat21_scenarios import CHECKED
 from engine_model_run import runtime_settings
 
 FACTORS = {"map-default": 1, "easy": 1.25, "medium": 1, "hard": .8, "nightmare": .6}
-VERSIONS = {"2.0": "2.0.77", "2.1": "2.1.25"}
 
 
 def birth_intervals(ticks, species):
@@ -45,7 +45,7 @@ def compare_species(cases):
     return comparisons
 
 
-def run(engine, info, package, case, work, logs, evolution, ticks):
+def run(engine, version, info, package, case, work, logs, evolution, ticks):
     command, mods, world, _ = stage(engine, work)
     # Factorio restricts script writes to settings to the mod that owns them.
     # Append the observer to the unmodified product control, as in the live-settings suite.
@@ -63,7 +63,7 @@ def run(engine, info, package, case, work, logs, evolution, ticks):
         entries = json.loads(manifest.read_bytes())
         entries["mods"].append({"name":"recycler","enabled":False})
         write_json(manifest,entries)
-    (mods/"mod-settings.dat").write_bytes(runtime_settings(VERSIONS[series], {}, {"fed-native-hatching":case}))
+    (mods/"mod-settings.dat").write_bytes(runtime_settings(version, {}, {"fed-native-hatching":case}))
     save = world/"saves/initial.zip"
     logged([*command, "--create", save, "--map-gen-seed", "104729"], logs/(case+"-create.log"))
     output = logged([*command, "--benchmark", save, "--benchmark-ticks", str(ticks), "--benchmark-runs", "1"],
@@ -108,15 +108,15 @@ def main():
         shutil.copyfile(args.package, snapshot)
         with ZipFile(snapshot) as package:
             info = json.loads(package.read(snapshot.stem+"/info.json"))
-        expected = VERSIONS[info["factorio_version"]]
         with tarfile.open(args.headless_archive) as archive:
             archive.extractall(work, filter="data")
         engine = work/"factorio"
-        version = subprocess.check_output([engine/"bin/x64/factorio","--version"], text=True).splitlines()[0]
-        assert f"Version: {expected} " in version, version
-        report = dict(engine=version, package=snapshot.name, sha256=digest(snapshot), seed=104729, evolution=args.evolution, ticks=ticks, cases={})
+        version = json.loads((engine/"data/base/info.json").read_bytes())["version"]
+        assert version in CHECKED[info["factorio_version"]], version
+        banner = subprocess.check_output([engine/"bin/x64/factorio","--version"], text=True).splitlines()[0]
+        report = dict(engine=banner, package=snapshot.name, sha256=digest(snapshot), seed=104729, evolution=args.evolution, ticks=ticks, cases={})
         for case in FACTORS:
-            record = run(engine, info, snapshot, case, work/case, logs, args.evolution, ticks)
+            record = run(engine, version, info, snapshot, case, work/case, logs, args.evolution, ticks)
             report["cases"][case] = record
             print(case, record["median_birth_interval"], flush=True)
             write_json(logs/"result.json", report)
@@ -133,7 +133,7 @@ def main():
             assert report["cases"]["medium"]["birth_ticks"][name] == baseline["birth_ticks"][name]
             assert report["cases"]["medium"]["birth_species"][name] == baseline["birth_species"][name]
         write_json(logs/"result.json", report)
-    print("PASS", expected, flush=True)
+    print("PASS", version, flush=True)
 
 
 if __name__ == "__main__":

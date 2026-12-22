@@ -186,13 +186,14 @@ do
   local w=wave_at(-30,0,5,base.id)
   local t,n1,n2,far=turret(10,0),turret(10,8),turret(10,-15),turret(10,40)
   saw(w,{t,n1,n2,far})
+  local dead=t.unit_number
   local entry=assert(kill(t,100,w.group.members[1]),'a turret killed by a wave member is no breach')
   assert(entry.position.x==10 and entry.position.y==0 and entry.tick==100 and entry.type=='ammo-turret' and entry.wave==w.id)
   assert(#entry.turrets==2 and entry.turrets[1].id==n1.unit_number and entry.turrets[2].id==n2.unit_number,
     'the entry does not tell the witness\'s seen turrets around the breach')
   local own=notes.of(w)
   for _,d in ipairs(own.defenses) do
-    assert((d.id==t.unit_number)==(d.destroyed==100),'the witness did not mark the dead turret destroyed')
+    assert((d.id==dead)==(d.destroyed==100),'the witness did not mark the dead turret destroyed')
   end
   assert(#own.breaches==1 and own.breaches[1].position.x==10 and own.breaches[1].tick==100,'the witness did not note the breach')
 end
@@ -971,13 +972,14 @@ do
   reset()
   local w,wg=wave_at(0,0,3,base.id,{dispatch_slots=6,staging={x=-20,y=0}})
   local t,right,left1,left2=turret(10,0),turret(10,8),turret(10,-15),turret(12,-20)
+  local dead=t.unit_number
   saw(w,{t,right,left1,left2})
   local entry=kill(t,100,w.group.members[1])
   w.slots,w.dispatch_slots=6,12
   -- With 10,8 the only turret standing in its notes, the push goes through one reach.
   local function standing(list)
     for _,d in ipairs(notes.of(w).defenses) do
-      if d.id~=t.unit_number then d.destroyed=not list[d.id] and 1 or nil end
+      if d.id~=dead then d.destroyed=not list[d.id] and 1 or nil end
     end
   end
   standing{[right.unit_number]=true}

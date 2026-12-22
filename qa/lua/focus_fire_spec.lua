@@ -1171,7 +1171,7 @@ do
   table.remove(base.book.cards,1)
   notes.of(wave).defenses={turret(46,'gun-turret',209,0)}
   place('ammo-turret','gun-turret',209,0,f.player).unit_number=46
-  f.bury(ruin)
+  ruin.valid=false
   arrive(g,900)
   razes(g,wave,assembler,'the objective')
   assert(wave.phase=='dispatched' and ahead(wave)==string.format('attack %d; attack %d; attack %d; attack %d',
@@ -1186,23 +1186,23 @@ do
   assert(wave.phase=='dispatched' and not next(notes.of(wave).repair),'the wave gave up a building it could not kill in 300 ticks')
   assert(require('field.breach').callable(wave,{},1515),'a wave that razes is not open to the call of a breach')
   -- The next one follows from the completion or the poll; one that fell is skipped.
-  f.bury(assembler)
-  f.bury(chest)
+  assembler.valid=false
+  chest.valid=false
   waves.poll(1530,{})
   razes(g,wave,belt,'a target of its own notes')
-  f.bury(belt)
+  belt.valid=false
   complete(g,1600)
   razes(g,wave,pole,'a target of the book')
-  f.bury(pole)
+  pole.valid=false
   notes.of(wave).defenses={}
   complete(g,1700)
   assert(g.command.type==defines.command.attack_area and g.command.destination.x==230,'the razing did not go on: '..ahead(wave))
   arrive(g,1800)
   razes(g,wave,far,'the next target')
-  f.bury(far)
+  far.valid=false
   complete(g,1900)
   assert(g.command.type==defines.command.attack and g.command.target.unit_number==far_side.id,'the next strike left a target')
-  f.bury(g.command.target)
+  g.command.target.valid=false
   complete(g,2000)
   assert(wave.phase=='home','the wave did not go home with nothing left')
 
@@ -1265,9 +1265,9 @@ do
   razes(g,wave,objective,'the objective after the turret')
   for i=1,10 do
     local u=g.members[1]
-    u.valid=false
     table.remove(g.members,1)
     waves.entity_died{entity=setmetatable({commandable={parent_group=g}},{__index=u}),tick=1210+i}
+    u.valid=false
   end
   waves.poll(1230,{})
   assert(wave.phase=='dispatched' and g.command.target==objective,'a wave with a sixth of its slots does not raze on')
@@ -1288,11 +1288,11 @@ do
   arrive(g,1100)
   razes(g,wave,objective,'the target of a push')
   base.book.cards[3]=outside
-  f.bury(objective)
+  objective.valid=false
   complete(g,1200)
   razes(g,wave,near,'the second target of a push')
   assert(wave.phase=='breach' and not wave.steps[wave.step].plan,'a re-plan would lead back to the corridor')
-  f.bury(near)
+  near.valid=false
   -- It was called before it took a decision at its staging point, and pushed at a card.
   wave.breach_sector=contacts.sector{x=170,y=0}
   complete(g,1300)
@@ -1362,7 +1362,7 @@ local function play(g,wave,tick)
         for _,d in ipairs(base.book.defenses) do
           if d.id==e.unit_number then d.destroyed=tick end
         end
-      else f.bury(e) end
+      else e.valid=false end
       complete(g,tick,nil,wave.base==nil)
     else
       if c.type==defines.command.compound then c=c.commands[#c.commands] end
@@ -1377,8 +1377,8 @@ local function lose(g,n,tick)
   for i=1,n do
     local u=g.members[1]
     table.remove(g.members,1)
-    u.valid=false
     waves.entity_died{entity=setmetatable({commandable={parent_group=g}},{__index=u}),tick=tick+i}
+    u.valid=false
   end
 end
 
@@ -1443,7 +1443,7 @@ do
     g,wave=sent{goal,second,open}
     for _,u in ipairs(g.members) do u.prototype.speed=hopeless and .01 or .25 end
     arrive(g,900)
-    f.bury(g.command.target)
+    g.command.target.valid=false
     complete(g,960)
     assert((#wave.steps>1)==hopeless and wave.target.card==second,'the way there has no legs')
     sightings[wave.id]={turret(74,name,255,8)}
@@ -1465,7 +1465,7 @@ do
   g,wave=sent{goal}
   sightings[wave.id]={turret(76,'gun-turret',225,20)}
   arrive(g,900)
-  f.bury(g.command.target)
+  g.command.target.valid=false
   complete(g,960)
   assert(wave.target.card.id==76 and ahead(wave):find('attack_area 225,20',1,true),'a turret in its sight is no target: '..ahead(wave))
 
@@ -1486,7 +1486,7 @@ do
   local islet,beside,past,hidden=built(230,0,5),built(240,0,4),built(215,30,3),card(9500,168,10,2)
   g,wave=sent{goal,islet,beside,past,hidden}
   arrive(g,900)
-  f.bury(g.command.target)
+  g.command.target.valid=false
   complete(g,960)
   assert(g.command.destination.x==230)
   local tick=1020
@@ -1627,7 +1627,7 @@ do
     base.book.cards,base.book.defenses={goal},guns
     for i=1,2*places do base.book.cards[i+1]=cards[i] end
     arrive(g,900)
-    f.bury(g.command.target)
+    g.command.target.valid=false
     local n=0
     order.refresh=function(...) n=n+1 return refresh(...) end
     complete(g,960)
@@ -1717,7 +1717,7 @@ do
   beside=passes(200,25,from(100,25))
   assert(beside and beside.beside,'a wave that came through a hole of the same breach is outside')
   assert(not passes(200,0,from(100,0)).beside)
-  for _,e in ipairs(line) do f.bury(e) end
+  for _,e in ipairs(line) do e.valid=false end
   -- Around the line and in from its far side.
   assert(passes(240,0,function(wave)
     known(260,0)()
@@ -1822,7 +1822,7 @@ do
     if not inside then base.book.breaches=nil end
     sights={farther,near,easy}
     arrive(g,900)
-    f.bury(g.command.target)
+    g.command.target.valid=false
     complete(g,960)
     assert(wave.steps[1].type=='attack' and wave.steps[1].target_id==94 and wave.target.card==easy,'the better chance did not come first: '..ahead(wave))
     live[94].valid=false
@@ -1830,7 +1830,7 @@ do
     base.book.defenses[4].destroyed=1000
     complete(g,1000)
     arrive(g,1060)
-    f.bury(g.command.target)
+    g.command.target.valid=false
     move(g,{x=200,y=0})
     complete(g,1120)
     local function strikes(x,y,why)
@@ -1838,7 +1838,7 @@ do
         and wave.corridor.estimate.band=='low',why..': '..ahead(wave))
     end
     strikes(200,-50,'the highest rank does not come first')
-    f.bury(game.surfaces.nauvis.find_entities_filtered{position={x=200,y=-50},radius=1}[1])
+    game.surfaces.nauvis.find_entities_filtered{position={x=200,y=-50},radius=1}[1].valid=false
     move(g,{x=200,y=0})
     complete(g,1180)
     strikes(225,0,'the nearer building does not come next')
@@ -1849,7 +1849,7 @@ do
     -- A breach calls only the one outside.
     wave.redirected=nil
     assert(breach.callable(wave,{dead=0},1240)==not inside,'a breach calls a wave that is inside')
-    f.bury(game.surfaces.nauvis.find_entities_filtered{position={x=225,y=0},radius=1}[1])
+    game.surfaces.nauvis.find_entities_filtered{position={x=225,y=0},radius=1}[1].valid=false
     move(g,{x=200,y=0})
     complete(g,1300)
     strikes(200,27,'the last building is not its target')
@@ -1863,7 +1863,7 @@ do
     g,wave=behind({goal,guarded},{turret(96,'gun-turret',230,8)},12)
     if not inside then base.book.breaches=nil end
     arrive(g,900)
-    f.bury(g.command.target)
+    g.command.target.valid=false
     complete(g,960)
     assert(wave.focus and wave.focus.id==96)
     g.state=defines.group_state.attacking_target
@@ -1997,7 +1997,7 @@ do
   -- than 200 ticks starts anew, a shorter rest does not.
   g,wave,e,e2=razing()
   fights(g,915,2000)
-  f.bury(e)
+  e.valid=false
   g.state=D.moving
   complete(g,2010)
   assert(g.command.target==e2)

@@ -6,6 +6,8 @@ local trail=require("field.trail")
 local deadlines=require("field.deadlines")
 local bases=require("field.bases")
 local contacts=require("field.contact_map")
+local live=dofile("qa/lua/live_object.lua")
+local rules=dofile("qa/lua/engine_rules.lua")
 
 return function()
   local f={rules={difficulty="medium",alternate_route=true,experience=false}}
@@ -31,6 +33,7 @@ return function()
   surface.get_pollution=function(p) watched(p) return f.air(p) end
   surface.entity_prototype_collides=function(_,p) watched(p) return f.blocked(p) or f.wet(point(math.floor(p.x),math.floor(p.y))) end
   surface.find_entities_filtered=function(q)
+    rules.search(q)
     watched(q.position,q.radius)
     local kinds,result={},{}
     for _,k in ipairs(type(q.type)=="table" and q.type or {q.type}) do kinds[k]=true end
@@ -58,8 +61,8 @@ return function()
   local next_id=100
   function f.building(kind,name,x,y,prototype)
     next_id=next_id+1
-    local e={type=kind,name=name,surface=surface,force=player,unit_number=next_id,position=point(x,y),valid=true,
-      active=true,destructible=true,health=300,max_health=300,status=1,prototype=prototype or {is_building=true}}
+    local e=live('LuaEntity',{type=kind,name=name,surface=surface,force=player,unit_number=next_id,position=point(x,y),valid=true,
+      active=true,destructible=true,health=300,max_health=300,status=1,prototype=prototype or {is_building=true}})
     f.units[#f.units+1]=e
     return e
   end
