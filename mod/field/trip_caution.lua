@@ -1,8 +1,9 @@
 -- The turrets a scouting party knows on its trip, and how far it keeps from them: which it was
 -- told of as it left, which it sees, which are gone, and whether a straight walk stays clear.
 -- The state is a table with margin and turrets (id, position, reach, actual where the trip
--- counts with a shorter reach, seeded while the party only heard of it): the trip of a trail
--- scout (field.trail) or the caution of any other party.
+-- counts with a shorter reach, seeded while the party only heard of it), and strayed, the
+-- walks the engine led toward a turret (stray): the trip of a trail scout (field.trail) or
+-- the caution of any other party.
 local bases=require('field.bases')
 local plane=require('field.plane')
 local exposure=require('field.walk_exposure')
@@ -17,6 +18,10 @@ local margin,wide_margin,cluster=turret_cover.margin,turret_cover.wide_margin,tu
 -- What stands within 36 tiles of the nest is near home.
 trip_caution.near_home=36
 local turret_guard=64
+-- A walk is over once the group's centre or the scout comes within 4 tiles of a reach. The
+-- same walk is one to within 8 tiles of the same place from within 8 tiles of the same spot.
+-- A trip remembers its 16 newest.
+local led_room,same_way,kept_strays=margin/2,8,16
 
 -- How often the way home has changed for want of progress (progress).
 function trip_caution.changes(t) return t.homing and t.homing.changes or 0 end
@@ -48,11 +53,41 @@ local function closes(t,turret,from,to,retreat,home)
   if retreat or t.leaving then limit=math.min(limit,dist2(from,turret.position)) end
   return exposure.dist2(turret.position,from,to)<limit-slack
 end
-function trip_caution.clear(t,from,to,retreat,home)
+function trip_caution.keeps_off(t,from,to,retreat,home)
   for _,turret in ipairs(t.turrets) do
     if closes(t,turret,from,to,retreat,home) then return false end
   end
   return true
+end
+
+-- The straight walk keeps off the turrets, and the engine did not lead the party astray on it.
+function trip_caution.clear(t,from,to,retreat,home)
+  for _,walk in ipairs(t.strayed or {}) do
+    if dist2(walk.from,from)<=same_way^2 and dist2(walk.to,to)<=same_way^2 then return false end
+  end
+  return trip_caution.keeps_off(t,from,to,retreat,home)
+end
+
+-- The engine leads a group round trees, cliffs and water by a way that nobody judged: its
+-- centre goes ahead, and the scout runs after it. True when one of the places lies within 4
+-- tiles of the reach of a turret the party knows, and more than a tile nearer to it than the
+-- start and the end of the walk.
+function trip_caution.astray(t,places,from,to)
+  for _,turret in ipairs(t.turrets) do
+    local p=turret.position
+    local limit=math.min((turret.actual or turret.reach)+led_room,math.sqrt(math.min(dist2(from,p),dist2(to,p)))-1)
+    for _,place in ipairs(places) do
+      if limit>0 and dist2(place,p)<limit^2 then return true end
+    end
+  end
+  return false
+end
+
+-- The walk from here to there led astray: the trip does not take it again.
+function trip_caution.stray(t,from,to)
+  t.strayed=t.strayed or {}
+  table.insert(t.strayed,1,{from=point(from),to=point(to)})
+  t.strayed[kept_strays+1]=nil
 end
 
 -- What closes the trail's way: the place of the first turret, or of the one it already walks
@@ -72,6 +107,15 @@ end
 function trip_caution.inside(t,p)
   for _,turret in ipairs(t.turrets) do
     if dist2(turret.position,p)<trip_caution.kept(t,turret)^2-slack then return true end
+  end
+  return false
+end
+
+-- Within 4 tiles of the reach of a known turret, which the trip never walks along.
+function trip_caution.close_by(t,p)
+  for _,turret in ipairs(t.turrets) do
+    local off=math.min((turret.actual or turret.reach)+led_room,trip_caution.kept(t,turret))
+    if dist2(turret.position,p)<off^2-slack then return true end
   end
   return false
 end

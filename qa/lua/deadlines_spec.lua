@@ -225,8 +225,10 @@ do
   s.operations[id]=nil
 end
 -- R83, the lost 2.0 scout trip: the engine dropped the carrier from its
--- party (it fell behind) and gave it a wander order. The trip takes its
--- living carrier back in and goes on; it is not lost.
+-- party (it fell behind) and gave it a wander order. A group without a member is the
+-- engine's own from then on (2.1.28: is_script_driven is false, and a trip that took its
+-- scout back into it ended as one whose group another had taken, with all the scout had seen).
+-- The trip goes on in a new group around its living carrier; it is not lost.
 do
   local rules={recruit_limit=1,difficulty='medium'}
   local spec={source='intel',kind='scout',id='dropped',nest=nest,position={x=120,y=0},limit=1}
@@ -236,8 +238,10 @@ do
   for i,u in ipairs(party_group.members) do if u==courier then table.remove(party_group.members,i) break end end
   courier.commandable.parent_group=nil
   courier.commandable.command={type=defines.command.wander,radius=10}
+  party_group.is_script_driven=false
   missions.update(s,40060,rules)
-  assert(s.missions[id]==op and courier.commandable.parent_group==party_group,'a living carrier dropped from its party was lost')
+  assert(s.missions[op.id]==op and op.group~=party_group and op.group.valid and not party_group.valid
+    and courier.commandable.parent_group==op.group,'a living carrier dropped from its party was lost')
   missions.suspend(s,40100)
 end
 bridge.finished=finished

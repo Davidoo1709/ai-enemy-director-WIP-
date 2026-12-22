@@ -20,7 +20,8 @@
 -- (field.way_home), the turrets the trip knows (field.trip_caution) and what it files about
 -- lines (field.line_notes). They share the trip, op.field_notes.trail, called t:
 --
--- * turrets, margin: what it keeps clear of, and how far (field.trip_caution).
+-- * turrets, margin, strayed: what it keeps clear of, how far, and the walks it does not take
+--   again (field.trip_caution).
 -- * sent, goal, walk: the heading and end of its first leg; the point it walks to now, and what
 --   kind of walk that is (leg, step, align, back or look), with what it takes back if the walk
 --   is cancelled.
@@ -269,7 +270,7 @@ end
 -- perimeter or look walk belongs to a line it no longer knows and ends as a
 -- plain walk. From there the trip plans its way anew, by what it sees.
 function trail.forget_reaches(t)
-  t.turrets,t.reopened={},true
+  t.turrets,t.reopened,t.strayed={},true,nil
   t.perimeter,t.revisit,t.round,t.gone,t.resume,t.aside,t.filed,t.stops=nil,nil,nil,nil,nil,nil,nil,nil
   if t.walk and t.walk.kind~='leg' then t.walk=nil end
 end

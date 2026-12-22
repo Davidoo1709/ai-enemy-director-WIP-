@@ -4,13 +4,16 @@
 -- 32 tiles or the member's own sight when that is shorter, so pollution is
 -- read only inside its vision; five probes at most 90 degrees from the mean
 -- heading; every leg keeps reach + 8 from every turret the wave's members have
--- seen. The first player building a member sees becomes the wave's target.
+-- seen, and from those its base knows: a base can know a line and no building behind
+-- it, as after a scout that saw nothing but the turrets. It heads for a gap its base has
+-- filed near its heading. The first player building a member sees becomes the wave's target.
 -- Where a leg would end in water the march follows the shore, as the scout
 -- does, for at most four detour legs (trail_legs.plan_leg). The march ends when the
 -- trail stops gaining, when no leg leads on past water, ungenerated chunks or a
 -- defended line, after twelve legs, or at the mission deadline. Then the wave
 -- attacks the weakest turret its members saw that still stands (ruling N-1):
--- behind a line of turrets lies the factory. Without one it turns home. It
+-- behind a line of turrets lies the factory. Without one it goes at the weakest place of the
+-- line its base knows (wave_targets.weakest), and turns home only when nobody knows a turret. It
 -- files no note of the water that ended its march, as a scout's report does:
 -- its members note the water they see (wave_notes).
 --
@@ -21,6 +24,7 @@ local trip_caution=require('field.trip_caution')
 local trail_legs=require('field.trail_legs')
 local deadlines=require('field.deadlines')
 local contacts=require('field.contact_map')
+local ordered=require('field.ordered')
 local bases=require('field.bases')
 local units=require('campaign.brood_units')
 local notes=require('campaign.wave_notes')
@@ -35,10 +39,17 @@ local function at(position,card)
 end
 
 -- The end of the march: {target=} for the weakest turret the wave's members
--- saw, else {home=true}.
+-- saw, else for the weakest place of the line its base knows, else {home=true}.
 local function ending(s,wave,tick)
-  local turret=order.weakest(s,wave,tick)
+  local turret=order.weakest(s,wave,tick) or targets.weakest(s,wave.base,order.seen(s,wave),tick)
   return turret and at(turret.position) or {home=true}
+end
+
+-- What the march knows of the base's book: its turrets, gaps and traps. The places where a
+-- scout stopped on its way along a line are the next scout's.
+local function told(base)
+  local book=base and base.book
+  return book and {defenses=book.defenses,weak_points=book.weak_points,traps=book.traps}
 end
 
 -- Starts the march and returns its first step: {position=} for the first leg,
@@ -50,8 +61,9 @@ function wave_trail.begin(s,wave,tick)
   local unit=notes.observer(wave)
   if not unit then return {home=true} end
   local march={}
-  local nest=bases.home(s,bases.get(s,wave.base),unit)
-  local start=trail.begin({scout=unit,nest=nest,spec={kind='trail'},field_notes=march},nil,tick,length(unit))
+  local base=bases.get(s,wave.base)
+  local nest=bases.home(s,base,unit)
+  local start=trail.begin({scout=unit,nest=nest,spec={kind='trail'},field_notes=march},nil,tick,length(unit),told(base))
   if not start.position then return ending(s,wave,tick) end
   march.deadline=deadlines.at(trail.route,deadlines.pace(wave.group.members),tick)
   wave.march=march
@@ -84,6 +96,7 @@ function wave_trail.step(s,wave,tick)
     if not d.destroyed then seen[#seen+1]=d end
   end
   trip_caution.sight(march,seen)
+  for _,id in ipairs(ordered.keys(own.gone)) do trip_caution.forget(march.trail,id) end
   local p=trail_legs.plan_leg(march,unit,length(unit))
   if not p then return ending(s,wave,tick) end
   return {position=p}

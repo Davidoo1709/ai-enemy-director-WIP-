@@ -1104,15 +1104,18 @@ do
       stations[#stations+1]=result.position
     end
   until op.field_notes.stage~="out" or k>40
+  -- The walk of 8 tiles to the first station left the scout at the edge of a reach. From there
+  -- it goes a whole step away first, then to its station.
+  assert(near(stations[1],point(49,0)) and near(stations[2],point(59,0)),"The scout walks along the edge of a reach")
   -- Where the walk from the lagging scout would cut a turret's reach + 8,
   -- the station moves out from the line; it still lies 16 tiles on.
   for i=1,7 do
-    local p=stations[i]
+    local p=stations[i+2]
     assert(math.abs(p.y-16*i)<1e-6 and p.x<=59+1e-6,"Station "..i.." is not 16 tiles on from the last station")
   end
   local w=op.field_notes.weak_points[1]
   assert(w and w.span>=24 and math.abs(w.position.y-101)<1e-6,"The lagging scout did not find the gap")
-  assert(#stations<=9 and t.perimeter.steps<=8,"The gap took more than the side's eight steps")
+  assert(#stations<=11 and t.perimeter.steps<=10,"The gap took more than eight steps after the scout had left the reach")
 end
 print("PASS a scout lagging 9 to 14 tiles behind each station still reaches the gap within eight steps")
 

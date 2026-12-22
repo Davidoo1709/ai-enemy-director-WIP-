@@ -45,7 +45,8 @@
 --    to, or attacked without headway, in the last 18,000 ticks comes last of all
 --    (rulings T37-2 and T37-15): no path is checked in advance.
 -- 4. No witnessed target (no current card, or no base): the wave marches the
---    pollution trail (wave_trail).
+--    pollution trail (wave_trail), at whose end it may go at the weakest place of the line
+--    its base knows (targets.weakest).
 --
 -- A target is {kind="breach"|"sector"|"trail"|"further", card=, sector=, goal=,
 -- score=, seen_turrets=, deaths=, last="lured"|"unreachable"|nil, way=the way round its
@@ -274,6 +275,26 @@ end
 -- The losses at an outpost and in the traps on the way there leave it open to a wave of
 -- the given slots.
 local function open(loss,slots) return 2*loss<slots end
+
+-- The weakest place of a line, for a wave whose base knows turrets and no building behind them:
+-- of the 48 turrets nearest its anchor the one with the least fire on the straight walk there,
+-- its own included (ties: the nearer one, then the lower unit number), or nil.
+local LINE=48
+function targets.weakest(s,base_id,turrets,tick)
+  local base=bases.get(s,base_id)
+  if not base then return end
+  local rows,power={},targets.firepower(base.book,tick)
+  for i,t in ipairs(turrets) do rows[i]={turret=t,distance=distance(base.anchor,t.position)} end
+  local function nearer(a,b) return a.distance<b.distance or (a.distance==b.distance and a.turret.id<b.turret.id) end
+  table.sort(rows,nearer)
+  local best
+  for i=1,math.min(LINE,#rows) do
+    local row=rows[i]
+    row.fire=power(firing(turrets,{base.anchor,row.turret.position}))
+    if not best or row.fire<best.fire then best=row end
+  end
+  return best and best.turret
+end
 
 -- The base's targets in the default order for a wave of the given slots:
 -- an outpost keeps first place while no turret fires on the way there and the decayed

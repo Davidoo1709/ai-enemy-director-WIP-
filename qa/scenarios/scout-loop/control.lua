@@ -898,6 +898,91 @@ function closed_wall.update(q,tick)
   pass{ended=trip.ended,failed=#trip.failed,longest=q.longest,ticks=tick-q.start}
 end
 
+-- 6h. A walled factory between woods. The engine walks the centre of a group round the trees
+-- by ways the mod does not judge, and the scout runs after it: into the reach of turrets it
+-- has seen long ago, or it stands behind a tree while its group is gone. Three scouts one
+-- after another enter no such reach and come home with what they saw.
+local WOOD_SEED,WOOD_TRIPS=3000,3
+local wood_walk={}
+function wood_walk.setup(tick)
+  local o={x=3216,y=3184}
+  local s=prepare(o,-64,-144,320,144)
+  local nest,cluster=nest_with(s,o,0)
+  local rng=game.create_random_generator(WOOD_SEED)
+  local function between(a,b) return a+(b-a)*rng() end
+  local west,east,north,south=115,195,-50,40
+  for x=west,east do
+    for _,y in ipairs{north,south} do build(s,'stone-wall',at(o,x,y)) end
+  end
+  for y=north+1,south-1 do
+    for _,x in ipairs{west,east} do build(s,'stone-wall',at(o,x,y)) end
+  end
+  local turrets={}
+  local function gun(x,y)
+    local turret=build(s,'gun-turret',at(o,math.floor(x),math.floor(y)))
+    turret.insert{name='firearm-magazine',count=100}
+    turrets[#turrets+1]=turret
+  end
+  -- Turrets behind the wall, 10 to 30 tiles from one to the next.
+  for _,y in ipairs{north+6,south-6} do
+    local x=west+6
+    while x<east-3 do gun(x,y) x=x+between(10,30) end
+  end
+  for _,x in ipairs{west+6,east-6} do
+    local y=north+14
+    while y<south-10 do gun(x,y) y=y+between(10,30) end
+  end
+  for i=0,3 do build(s,'solar-panel',at(o,west+25+i*8,-5)) end
+  for _=1,8 do
+    local cx,cy,r,share=between(40,220),between(-110,110),between(14,30),between(.3,.7)
+    for x=-30,30 do
+      for y=-30,30 do
+        local tx,ty=cx+x,cy+y
+        local free=tx<west-3 or tx>east+3 or ty<north-3 or ty>south+3
+        if x*x+y*y<r*r and rng()<share and free and tx*tx+ty*ty>30^2 and math.abs(ty)<135
+            and not s.entity_prototype_collides('tree-01',at(o,tx,ty),false) then
+          build(s,'tree-01',at(o,tx,ty),'neutral')
+        end
+      end
+    end
+  end
+  local cells={}
+  for x=-1,9 do
+    for y=-4,3 do
+      local reading=260-math.sqrt((x*32+16-(west+east)/2)^2+(y*32+16)^2)
+      if reading>0 then cells[#cells+1]={x=math.floor(o.x/32)+x,y=math.floor(o.y/32)+y,value=reading} end
+    end
+  end
+  stock_scouts(nest,WOOD_TRIPS+1)
+  return {nest=nest,cluster=cluster,o=o,turrets=turrets,cells=cells,stage='recon',trips={}}
+end
+function wood_walk.update(q,tick)
+  plume(game.surfaces.nauvis,q.cells)
+  if q.stage=='recon' then
+    if sent(q,'trail') then q.stage,q.left='trip',tick end
+    return
+  end
+  local notes=q.op.field_notes
+  if follow(q) then
+    if not q.scout.valid then return end
+    for _,sighting in ipairs(notes.defenses) do
+      local d=distance(q.scout.position,sighting.position)
+      check(d>=reach('gun-turret'),'the scout walked into a reach it knew',{trip=#q.trips+1,distance=d,
+        at={q.scout.position.x-q.o.x,q.scout.position.y-q.o.y},stage=notes.stage,ticks=tick-q.left})
+    end
+    return
+  end
+  q.trips[#q.trips+1]={ended=notes.trail.ended,ticks=tick-q.left,turrets=#notes.defenses,strayed=#(notes.trail.strayed or {})}
+  local book=bases.book(engagements.state(),q.nest)
+  local known={}
+  for _,d in ipairs(book.defenses) do known[d.id]=true end
+  check(q.scout.valid and distance(q.scout.position,q.o)<=16 and not (book.lost_routes and book.lost_routes[1]),'a scout did not come home',q.trips)
+  for _,sighting in ipairs(notes.defenses) do check(known[sighting.id],'a scout came home without its report',q.trips) end
+  check(#notes.defenses>0,'the scout saw no turret',q.trips)
+  if #q.trips<WOOD_TRIPS then q.stage='recon' return end
+  pass{trips=q.trips,ticks=tick-q.start}
+end
+
 -- 6d. The way home keeps the margin (R95) and ends in movement (R96): on the
 -- line of 6b the trail scout probes the line and walks home. At every tick of
 -- its way home (trail points and the walk to the nest) the variant records
@@ -1526,6 +1611,7 @@ local variants={
   ['line-end']={line_end,16000},
   ['line-woods']={line_woods,16000},
   ['closed-wall']={closed_wall,16000},
+  ['wood-walk']={wood_walk,40000},
   ['stock-starvation']={stock_starvation,16000},
   ['hatch-ground']={hatch_ground,8000},
   ['whole-run']={whole,RUN+1000},

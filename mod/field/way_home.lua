@@ -136,6 +136,8 @@ function way_home.homeward(s,op,unit)
       if way then break end
     end
   end
+  -- Without another way it tries again those the engine led it astray on.
+  if not way then t.strayed=nil end
   t.home=way or point(here)
   return {position=point(t.home)}
 end
