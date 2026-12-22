@@ -113,20 +113,6 @@ local function visible_entities(observer,radius,types,limit,forces)
   return united
 end
 
-function observations.structures(nest, tick)
-  local targets = {}
-  for _, e in ipairs(visible_entities(nest,origin_sight,"radar",12)) do
-    if observations.at_nest(nest,e) then
-      targets[#targets+1] = {id=e.unit_number, entity=e, position=e.position, seen=tick}
-    end
-  end
-  table.sort(targets, function(a,b)
-    local da, db = distance2(nest.position,a.position), distance2(nest.position,b.position)
-    return da < db or (da == db and a.id < b.id)
-  end)
-  return targets
-end
-
 local industries=weapons.facilities
 local defenses=weapons.defenses
 local weapon_class={["ammo-turret"]="G",["electric-turret"]="L",["fluid-turret"]="F"}

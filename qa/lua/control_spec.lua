@@ -813,6 +813,15 @@ do
   handlers.on_unit_added_to_group{tick=game.tick,unit=unit(10),group=group}
   handlers.on_tick{tick=game.tick+1}
   assert(reads==0,'a birth, a group join and a tick read '..reads..' settings')
+  -- A quiet nest searches the map for nothing (INTEL-10).
+  local find,searches=surface.find_entities_filtered,0
+  surface.find_entities_filtered=function(q)
+    if q.type=='radar' then searches=searches+1 end
+    return find(q)
+  end
+  step(240)
+  surface.find_entities_filtered=find
+  assert(searches==0,'the nests were searched for radars '..searches..' times')
   -- Every setting the rules hold is taken up with its event.
   local rules,economy=require('campaign.map_rules'),require('campaign.native_economy')
   local sync=economy.sync

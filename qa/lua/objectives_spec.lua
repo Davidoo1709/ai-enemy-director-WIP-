@@ -1,5 +1,4 @@
 package.path='mod/?.lua;'..package.path
-local obs=require('field.contact_map')
 local combat=require('field.engagements')
 local enemies={get_friend=function() return false end,get_cease_fire=function() return false end}
 local friendly={}
@@ -13,17 +12,15 @@ local function entity(i,kind,x)
 end
 local nest=entity(1,'unit-spawner',0)
 nest.force,nest.name=enemies,'biter-spawner'
-local drill,wall,radar=entity(2,'mining-drill',15),entity(3,'wall',6),entity(4,'radar',20)
+local drill,wall=entity(2,'mining-drill',15),entity(3,'wall',6)
 local distant,neutral=entity(5,'electric-pole',130),entity(6,'electric-pole',21)
 neutral.force=game.forces.neutral
 surface.find_entities_filtered=function(q)
-  if q.type=='radar' then return {radar} end
   for _,kind in ipairs(type(q.type)=='table' and q.type or {}) do
     if kind=='mining-drill' then return {drill,neutral} end
   end
   return {wall}
 end
-assert(#obs.structures(nest,45)==1, 'baseline objective changed')
 local scout=entity(7,'unit',130)
 scout.force,scout.commandable=enemies,{spawner=nest}
 scout.prototype={vision_distance=25}
