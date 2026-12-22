@@ -47,6 +47,18 @@ public static class HostSupport
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
+    // The launcher starts setup without a console and shows this text. A message can name local paths, so neither setup.log
+    // nor the report has it.
+    public static void KeepError(string data, string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(data);
+            File.WriteAllText(Path.Combine(data,"last-error.txt"),message);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     public static string Export(Installation install)
     {
         var delays = new Dictionary<string,List<int>> { ["operation"]=[], ["tactic"]=[] };

@@ -33,6 +33,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# The texts this script throws are for the player. PowerShell would add the script and the line to them.
+trap {
+    if (-not $_.Exception.WasThrownFromThrowStatement) { break }
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit 1
+}
 $setup = Join-Path $PSScriptRoot 'EnemyDirector.Setup.dll'
 $installRoot = [IO.Path]::GetFullPath($HostDirectory)
 if ($ModelMode) { Write-Host 'This release ignores -ModelMode. The host runs d1-2B for every decision, so there is only one mode.' }
@@ -81,13 +87,18 @@ function Invoke-DirectorSetup([string[]] $Arguments) {
     $info.WorkingDirectory = $PSScriptRoot
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
-    # A long-lived Steam or model process can inherit the launcher's stderr pipe.
+    # A long-lived Steam or model process can inherit a pipe of the launcher.
     # Only read to EOF for setup verbs that finish without leaving a child alive.
     $info.RedirectStandardError = $Arguments[0] -in @('--install','--check-project-notice','--review-project-notice')
+    $info.RedirectStandardOutput = $Arguments[0] -eq '--stop-host'
+    # Setup leaves the reason of a failure in this file, because a file reaches the launcher from every verb.
+    $reasonFile = Join-Path $installRoot 'data\last-error.txt'
+    if ([IO.File]::Exists($reasonFile)) { [IO.File]::Delete($reasonFile) }
     $process = [Diagnostics.Process]::Start($info)
     try {
-        if ($info.RedirectStandardError) {
-            while ($null -ne ($progressLine = $process.StandardError.ReadLine())) { Write-Host $progressLine }
+        $lines = if ($info.RedirectStandardError) { $process.StandardError } elseif ($info.RedirectStandardOutput) { $process.StandardOutput }
+        if ($lines) {
+            while ($null -ne ($line = $lines.ReadLine())) { Write-Host $line }
         }
         $process.WaitForExit()
         if ($Arguments[0] -eq '--check-rollback' -and $process.ExitCode -in @(0,3)) {
@@ -101,6 +112,7 @@ function Invoke-DirectorSetup([string[]] $Arguments) {
             throw 'The project notice has not been acknowledged. Open Start.cmd to review it or read Host-notice.txt and use -AcceptProjectNotice to continue.'
         }
         if ($process.ExitCode -ne 0) {
+            if ([IO.File]::Exists($reasonFile)) { throw [IO.File]::ReadAllText($reasonFile) }
             throw "Setup $($Arguments[0]) exited with code $($process.ExitCode). See $installRoot\data\setup.log."
         }
     } finally { $process.Dispose() }

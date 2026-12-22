@@ -454,7 +454,7 @@ public sealed class Installation(string root)
         string launcher=ManagedApplication.CopySetup(source,Path.Combine(Root,"tools"));
         string dotnet=ManagedApplication.Dotnet();
         string quotedRoot="\""+Root+new string('\\',Root.Length-Root.TrimEnd('\\').Length)+"\"";
-        string arguments="\""+launcher+"\" "+(autostart ? "--start-host" : "--play")+" --root "+quotedRoot;
+        string arguments="\""+launcher+"\" "+(autostart ? "--start-host" : "--play")+" --root "+quotedRoot+" --window";
         foreach (string path in targets)
         {
             dynamic link=shell.CreateShortcut(path);

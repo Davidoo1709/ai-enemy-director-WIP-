@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0-windows</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
   <ItemGroup><ProjectReference Include="../../setup/EnemyDirector.Setup.csproj" /></ItemGroup>
+  <ItemGroup><None Include="../../packaging/Install-and-Play.ps1;../../packaging/Steam-GameVersion.ps1" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

@@ -151,7 +151,8 @@ try
         tactic.GetProperty("outcomes").GetProperty("expired").GetInt32()==1,"late/capacity denominator and scoped timing");
     Check(Catalog.Select("auto", [], null) == "cpu", "CPU fallback");
     Check(Catalog.Select("cpu", [nvidia], null) == "cpu", "explicit CPU");
-    Console.WriteLine("PASS cache, offline repeat, wrong-range recovery, GPU selection");
+    await LauncherChecks.RunAsync(scratch);
+    Console.WriteLine("PASS cache, offline repeat, wrong-range recovery, GPU selection, reasons of a failure in the launcher, the window and a shortcut");
 }
 finally
 {

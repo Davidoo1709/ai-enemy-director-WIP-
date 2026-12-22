@@ -261,7 +261,7 @@ static class Program
         dynamic refreshed=shell.CreateShortcut(legacyLink);
         string args=(string)refreshed.Arguments;
         Check(string.Equals((string)refreshed.TargetPath,hostLaunch.FileName,StringComparison.OrdinalIgnoreCase) &&
-            args.Contains("EnemyDirector.Setup.dll\" --start-host --root \""+kit.Root+"\"") &&
+            args.EndsWith("EnemyDirector.Setup.dll\" --start-host --root \""+kit.Root+"\" --window") &&
             File.ReadAllBytes(otherLink).SequenceEqual(before),
             "existing autostart link now runs managed setup while preserving other installations");
         kit.UpdateShortcutAt(false,false,shortcuts,source);

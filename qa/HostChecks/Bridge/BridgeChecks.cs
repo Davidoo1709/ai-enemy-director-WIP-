@@ -118,7 +118,26 @@ internal static class BridgeChecks
         Console.WriteLine("Bridge bound passed: a lane keeps at most twice its limit of answered questions for replay.");
         await Window();
         Console.WriteLine("Bridge window passed: host.log keeps as many decisions as it kept before a decision wrote its stage line.");
+        await Start();
+        Console.WriteLine("Host start passed: host.log says that a port is taken.");
         return 0;
+    }
+
+    // The host as setup starts it, up to the point where it would load its model for a map.
+    private static async Task Start()
+    {
+        string data = Directory.CreateTempSubdirectory("host-start-").FullName;
+        using var taken = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        int port = ((IPEndPoint)taken.Client.LocalEndPoint!).Port;
+        string[] options = ["--accept-project-notice", "--assets", data, "--data", data, "--port", port.ToString()];
+        try
+        {
+            Expect.Equal(await EnemyDirector.Host.Program.Main(options), 1, "exit code of a host whose port is taken");
+            string log = File.ReadAllText(Path.Combine(data, "host.log")).TrimEnd();
+            if (!Regex.IsMatch(log, $@"^\S+ host failed HostFault: UDP port {port} is not available \(\w+\)\.$"))
+                throw new Exception("host.log does not name the taken port: " + log);
+        }
+        finally { Directory.Delete(data, true); }
     }
 
     // A server can still run the 0.20 mod when its host is updated.
