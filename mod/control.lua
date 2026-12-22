@@ -30,6 +30,8 @@ local ordered = require("field.ordered")
 local work = require("campaign.work_phases")
 local decisions = require("campaign.wave_decisions")
 
+local function on_event(events,handler,filters) script.on_event(events,work.timed(handler),filters) end
+
 local function mode(world_options)
   if not world_options.enabled then return "disabled" end
   return world_options.reference and "reference" or (storage.fed_link and storage.fed_link.status or "waiting")
@@ -83,14 +85,14 @@ script.on_init(initialize)
 script.on_configuration_changed(initialize)
 for _,event_name in ipairs{'on_research_finished','on_research_reversed','on_technology_effects_reset','on_forces_merged'} do
   local event=defines.events[event_name]
-  if event then script.on_event(event,function()
+  if event then on_event(event,function()
     if technology.invalidate then technology.invalidate() end
   end) end
 end
 
 -- Factorio raises this synchronized event when hosting a loaded map. Client
 -- joins use on_player_joined_game and never invalidate a running host session.
-script.on_event(defines.events.on_multiplayer_init,function()
+on_event(defines.events.on_multiplayer_init,function()
   session.init()
   session.reset(false)
 end)
@@ -99,11 +101,11 @@ local function model_enabled(options)
   return options and options.enabled and not options.reference and not game.simulation
 end
 
-script.on_event(defines.events.on_tick,function(event)
+on_event(defines.events.on_tick,function(event)
   local options=map_rules.get()
-  if not model_enabled(options) then return end
+  if not (options and options.enabled) then return end
   local before=storage.fed_link.status
-  session.tick(event.tick)
+  if model_enabled(options) then session.tick(event.tick) end
   if before~=storage.fed_link.status or event.tick%120==0 then sync_players() end
 end)
 
@@ -114,7 +116,7 @@ local function model_input(event,from_console)
   if before~=storage.fed_link.status then sync_players() end
 end
 
-script.on_event(defines.events.on_udp_packet_received,function(event)
+on_event(defines.events.on_udp_packet_received,function(event)
   model_input(event,false)
 end)
 commands.add_command("enemy-director-input",nil,function(command)
@@ -122,7 +124,7 @@ commands.add_command("enemy-director-input",nil,function(command)
   model_input({payload=command.parameter,tick=command.tick},true)
 end)
 
-script.on_event("fed-expand-target-families",priorities.request)
+on_event("fed-expand-target-families",priorities.request)
 commands.add_command("enemy-director-target-families",{"fed-target-family.command"},function(event)
   if event.player_index then priorities.request(event) end
 end)
@@ -132,19 +134,19 @@ local function sync_player(event)
   if player then panel.sync(player, mode(map_rules.get())) end
 end
 
-script.on_event({defines.events.on_player_created, defines.events.on_player_joined_game}, function(event)
+on_event({defines.events.on_player_created, defines.events.on_player_joined_game}, function(event)
   sync_player(event)
   player_notice.show(game.get_player(event.player_index))
 end)
-script.on_event({defines.events.on_player_promoted, defines.events.on_player_demoted}, sync_player)
+on_event({defines.events.on_player_promoted, defines.events.on_player_demoted}, sync_player)
 
-script.on_event(defines.events.on_gui_click, function(event) panel.click(event, mode(map_rules.get())) end)
-script.on_event(defines.events.on_gui_closed, function(event) panel.closed(event) end)
-script.on_event({defines.events.on_player_left_game,defines.events.on_player_changed_force,defines.events.on_player_removed},function(e)
+on_event(defines.events.on_gui_click, function(event) panel.click(event, mode(map_rules.get())) end)
+on_event(defines.events.on_gui_closed, function(event) panel.closed(event) end)
+on_event({defines.events.on_player_left_game,defines.events.on_player_changed_force,defines.events.on_player_removed},function(e)
   watch.leave(e.player_index)
   if e.name == defines.events.on_player_removed then player_notice.forget(e.player_index) end
 end)
-script.on_event({
+on_event({
   defines.events.on_gui_checked_state_changed, defines.events.on_gui_selection_state_changed
 }, function(event) panel.changed(event, mode(map_rules.get())) end)
 
@@ -154,7 +156,7 @@ local live_settings = {
   ["fed-experience"] = true, ["fed-reference-mode"] = true,
   ["fed-host-port"]=true,["fed-game-port"]=true
 }
-script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
+on_event(defines.events.on_runtime_mod_setting_changed, function(event)
   if not (live_settings[event.setting] or map_rules.economy_setting[event.setting]) or not storage.fed_director then return end
   if not map_rules.accept_change(event.setting,event.player_index) then return end
   if event.setting == "fed-difficulty" or event.setting == "fed-native-map-pacing" or event.setting == "fed-native-pathing" then
@@ -190,11 +192,11 @@ local function registration(event)
     engagements.on_spawned(event)
   end
 end
-script.on_event({defines.events.on_entity_spawned,defines.events.on_biter_base_built,defines.events.script_raised_built,
+on_event({defines.events.on_entity_spawned,defines.events.on_biter_base_built,defines.events.script_raised_built,
   defines.events.script_raised_revive},registration)
-script.on_event({defines.events.on_built_entity,defines.events.on_robot_built_entity,defines.events.on_entity_cloned},
+on_event({defines.events.on_built_entity,defines.events.on_robot_built_entity,defines.events.on_entity_cloned},
   function(e) watch.built(e.destination or e.entity) end)
-script.on_event(defines.events.on_build_base_arrived,function(e)
+on_event(defines.events.on_build_base_arrived,function(e)
   local o=map_rules.get()
   if o and o.enabled and not o.reference and o.recruitment=="free-units" and not game.simulation then colonies.on_build_arrived(e) end
 end)
@@ -212,7 +214,7 @@ local function unnoticed(unit,cause)
   local ai=unit.commandable
   return not (ai and ai.parent_group)
 end
-script.on_event(defines.events.on_entity_damaged, function(event)
+on_event(defines.events.on_entity_damaged, function(event)
   if event.final_damage_amount<=0 then return end
   local o=map_rules.get()
   if not o or not o.enabled or o.recruitment~="free-units" or game.simulation then return end
@@ -245,7 +247,7 @@ script.on_event(defines.events.on_entity_damaged, function(event)
   end
 end, damage_filters)
 
-script.on_event(defines.events.on_entity_died,function(event)
+on_event(defines.events.on_entity_died,function(event)
   missions.defense_died(storage.fed_combat,event)
   if event.entity.type=="unit-spawner" then
     bases.remove(storage.fed_combat,event.entity.unit_number)
@@ -262,15 +264,15 @@ end,{{filter="type",type="unit"},{filter="type",type="unit-spawner"},{filter="ty
   {filter="type",type="ammo-turret"},{filter="type",type="electric-turret"},{filter="type",type="fluid-turret"},
   {filter="type",type="wall"},{filter="type",type="gate"}})
 
-script.on_event(defines.events.on_ai_command_completed,function(event)
+on_event(defines.events.on_ai_command_completed,function(event)
   if waves.on_command_completed(event) then return end
   retry.on_completed(event)
   brood.command_completed(event)
 end)
-script.on_event(defines.events.on_unit_group_finished_gathering,waves.on_gathered)
-script.on_event(defines.events.on_object_destroyed,waves.on_destroyed)
-script.on_event(defines.events.on_unit_added_to_group,waves.unit_added)
-script.on_event(defines.events.on_unit_removed_from_group,waves.unit_removed)
+on_event(defines.events.on_unit_group_finished_gathering,waves.on_gathered)
+on_event(defines.events.on_object_destroyed,waves.on_destroyed)
+on_event(defines.events.on_unit_added_to_group,waves.unit_added)
+on_event(defines.events.on_unit_removed_from_group,waves.unit_removed)
 
 local function paid_party_size(job,roster)
   local count=0

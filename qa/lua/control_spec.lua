@@ -846,3 +846,19 @@ do
   for _,restore in ipairs(undo) do restore() end
 end
 print('PASS hits, births, group joins and ticks read no setting, and a hit nobody records ends at once')
+
+-- The panel goes on in the combat test without models: the contacts the watch dropped leave it.
+do
+  setup()
+  settings.global['fed-reference-mode'].value=true
+  handlers.on_runtime_mod_setting_changed{setting='fed-reference-mode',player_index=1}
+  if not player.gui.screen.enemy_director_panel then handlers.on_gui_click{player_index=1,element=buttons.enemy_director_open} end
+  storage.fed_director.credits=5
+  local before=#wire
+  step(game.tick+240)
+  local row=player.gui.screen.enemy_director_panel.fed_campaign_status.caption
+  assert(row[2]==storage.fed_director.credits and row[2]<12,'the panel stands still in the combat test: '..row[2])
+  assert(#wire==before,'the combat test asked the host')
+  settings.global['fed-reference-mode'].value=false
+end
+print('PASS the open panel keeps its numbers up to date in the combat test')

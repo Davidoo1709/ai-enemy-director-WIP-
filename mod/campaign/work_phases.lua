@@ -29,7 +29,8 @@
 --   route_cells     the cells of at most 2,304 each took to find
 --
 -- The profiler (spec 5.10.4) writes the script time of each slot to the log
--- while it is on. Its flag is in storage, so every peer, a joining one too,
+-- while it is on, and in a second line that of the event handlers since the slot
+-- before. Its flag is in storage, so every peer, a joining one too,
 -- measures the same slots; the times go to the log alone and nothing reads
 -- them.
 --
@@ -79,18 +80,44 @@ function work.status()
   return status
 end
 
+-- The time of the handlers since the last slot. An event raised by an order of the
+-- Director runs inside the slot or the handler that gave it, and its time is theirs.
+local handlers,measuring
+
 function work.profile(enabled)
   state().profiling=enabled and true or nil
+  handlers=nil
 end
 
--- Runs the slot of the event, with its script time in the log while the
+local function profiling() return storage.fed_work and storage.fed_work.profiling end
+
+local function measure(handler,event)
+  local profiler=helpers.create_profiler()
+  measuring=true
+  handler(event)
+  measuring=nil
+  profiler.stop()
+  return profiler
+end
+
+-- The event handler, with its script time added up while the profiler is on.
+function work.timed(handler)
+  return function(event)
+    if measuring or not profiling() then return handler(event) end
+    local time=measure(handler,event)
+    handlers=handlers or helpers.create_profiler(true)
+    handlers.add(time)
+  end
+end
+
+-- Runs the slot of the event, with the script times in the log while the
 -- profiler is on.
 function work.run(slot,event)
-  if not (storage.fed_work and storage.fed_work.profiling) then return slot(event) end
-  local profiler=helpers.create_profiler()
-  slot(event)
-  profiler.stop()
-  log{'','[enemy-director] work phase ',work.phase(event.tick),' tick ',event.tick,' ',profiler}
+  if not profiling() then return slot(event) end
+  local time=measure(slot,event)
+  log{'','[enemy-director] work phase ',work.phase(event.tick),' tick ',event.tick,' ',time}
+  log{'','[enemy-director] event handlers until tick ',event.tick,' ',handlers or helpers.create_profiler(true)}
+  handlers=nil
 end
 
 return work
