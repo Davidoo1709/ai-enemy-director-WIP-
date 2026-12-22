@@ -51,10 +51,7 @@ function wave_completion.proceed(wave,tick)
     if wave_dispatch.waits(wave,tick,rules) then return wave_dispatch.stay(wave,tick,rules,true) end
     return wave_dispatch.go(wave,tick,rules)
   end
-  if wave.phase=='home' then
-    if not wave.steps[wave.step+1] then return finish(wave,tick) end
-    wave.left=orders.left(wave,wave.step+1)
-  end
+  if wave.phase=='home' and not wave.steps[wave.step+1] then return finish(wave,tick) end
   if wave.steps[wave.step+1] then return wave_steps.next_step(wave,tick) end
   if wave.arrival then return wave_dispatch.arrive(wave,tick) end
   wave_steps.next_step(wave,tick)

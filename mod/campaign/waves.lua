@@ -50,8 +50,6 @@ local BUDGET,STALE,RESTAGES=waves.poll_budget,wave_steps.stale_ticks,wave_dispat
 local STAYING,COMING,MERGE_NEAR=wave_meeting.staying,wave_meeting.coming,wave_meeting.merge_near
 -- No completed order for 18,000 ticks makes a wave stale even while it fights.
 local STALE_CEILING=18000
--- A wave on its way home came nearer when it gained 16 tiles.
-local HOME_GAIN=16
 -- Re-plan (5.2.14 point 6) at most once per 120 ticks.
 local REPLAN_TICKS=order.replan_ticks
 
@@ -256,18 +254,19 @@ local function check(wave,tick)
   -- Inside one attack_area the group passes through moving between targets,
   -- so a seen fight refreshes this quiet clock. No completed order for
   -- 18,000 ticks makes a wave stale in any state. Only a completion resets
-  -- the count, so a wave stale twice in a row had none in between. A stale
-  -- walk home gets its leg again while it comes nearer; else it ends in place.
+  -- the count, so a wave stale twice in a row had none in between. A walk home or to a
+  -- staging point that brings the wave on is not stale: it gets its leg again. A walk
+  -- home that does not ends in place.
   local quiet=math.max(wave.completed,wave.stale_tick or wave.completed)
   local idle=(g.state==defines.group_state.finished and not g.command)
     or tick-math.max(quiet,wave.fought or quiet,wave.ordered or quiet)>=(wave.patience or STALE)
   if idle or tick-quiet>=STALE_CEILING then
-    if wave.phase~='home' then return wave_watch.stale(wave,tick,not idle) end
-    wave.stale,wave.stale_tick=wave.stale+1,tick
-    local left=orders.left(wave,wave.step)
-    if left>wave.left-HOME_GAIN then return wave_steps.home_blocked(wave,tick) end
-    wave.left=left
-    wave_steps.advance(wave,tick)
+    if wave_watch.gets_on(wave) then
+      wave.stale_tick=tick
+      return wave_steps.advance(wave,tick)
+    end
+    if wave.phase=='home' then return wave_steps.home_blocked(wave,tick) end
+    wave_watch.stale(wave,tick,not idle)
   end
 end
 
