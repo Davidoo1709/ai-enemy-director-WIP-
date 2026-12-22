@@ -1,11 +1,10 @@
 -- The tables by difficulty in the documents say what the rules do: docs/How-the-director-works.md
--- and docs/publication/Portal-FAQ.md against campaign.wave_budget, campaign.waves and
+-- and docs/publication/Portal-FAQ.md against campaign.wave_budget and
 -- campaign.wave_notes, at the default settings.
 package.path='mod/?.lua;'..package.path
 dofile('qa/lua/front_fixture.lua')()
 game.map_settings={unit_group={max_unit_group_size=200}}
 local budget=require('campaign.wave_budget')
-local waves=require('campaign.waves')
 local notes=require('campaign.wave_notes')
 local LEVELS={'easy','medium','hard','nightmare'}
 
@@ -35,7 +34,7 @@ local function check(table_of,name,want)
   end
 end
 
-local function size(rules,evolution) return waves.target_slots(rules,evolution) end
+local function size(rules,evolution) return budget.target_slots(rules,evolution) end
 local function yes(value) return value and 'yes' or 'no' end
 local function help(rules,key) return rules.help and rules.help[key] or '-' end
 

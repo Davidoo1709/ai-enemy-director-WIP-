@@ -16,7 +16,7 @@ In the base game, pollution raises attack groups, and each group walks at your f
 
 The size counts places, as the game's own groups do. On Factorio 2.1 a small or medium animal takes one place, a big one two and a behemoth three, so at evolution 1 a Nightmare wave has about 50 animals and a Medium one about 21. On Factorio 2.0 every animal takes one place, and the same waves have 112 and 48.
 
-An open hole in reach ends the wait at once. [Waves](../mod/campaign/waves.lua)
+An open hole in reach ends the wait at once. [Waiting at home](../mod/campaign/wave_home.lua) · [Waves](../mod/campaign/waves.lua)
 
 **2. It chooses a target.** An open hole nearby comes first. Next come outposts that lie apart, have no turret cover and can be reached without passing through turret fire. After that, the base looks at all areas it knows and takes the one with the weakest defense seen on the way and the fewest recent losses. A known gap makes an area more attractive. A building that was seen counts for ten minutes, a turret until a unit sees it gone. A base that has seen nothing sends its wave along the pollution. [Targets](../mod/campaign/wave_targets.lua)
 
@@ -38,7 +38,7 @@ An open hole in reach ends the wait at once. [Waves](../mod/campaign/waves.lua)
 
 Two limits. A wave whose base knows nothing of a line still attacks it head-on, and the next wave then knows it. The search reads turrets, not walls: a wall without turrets can still stand on the way. The pathfinder then leads the units round it or through it, whichever costs less (see [Rocks and walls](#rocks-and-walls)).
 
-**4. It does not turn back.** A wave fights until it is dead or nothing is left around it that it can attack. If your repairs outrun its damage, it gives that target up and takes the next one.
+**4. It does not turn back.** A wave fights until it is dead or nothing is left around it that it can attack. If your repairs outrun its damage, it gives that target up and takes the next one. [Steps of a wave](../mod/campaign/wave_steps.lua)
 
 ## When the line breaks
 
@@ -72,17 +72,17 @@ With **Use past experience** on, a base also looks for new sites where power lin
 
 **A stock of scouts.** The pale scout biter sees 40 tiles, is fast, does no damage and never joins an attack. Scouts hatch, two at a time, at the nest that your pollution reaches most, and that nest keeps a small stock of its own. Where no nest smells any pollution, scouts hatch at the nest they roam from (see below). [Scout stock](../mod/campaign/brood.lua)
 
-**Along the pollution.** On Medium and above, scouts walk in legs of 32 tiles towards more pollution, for up to 12 legs or about 380 tiles. Easy has short trips only. [Trail scouting](../mod/field/trail.lua)
+**Along the pollution.** On Medium and above, scouts walk in legs of 32 tiles towards more pollution, for up to 12 legs or about 380 tiles. Easy has short trips only. [Trail scouting](../mod/field/trail_legs.lua)
 
-**Along your walls.** A scout plans every leg at least 8 tiles outside the reach of each turret it has seen. When no way forward is safe, it has found a defended line. It follows the line and looks for a weak point: a stretch of at least 24 tiles that no seen turret's reach comes within 8 tiles of, or a building that no seen turret covers. Between two gun turrets that means more than about 76 tiles; between two laser turrets, about 88. A scout that sees 64 turrets or more at once cannot tell where the line ends and turns home.
+**Along your walls.** A scout plans every leg at least 8 tiles outside the reach of each turret it has seen. When no way forward is safe, it has found a defended line. It follows the line and looks for a weak point: a stretch of at least 24 tiles that no seen turret's reach comes within 8 tiles of, or a building that no seen turret covers. Between two gun turrets that means more than about 76 tiles; between two laser turrets, about 88. A scout that sees 64 turrets or more at once cannot tell where the line ends and turns home. [Along a line](../mod/field/perimeter.lua)
 
-**To the end of the line.** Where a line ends, the scout goes round it, sees the open ground behind it and files the end in its base's notes. When a tree, a rock, a cliff or a building stands where it wants to walk, it passes up to 4 tiles beside it. A far end can take several trips: a trip that ran out of time or was stopped by woods or cliffs notes where it was, and the next one goes on from there. The scouts of our tests found the ends of lines up to about 200 tiles from a nest in up to five trips. Not found: a line that a lake cuts, and a line more than about 200 tiles from every nest. A filed end expires after ten minutes, like a gap.
+**To the end of the line.** Where a line ends, the scout goes round it, sees the open ground behind it and files the end in its base's notes. When a tree, a rock, a cliff or a building stands where it wants to walk, it passes up to 4 tiles beside it. A far end can take several trips: a trip that ran out of time or was stopped by woods or cliffs notes where it was, and the next one goes on from there. The scouts of our tests found the ends of lines up to about 200 tiles from a nest in up to five trips. Not found: a line that a lake cuts, and a line more than about 200 tiles from every nest. A filed end expires after ten minutes, like a gap. [Gaps and ends](../mod/field/line_notes.lua)
 
 **Where there is no pollution.** When no nest of the map smells any pollution, one scout at a time walks straight out from a nest, in each of eight directions in turn. Where a scout reads pollution on the way, it becomes a normal trail scout from there. It starts after 60 minutes of the map on Medium, 30 on Hard and 15 on Nightmare, and walks out 192, 288 and 384 tiles. Easy does not do it. On Hard and Nightmare, a base that learns of a factory this way attacks it. Medium only scouts. The map setting **Exploring beyond your pollution** is a ceiling above this: **Scouts and attacks** (default), **Scouts** or **Off**.
 
 **Home again.** The scout turns home when its time runs short, when it is hit or when it has seen an unguarded building worth an attack. A single cheap building does not send it home early. It reports at the nearest living nest of its base, also which buildings and turrets it no longer found. [Scout reports](../mod/field/intelligence.lua)
 
-**Lost scouts.** A base that loses a scout avoids the direction it was sent in for five minutes. After two losses in similar directions, the next scout can come with up to four escorts.
+**Lost scouts.** A base that loses a scout avoids the direction it was sent in for five minutes. After two losses in similar directions, the next scout can come with up to four escorts. [Lost routes](../mod/field/lost_routes.lua)
 
 <details>
 <summary>Trail scouting in detail</summary>
