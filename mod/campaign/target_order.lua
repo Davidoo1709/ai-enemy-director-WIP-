@@ -56,21 +56,8 @@
 --   fires while the walk is inside its own reach, and on, while it covers the
 --   corridor, until it dies in focus order (a turret outside the set until the
 --   set is dead).
--- * Priors. A turret that carries its own ammunition (the laser's beam,
---   the flamethrower's stream, the Tesla's chain) takes its prior from the
---   fed-turret-priors mod-data, which the data stage builds from data.raw
---   (turret_priors). It is known unless the table marks it uncertain (its
---   walk missed part of the damage). Every prior counts the strongest damage
---   bonus a force hostile to the enemy holds for that turret and its ammo
---   category (LuaForce turret attack and ammo damage modifiers). Quality is
---   ignored: the prior is the normal quality's. Any other prior is known
---   only when it comes from instant, projectile or artillery damage of the
---   turret's own ammunition, or of the first magazine of an ammo turret:
---   the runtime does not expose a beam, stream or chain reliably, and the
---   first ammunition of a fluid or electric turret's category is a handheld
---   weapon's; nor is one known whose damage lies deeper than the walk
---   reads. A turret firing on the wave with an unknown prior and no observed
---   rate makes the estimate prior_known=false with a win chance of 0: an
+-- * Priors (campaign/turret_fire): a turret firing on the wave with an unknown prior and no
+--   observed rate makes the estimate prior_known=false with a win chance of 0: an
 --   unknown never raises it.
 -- * A sighting whose prototype a removed mod took away stands for nothing:
 --   it dies at once and deals no damage.
@@ -137,6 +124,7 @@ local traps=require('field.traps')
 local breach=require('field.breach')
 local intel=require('field.intelligence')
 local weapons=require('compat.weapons')
+local fire=require('campaign.turret_fire')
 local units=require('campaign.brood_units')
 local roster=require('campaign.wave_roster')
 local staging=require('campaign.wave_staging')
@@ -151,10 +139,6 @@ local FURTHER,CROWD=order.further_places,order.further_turrets
 local BANDS={high=1,medium=2,low=3}
 local INF=math.huge
 local KINDS={direct=1,left=2,right=3,around=4,weak=5}
--- The prototype types whose final attack result the runtime reads.
-local FINAL={projectile=true,['artillery-projectile']=true}
--- The deliveries whose damage the runtime exposes reliably.
-local EXPOSED={instant=true,projectile=true,artillery=true}
 
 local function dist2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function point(p) return {x=p.x,y=p.y} end
@@ -296,103 +280,6 @@ function order.suppression_set(turrets,corridor,counted)
   return set
 end
 
--- The damage of the TriggerItem arrays into list as {amount, type}:
--- direct effects, nested results, and the attack results of the
--- projectiles, beams and streams they deliver as far as the runtime exposes
--- them (a final attack result only on projectiles), at most 4 levels deep,
--- each carrier once, into walk.hits. A delivery whose damage the runtime
--- does not expose reliably, or an action deeper than that, marks the walk
--- uncertain.
-local function damages(actions,walk,depth)
-  if not actions then return end
-  if depth>4 then
-    walk.uncertain=true
-    return
-  end
-  for _,action in ipairs(actions) do
-    for _,delivery in ipairs(action.action_delivery or {}) do
-      if not EXPOSED[delivery.type] then walk.uncertain=true end
-      for _,effect in ipairs(delivery.target_effects or {}) do
-        if effect.type=='damage' and effect.damage then
-          walk.hits[#walk.hits+1]={amount=effect.damage.amount,type=effect.damage.type}
-        elseif effect.type=='nested-result' then damages(effect.action,walk,depth+1) end
-      end
-      local name=delivery.projectile or delivery.beam or delivery.stream
-      local carrier=name and not walk.visited[name] and prototypes.entity[name]
-      if carrier then
-        walk.visited[name]=true
-        damages(carrier.attack_result,walk,depth+1)
-        if FINAL[carrier.type] then damages(carrier.final_attack_result,walk,depth+1) end
-      end
-    end
-  end
-end
-
--- A prototype's attack: {hits={{amount, type}}, cooldown, category,
--- uncertain} with its own ammunition, else the first of its category by
--- name, times its damage modifier; nil without attack parameters. Prototypes
--- never change while a map runs, so each is read once.
-local attacks={}
-local function attack_of(name,proto)
-  local known=attacks[name]
-  if known~=nil then return known or nil end
-  local a=proto.attack_parameters
-  local result=false
-  if a then
-    local walk={hits={},visited={},uncertain=false}
-    damages(a.ammo_type and a.ammo_type.action,walk,0)
-    local own=#walk.hits>0
-    local category=a.ammo_categories and a.ammo_categories[1]
-    local first=not own and category and weapons.ammo(category)[1]
-    if first then
-      local typ=prototypes.item[first.name].get_ammo_type('turret')
-      damages(typ and typ.action,walk,0)
-    end
-    for _,hit in ipairs(walk.hits) do hit.amount=hit.amount*(a.damage_modifier or 1) end
-    result={hits=walk.hits,cooldown=a.cooldown,category=category,
-      uncertain=#walk.hits==0 or walk.uncertain or not (own or proto.type=='ammo-turret')}
-  end
-  attacks[name]=result
-  return result or nil
-end
-
--- The data-stage priors of turrets that carry their own ammunition, by
--- name; prototypes never change while a map runs, so the table is read once.
-local table_priors
-local function prior_row(name)
-  if table_priors==nil then
-    local entry=prototypes.mod_data['fed-turret-priors']
-    table_priors=entry and entry.data.turrets or false
-  end
-  return table_priors and table_priors[name]
-end
-
--- The strongest damage bonus a force hostile to the enemy holds for the
--- turret and the ammo category: (1 + ammo damage modifier) x (1 + turret
--- attack modifier); 1 without such a force.
-local function bonus(name,category)
-  local enemy,neutral=game.forces.enemy,game.forces.neutral
-  local best
-  for _,force in pairs(game.forces) do
-    if force~=enemy and force~=neutral and not enemy.get_friend(force) and not enemy.get_cease_fire(force) then
-      local f=(1+(category and force.get_ammo_damage_modifier(category) or 0))*(1+force.get_turret_attack_modifier(name))
-      if not best or f>best then best=f end
-    end
-  end
-  return best or 1
-end
-
--- A seen turret's attack, its data-stage prior or else its prototype's,
--- times the hostile bonus; nil without attack parameters.
-local function turret_attack(name,proto)
-  local row=prior_row(name) or attack_of(name,proto)
-  if not row then return end
-  local factor=bonus(name,row.category)
-  local hits={}
-  for i,hit in ipairs(row.hits) do hits[i]={amount=hit.amount*factor,type=hit.type} end
-  return {hits=hits,cooldown=row.cooldown,prior_known=not row.uncertain}
-end
-
 -- A member's attack: a spitter's damage modifier as acid, else its
 -- prototype's.
 local function member_attack(unit)
@@ -400,7 +287,7 @@ local function member_attack(unit)
     local a=unit.prototype.attack_parameters
     return {hits={{amount=a.damage_modifier,type='acid'}},cooldown=a.cooldown}
   end
-  return attack_of(unit.name,unit.prototype)
+  return fire.attack(unit.name,unit.prototype)
 end
 
 -- The damage the hits deal after the resistances, at least 0 per hit.
@@ -413,32 +300,9 @@ local function resisted(hits,resistances)
   return total
 end
 
-local function raw(hits)
-  local total=0
-  for _,hit in ipairs(hits) do total=total+hit.amount end
-  return total
-end
-
--- The row with the rate the book or notes hold for the class in the field, or nil: none, or
--- one that expired (ruling T37-5).
-local function observed(held,field,class,tick)
-  local row=held[field] and held[field][class]
-  return row and tick-row.tick<=bases.memory_ticks and row or nil
-end
-
 local function repair_rate(held,class,tick)
-  local row=observed(held,'repair',class,tick)
+  local row=fire.observed(held,'repair',class,tick)
   return row and row.rate or 0
-end
-
--- The hits of a volley at the mean damage of a hit as observed, in the shares of the types
--- they have.
-local function scaled(hits,mean)
-  local total=raw(hits)
-  if total==0 then return hits end
-  local list={}
-  for i,hit in ipairs(hits) do list[i]={amount=hit.amount*mean*#hits/total,type=hit.type} end
-  return list
 end
 
 -- What one piece of work reads of the wave once, and no longer than that: the seen
@@ -496,8 +360,7 @@ local function protection_of(view,way,objective)
 end
 
 -- The seen turret's kind: the damage per second the members deal to it after its
--- resistances, the repair observed, and its hits with their damage per second, observed
--- or prior. Empty for a name no loaded mod defines.
+-- resistances, the repair observed, and what it fires (turret_fire.of). Empty for a name no loaded mod defines.
 local function gun_of(view,t)
   local gun=view.guns[t.name]
   if gun then return gun end
@@ -512,12 +375,7 @@ local function gun_of(view,t)
   end
   local class=weapons.profile(proto,t.name,t.type).class
   gun.repair=math.max(repair_rate(view.book,class,view.tick),repair_rate(view.own,class,view.tick))
-  local a,fire=turret_attack(t.name,proto),observed(view.book,'fire',class,view.tick)
-  gun.hits=a and a.hits or {}
-  if fire and fire.hit then gun.hits=scaled(gun.hits,fire.hit) end
-  gun.raw=raw(gun.hits)
-  gun.known=fire~=nil or a~=nil and a.prior_known
-  gun.per_second=fire and fire.rate or (a and a.cooldown>0 and gun.raw*60/a.cooldown or 0)
+  gun.shot=fire.of(view.book,t.name,proto,class,view.tick)
   return gun
 end
 
@@ -525,7 +383,7 @@ end
 local function taken(gun,kind)
   local share=gun.taken[kind.name]
   if not share then
-    share=gun.raw>0 and resisted(gun.hits,kind.resistances)/gun.raw or 1
+    share=gun.shot.raw>0 and resisted(gun.shot.hits,kind.resistances)/gun.shot.raw or 1
     gun.taken[kind.name]=share
   end
   return share
@@ -696,10 +554,10 @@ function order.estimate(s,wave,corridor,set,tick,unfocused,view)
   for _,t in ipairs(way.seen) do
     local gun=gun_of(view,t)
     if gun.proto then
-      local fire=walk(exposure.within(t,corridor.path))+(dies[t.id] or (way.covered[t.id]>0 and killing or 0))
-      if fire>0 and not gun.known then prior_known=false end
-      if gun.per_second>0 and fire>0 then
-        local amount=gun.per_second*fire/60
+      local ticks=walk(exposure.within(t,corridor.path))+(dies[t.id] or (way.covered[t.id]>0 and killing or 0))
+      if ticks>0 and not gun.shot.known then prior_known=false end
+      if gun.shot.per_second>0 and ticks>0 then
+        local amount=gun.shot.per_second*ticks/60
         incoming[#incoming+1]={amount=amount,gun=gun}
         taken_all=taken_all+amount
       end
