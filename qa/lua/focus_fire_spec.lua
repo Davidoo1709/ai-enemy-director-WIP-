@@ -2485,7 +2485,7 @@ do
 end
 print('PASS a wave stages anew when a line its base knows goes on across its walk')
 
--- The strike at the goal keeps out of the fire beside it: its radius ends at the nearest
+-- The strike of a wave that avoided the line keeps out of the fire beside its goal: its radius ends at the nearest
 -- seen reach, but never holds less than the building and the member that comes nearest to
 -- it. A goal under fire itself is fought for with all 16 tiles, and so is one far from any.
 -- What it left standing is razed within the same radius.
@@ -2499,6 +2499,7 @@ do
     local g=vanilla(5,0,#ranges)
     for i,u in ipairs(g.members) do u.prototype.attack_parameters.range=ranges[i] end
     local wave=gathered(g,0)
+    wave.corridor={kind='weak'}
     return orders.strike_at(wave,{x=200,y=0}).radius,wave,goal
   end
   for _,case in ipairs{{{},{1},16},{{turret(1,'gun-turret',200,50)},{1},16},{{turret(1,'gun-turret',200,27)},{1},9},
@@ -2508,8 +2509,22 @@ do
     local radius=strike(case[1],case[2])
     assert(radius==case[3],'a strike of '..radius..' tiles, not '..case[3])
   end
-  -- Every strike of a plan, and what it leaves.
+  -- A wave that attacks head-on or from a flank strikes with all 16 tiles; so does not one
+  -- that came through a hole or round an end, or was called to a breach.
   local _,wave=strike({turret(1,'gun-turret',200,27)},{1,1,1})
+  local function radius(kind,field,value)
+    wave.corridor,wave.inside,wave.breach=kind and {kind=kind},nil,nil
+    if field=='avoided' then wave.corridor.avoided=value elseif field then wave[field]=value end
+    return orders.strike_at(wave,{x=200,y=0}).radius
+  end
+  for _,kind in ipairs{'direct','left','right','peripheral'} do
+    assert(radius(kind)==16,kind..': the wave holds back from the fire beside its goal')
+    assert(radius(kind,'inside',{})==9 and radius(kind,'breach',{})==9 and radius(kind,'avoided',true)==9,
+      kind..': a wave that came past the line strikes into it')
+  end
+  assert(radius()==16 and radius('around')==9 and radius('weak')==9)
+  -- Every strike of a plan, and what it leaves.
+  wave.corridor={kind='around'}
   for _,option in ipairs(order.options(s,wave,0)) do
     if option.kind~='merge' then
       local steps=orders.plan_steps(wave,option)
@@ -2525,7 +2540,27 @@ do
   contacts.look=look
   assert(looked[50] and looked[51] and not looked[52],'the wave razes what lies outside its strike')
 end
-print('PASS a strike at the goal keeps out of the reach beside it')
+-- It stays one that came past the line when it goes on to its next target.
+do
+  reset()
+  f.awaited()
+  local first,second=card(50,200,0,3),card(51,200,40,2)
+  book({first,second},{turret(1,'gun-turret',232,40)})
+  for kind,expected in pairs{around=true,direct=false} do
+    local g=vanilla(5,0,5)
+    local wave=gathered(g,0)
+    move(g,{x=200,y=0})
+    wave.phase,wave.sent,wave.inside='dispatched',true,nil
+    wave.corridor={kind=kind,path={{x=0,y=0},{x=100,y=0},{x=200,y=0}},set={}}
+    orders.give_up(wave,{raze=true,target_id=50})
+    local option=orders.further(s,wave,900)
+    assert(option and option.target.card==second,'the case needs a next target')
+    local steps=orders.take(wave,option)
+    assert(wave.corridor.kind=='peripheral' and (wave.corridor.avoided==true)==expected,kind..': the wave forgot how it came')
+    assert(steps[#steps].radius==(expected and 14 or 16),kind..': the next strike has '..steps[#steps].radius..' tiles')
+  end
+end
+print('PASS a strike keeps out of the reach beside it for a wave that avoided the fire')
 
 -- A fight at nothing but walls goes stale like a walk: after 3,600 ticks the next order
 -- follows, and the second time in a row the wave goes home. A group that digs its way in

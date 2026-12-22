@@ -113,7 +113,8 @@
 -- objective=, from=, set=, estimate=, cost=the time under fire}; limit is how long a way round may be
 -- (wave_staging); weak_point and section
 -- only through a weak point, objective (the card) only for a peripheral
--- strike, whose path runs straight from where the wave stands.
+-- strike, whose path runs straight from where the wave stands. avoided marks the way of a
+-- wave that went on from a target it reached past a line (order.avoided).
 local bases=require('field.bases')
 local ordered=require('field.ordered')
 local trail=require('field.trail')
@@ -168,12 +169,20 @@ function order.through_radius(p,seen)
   return math.max(1,math.floor(radius))
 end
 
--- The radius of the wave's strike at its goal: 16 tiles, less where that area would reach
--- into a seen turret's reach, for a wave that came in through a gap or round an end must not
--- be drawn into the fire it avoided. It still holds the building at the goal (its card) and
--- the range of the member that comes nearest to it. A goal that lies in a reach itself is
--- fought for as a whole.
+-- Whether the wave came to where it fights past the fire of a line: through a hole, or round
+-- an end of it, also when it has gone on to another target since (corridor.avoided).
+function order.avoided(wave)
+  local c=wave.corridor
+  return wave.inside~=nil or wave.breach~=nil or c~=nil and (c.kind=='weak' or c.kind=='around' or c.avoided==true)
+end
+
+-- The radius of the wave's strike at its goal: 16 tiles, and for a wave that avoided the fire
+-- of a line less where that area would reach into a seen turret's reach: it must not be drawn
+-- into it after all. One that attacks a line head-on fights what stands there. A smaller
+-- strike still holds the building at the goal (its card) and the range of the member that
+-- comes nearest to it. A goal that lies in a reach itself is fought for as a whole.
 function order.strike_radius(s,wave,goal,card)
+  if not order.avoided(wave) then return ATTACK_RADIUS end
   local seen=order.seen(s,wave)
   if trail.in_reach(seen,goal) then return ATTACK_RADIUS end
   local nearest

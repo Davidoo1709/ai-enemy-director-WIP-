@@ -221,7 +221,7 @@ function orders.strike(wave,attack,way)
 end
 
 -- The wave's strike at the goal: attack_area (by_enemy, radius 16 as in R81, less beside a
--- seen reach: target_order.strike_radius). The card is what stands there, by default the
+-- seen reach for a wave that avoided the line: target_order.strike_radius). The card is what stands there, by default the
 -- wave's own when that is its place.
 function orders.strike_at(wave,goal,card)
   local own=wave.target and wave.target.card
@@ -456,7 +456,7 @@ function orders.further(s,wave,tick)
   local option=order.further(s,wave,in_raze_order(rows),tick)
   if not option then return end
   if option.held then take_back(wave,rows) end
-  option.kind='peripheral'
+  option.kind,option.corridor.avoided='peripheral',order.avoided(wave) or nil
   if option.corridor.estimate.band=='low' then option.steps={planned(wave,option.target.goal,option.target.card)}
   else option.steps=orders.plan_steps(wave,option) end
   set_aside(wave,{id=option.target.card.id})
