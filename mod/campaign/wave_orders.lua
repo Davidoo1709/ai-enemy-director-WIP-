@@ -12,7 +12,7 @@
 -- plan from its compound dispatch or its focus fire on, which a re-plan
 -- replaces. strike marks the attack_area that goes at targets, not at a place on
 -- the way, and raze the attack on a building it left standing (orders.left_standing).
--- dig marks the attack on a wall of the way in (wave_dig).
+-- dig marks the attack on a building of the way in (wave_dig), and serves is the step it is made for.
 --
 -- A walk is cut into legs the wave walks in at most 3,000 ticks at its group pace, so
 -- each completes well inside the 3,600 ticks after which a wave counts as stale. An
@@ -358,6 +358,9 @@ function orders.give_up(wave,step,held)
   end
 end
 
+-- Whether the wave has set the card aside, for whatever reason.
+function orders.passed_over(wave,card) return (aside(wave,card)) end
+
 -- What the wave gave up without headway among the rows {card=, held=} is a target again.
 local function take_back(wave,rows)
   for i=#wave.aside,1,-1 do
@@ -413,6 +416,9 @@ function orders.goal(step)
   local last=last_of(step)
   return last.position or last.destination
 end
+
+-- True for an order that ends in an attack on an area.
+function orders.by_area(step) return last_of(step).type=='attack_area' end
 
 -- The attacks on the sightings of the rows {card=} that a member sees standing, in their order. The
 -- members turn on a turret or a player that comes into their reach (by_enemy) as in a strike, and
@@ -479,12 +485,19 @@ end
 -- The attack on the one turret, none where no member sees it stand.
 function orders.against(wave,turret) return attacks_on(wave,{{card=turret}}) end
 
--- The attacks on the walls of the way in (field/dig), in their order.
-function orders.through(walls)
+-- The attack on the area around the place the step leads to: that of a wave that finds no way in.
+function orders.around(step)
+  local goal=orders.goal(step)
+  return {type='attack_area',destination={x=goal.x,y=goal.y},radius=ATTACK_RADIUS,distraction='by_enemy',strike=true,plan=step.plan}
+end
+
+-- The attacks on the buildings of the way in (field/dig), in their order. They serve the step that
+-- comes after them.
+function orders.through(way,serves)
   local steps={}
-  for i,e in ipairs(walls) do
+  for i,e in ipairs(way) do
     steps[i]={type='attack',target_id=e.unit_number,name=e.name,position={x=e.position.x,y=e.position.y},
-      surface=e.surface.name,distraction='none',dig=true}
+      surface=e.surface.name,distraction='none',dig=true,serves=serves}
   end
   return steps
 end

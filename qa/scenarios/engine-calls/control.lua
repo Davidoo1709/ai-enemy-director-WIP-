@@ -26,6 +26,7 @@
 --   corner_blind  the same with more spitters, of a base that knows no turret
 --   corner_stage  the same with biters alone, that meet the line before they are sent
 --   corner_march  the same with a wave on a trail march
+--   corner_panels, corner_solid  corner_stage with solar panels in the line, and as the line
 --   trap    a gap with hidden guns that kills two waves, and the waves after them
 --   far     a trap near the nest and the target far behind it
 --   hole    a wall a wave opens, the next wave, and the one after it is closed
@@ -1717,6 +1718,31 @@ function corner.update(q,tick)
   expect(q,m.idle<=IDLE_MOST,'units stood about under fire for '..m.idle..' seconds')
   finish(q)
 end
+
+-- corner_panels, corner_solid -------------------------------------------------
+
+-- The corner of corner_stage with solar panels in the line: in place of the outer wall, or of both.
+-- On the state before this scene every such wave stood at the line for 1,400 to 3,900 seconds in all and
+-- destroyed nothing, on 0.34 it stood for 500 to 3,200.
+local CORNER_OUTER={{{30,10},{31,37}},{{3,10},{30,11}}}
+local CORNER_INNER={{{28,12},{29,49}},{{1,12},{29,13}}}
+
+local function of_panels(areas,x,y,down,along)
+  local row=setmetatable({},{__index=variants.corner_stage})
+  function row.setup(q)
+    corner.setup(q)
+    for _,list in ipairs(areas) do
+      for _,a in ipairs(list) do
+        for _,wall in ipairs(q.s.find_entities_filtered{type='wall',area={at(q.o,a[1][1],a[1][2]),at(q.o,a[2][1],a[2][2])}}) do wall.destroy() end
+      end
+    end
+    for py=13.5,down,3 do build(q.s,'solar-panel',at(q.o,x,py)) end
+    for px=along,x,3 do build(q.s,'solar-panel',at(q.o,px,y)) end
+  end
+  return row
+end
+variants.corner_panels=of_panels({CORNER_OUTER},30.5,10.5,49.5,-0.5)
+variants.corner_solid=of_panels({CORNER_OUTER,CORNER_INNER},29.5,10.5,46.5,2.5)
 
 -- trap ----------------------------------------------------------------------
 

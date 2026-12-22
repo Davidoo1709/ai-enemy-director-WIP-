@@ -114,7 +114,9 @@ function waves.on_command_completed(event)
   local current=wave.group.command
   if current and current.type==wave.issued then return false end
   -- The stop in which it waited for its turn to look around completes nothing.
-  if not wave.turn then wave.stale=0 end
+  -- Neither does a wall on the way in: what the wave goes in for does.
+  local step=wave.steps[wave.step]
+  if not (wave.turn or step and step.dig) then wave.stale=0 end
   wave.completed=event.tick
   if current then
     if wave.waiting then wave_completion.recover(wave,event.tick) else wave_steps.advance(wave,event.tick) end
@@ -321,6 +323,9 @@ function waves.poll(tick,rules)
         if STAYING[wave.phase] then wave.track.from=nil end
       end
       wave_dig.watch(wave,tick)
+    end
+    -- A wave that ended there has no group any more.
+    if wave and wave.group.valid then
       local fighting=roster.fights(wave.group)
       if fighting then wave.fought=tick end
       local why=fighting and wave_watch.stuck(wave,tick)
