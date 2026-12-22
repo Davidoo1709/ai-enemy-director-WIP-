@@ -1625,6 +1625,9 @@ do
   gathered(vanilla(0,605,5),0)
   gathered(vanilla(5,0,5),0)
   storage.fed_director.credits=7
+  assert(row().waits==row_of(other).waits)
+  cycle.on_dispatch(s,{id=1,base=other.id,slots=5},30,rules())
+  assert(chosen==0,'of two bases that wait since the same tick the one with the higher id bought')
   minute(60)
   assert(row().clutch and row_of(other).owed,'two bases that wait since the same tick hold each other up')
   -- One that finds no room any more is out of the line.

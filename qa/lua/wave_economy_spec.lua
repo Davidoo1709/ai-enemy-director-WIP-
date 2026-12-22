@@ -1,6 +1,7 @@
 package.path='mod/?.lua;'..package.path
 table_size=function(t) local size=0 for _ in pairs(t) do size=size+1 end return size end
 local budget=require('campaign.wave_budget')
+local live=dofile('qa/lua/live_object.lua')
 local rules=budget.rules{difficulty='nightmare',economy={start_credits=12,credit_cap=180,income=2,
   pollution_income=12,loss_income=8,active_limit=180,recruit_max=60,max_fronts=3}}
 local poor=budget.rules{difficulty='hard',economy={start_credits=2,credit_cap=20,income=3,
@@ -21,6 +22,18 @@ do
   budget.pressure(s,65,pacing,3)
   assert(s.peak_tick==65,"a destroyed facility must count even immediately after a scratch")
 end
+
+-- Impacts add up to one attack while no more than 600 ticks lie between them.
+do
+  local pacing={dynamic_pauses=true,recovery_ticks=1800}
+  local function paused(gap)
+    local s=budget.new(0,rules)
+    for i=1,3 do budget.pressure(s,1000+i*gap,pacing,1) end
+    return s.peak_tick~=nil
+  end
+  assert(paused(600) and not paused(601),'hits of different attacks started the pause, or those of one did not')
+end
+print('PASS only the hits of one attack start the pause')
 
 -- The settings are the base values and the difficulty scales them, as the table of the
 -- economy says: income, pollution income and bank, what the brood may hold (never above the
@@ -162,8 +175,8 @@ local function small_network(overlap)
     if (i==1 or i==9) and not local_guards[x] then
       local_guards[x]={}
       for j=1,7 do
-        local_guards[x][j]={valid=true,active=true,name='small-biter',unit_number=100*i+j,
-          force=enemy,surface=map,position={x=x,y=1},ai_settings={join_attacks=true},commandable={}}
+        local_guards[x][j]=live('LuaEntity',{valid=true,active=true,name='small-biter',unit_number=100*i+j,
+          force=enemy,surface=map,position={x=x,y=1},ai_settings={join_attacks=true},commandable={}})
       end
     end
   end
@@ -293,6 +306,40 @@ do
   assert(budget.cap(cleared,rules)==12 and cleared.credits==12,'a cleared colony keeps its bank')
 end
 print('PASS a colony without its nests grows poor')
+
+-- What nests report comes in by steps: a plume over them raises the income by a quarter of the
+-- full smoke in each period, and a lost nest pays a quarter of the loss income, once.
+do
+  local function incomes(before,sites,periods)
+    local bank=budget.new(0,rules)
+    before(bank)
+    local list={}
+    for period=1,periods do
+      advance(bank,rules,period*1800,sites)
+      list[period]=bank.last_income
+    end
+    return table.concat(list,' ')
+  end
+  local quiet={name='nauvis',find_entities_filtered=function() return {} end,get_pollution=function() return 100 end,
+    is_chunk_generated=surface.is_chunk_generated,get_tile=surface.get_tile}
+  local function nest(id,x)
+    return {id=id,nest={valid=true,active=true,name='biter-spawner',unit_number=id,force=enemy,surface=quiet,position={x=x,y=0}}}
+  end
+  local smoke=incomes(function() end,{nests={nest(1,0)},index={[1]=1}},5)
+  assert(smoke=='17 26 35 44 44','the income in smoke: '..smoke)
+  quiet.get_pollution=function() return 0 end
+  local pair={nests={nest(1,0),nest(2,30)},index={[1]=1,[2]=2}}
+  local lost=incomes(function(bank) assert(budget.nest_lost(bank,pair,pair.nests[1].nest,100,rules)) end,{nests={},index={}},2)
+  assert(lost=='10 8','the income after a lost nest: '..lost)
+  -- A nest without a neighbour was seen dying only if it was attacked within the last 360 ticks.
+  local function seen(age)
+    local lone={nests={nest(1,0)},index={[1]=1}}
+    lone.alarm={nest=lone.nests[1].nest,tick=1000-age}
+    return budget.nest_lost(budget.new(0,rules),lone,lone.nests[1].nest,1000,rules)
+  end
+  assert(seen(360) and not seen(361),'an old alarm proves the loss of a nest, or a fresh one does not')
+end
+print('PASS smoke and lost nests raise the income by steps')
 
 local legacy=budget.new(0)
 legacy.booked[7]=true;legacy.credits=4;legacy.spent=5
