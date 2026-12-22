@@ -156,8 +156,8 @@ local function victim(s,tick)
   end
 end
 
--- The entry of a nest that left its base, the last one first, or nil. The nest the
--- registry forgot last may lie at the bottom of the list: it is in the index no more.
+-- The entry of a cleared nest, the last one first, or nil. Every nest in the list has
+-- its entry still and no base.
 local function cleared(s)
   local slot=s.index[table.remove(s.cleared or {})]
   return slot and s.nests[slot]
@@ -180,7 +180,10 @@ function registry.remember(s,nest,tick)
       s.refused_until=tick+REFUSAL_TICKS
       return
     end
+    -- The nest gives its entry away now and may live and come back: it does not wait in
+    -- the list, which was empty.
     bases.remove(s,old.id)
+    s.cleared=nil
   end
   if old then
     slot=s.index[old.id]

@@ -779,8 +779,12 @@ local function searchable(card,tick)
   return tick>(card.delivered or card.seen)+search_ticks
 end
 
-local function visited(report,id)
-  for _,nest in ipairs(report.trail) do if nest==id then return true end end
+-- A nest of the base has seen the report before.
+local function visited(s,report,base_id)
+  for _,id in ipairs(report.trail) do
+    local entry=s.nests[s.index[id] or 0]
+    if entry and entry.base==base_id then return true end
+  end
   return false
 end
 
@@ -841,7 +845,7 @@ local function relay(s,base,book,tick,rules)
       if not copy or copy.seen<report.seen then
         local to=link.to
         local pursuit="relay:"..link.base..":"..report.id..":"..report.seen
-        if live(to) and not visited(report,to.unit_number) and not pursued(s,base,pursuit) then
+        if live(to) and not visited(s,report,link.base) and not pursued(s,base,pursuit) then
           local v=spec(link.from,"relay",to.position,to.unit_number..":"..report.id..":"..report.seen)
           v.receiver,v.payload,v.pursuit,v.guns=to,report,pursuit,guards(book,report)
           local gap=report.weak_point and line_notes.find_weak_point(book.weak_points or {},report.weak_point)
@@ -1095,10 +1099,11 @@ local function deliver_relay(s,op,tick,learn)
   if not source or not live(to) or tick-source.seen>report_ticks then return false end
   local book,base=bases.book(s,to)
   if not book then return false end
+  -- The report itself names the receiver too: a base that does not take it in is told
+  -- once. A newer sighting is a report of its own.
+  source.trail[#source.trail+1]=to.unit_number
   local copy=clone(source)
-  copy.trail={}
-  for _,id in ipairs(source.trail) do copy.trail[#copy.trail+1]=id end
-  copy.trail[#copy.trail+1]=to.unit_number
+  copy.trail=clone(source.trail)
   copy.hops=source.hops+1
   -- The receiver files the gap the card is tied to, none at a trap, as a scout's
   -- base does, and holds the card it ties.

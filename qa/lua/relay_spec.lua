@@ -77,6 +77,39 @@ do
   for _,d in ipairs(there.defenses) do assert(d.id<=664,'a farther turret took the place of a nearer one') end
 end
 
+-- A base that does not take a report in, because it knows the building gone or holds twelve
+-- better ones, hears it once, also when another of its nests is the nearest now. A newer
+-- sighting is a new report.
+for _,why in ipairs{'gone','full'} do
+  local f,s,nests=world{point(204),point(200),point(0)}
+  assert(bases.of(s,nests[1])==bases.of(s,nests[2]),'the receivers are two bases')
+  local book,there=bases.book(s,nests[3]),bases.book(s,nests[2])
+  book.cards={card(500,point(100,300),1000)}
+  if why=='gone' then there.vanished={{id=500,seen=1050}}
+  else
+    for i=1,12 do
+      there.cards[i]=card(700+i,point(200,100+i),1000)
+      there.cards[i].risk=0
+    end
+  end
+  local function send(tick)
+    local v=relay(s,nests[3],tick)
+    assert(v and v.payload.id==500,why..': the report is not sent')
+    assert(arrive(s,leave(f,s,v,tick),v.position,tick+100).outcome=='success')
+  end
+  send(1100)
+  for _,known in ipairs(there.cards) do assert(known.id~=500,why..': the base took the report in') end
+  assert(not relay(s,nests[3],1300),why..': the same report is sent again')
+  nests[2].active=false
+  assert(not relay(s,nests[3],1400),why..': the same report is sent to another nest of the base')
+  nests[2].active=true
+  if why=='full' then there.cards={} end
+  intel.file_sightings(s,nests[3],{card(500,point(100,300),1500)},{},1500)
+  send(1600)
+  assert(#there.cards==1 and there.cards[1].seen==1500,why..': a new report was not taken in')
+  assert(there.cards[1].trail~=book.cards[1].trail,'two books share the way of a report')
+end
+
 -- The rules of the turrets changed on the way: their old reaches are not reported.
 do
   local f,s,nests=world{point(0),point(200)}

@@ -91,6 +91,37 @@ do
   queued(s)
 end
 
+-- A living nest that a full registry let go registers again in the place of a cleared one
+-- and keeps it: it is not one of the cleared nests itself, and its base goes with it.
+do
+  local s,spawn,_,bases,registry=world()
+  local nests={}
+  for i=1,registry.limit do nests[i]=spawn() end
+  spawn()
+  local back=nests[1]
+  assert(not s.index[back.unit_number],'the full registry let another nest go')
+  clear(s,nests[2],registry,bases,1)
+  registry.remember(s,back,1)
+  clear(s,nests[3],registry,bases,2)
+  spawn()
+  spawn()
+  assert(s.index[back.unit_number],'a living nest lost its place as a cleared one')
+  local base=bases.of(s,back)
+  assert(#base.members==1 and base.members[1]==back.unit_number)
+  back.valid=false
+  bases.remove(s,back.unit_number)
+  assert(not s.bases[base.id],'the base of a dead nest stayed')
+  indexed(s)
+  queued(s)
+  -- No base names a nest without an entry.
+  for id,b in pairs(s.bases) do
+    for _,member in ipairs(b.members) do
+      local slot=s.index[member]
+      assert(slot and s.nests[slot].base==id,'a base names a nest that left the registry')
+    end
+  end
+end
+
 -- A game of 0.33 comes with cleared nests in its registry, those that had left their base
 -- and those no event reported. They give their places from the next nest on.
 do
