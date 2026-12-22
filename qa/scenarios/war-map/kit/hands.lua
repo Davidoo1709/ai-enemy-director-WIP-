@@ -11,8 +11,9 @@ return {
       radar=5,roboport=2,boiler=10,['steam-engine']=20,['offshore-pump']=2,pipe=50,['pipe-to-ground']=20,inserter=50,
       ['fast-inserter']=50,['steel-chest']=50,['storage-chest']=5,['fast-transport-belt']=200,['fast-underground-belt']=10,
       ['fast-splitter']=5,lab=5,pumpjack=5,['solar-panel']=20,accumulator=20,['repair-pack']=100}},
-  -- No refill: belts load the guns, he only keeps the chests at their beginning full.
-  late={magazine='piercing-rounds-magazine',rounds=10,reaction=3600,added=2,most=6,robots=25,
+  -- No refill: belts load the guns, he only keeps the chests at their beginning
+  -- full. For the same reason he adds no gun, which would stand beside the belt.
+  late={magazine='piercing-rounds-magazine',rounds=10,reaction=3600,added=0,most=0,robots=25,
     stock={['gun-turret']=30,['laser-turret']=30,['flamethrower-turret']=10,['stone-wall']=1000,gate=20,['big-electric-pole']=10,
       ['medium-electric-pole']=50,substation=20,['electric-mining-drill']=20,['electric-furnace']=20,['assembling-machine-2']=20,
       radar=5,roboport=5,boiler=10,['steam-engine']=20,['offshore-pump']=2,pipe=50,['pipe-to-ground']=50,inserter=50,

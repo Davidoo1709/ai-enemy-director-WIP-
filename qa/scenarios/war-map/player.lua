@@ -95,7 +95,7 @@ function player.trains(q,s)
   end
 end
 
--- A side was hit: the player comes a minute later, once for all hits until then.
+-- A side was hit: the player comes some time later, once for all hits until then.
 function player.attacked(q,tick,place,side,position)
   local key=place.name..'-'..side
   if not q.player.visits[key] then
@@ -107,7 +107,7 @@ local function quiet(s,at,radius)
   return s.count_entities_filtered{position=at,radius=radius,force='enemy',type='unit',limit=1}==0
 end
 
--- Two more gun turrets behind the spot that was hit.
+-- More gun turrets behind the spot that was hit.
 local function strengthen(q,s,visit,place)
   local key=place.name..'-'..visit.side
   local middle={x=q.origin.x+place.x,y=q.origin.y+place.y}
