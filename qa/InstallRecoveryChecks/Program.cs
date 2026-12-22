@@ -61,12 +61,47 @@ static class Program
             await Install(scratch);
             await RetiredBackend(scratch);
             await UpdateChecks.RunAsync(scratch);
+            Ports();
             await ShortcutLaunch(scratch,false);
             await ShortcutLaunch(scratch,true);
             await StalledDownload(scratch);
             Console.WriteLine("PASS managed payload pins and repair, legacy slot migration and rollback, engine update with retired backend, updates from two models and from Laya alone, cleaning of old bundles and downloads, broken download, full disk, verified launch paths, portable setup copies, receipt recovery, device rebinding, stalled HTTP and resumed downloads.");
         }
         finally { Directory.Delete(scratch,true); }
+    }
+    static int FreePort(bool tcp=false)
+    {
+        using var probe=new Socket(AddressFamily.InterNetwork,tcp ? SocketType.Stream : SocketType.Dgram,tcp ? ProtocolType.Tcp : ProtocolType.Udp);
+        probe.Bind(new IPEndPoint(IPAddress.Loopback,0));
+        return ((IPEndPoint)probe.LocalEndPoint!).Port;
+    }
+    static string? Refused(Action start)
+    {
+        try { start(); return null; } catch (IOException e) { return e.Message; }
+    }
+    static void Ports()
+    {
+        int free=FreePort();
+        LocalPorts.RequireHost(free);
+        LocalPorts.RequireGame(true,free,FreePort(tcp:true));
+        foreach (var address in new[]{IPAddress.Loopback,IPAddress.Any})
+        {
+            using var udp=new Socket(AddressFamily.InterNetwork,SocketType.Dgram,ProtocolType.Udp){ExclusiveAddressUse=true};
+            udp.Bind(new IPEndPoint(address,0));
+            int held=((IPEndPoint)udp.LocalEndPoint!).Port;
+            string taken=$"UDP port {held}, which the model host needs, is in use by another program";
+            Check(Refused(()=>LocalPorts.RequireHost(held))?.StartsWith(taken)==true,"a taken host port is named, held on "+address);
+            Check(Refused(()=>LocalPorts.RequireGame(false,held,free))?.StartsWith(taken.Replace("the model host","Factorio"))==true,"a taken game port is named");
+        }
+        using var tcp=new TcpListener(IPAddress.Loopback,0);
+        tcp.Start();
+        int console=((IPEndPoint)tcp.LocalEndpoint).Port;
+        Check(Refused(()=>LocalPorts.RequireGame(true,free,console))?.StartsWith($"TCP port {console}, which Factorio needs")==true,"a taken console port is named");
+        LocalPorts.RequireGame(false,free,console);
+        Check(LocalPorts.Refusal(LocalPorts.Game,ProtocolType.Udp,"Factorio",true).EndsWith("protocol=udp startport=61344 numberofports=2") &&
+            LocalPorts.Refusal(LocalGameLink.Port,ProtocolType.Tcp,"Factorio",true).EndsWith("protocol=tcp startport=61346 numberofports=1") &&
+            LocalPorts.Refusal(50000,ProtocolType.Udp,"the model host",true).EndsWith("protocol=udp startport=50000 numberofports=1"),
+            "a port that Windows reserved comes with the command that keeps it");
     }
     static async Task ShortcutLaunch(string temp,bool nativeUdp)
     {
@@ -92,8 +127,11 @@ static class Program
         File.WriteAllText(Path.Combine(older,"receipt.json"),JsonSerializer.Serialize(new Receipt("fixture-cpu-x-y",[new("llama.dll",new string('0',64),3)])));
         if (nativeUdp) UpdateChecks.Works(kit,relative);
         var pid=Path.Combine(kit.Data,"fixture.pid");
-        if (nativeUdp) kit.RememberLaunch(false,61344,"2.1",Path.Combine(temp,"fresh 2.1 mods"));
-        var first=kit.StartHost();
+        int port=FreePort();
+        if (nativeUdp) kit.RememberLaunch(false,port,"2.1",Path.Combine(temp,"fresh 2.1 mods"));
+        using (new UdpClient(new IPEndPoint(IPAddress.Loopback,port)))
+            Check(Refused(()=>kit.StartHost(hostPort:port))?.Contains("UDP port "+port)==true && !File.Exists(pid),"no host is started for a port that is taken");
+        var first=kit.StartHost(hostPort:nativeUdp ? null : port);
         Check(SpinWait.SpinUntil(()=>File.Exists(pid),TimeSpan.FromSeconds(15)),"managed fixture started");
         var readiness=File.ReadAllLines(pid);
         using var process=System.Diagnostics.Process.GetProcessById(int.Parse(readiness[0]));
@@ -112,7 +150,7 @@ static class Program
             Check(next.ModDirectory==mods && next.Config==first.Config &&
                 !process.HasExited && Installation.SteamStart("steam.exe",next.ModDirectory,next.Config).ArgumentList.Contains(mods),
                 "shortcut reuses the selected Steam mod directory and host without restarting its process");
-            kit.RememberLaunch(nativeUdp,61344,nativeUdp ? "2.0" : "2.1",mods);
+            kit.RememberLaunch(nativeUdp,port,nativeUdp ? "2.0" : "2.1",mods);
             var switched=new Installation(kit.Root).StartHost();
             Check(process.WaitForExit(15000) && (switched.Config!=null)==nativeUdp &&
                 SpinWait.SpinUntil(()=>File.ReadAllLines(pid)[2]==(nativeUdp ? "rcon" : "udp"),TimeSpan.FromSeconds(15)),

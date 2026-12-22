@@ -378,7 +378,7 @@ public sealed class Installation(string root)
         var preferred = ReadMode(PreferencePath) ?? previous;
         // Older installations were shipped on 2.0 before the launcher stored a preference.
         bool requiresRcon=legacyRcon ?? preferred?.LegacyRcon ?? true;
-        var mode = new LaunchMode(requiresRcon,hostPort ?? preferred?.Port ?? 61344,
+        var mode = new LaunchMode(requiresRcon,hostPort ?? preferred?.Port ?? LocalPorts.Host,
             requiresRcon ? series ?? preferred?.LegacySeries ?? "2.0" : null,
             modDirectory==null ? preferred?.ModDirectory : Path.GetFullPath(modDirectory));
         var state = Read() ?? throw new IOException("Run setup to install the model host first.");
@@ -396,6 +396,7 @@ public sealed class Installation(string root)
             return game;
         }
         StopHost(); // Switch only this installation's previous background host.
+        LocalPorts.RequireHost(mode.Port);
         info.UseShellExecute=false;
         info.CreateNoWindow=true;
         info.WorkingDirectory=dir;
@@ -472,7 +473,7 @@ public sealed class Installation(string root)
     internal static ProcessStartInfo SteamStart(string steam, string? modDirectory,string? config=null)
     {
         var info = new ProcessStartInfo(steam) { UseShellExecute=false };
-        foreach (var arg in new[]{"-applaunch","427520","--enable-lua-udp","61345"}) info.ArgumentList.Add(arg);
+        foreach (var arg in new[]{"-applaunch","427520","--enable-lua-udp",LocalPorts.Game.ToString()}) info.ArgumentList.Add(arg);
         if (modDirectory != null) {
             info.ArgumentList.Add("--mod-directory");
             info.ArgumentList.Add(Path.GetFullPath(modDirectory));

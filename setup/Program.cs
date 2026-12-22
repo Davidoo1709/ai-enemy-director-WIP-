@@ -125,12 +125,14 @@ internal static class Program
                 case "--check-rollback": return install.VerifiedRollbackAsync(default).GetAwaiter().GetResult() ? 0 : 3;
                 case "--remember-launch":
                     if (series==null || modDirectory==null) throw new ArgumentException("Select the game series and mod directory.");
-                    install.RememberLaunch(legacy!.Value,hostPort ?? 61344,series,modDirectory);
+                    install.RememberLaunch(legacy!.Value,hostPort ?? LocalPorts.Host,series,modDirectory);
                     return Success();
                 case "--start-host": install.StartHost(legacy,hostPort,series,modDirectory); return Success();
                 case "--stop-host": Console.WriteLine(install.StopHost() ? "Stopped the model host." : "The model host is already stopped."); return Success();
                 case "--play":
-                    var game=install.StartHost(legacy,series==null ? null : 61344,series,modDirectory);
+                    var game=install.StartHost(legacy,series==null ? null : LocalPorts.Host,series,modDirectory);
+                    // A game that runs already holds its ports itself.
+                    if (System.Diagnostics.Process.GetProcessesByName("factorio").Length==0) LocalPorts.RequireGame(game.Config!=null);
                     Installation.LaunchSteam(game.ModDirectory,game.Config); return Success();
                 case "--probe":
                 case "--install":
