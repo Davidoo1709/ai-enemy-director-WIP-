@@ -643,6 +643,34 @@ do
 end
 print('PASS a wave question names a known trap or an open hole on the way')
 
+-- The menu weighs the dead behind the same guns as the candidates do: a sector beside the one
+-- where a wave died is no way out of the wave's own target.
+do
+  local north,lost,beside=card(60,0,-200,3),card(61,200,-10,1),card(62,200,10,1)
+  -- No way leads round the few guns.
+  local route=require('field.route')
+  local to=route.to
+  route.to=function() end
+  -- Whether a wave that came for its own card may choose the sector of another.
+  local function offered(own,other,dead)
+    world{cards={north,lost,beside},defenses={gun(1,0,-100),gun(2,5,-100),gun(3,100,0)}}
+    if dead then deaths.record(s,base.id,contacts.sector(lost.position),nil,40,tick) end
+    decisions.at_staging(s,wave(958,30,own),tick)
+    local packet=link.pending['operation:wave:958'] and sent('wave:958')
+    for _,o in ipairs(packet and packet.options or {}) do
+      if o.id=='wave:958:go:'..contacts.sector(other.position) then return true end
+    end
+    return false
+  end
+  assert(offered(north,beside,false) or offered(north,lost,false),'the weaker side is not offered')
+  assert(not offered(north,beside,true) and not offered(north,lost,true),'the menu offers the sector beside the dead')
+  -- The dead behind the guns of its own target count for that as well.
+  assert(not offered(beside,north,false),'a sector behind more guns is offered')
+  assert(offered(beside,north,true),'the dead beside its own target count nothing')
+  route.to=to
+end
+print('PASS the menu weighs the dead behind the same guns')
+
 -- The largest menu fits the datagram, and when its labels are cut to fit, the words that
 -- decide stay: they lead each label.
 do
