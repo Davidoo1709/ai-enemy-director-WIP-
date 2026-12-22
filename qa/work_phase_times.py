@@ -89,7 +89,8 @@ def main():
     status = json.loads(re.search(r'PHASE-STATUS (.*)', log)[1])
     every = [time for times in phases.values() for time in times]
     result = dict(engine=version, mod_sha256=sha(args.package), save_sha256=sha(args.save), ticks=args.ticks,
-                  mean_ms_per_tick=round((sum(every) + sum(handlers)) / args.ticks, 4), all=summarize(every),
+                  mean_ms_per_tick=round(sum(every) / args.ticks, 4),
+                  event_handlers_ms_per_tick=round(sum(handlers) / args.ticks, 4), all=summarize(every),
                   event_handlers=summarize(handlers),
                   phases={phase: summarize(times) for phase, times in phases.items()}, work=status['work'])
     write_json(args.output / 'result.json', result)

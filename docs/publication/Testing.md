@@ -135,7 +135,7 @@ python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package 
 
 It is a community megabase that makes about 3,000 science packs a minute, without the host. An update took 28.2 ms without the mod and 29.3 ms with it on Factorio 2.1, and 20.5 ms and 20.8 ms on Factorio 2.0 (means of four runs of 3,600 ticks each, taken by turns; the runs of one kind differ by 2 to 3 ms). The regular work of the script, without its event handlers, took 0.4 ms a tick on average: about 6 ms every 15 ticks, and in one of twenty cases more than 12 to 17 ms. The longest step in 30,000 ticks took 61 ms. The time of the whole update contains the handlers. Our test PC ran this factory below 60 UPS even without the mod.
 
-[`qa/megabase_save.py`](../../qa/megabase_save.py) with `--paired` runs a supplied save by turns without and with the mod, and compares the time of a whole update. [`qa/work_phase_times.py`](../../qa/work_phase_times.py) measures the script time of the Director itself, slot by slot, and that of its event handlers. The mean per tick it prints is the sum of both. Both tools run on a quiet machine:
+[`qa/megabase_save.py`](../../qa/megabase_save.py) with `--paired` runs a supplied save by turns without and with the mod, and compares the time of a whole update. [`qa/work_phase_times.py`](../../qa/work_phase_times.py) measures the script time of the Director itself, slot by slot, and that of its event handlers. It prints the mean per tick of each. Both tools run on a quiet machine:
 
 ```sh
 python3 qa/megabase_save.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.34.21.zip --save factory.zip --output out/update-time --paired --ticks 3600 --runs 4
