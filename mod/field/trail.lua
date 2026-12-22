@@ -725,18 +725,17 @@ function trail.forget_reaches(t)
 end
 
 -- The seeded turrets whose spot lies in the observer's sight and that its
--- turret scan does not show leave the trip (spec 5.7.2); returns their ids. A
--- full scan shows no spot empty.
+-- turret scan does not show leave the trip (spec 5.7.2). A full scan shows no
+-- spot empty.
 function trail.drop_missing(t,unit,defenses)
+  if defenses.blind then return end
   local gone={}
-  if defenses.blind then return gone end
   for _,turret in ipairs(t.turrets) do
     if turret.seeded and not defenses.standing[turret.id] and dist2(unit.position,turret.position)<=units.sight(unit)^2 then
       gone[#gone+1]=turret.id
     end
   end
   for _,id in ipairs(gone) do trail.forget(t,id) end
-  return gone
 end
 
 -- Caution for every other scouting party that carries a scout (R79): the
@@ -1143,12 +1142,13 @@ function trail.close_gaps(book)
   end
 end
 
--- A trap ends once a unit saw gone what covered it since the trap was proven, and no
--- turret the base knows covers it (spec 5.2.7).
-function trail.open_traps(book)
+-- A trap ends once a unit saw gone what covered it since the trap was proven, or saw since
+-- then that no turret covers it, and no turret the base knows does (spec 5.2.7). looked(trap)
+-- gives the tick of such a look, or nil.
+function trail.open_traps(book,looked)
   local list=book.traps or {}
   for i=#list,1,-1 do
-    local gone,guarded=false,false
+    local gone,guarded=(looked and looked(list[i]) or 0)>list[i].seen,false
     for _,d in ipairs(book.defenses) do
       if trail.covered({d},list[i].position) then
         guarded=guarded or bases.standing(d)

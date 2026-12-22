@@ -35,6 +35,7 @@ return function()
     local kinds,result={},{}
     for _,k in ipairs(type(q.type)=="table" and q.type or {q.type}) do kinds[k]=true end
     for _,e in ipairs(f.units) do
+      if q.limit and #result>=q.limit then break end
       if e.valid and kinds[e.type] and dist2(e.position,q.position)<=q.radius^2 then result[#result+1]=e end
     end
     return result

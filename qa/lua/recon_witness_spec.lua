@@ -144,16 +144,16 @@ do
   held(w.book.breaches)
   missions.defense_died(nil,{entity=w.gun(0,10),tick=910})
 end
--- The notes of turrets lost hold 64, and a dead carrier takes none.
+-- The notes of turrets lost hold 256, as the book does, and a dead carrier takes none.
 do
   local w=world('trail')
   local op=w.leave(600)
-  for i=1,70 do w.die(w.gun(20,10),600+i) end
-  assert(#op.field_notes.gone==64 and op.field_notes.gone[1].tick==670 and op.field_notes.gone[64].tick==607,'the notes lost the newest losses')
+  for i=1,262 do w.die(w.gun(20,10),600+i) end
+  assert(#op.field_notes.gone==256 and op.field_notes.gone[1].tick==862 and op.field_notes.gone[256].tick==607,'the notes lost the newest losses')
   op.group.add_member(w.f.guard(w.nest,'small-biter'))
   w.scout.valid=false
-  w.die(w.gun(20,10),700)
-  equal(op.field_notes.gone[1].tick,670,'the newest loss once the carrier is dead')
+  w.die(w.gun(20,10),900)
+  equal(op.field_notes.gone[1].tick,862,'the newest loss once the carrier is dead')
 end
 -- The member nearest the spot is the witness, of two equally near the one
 -- with the lower unit number; it names only what it sees there itself.
