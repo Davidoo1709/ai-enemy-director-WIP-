@@ -115,13 +115,13 @@ function dig.way(surface,from,to,about)
   if not goal then return end
 
   -- The nearest tile on one side that stays in the way once the building of the tile is gone,
-  -- within 2, and how far it is. What lies right beside a tile at the edge of the box is not known
-  -- and counts as such a tile (-1).
+  -- within 2, and how far it is. What lies beyond the box is not known and counts as such a tile
+  -- (-1).
   local function side(k,step,own)
     local column=k%SIDE
     for d=1,2 do
       local n=k+d*step
-      if n<0 or n>=TILES or (step==1 or step==-1) and (column+d*step<0 or column+d*step>=SIDE) then return d==1 and -1 or nil,d end
+      if n<0 or n>=TILES or (step==1 or step==-1) and (column+d*step<0 or column+d*step>=SIDE) then return -1,d end
       if closed[n] or owner[n] and owner[n]~=own then return n,d end
     end
   end
