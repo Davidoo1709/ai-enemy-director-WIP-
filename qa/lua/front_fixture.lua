@@ -1,6 +1,7 @@
 -- Native map and unit-group services shared by the Lua front scenarios.
 return function()
-  local enemy={get_friend=function() return false end,get_cease_fire=function() return false end}
+  local enemy={get_friend=function() return false end,get_cease_fire=function() return false end,
+    get_evolution_factor=function() return 0 end}
   local function unseen() return false end
   -- A force without research and without radars.
   local player={index=1,is_chunk_visible=unseen,get_ammo_damage_modifier=function() return 0 end,get_turret_attack_modifier=function() return 0 end}

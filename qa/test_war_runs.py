@@ -172,6 +172,30 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(war_runs.ARMS['base'].director)
         self.assertTrue(war_runs.ARMS['alone'].director)
 
+    def test_a_smaller_colony_is_a_mod_of_its_own_beside_the_map(self):
+        def scene(name, **given):
+            mods = self.root/name
+            mods.mkdir()
+            war_runs.install(mods, '2.1', 600, 1000, **given)
+            enabled = {m['name'] for m in json.loads((mods/'mod-list.json').read_bytes())['mods'] if m['enabled']}
+            return mods, enabled, {p.name: p.read_bytes() for p in (mods/'war-map_1.0.0').iterdir()}
+        whole, enabled, files = scene('whole')
+        self.assertEqual((enabled, len(list(whole.iterdir()))), ({'base', 'war-map'}, 2))
+        few, enabled, same = scene('few', nests=8)
+        self.assertEqual(enabled, {'base', 'war-map', 'war-map-nests'})
+        self.assertEqual(files, same, 'the map itself changes with the number of nests')
+        self.assertEqual((few/'war-map-nests_1.0.0/config.lua').read_text(), 'return {nests=8}\n')
+        self.assertIn('war-map', json.loads((few/'war-map-nests_1.0.0/info.json').read_bytes())['dependencies'])
+
+    def test_a_smaller_colony_is_told_in_the_inputs_and_the_name_of_a_run(self):
+        self.assertEqual(self.play(['alone'], nests=8), ['alone'])
+        record = json.loads((self.root/'2.1.25-alone-8-nests-0004.json').read_bytes())
+        self.assertEqual(record['nests'], 8)
+        self.assertEqual(self.play(['alone'], nests=8), [])
+        self.assertEqual(self.play(['alone'], nests=12), ['alone'])
+        self.assertEqual(self.play(['alone']), ['alone'])
+        self.assertNotIn('nests', json.loads((self.root/'2.1.25-alone-0004.json').read_bytes()))
+
     def test_one_game_while_the_quiet_file_exists(self):
         marker = self.root/'quiet'
         self.assertEqual(war_runs.Places(3, marker).limit(), 3)

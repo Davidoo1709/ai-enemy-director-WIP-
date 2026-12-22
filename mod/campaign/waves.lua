@@ -103,12 +103,9 @@ local SPACING=limits.spacing
 local HOME_REISSUES=1
 -- Waves the Director has sent at a target; the oldest goes first above the bound.
 local SENT={dispatched=true,breach=true}
--- Target size base B and hold window by difficulty (5.2.4). A wave below MASS of the
+-- Hold window by difficulty (5.2.4). A wave below MASS of the
 -- target size waits at its base for at most GATHER_WINDOWS hold windows: on Hard and
 -- Nightmare the bank pays the clutch that fills it up, which hatches within one.
-local BASE_SLOTS={easy=8,medium=12,hard=16,nightmare=28}
--- What B is for a young colony, where it is less (budget.grown).
-local YOUNG_SLOTS={nightmare=20}
 local HOLD_TICKS={easy=1800,medium=3600,hard=5400,nightmare=7200}
 local MASS,GATHER_WINDOWS=0.8,{easy=3,medium=3,hard=2,nightmare=1}
 -- No completed order for 18,000 ticks makes a wave stale even while it fights.
@@ -371,14 +368,7 @@ local function next_step(wave,tick)
   waves.advance(wave,tick)
 end
 
--- Target size (5.2.4): min(max_unit_group_size, round(B x (1 + 3 x
--- evolution))).
-function waves.target_slots(rules,evolution)
-  local full=BASE_SLOTS[rules.difficulty]
-  local young=YOUNG_SLOTS[rules.difficulty] or full
-  local size=math.floor((young+(full-young)*budget.grown(evolution))*(1+3*evolution)+0.5)
-  return math.min(game.map_settings.unit_group.max_unit_group_size,size)
-end
+waves.target_slots=budget.target_slots
 
 -- The end of a hold that counts from the tick: one window.
 function waves.hold_deadline(rules,from) return from+HOLD_TICKS[rules.difficulty] end

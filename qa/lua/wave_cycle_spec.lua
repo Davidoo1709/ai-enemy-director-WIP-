@@ -676,7 +676,7 @@ print('PASS a clutch without a current target goes alone on the pollution trail'
 -- from evolution 0.2 on the ticks of its own. Easy and Medium wait on.
 for _,case in ipairs{{'nightmare',.2,1200},{'nightmare',.7,1200},{'hard',.2,3600},{'nightmare',.1,18600},{'hard',.05,27900},
   {'nightmare',0,36000},{'medium',.7,36000},{'easy',.7,36000}} do
-  reset{difficulty=case[1],evolution=case[2],credits=100}
+  reset{difficulty=case[1],evolution=case[2],credits=200}
   f.awaited()
   waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
   local ready=hatch()
@@ -695,7 +695,7 @@ print('PASS the difficulty and the evolution set how long a clutch waits for a n
 -- The short wait asks for a target the base may attack. With an old card, a lone one that may
 -- be a decoy or one out of reach the clutch waits its 36,000 ticks; so it does through a pause.
 for _,case in ipairs{'old','lured','unreachable','paused'} do
-  reset{difficulty='nightmare',evolution=.5,credits=100}
+  reset{difficulty='nightmare',evolution=.5,credits=200}
   f.awaited()
   waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
   local ready=hatch()
@@ -766,9 +766,9 @@ print('PASS a base that knows a target starts its own cycle without a native gro
 -- The least clutch: after a wave of the whole target size it is half of it on Medium, three
 -- quarters on Hard and the whole on Nightmare once the colony has grown, at evolution 0 half
 -- everywhere. The bank must hold the deposit for it: half a credit for each slot of the target
--- size, 1.25 and 1. Nightmare's own target size grows from 20 to 28 slots on the way.
-for _,case in ipairs{{'medium',0,12,6,6},{'medium',.2,19,10,10},{'hard',0,16,8,20},{'hard',.2,26,20,33},{'nightmare',0,20,10,20},
-  {'nightmare',.1,31,24,31}} do
+-- size, 1.25 and 1.6. Nightmare's own target size grows from 20 to 28 slots on the way.
+for _,case in ipairs{{'medium',0,12,6,6},{'medium',.2,19,10,10},{'hard',0,16,8,20},{'hard',.2,26,20,33},{'nightmare',0,20,10,32},
+  {'nightmare',.1,31,24,50}} do
   local level,size,least,deposit=case[1],case[3],case[4],case[5]
   local _,remove=another_nest(20,0)
   reset{difficulty=level,evolution=case[2],credits=deposit-1}
@@ -781,6 +781,49 @@ for _,case in ipairs{{'medium',0,12,6,6},{'medium',.2,19,10,10},{'hard',0,16,8,2
   remove()
 end
 print('PASS the difficulty sets the least size of a clutch')
+
+-- A clutch of Nightmare that goes alone is nearly a whole wave at any evolution: the deposit pays
+-- the units that the nests of the base game hatch, whatever they cost.
+do
+  local catalog,entities,spawn=prototypes.mod_data['fed-roles'].data.units,prototypes.entity,home.prototype.result_units
+  local role_units=settings.startup['fed-role-units'].value
+  settings.startup['fed-role-units'].value='off'
+  local function points(list)
+    local rows={}
+    for i,p in ipairs(list) do rows[i]={evolution_factor=p[1],weight=p[2]} end
+    return rows
+  end
+  -- The biter spawner of 2.1.28.
+  home.prototype.result_units={{unit='small-biter',spawn_points=points{{0,.3},{.6,0}}},
+    {unit='medium-biter',spawn_points=points{{.2,0},{.6,.3},{.7,.1}}},
+    {unit='big-biter',spawn_points=points{{.5,0},{1,.4}}},{unit='behemoth-biter',spawn_points=points{{.9,0},{1,.3}}}}
+  catalog['medium-biter']={role='biter',tier=2,slots=1,price=2,evolution=.2}
+  catalog['behemoth-biter']={role='biter',tier=4,slots=3,price=5,evolution=.9}
+  entities['medium-biter'],entities['behemoth-biter']={speed=.24},{speed=.3}
+  local undo={}
+  for i=1,11 do undo[i]=select(2,another_nest(2*i,20)) end
+  for _,now in ipairs{.1,.3,.5,.7,.9,1} do
+    reset{difficulty='nightmare',evolution=now}
+    local target=waves.target_slots(rules(),now)
+    storage.fed_cycle={bases={[base.id]={own=true,owed={from=base.anchor,last=0,tick=0}}},bought=0,alone=0,ended={},outcomes={}}
+    -- The bank grows by a credit a minute until the base buys, from one for each slot.
+    local tick,slots=0,0
+    while eggs()==0 and tick<24000 do
+      tick=tick+60
+      storage.fed_director.credits=target+tick/60-1
+      base.book.cards={card(60,200,0,tick)}
+      minute(tick)
+    end
+    for _,job in pairs(storage.fed_brood.assault_jobs) do
+      for _,name in ipairs(job.units) do slots=slots+waves.slots_of(name) end
+    end
+    assert(slots>=.85*target and slots<=target,'at evolution '..now..' the clutch has '..slots..' of '..target..' slots')
+  end
+  for i=#undo,1,-1 do undo[i]() end
+  catalog['medium-biter'],catalog['behemoth-biter'],entities['medium-biter'],entities['behemoth-biter']=nil,nil,nil,nil
+  home.prototype.result_units,settings.startup['fed-role-units'].value=spawn,role_units
+end
+print('PASS a clutch of Nightmare that goes alone is a whole wave')
 
 -- Joint strikes: on Nightmare the ready clutches of other bases that know a target leave with
 -- the one whose wait is over, so that all arrive together: the one with the longest walk at
@@ -875,16 +918,17 @@ do
 end
 print('PASS clutches that are ready together strike together')
 
--- Two bases that wait for the bank on Nightmare buy together: it saves the price of two whole
--- waves, here 32 credits each, and each spends half. After 5,400 ticks the deposits of both, 20
--- each, will do, or one buys alone. A base alone buys as soon as its own deposit is there, and
--- so does each on Hard or with a single front.
+-- Two bases that wait for the bank on Nightmare buy together: it saves the deposits of two whole
+-- waves, here 32 credits each, and each spends half. After 5,400 ticks one buys alone, and at
+-- once where the bank has no room for both deposits. A base alone buys as soon as its own
+-- deposit is there, and so does each on Hard, where it is 20, or with a single front.
 do
   local price=prototypes.mod_data['fed-roles'].data.units['small-biter']
   local far,remove=another_nest(0,-600)
   local other=bases.of(s,far)
   local function buys(o)
     reset{difficulty=o.level or 'nightmare',credits=o.credits}
+    storage.fed_director.maturity=o.maturity or 100
     settings.global['fed-wave-fronts'].value=o.fronts or 3
     map_rules.accept_change('fed-wave-fronts')
     fielded={}
@@ -913,10 +957,13 @@ do
   expect('each half of the bank',{credits=64,price=3},'10 11 1 at once')
   -- The first look that counts is at tick 120.
   expect('just before the end of the saving',{credits=40,till=5460},'0 0 40')
-  expect('two deposits at the end of the saving',{credits=40,price=3,till=5520},'6 7 1 at once')
-  expect('one deposit at the end of the saving',{credits=25,till=5520},'14 0 11')
-  expect('less than a deposit',{credits=19,till=5520},'0 0 19')
-  expect('a base alone',{credits=20,alone=true},'14 0 6')
+  expect('one deposit at the end of the saving',{credits=40,till=5520},'14 0 26')
+  expect('less than a deposit',{credits=31,till=5520},'0 0 31')
+  -- At maturity 10 the bank holds 46 credits, at 4 it holds 25.
+  expect('a bank without room for both',{credits=32,maturity=10},'14 0 18')
+  expect('a full bank without room for one',{credits=25,maturity=4},'14 0 11')
+  expect('a small bank that is not full',{credits=24,maturity=4,till=5520},'0 0 24')
+  expect('a base alone',{credits=32,alone=true},'14 0 18')
   -- All nests of a base spend its half together.
   local _,gone=another_nest(0,12)
   expect('two nests of one base',{credits=64,price=3},'10 11 1 at once')
@@ -932,9 +979,9 @@ do
     if nests[1]==far then return {0},0 end
     return places(nests,...)
   end
-  expect('a base without room',{credits=20},'14 0 6')
+  expect('a base without room',{credits=32},'14 0 18')
   brood.places=places
-  expect('a single front',{credits=20,fronts=1},'14 0 6')
+  expect('a single front',{credits=32,fronts=1},'14 0 18')
   expect('Hard',{credits=20,level='hard'},'14 0 6')
   composition.choose,fielded=choose,roles
   settings.global['fed-wave-fronts'].value=3
@@ -973,6 +1020,68 @@ do
   assert(row().owed and not row().waits,'a base without a target holds up the line')
 end
 print('PASS a base of Hard and Nightmare buys only while it knows a target')
+
+-- On Easy and Medium a base without a target buys too, for the next native group, but leaves
+-- the stock room for a wave of one that knows a target. The bank is always full here, and one
+-- base learns of its target when the clutches of the others have hatched and wait.
+do
+  local function crowd(level,count,now)
+    reset{difficulty=level,evolution=now}
+    f.awaited()
+    local undo={}
+    for i=1,5*count-1 do undo[i]=select(2,another_nest(-200*math.floor(i/5),6*(i%5))) end
+    local homes,rows={},{}
+    for i=1,#s.nests,5 do homes[#homes+1]=bases.of(s,s.nests[i].nest) end
+    storage.fed_cycle={bases=rows,bought=0,alone=0,ended={},outcomes={}}
+    for _,b in ipairs(homes) do
+      b.book.cards,b.book.defenses={},{}
+      rows[b.id]={owed={from={x=b.anchor.x,y=b.anchor.y},last=0,tick=0}}
+    end
+    local aimed,first,size=homes[count],nil,0
+    rows[aimed.id]=nil
+    for tick=60,9000,60 do
+      aimed.book.cards=tick>6000 and {card(60,200,0,tick)} or {}
+      storage.fed_director.credits=budget.cap(storage.fed_director,rules())
+      minute(tick)
+      if tick==6000 then rows[aimed.id]={owed={from={x=aimed.anchor.x,y=aimed.anchor.y},last=0,tick=tick}} end
+      if tick>6000 and not first and rows[aimed.id].clutch then
+        first=tick
+        for _,job in pairs(storage.fed_brood.assault_jobs) do
+          for _,name in ipairs(job.assault==aimed.id and job.units or {}) do size=size+waves.slots_of(name) end
+        end
+      end
+    end
+    local reserves=0
+    for _,b in ipairs(homes) do
+      if b~=aimed and rows[b.id].clutch then reserves=reserves+1 end
+    end
+    waves.dissolve_all('disabled')
+    for i=#undo,1,-1 do undo[i]() end
+    return first,reserves,size/waves.target_slots(rules(),now)
+  end
+  for _,case in ipairs{{'medium',7,.3},{'medium',7,.6},{'medium',7,1},{'easy',8,.3}} do
+    local first,reserves,part=crowd(table.unpack(case))
+    local label=case[1]..' at '..case[3]..': '
+    assert(first,label..'clutches of bases without a target keep the one that knows a target from buying')
+    assert(part>=.9,label..'the base that knows a target gets '..part..' of a wave')
+    assert(reserves>0,label..'no base without a target has a clutch in reserve')
+  end
+  -- A wave has 19 slots here and the least clutch 10. Of 33 places two are the scouts' and 19
+  -- another base's, so 12 are left; of 30 only 9 are.
+  local _,remove=another_nest(20,0)
+  for places,want in pairs{[33]=12,[30]=0} do
+    reset{evolution=.2,credits=100,cards={}}
+    settings.global['fed-wave-active'].value=places
+    map_rules.accept_change('fed-wave-active')
+    storage.fed_cycle={bases={[base.id]={owed={from=base.anchor,last=0,tick=0}}},bought=0,alone=0,ended={},outcomes={}}
+    for tick=60,180,60 do minute(tick) end
+    assert(eggs()==want,places..' places: a base without a target lays '..eggs()..' eggs')
+  end
+  settings.global['fed-wave-active'].value=180
+  map_rules.accept_change('fed-wave-active')
+  remove()
+end
+print('PASS bases without a target leave the stock room for one that knows a target')
 
 -- A base looks for a target again and again without weighing the defence of its cards.
 do

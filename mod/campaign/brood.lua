@@ -472,6 +472,17 @@ local function split(mix,count)
   return list
 end
 
+-- The places of the map's stock that assault clutches may still take: those of a scout
+-- clutch stay free.
+function brood.vacant(rules)
+  local s=storage.fed_brood or unborn
+  local places=rules.brood_stock-scout_batch-s.stock_size
+  for _,list in ipairs{s.scout_jobs,s.assault_jobs} do
+    for _,j in pairs(list) do places=places-j.remaining end
+  end
+  return places
+end
+
 -- The largest assault clutch the nest could start now. An assault always
 -- leaves the next scout clutch its room (R85): one clutch slot, one scout
 -- batch of the stock and, at the nursery, one scout batch of the nest's own
