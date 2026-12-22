@@ -427,7 +427,7 @@ do
   storage={enemy_director={},fed_host_options={}}
   assert(require('campaign.map_rules').get().feints==nil,'the map rules read fed-feints')
   assert(budget.rules{difficulty='nightmare',feints=true,economy={}}.feint==nil,'the wave rules still carry feints')
-  for _,path in ipairs{'mod/control.lua','mod/interface/director_panel.lua','mod/locale/en/enemy-director.cfg'} do
+  for _,path in ipairs{'mod/control.lua','mod/interface/settings_tab.lua','mod/locale/en/enemy-director.cfg'} do
     local file=assert(io.open(path,'r'))
     local source=file:read('*a')
     file:close()

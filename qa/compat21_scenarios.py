@@ -20,7 +20,7 @@ from uuid import uuid4
 from zipfile import ZipFile
 
 from compat20_scenarios import (
-    ROOT, PRODUCT, VERSION, client_package, digest, logged, mod_list, native_server, stage, stage_scenario_modules,
+    ROOT, PRODUCT, VERSION, client_package, digest, known_texts, logged, mod_list, native_server, stage, stage_scenario_modules,
     previous_zip, stage_scenario_prototypes, write_json, install_observer,
 )
 from engine_model_run import runtime_settings
@@ -95,6 +95,7 @@ def run_variant(engine, engine_version, scratch, evidence, package, directory, v
             ticks = re.findall(r'(?m)RunTest\.cpp:\d+: Test passed at tick (\d+)\s*$', content)
             if not re.search(marker, content) or len(ticks) != 1:
                 raise RuntimeError(f'Missing scenario or engine pass marker in {path.name}')
+            known_texts(content)
             results.append(dict(phase=phase, tick=int(ticks[0]), log=f'{directory.name}/{name}/{path.name}'))
             if index + 1 < len(phases):
                 next_save = world / 'saves' / ('qa-'+phase+'.zip')

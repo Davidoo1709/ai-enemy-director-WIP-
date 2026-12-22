@@ -104,7 +104,7 @@ configure()
 handlers.on_player_joined_game{player_index=1}
 assert(not player.gui.screen.enemy_director_notice,'acknowledged notice reappeared after configuration or rejoin')
 click(1,buttons.enemy_director_open)
-click(1,assert(player.gui.screen.enemy_director_panel.titlebar.enemy_director_read_notice, 'notice link missing from title bar'))
+click(1,assert(player.gui.screen.enemy_director_panel.titlebar.notice, 'notice link missing from title bar'))
 notice=assert(player.gui.screen.enemy_director_notice,'first player could not reopen notice')
 click(1,notice.actions.read)
 local guest={index=2,valid=true,admin=false,force=player.force,gui={screen=gui(nil,{},2)}}
@@ -139,7 +139,14 @@ assert(storage.fed_wave_log and storage.fed_trail_log,'a new world has no wave o
 assert(#iface.status().wave_log.waves==0 and #iface.status().wave_log.trails==0,'the status lacks the wave and trail log')
 handlers.on_gui_click{player_index=1,element=buttons.enemy_director_open}
 local panel=assert(player.gui.screen.enemy_director_panel)
-local toggle=assert(panel.live_rules.fields['fed-native-map-pacing'],'native map pacing checkbox missing')
+-- The chosen tab through the real wiring.
+local function tab(name)
+  local pane=player.gui.screen.enemy_director_panel.body.pane
+  pane.selected_tab_index=({overview=1,settings=2,help=3})[name]
+  handlers.on_gui_selected_tab_changed{player_index=1,element=pane}
+  return pane[name].content
+end
+local toggle=tab('settings').behaviour['fed-native-map-pacing'].box
 assert(toggle.enabled and not toggle.state)
 toggle.state=true
 handlers.on_gui_checked_state_changed{player_index=1,element=toggle}
@@ -151,19 +158,24 @@ toggle.state=false
 handlers.on_gui_checked_state_changed{player_index=1,element=toggle}
 assert(toggle.state and iface.status().native_map_pacing,'non-admin changed native map pacing')
 player.admin=true
--- A panel that persisted in a pre-upgrade save has no native pacing control.
-toggle.destroy()
-handlers.on_player_promoted{player_index=1}
+-- A window of another shape, open in an older save, is built anew as the save loads.
+panel.tags={}
+configure()
+assert(not panel.valid,'the old window stayed')
 panel=assert(player.gui.screen.enemy_director_panel)
-toggle=assert(panel.live_rules.fields['fed-native-map-pacing'])
-assert(toggle.enabled and toggle.state,'reopened panel lost current map pacing')
+toggle=tab('settings').behaviour['fed-native-map-pacing'].box
+assert(toggle.enabled and toggle.state,'the new window lost the current map pacing')
 toggle.state=false
 handlers.on_gui_checked_state_changed{player_index=1,element=toggle}
-assert(panel.host_detail and panel.host_detail.visible,'per-role host status missing')
 do
+  local help=tab('help')
+  assert(help.model.row.title.caption[1]=='fed-panel.model-ready','the window does not show the state of the model')
   local before=#wire
-  handlers.on_gui_click{player_index=1,element=panel.host_test}
+  handlers.on_gui_click{player_index=1,element=help.check}
   assert(#wire==before+1 and wire[#wire][1].kind=='hello','the connection check did not ask the host for its state')
+  assert(storage.fed_panel_tabs[1]==3)
+  handlers.on_player_removed{player_index=1,name=defines.events.on_player_removed}
+  assert(storage.fed_panel_tabs[1]==nil,'a removed player left the chosen tab to the next one')
 end
 local live=dofile('qa/lua/live_object.lua')
 local nest=live('LuaEntity',{unit_number=1,valid=true,name='biter-spawner',type='unit-spawner',active=true,prototype={},
@@ -604,45 +616,26 @@ do
 end
 print('PASS hits of bought units in a wave pause the budget, those of native units and nest defenders do not')
 
--- The front watch looks at the commanded waves and their support groups as at every
--- other party, 16 waves at a time: each has its turn well within the 1,800 ticks a
--- contact lasts, also with the 256 waves there may be.
+-- The front watch serves the motion sensors alone, once every 60 ticks, and stands still in the
+-- combat test. A save of 0.34 loses its radar contacts as it loads.
 do
-  local waves,watch=require('campaign.waves'),require('interface.front_watch')
-  local wave_registry=require('campaign.wave_registry')
-  local poll,decide,field,look=waves.poll,waves.decide,waves.field,watch.tick
+  local watch=require('interface.front_watch')
   setup()
-  waves.poll=function() return 0,0 end
-  waves.decide,waves.field=function() end,function() return {breach=0,follow=0} end
-  local calls={}
-  watch.tick=function(tick,groups,enabled)
-    local seen={}
-    for _,g in ipairs(groups) do seen[#seen+1]=g.unique_id end
-    calls[#calls+1]={tick=tick,seen=seen,enabled=enabled}
-  end
-  local records=wave_registry.state().records
-  for id=1300,1301 do records[id]={id=id,group={unique_id=id}} end
-  records[1300].support={id=1400,group={unique_id=1400}}
-  step(15)
-  assert(table.concat(calls[1].seen,' ')=='1300 1400 1301' and calls[1].enabled,
-    'the front watch saw '..table.concat(calls[1].seen,' '))
-  for id=1001,1254 do records[id]={id=id,group={unique_id=id}} end
-  calls={}
-  step(1800)
-  local last,longest={},0
-  for _,call in ipairs(calls) do
-    assert(#call.seen<=17,#call.seen..' groups of waves in one look')
-    for _,id in ipairs(call.seen) do
-      longest=math.max(longest,call.tick-(last[id] or 15))
-      last[id]=call.tick
-    end
-  end
-  for id in pairs(records) do assert(last[id],'the front watch never saw wave '..id) end
-  assert(last[1400] and longest<=960,'a wave was out of sight for '..longest..' ticks')
-  waves.poll,waves.decide,waves.field,watch.tick=poll,decide,field,look
-  storage.fed_waves=nil
+  storage.fed_watch={feeds={},radar_search={},sensors={},sensor_ids={},cursor=1}
+  configure()
+  assert(storage.fed_watch.feeds==nil and storage.fed_watch.radar_search==nil,'the contacts stayed in the save')
+  local look,calls=watch.tick,{}
+  watch.tick=function(tick,enabled) calls[#calls+1]=tick..' '..tostring(enabled) end
+  step(120)
+  settings.global['fed-reference-mode'].value=true
+  handlers.on_runtime_mod_setting_changed{setting='fed-reference-mode',player_index=1}
+  step(180)
+  assert(table.concat(calls,', ')=='15 true, 75 true, 135 false','the sensors were read at '..table.concat(calls,', '))
+  settings.global['fed-reference-mode'].value=false
+  handlers.on_runtime_mod_setting_changed{setting='fed-reference-mode',player_index=1}
+  watch.tick=look
 end
-print('PASS the front watch looks at every commanded wave in turns')
+print('PASS the motion sensors are read every 60 ticks, outside the combat test')
 
 -- A breach reaches the wave layer through the real wiring (5.2.6): the death
 -- event takes player turrets, walls and gates, a turret a wave member kills
@@ -881,16 +874,17 @@ do
 end
 print('PASS a refused change of a port is told to the player')
 
--- The panel goes on in the combat test without models: the contacts the watch dropped leave it.
+-- The panel goes on in the combat test without models.
 do
   setup()
   settings.global['fed-reference-mode'].value=true
   handlers.on_runtime_mod_setting_changed{setting='fed-reference-mode',player_index=1}
   if not player.gui.screen.enemy_director_panel then handlers.on_gui_click{player_index=1,element=buttons.enemy_director_open} end
+  local facts=tab('overview').facts
   storage.fed_director.credits=5
   local before=#wire
   step(game.tick+240)
-  local row=player.gui.screen.enemy_director_panel.fed_campaign_status.caption
+  local row=facts.strength.amount.caption
   assert(row[2]==storage.fed_director.credits and row[2]<12,'the panel stands still in the combat test: '..row[2])
   assert(#wire==before,'the combat test asked the host')
   settings.global['fed-reference-mode'].value=false

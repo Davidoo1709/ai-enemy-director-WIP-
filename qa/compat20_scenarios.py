@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = '2.0.77'
 ARCHIVE_SHA256 = 'c4efc11529f74d37c96933e291e0db73fd9f5aa4738913d9301b24680b3e947f'
 PRODUCT = 'factorio-enemy-director'
-PLAYER_CASES = {'tech-progression', 'front-instruments', 'settings', 'diagnostics'}
+PLAYER_CASES = {'tech-progression', 'front-instruments', 'settings', 'diagnostics', 'director-panel'}
 MAX_TICKS = {'front-instruments': 3500, 'tech-progression': 1500}
 
 # Factorio 2.0 has no test_arg or finish_test. Keep every scenario assertion,
@@ -171,9 +171,17 @@ def stage(root, work):
     return [root/'bin/x64/factorio', '--config', cfg, '--mod-directory', mods], mods, world, server
 
 
+def known_texts(log):
+    # A scenario writes the texts it shows with log(), where the engine names each key it has no words for.
+    unknown = sorted(set(re.findall(r'Unknown key: ?"[^"]*"', log)))
+    if unknown:
+        raise RuntimeError('Texts without words: ' + ', '.join(unknown))
+
+
 def completion(log, case):
     if not re.search(r'(?m)Script @[^:\n]+:\d+: ENEMY-DIRECTOR-PASS '+re.escape(case)+r'\s*$', log):
         raise RuntimeError('Missing gameplay PASS marker')
+    known_texts(log)
     completed = re.findall(r'(?m)Script @[^:\n]+:\d+: COMPAT-2\.0\.77-FINISHED (\d+)\s*$', log)
     if len(completed)!=1:
         raise RuntimeError('Missing or repeated native finish marker')
