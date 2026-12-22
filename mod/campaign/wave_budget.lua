@@ -284,7 +284,7 @@ local function observed_surplus(registry,rules,tick)
     if sample and (not current(sample,tick) or not usable(n)) then
       entry.census=nil
     elseif sample and colonies.raid_allowed(n,tick,rules) then
-      local surplus=-(rules.reserve and 3 or 2)-colonies.garrison(n)
+      local surplus=-(rules.reserve and 3 or 2)
       local p=n.position
       for _,u in ipairs(sample.units) do
         if u.valid and u.surface==n.surface and not seen[u.unit_number] and recruitment.eligible(u,n) then

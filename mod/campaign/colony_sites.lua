@@ -27,7 +27,7 @@ end
 
 local function keep(e,tick)
   return e.parent or #e.children>0 or (e.relief and #e.relief>0) or e.mission or e.incoming or (e.worm and e.worm.valid)
-    or tick<(e.role_expires or 0) or tick<(e.ready or 0) or tick<(e.build_ready or 0)
+    or tick<(e.ready or 0) or tick<(e.build_ready or 0)
 end
 
 function sites.state()
@@ -70,7 +70,7 @@ function sites.get(n)
   local id=n.unit_number
   local e=st.sites[id]
   if e then return e end
-  e={nest=n,id=id,children={},mines={},clearings={},role="ordinary",failed=0}
+  e={nest=n,id=id,children={},mines={},clearings={},failed=0}
   index(st,e,false)
   st.sites[id]=e
   return e
@@ -183,19 +183,10 @@ function sites.on_built(event)
   if match then link(match,n,event.tick) end
 end
 
+-- A look at the nest: it has its record, and a family that is gone leaves the store.
 function sites.sample(n,tick)
   collect(tick)
-  local e=sites.get(n)
-  if e and e.role_expires and tick>=e.role_expires then e.role="ordinary";e.role_expires=nil end
-  if not e or (e.sampled and tick-e.sampled<600) or not n.surface.get_pollution then return end
-  e.sampled=tick
-  local value=contacts.air(n,tick)
-  if value>=20 then
-    e.dirty=math.min(3,(e.dirty or 0)+1);e.clean=0
-  elseif value<=8 then
-    e.clean=math.min(3,(e.clean or 0)+1);e.dirty=0
-  else e.dirty=0;e.clean=0 end
-  if e.dirty==3 then e.stressed=true elseif e.clean==3 then e.stressed=false end
+  sites.get(n)
 end
 
 function sites.on_damage(event)
