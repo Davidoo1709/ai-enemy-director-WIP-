@@ -152,7 +152,8 @@ do
   f.map.entity_prototype_collides=function() return false end
   missions.suspend(s,1700)
   -- A relay that cannot reach its receiver turns home and fails there; its
-  -- dated report is filed neither at the receiver nor at home.
+  -- dated report is filed neither at the receiver nor at home, but its base learns what it
+  -- saw on its way.
   local receiver=f.entity('unit-spawner','biter-spawner',60,0,f.enemy)
   combat.on_spawned{entity=receiver}
   local report={id=77,name='radar',type='radar',position={x=90,y=0},seen=1790,trail={nest.unit_number},hops=0}
@@ -173,13 +174,16 @@ do
   local outcomes={}
   local finished=bridge.finished
   bridge.finished=function(_,_,_,outcome,_,note) outcomes[#outcomes+1]={outcome,note} end
+  op.field_notes.defenses={{id=88,name='gun-turret',type='ammo-turret',position={x=70,y=0},reach=18,seen=1950}}
   courier.position={x=2,y=0}
   assert(not missions.update(s,1990,rules)[id] and not s.missions[id],'the relay ends at home')
   bridge.finished=finished
-  assert(outcomes[1][1]=='failure' and outcomes[1][2]:find('relay route failed',1,true),
+  assert(outcomes[1][1]=='failure' and outcomes[1][2]:find('Relay route failed',1,true),
     'a relay that never reached its receiver reports a failure')
   local function cards(n) return #require('field.bases').book(s,n).cards end
   assert(cards(receiver)==0 and cards(nest)==0,'the relayed report is filed nowhere')
+  local seen=require('field.bases').book(s,nest).defenses
+  assert(#seen==1 and seen[1].id==88,'a relay turned back by its failed walks lost what it saw')
 end
 
 -- Operations: a defense that exhausts its re-issues ends with path_failed.
