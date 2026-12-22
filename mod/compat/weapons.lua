@@ -10,7 +10,8 @@ weapons.carriers={'car','spider-vehicle','locomotive','cargo-wagon','fluid-wagon
 -- Entity types also cover modded machines such as oil refineries and chemical plants.
 weapons.facility_roles={['mining-drill']='production',['assembling-machine']='production',furnace='production',
   lab='research',['rocket-silo']='launch',boiler='power',generator='power',['burner-generator']='power',
-  reactor='power',['solar-panel']='power',accumulator='power',['electric-pole']='power',roboport='logistics'}
+  reactor='power',['fusion-reactor']='power',['fusion-generator']='power',['solar-panel']='power',
+  accumulator='power',['electric-pole']='power',roboport='logistics'}
 weapons.facilities={}
 for kind in pairs(weapons.facility_roles) do weapons.facilities[#weapons.facilities+1]=kind end
 table.sort(weapons.facilities)
