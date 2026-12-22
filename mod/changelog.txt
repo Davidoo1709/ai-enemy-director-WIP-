@@ -8,9 +8,8 @@ Date: 2026-12-22
       line ends only when turrets, enemy units, walls or this mod's startup settings changed.
     - Scouts report buildings and turrets that are gone, so no wave goes to an empty place.
     - Bases learn how hard your ammunition hits, and the next wave expects it.
-    - A messenger between two bases also brings the turrets around the building it reports. One
-      that does not get through is followed by one to another base, and none brings the same
-      report to a base twice. (Hard and Nightmare)
+    - On Hard and Nightmare, a messenger between two bases also brings the turrets it knows of,
+      goes to the next base when it cannot get through, and tells no base the same thing twice.
   Balancing:
     - Waves break the front row of a line first, in the order of their way, and no longer run
       past it to the turrets behind. Of several ways they take the one on which most survive.
@@ -72,9 +71,8 @@ Date: 2026-12-22
       line ends only when turrets, enemy units, walls or this mod's startup settings changed.
     - Scouts report buildings and turrets that are gone, so no wave goes to an empty place.
     - Bases learn how hard your ammunition hits, and the next wave expects it.
-    - A messenger between two bases also brings the turrets around the building it reports. One
-      that does not get through is followed by one to another base, and none brings the same
-      report to a base twice. (Hard and Nightmare)
+    - On Hard and Nightmare, a messenger between two bases also brings the turrets it knows of,
+      goes to the next base when it cannot get through, and tells no base the same thing twice.
   Balancing:
     - Waves break the front row of a line first, in the order of their way, and no longer run
       past it to the turrets behind. Of several ways they take the one on which most survive.
