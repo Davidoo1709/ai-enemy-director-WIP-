@@ -329,7 +329,9 @@ public sealed class Installation(string root)
 
     public bool StopHost() => EnemyDirector.Shared.HostControl.RequestStop(Data);
 
-    internal sealed record LaunchMode(bool LegacyRcon,int Port,string? LegacySeries=null,string? ModDirectory=null);
+    // Device is the one a started host was given. What the player prefers has none.
+    internal sealed record LaunchMode(bool LegacyRcon,int Port,string? LegacySeries=null,string? ModDirectory=null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Device=null);
 
     private string PreferencePath => Path.Combine(Root,"host-preference.json");
     private LaunchMode? ReadMode(string path) => File.Exists(path)
@@ -387,10 +389,11 @@ public sealed class Installation(string root)
         var info = SlotProcess(dir,out var entry);
         var local = mode.LegacyRcon ? LocalGameLink.Prepare(Root,series:mode.LegacySeries!) : null;
         var game = new GameLaunch(local?.Config,mode.ModDirectory);
-        if (previous != null && previous with {ModDirectory=mode.ModDirectory} == mode &&
+        var start = mode with { Device=slot.Device };
+        if (previous != null && previous with {ModDirectory=mode.ModDirectory} == start &&
             EnemyDirector.Shared.HostControl.IsRunning(Data, entry))
         {
-            if (previous!=mode) Save(modeFile,mode);
+            if (previous!=start) Save(modeFile,start);
             if (preferred!=mode) Save(PreferencePath,mode);
             RemoveLeftovers(state);
             return game;
@@ -408,7 +411,7 @@ public sealed class Installation(string root)
         using var started = Process.Start(info) ?? throw new IOException("Could not start the model host.");
         if (!EnemyDirector.Shared.HostControl.WaitForStart(Data, entry, started))
             throw new IOException($"The model host exited with code {started.ExitCode}. See data/host.log for details.");
-        Save(modeFile,mode);
+        Save(modeFile,start);
         if (preferred!=mode) Save(PreferencePath,mode);
         RemoveLeftovers(state);
         return game;

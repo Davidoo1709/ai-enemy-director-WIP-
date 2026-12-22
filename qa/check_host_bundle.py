@@ -382,7 +382,7 @@ def installed(bundle, client, cache, report, download_d1, factorio, other=None, 
                     mode = json.loads((host / "host-start.json").read_bytes())
                     use_console = series == "2.0"
                     assert mode == {"LegacyRcon":use_console, "Port":port, "LegacySeries":series if use_console else None,
-                                    "ModDirectory":str(mods.resolve())}
+                                    "ModDirectory":str(mods.resolve()), "Device":slot()["Device"]}
                     if use_console:
                         config = host / ("factorio-" + series + "-host") / "config.ini"
                         assert "local-rcon-socket=127.0.0.1:61346" in config.read_text(encoding="utf-8-sig")

@@ -25,7 +25,7 @@ static class Program
             if (kind=="fails late") Environment.Exit(5);
             string ready=Path.Combine(data,"fixture.pid");
             File.WriteAllLines(ready+".tmp",[Environment.ProcessId.ToString(),typeof(Program).Assembly.Location, args.Contains("--legacy-rcon-port") ? "rcon" : "udp",
-                args.Contains("--model-mode") ? args[Array.IndexOf(args,"--model-mode")+1] : "none"]);
+                args.Contains("--model-mode") ? args[Array.IndexOf(args,"--model-mode")+1] : "none", args[Array.IndexOf(args,"--device")+1]]);
             File.Move(ready+".tmp",ready,true);
             running.Ready();
             try { await Task.Delay(Timeout.Infinite,stop.Token); } catch(OperationCanceledException) { }
@@ -187,6 +187,21 @@ static class Program
             Check(next.ModDirectory==mods && next.Config==first.Config &&
                 !process.HasExited && Installation.SteamStart("steam.exe",next.ModDirectory,next.Config).ArgumentList.Contains(mods),
                 "shortcut reuses the selected Steam mod directory and host without restarting its process");
+            // A new graphics card gets a new device. The host that runs since the sign-in still has the old one.
+            string started=Path.Combine(kit.Root,"host-start.json");
+            var state=kit.Read()!;
+            File.WriteAllText(Path.Combine(kit.Root,"active.json"),JsonSerializer.Serialize(state with { Current=state.Current with { Device="Vulkan1" } }));
+            new Installation(kit.Root).StartHost();
+            var rebound=File.ReadAllLines(pid);
+            Check(process.WaitForExit(15000) && rebound[4]=="Vulkan1","a running host is replaced when its device is not the verified one");
+            new Installation(kit.Root).StartHost();
+            Check(File.ReadAllLines(pid)[0]==rebound[0],"the host with the verified device keeps running");
+            // The file of an earlier release does not name the device.
+            var fields=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(started))!.AsObject();
+            Check(fields.Remove("Device"),"the device of the running host is on record");
+            File.WriteAllText(started,fields.ToJsonString());
+            new Installation(kit.Root).StartHost();
+            Check(File.ReadAllLines(pid)[0]!=rebound[0],"a host with an unknown device is replaced");
             kit.RememberLaunch(nativeUdp,port,nativeUdp ? "2.0" : "2.1",mods);
             var switched=new Installation(kit.Root).StartHost();
             Check(process.WaitForExit(15000) && (switched.Config!=null)==nativeUdp &&
