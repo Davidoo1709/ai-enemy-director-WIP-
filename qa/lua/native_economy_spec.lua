@@ -289,11 +289,18 @@ local function order(group,points,command)
   pacing.walk(group,points)
   group.command=command or {type=2}
 end
--- The next look of the 60-tick work, and the price after it.
-local function look(tick,value)
-  game.tick=tick
-  pacing.sync(options)
-  priced(value)
+-- The looks of the 60-tick work over so many ticks, and the price after each.
+local function pass(ticks,value)
+  for _=60,ticks,60 do
+    game.tick=game.tick+60
+    pacing.sync(options)
+    priced(value)
+  end
+end
+-- 300 ticks after the last look that saw a party wait the price of the Director is back.
+local function closes()
+  pass(240,10)
+  pass(60,300)
 end
 local function fresh(difficulty)
   options.native_pathing=false
@@ -317,49 +324,55 @@ priced(300)
 trees[1].n=66
 order(g,{{x=100,y=0}})
 priced(10)
--- Until the group sets out, however short that is, and no longer: it goes on through the wood for a long time.
-look(1020,10)
-look(1080,10)
+-- Until the group sets out, however short that is, and 300 ticks more: it goes on through the wood for a long time.
+pass(120,10)
 g.position={x=0,y=1}
-look(1140,10)
+pass(60,10)
 g.position={x=0,y=1.1}
-look(1200,300)
+closes()
 assert(not storage.fed_native_walks,'the party is not forgotten')
-look(1260,300)
+pass(120,300)
 -- Several wait: the last one counts. One whose group is gone, or that has no order any more, waits for nothing.
 local a,b,c=party(),party(),party()
 for _,group in ipairs{a,b,c} do order(group,{{x=100,y=0}}) end
-look(1320,10)
+pass(60,10)
 a.position={x=-9,y=0}
-look(1380,10)
+pass(360,10)
 for key in pairs(b) do b[key]=nil end
 setmetatable(b,{__index=function(_,key) assert(key=='valid','a read of a group that is gone') return false end})
-look(1440,10)
+pass(360,10)
 c.command=nil
-look(1500,300)
+closes()
 assert(not storage.fed_native_walks)
--- One that fights where it stands does not look for a way, one that gathers first soon does, and an order over open ground ends the wait.
-a=party()
-order(a,{{x=100,y=0}})
-priced(10)
-a.state=3
-look(1560,300)
-a.state=0
-look(1580,10)
-a.state=2
-look(1600,300)
-a.state=1
-look(1620,10)
-order(a,{{x=0,y=50}})
-look(1680,300)
-assert(not storage.fed_native_walks)
-a,b=party(),party()
-for _,group in ipairs{a,b} do order(group,{{x=100,y=0}}) end
-b.position={x=9,y=0}
-look(1690,10)
-a.position={x=9,y=0}
-look(1700,300)
-print('PASS the price of the map holds until a party in woods sets out')
+-- One that fights where it stands does not look for a way, one that gathers first soon does, and an order over open ground
+-- ends the wait.
+for _,state in ipairs{2,3} do
+  a=party()
+  order(a,{{x=100,y=0}})
+  priced(10)
+  a.state=state
+  closes()
+  a.state=0
+  pass(60,10)
+  a.state=1
+  pass(360,10)
+  order(a,{{x=0,y=50}})
+  closes()
+  assert(not storage.fed_native_walks)
+end
+for _,first in ipairs{true,false} do
+  a,b=party(),party()
+  for _,group in ipairs{a,b} do order(group,{{x=100,y=0}}) end
+  local stays,goes=first and a or b,first and b or a
+  -- One that fights keeps its place in the list, before the other or after it.
+  goes.state=3
+  pass(360,10)
+  goes.position={x=9,y=0}
+  pass(360,10)
+  stays.position={x=9,y=0}
+  closes()
+end
+print('PASS the price of the map holds until a party in woods has set out')
 
 -- An order of several parts: the engine looks for each way as that part begins, and takes the parts it has done
 -- out of the command. Here the first and the third lead through trees.
@@ -367,22 +380,21 @@ trees={{x=55,y=5,n=66},{x=95,y=205,n=66}}
 a=party()
 local parts={{},{},{}}
 order(a,{{x=100,y=0},{x=100,y=100},{x=100,y=200}},{type=3,commands=parts})
-trees={{x=95,y=5,n=900}}
 assert(storage.fed_native_walks.parties[a.unique_id].woods[1] and not storage.fed_native_walks.parties[a.unique_id].woods[2]
   and storage.fed_native_walks.parties[a.unique_id].woods[3],'the case')
 priced(10)
 a.position={x=20,y=0}
-look(1740,300)
+closes()
 -- It stands in the trees for a while, on its way.
-look(1800,300)
+pass(60,300)
 a.position={x=100,y=0}
 table.remove(parts,1)
-look(1860,300)
+pass(60,300)
 a.position={x=100,y=100}
 table.remove(parts,1)
-look(1920,10)
+pass(60,10)
 a.position={x=100,y=102}
-look(1980,300)
+closes()
 assert(not storage.fed_native_walks,'the party is not forgotten after its last wood')
 -- The wood lies on the second part only, which begins long after the order. Another party has waited before that,
 -- and what it took does not count for this one.
@@ -392,52 +404,57 @@ a,parts=party(),{{},{}}
 order(a,{{x=100,y=0},{x=100,y=200}},{type=3,commands=parts})
 priced(300)
 a.position={x=20,y=0}
-look(1020,300)
+pass(60,300)
 b=party(0,200)
 order(b,{{x=100,y=200}})
-look(1080,10)
+pass(60,10)
 b.position={x=9,y=200}
-look(1140,300)
+closes()
+pass(4800,300)
 a.position={x=100,y=0}
 table.remove(parts,1)
-for tick=6000,7140,60 do look(tick,10) end
-look(7200,300)
+pass(1200,10)
+pass(60,300)
 print('PASS each part of an order through woods has the price of the map as it begins')
 
--- No party, and no number of them one after the other, keeps the price low: 1,200 ticks on end, then as long a rest.
-fresh()
-trees={{x=95,y=5,n=90}}
-for tick=960,2100,60 do
-  game.tick=tick
+-- No party, and no number of them one after the other, keeps the price low: 1,200 ticks on end with the 300 after the
+-- search, then as long a rest.
+for _,sets_out in ipairs{false,true} do
+  fresh()
+  trees={{x=95,y=5,n=90}}
+  for tick=0,1140,60 do
+    g=party()
+    order(g,{{x=100,y=0}})
+    priced(10)
+    if sets_out then g.position={x=9,y=0} end
+    if tick<1140 then pass(60,10) end
+  end
+  pass(60,300)
   order(party(),{{x=100,y=0}})
-  look(tick,10)
+  priced(300)
+  pass(1140,300)
+  g=party()
+  order(g,{{x=100,y=0}})
+  priced(300)
+  pass(60,10)
 end
-look(2160,300)
-order(party(),{{x=100,y=0}})
-priced(300)
-look(3300,300)
-g=party()
-order(g,{{x=100,y=0}})
-priced(300)
-look(3360,10)
 -- One that never sets out is given up 2,400 ticks after its order.
 for id,row in pairs(storage.fed_native_walks.parties) do if row.group~=g then storage.fed_native_walks.parties[id]=nil end end
-for tick=3420,4500,60 do look(tick,10) end
-look(4560,300)
-look(5640,300)
-look(5700,300)
+pass(1140,10)
+pass(1200,300)
 assert(not next(storage.fed_native_walks.parties),'a party that never sets out waits for ever')
-look(5760,300)
+pass(180,10)
+pass(60,300)
 assert(not storage.fed_native_walks)
 -- After a wait that ended in time there is no rest.
 order(g,{{x=100,y=0}})
-look(5820,10)
+pass(60,10)
 g.position={x=5,y=0}
-look(5880,300)
+closes()
 order(g,{{x=100,y=0}})
 priced(10)
-for tick=5940,7020,60 do look(tick,10) end
-look(7080,300)
+pass(1140,10)
+pass(60,300)
 print('PASS the price of the map in woods has an end')
 
 -- A walk along both axes; one without a length has its place looked at.
@@ -466,7 +483,7 @@ fresh()
 fields.path_finder[penalty]=55
 order(g,{{x=100,y=0}})
 priced(55)
-look(1020,55)
+pass(60,55)
 counted={}
 order(g,{{x=100,y=0}})
 assert(#counted==0 and not storage.fed_native_walks,'it counts trees for a price it does not own')
@@ -474,10 +491,10 @@ for _,moves in ipairs{false,true} do
   fresh()
   g=party()
   order(g,{{x=100,y=0}})
-  look(1020,10)
+  pass(60,10)
   fields.path_finder[penalty]=55
   if moves then g.position={x=9,y=0} end
-  for tick=1080,4620,60 do look(tick,55) end
+  pass(3600,55)
   options.native_pathing=false
   pacing.sync(options)
   priced(55)
@@ -487,7 +504,7 @@ fresh()
 order(party(),{{x=100,y=0}})
 fields.path_finder[penalty]=55
 order(party(),{{x=100,y=0}})
-look(1020,55)
+pass(60,55)
 options.native_pathing=false
 pacing.sync(options)
 storage={}
@@ -499,6 +516,7 @@ g=party()
 order(g,{{x=100,y=0}})
 priced(20)
 g.position={x=9,y=0}
-look(1080,100)
+pass(240,20)
+pass(60,100)
 print('PASS in woods a price somebody else sets is kept')
 print('PASS native settings preserve save baselines, external edits and prototype scope')
