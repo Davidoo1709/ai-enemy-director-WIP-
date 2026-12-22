@@ -47,7 +47,8 @@ local REPAIR_TICKS=300
 -- health. At most 64 damaged things are kept. A fight at nothing but walls and gates goes
 -- stale like a walk: after 3,600 ticks, each wall that falls put off by 300. A group that
 -- digs its way in fells them faster; one too weak for it scratches at the line for good. Both
--- clocks run on over the steps of a way in (wave_dig), which are one fight.
+-- clocks run on over the steps of a way in and over the turns of a wave that finds none (wave_dig), which are one
+-- fight.
 local SIEGE_TICKS,SIEGE_LOWS,WALL_TICKS=1200,64,300
 -- A walk has brought its wave on when it gained 16 tiles.
 local WALK_GAIN=16
@@ -88,8 +89,8 @@ end
 function wave_watch.stuck(wave,tick)
   local step=wave.steps[wave.step]
   if not orders.strikes(step) then return end
-  -- The way in and what the wave goes in for are one fight.
-  step=step.serves or step
+  -- The way in and what the wave goes in for are one fight, and so are the turns of a barred one.
+  step=orders.served(step)
   local siege=wave.siege
   if not siege or siege.step~=step or tick-siege.last>LULL_TICKS then
     siege={step=step,from=tick,beyond=tick,lows={}}

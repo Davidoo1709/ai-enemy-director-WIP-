@@ -12,7 +12,8 @@
 -- plan from its compound dispatch or its focus fire on, which a re-plan
 -- replaces. strike marks the attack_area that goes at targets, not at a place on
 -- the way, and raze the attack on a building it left standing (orders.left_standing).
--- dig marks the attack on a building of the way in (wave_dig), and serves is the step it is made for.
+-- dig marks the attack on a building of the way in (wave_dig), and serves is the step it is made for; the turns of a
+-- wave that finds no way in have it as well (orders.around).
 --
 -- A walk is cut into legs the wave walks in at most 3,000 ticks at its group pace, so
 -- each completes well inside the 3,600 ticks after which a wave counts as stale. An
@@ -436,15 +437,16 @@ function orders.by_area(step) return last_of(step).type=='attack_area' end
 
 -- The attacks on the sightings of the rows {card=} that a member sees standing, in their order. The
 -- members turn on a turret or a player that comes into their reach (by_enemy) as in a strike, and
--- then on the building again; with no distraction they let a turret shoot them.
-local function attacks_on(wave,rows,plan)
+-- then on the building again; with no distraction they let a turret shoot them. They serve what the step
+-- they are made from serves.
+local function attacks_on(wave,rows,plan,serves)
   local members,steps=roster.units(wave),{}
   for _,row in ipairs(rows) do
     for _,unit in ipairs(members) do
       local seen,e=contacts.look(unit,row.card)
       if e and contacts.strikes(unit,e) then
         steps[#steps+1]={type='attack',target_id=e.unit_number,name=e.name,position={x=e.position.x,y=e.position.y},
-          surface=unit.surface.name,distraction='by_enemy',plan=plan,raze=true}
+          surface=unit.surface.name,distraction='by_enemy',plan=plan,raze=true,serves=serves}
       end
       if seen then break end
     end
@@ -476,7 +478,7 @@ function orders.left_standing(s,wave,step)
   for _,d in ipairs(wave.notes and wave.notes.defenses or {}) do
     if goal and contacts.on_spot(d.position,goal) then add(d) end
   end
-  return attacks_on(wave,in_raze_order(rows),step.plan)
+  return attacks_on(wave,in_raze_order(rows),step.plan,strike.serves)
 end
 
 -- The steps that take the place of an attack on an area in which the wave tears at walls: for
@@ -499,16 +501,21 @@ end
 -- The attack on the one turret, none where no member sees it stand.
 function orders.against(wave,turret) return attacks_on(wave,{{card=turret}}) end
 
--- The attack on the area around the place the step leads to: that of a wave that finds no way in.
+-- The step whose fight the step belongs to: the one it is made for, else itself.
+function orders.served(step) return step.serves or step end
+
+-- The attack on the area around the place the step leads to: that of a wave that finds no way in. However often it
+-- is turned from there to a building it sees and back, all of it serves the step it came with.
 function orders.around(step)
   local goal=orders.goal(step)
-  return {type='attack_area',destination={x=goal.x,y=goal.y},radius=ATTACK_RADIUS,distraction='by_enemy',strike=true,plan=step.plan}
+  return {type='attack_area',destination={x=goal.x,y=goal.y},radius=ATTACK_RADIUS,distraction='by_enemy',strike=true,plan=step.plan,
+    serves=orders.served(step)}
 end
 
 -- The attacks on the buildings of the way in (field/dig), in their order. They serve the step that
 -- comes after them.
-function orders.through(way,serves)
-  local steps={}
+function orders.through(way,after)
+  local steps,serves={},orders.served(after)
   for i,e in ipairs(way) do
     steps[i]={type='attack',target_id=e.unit_number,name=e.name,position={x=e.position.x,y=e.position.y},
       surface=e.surface.name,distraction='none',dig=true,serves=serves}

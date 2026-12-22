@@ -2544,4 +2544,83 @@ do
   assert(asked_by[1]==later_one.id and #asked_by==2,'the poll does not go by the oldest look')
   raise_walls()
   print('PASS every wave at a line gets its look')
+
+  -- A barred wave that sees what it came for is turned round for good: the engine ends each attack on the area
+  -- after 90 ticks, the wave goes for a building behind the wall, stands, and attacks the area again. The turns are one
+  -- fight, which ends like that of a wave that sees nothing; a building that falls is headway.
+  local function besieges(case)
+    live={}
+    raise_walls(185)
+    local wave=striking(180)
+    local mills={}
+    for i=1,case.mills or 1 do
+      local mill=f.entity('assembling-machine','assembling-machine-1',192,(i-1)*4,f.player)
+      mill.prototype.is_building=true
+      mills[i]=mill
+      base.book.cards[i]={id=mill.unit_number,name=mill.name,kind=mill.type,position={x=192,y=(i-1)*4},seen=0,purpose_rank=3}
+    end
+    wave.target.card,wave.target.goal=base.book.cards[1],{x=192,y=0}
+    wave.steps,wave.step={orders.strike_at(wave,{x=192,y=0})},1
+    wave_steps.advance(wave,900)
+    if case.unseen then for _,mill in ipairs(mills) do mill.position={x=2000,y=0} end end
+    if case.barred then wave.breakin={goal={x=192,y=0},shut={},failed=2,open={},barred=true} end
+    local last,since,areas,ended
+    for tick=915,9000,15 do
+      if not wave_registry.state().records[wave.id] or wave.phase=='home' then ended=tick break end
+      game.tick=tick
+      local group=wave.group
+      if group.command~=last then
+        last,since=group.command,tick
+        if last.type==C.attack_area then areas=(areas or 0)+1 end
+      end
+      group.state=case.quiet and G.moving or G.attacking_target
+      local serves=wave.steps[wave.step].serves
+      assert(not (serves and serves.serves),'a turn or a way in serves another one, and its clocks start anew')
+      local wall=last.type==C.attack and last.target.type=='wall' and last.target
+      if wall or last.type==C.attack_area or case.bites then
+        wave_watch.hit{cause=group.members[1],entity=wall or placed[1],final_damage_amount=5,final_health=95,tick=tick}
+      end
+      for i,at in pairs(case.falls or {}) do
+        if tick==at then
+          wave_watch.hit{cause=group.members[1],entity=mills[i],final_damage_amount=5,final_health=0,tick=tick}
+          mills[i].valid=false
+        end
+      end
+      if last.type==C.attack_area and tick-since>=90 then complete(group,tick) end
+      waves.poll(tick,{difficulty='medium'})
+    end
+    for _,mill in ipairs(mills) do mill.valid=false end
+    return ended,areas
+  end
+  for _,row in ipairs{
+    {'before one building',{barred=true},2300},{'before six',{barred=true,mills=6},2330},{'barred on its way',{mills=3},2640},
+    {'which looks for a way all the time',{barred=true,mills=3,quiet=true},2600},{'which bites',{barred=true,bites=true},2300},
+    {'which sees nothing',{barred=true,unseen=true},1100},
+    {'that razed one',{barred=true,mills=2,falls={2010}},3800,2010},{'that razes on',{barred=true,mills=4,falls={2010,3015,4020}},5800,4020}} do
+    local ended,areas=besieges(row[2])
+    assert(ended and ended<=row[3] and areas>=1 and (not row[4] or ended>=row[4]+1200),
+      'a barred wave '..row[1]..' goes home at '..tostring(ended)..' after '..areas..' attacks on the area')
+  end
+  -- Only before the building it was turned to does a wave count as fighting that does not read so: not on its walk to
+  -- the area, and not at a building it razes on its own order.
+  for _,row in ipairs{{'raze',true,1},{'raze',false,0},{'strike',true,0}} do
+    raise_walls()
+    local wave=striking(180)
+    local mill=f.entity('assembling-machine','assembling-machine-1',192,0,f.player)
+    local origin=wave.steps[1]
+    local step=orders.strike_at(wave,{x=192,y=0})
+    if row[1]=='raze' then
+      step={type='attack',target_id=mill.unit_number,name=mill.name,position={x=192,y=0},surface='nauvis',distraction='by_enemy',raze=true}
+    end
+    step.serves=row[2] and origin or nil
+    wave.steps={step,orders.strike_at(wave,{x=260,y=0})}
+    wave_steps.advance(wave,3000)
+    wave.siege={step=row[2] and origin or step,from=1000,beyond=1000,last=2990,lows={}}
+    wave.group.state=G.moving
+    waves.poll(3015,{})
+    assert(gave_up(wave)==row[3],row[1]..(row[2] and ' of a turn' or '')..': a wave that looks for a way gives up '..gave_up(wave)..' times')
+    mill.valid=false
+  end
+  raise_walls()
+  print('PASS the turns of a barred wave end like any fight without headway')
 end
