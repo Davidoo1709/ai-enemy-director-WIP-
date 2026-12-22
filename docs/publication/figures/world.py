@@ -216,7 +216,10 @@ class World:
                             light, cover, corner = place(sprite, x, y)
                             lay(self.canvas, light, cover, corner, sprite.additive)
 
-        flat((DECAL, ORE))
+        # The ground and its small plants are a little soft, so that everything else stands out from them.
+        flat((DECAL,))
+        self.canvas = self.canvas.filter(ImageFilter.GaussianBlur(1.1 * SUPER))
+        flat((ORE,))
         if under:
             self.canvas = under(self.canvas, SUPER) or self.canvas
         flat((FLOOR,))

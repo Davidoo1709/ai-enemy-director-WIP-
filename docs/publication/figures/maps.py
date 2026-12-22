@@ -17,7 +17,7 @@ def meadow(world, clear=()):
 
 
 def quiet(canvas, light=.8, color=.72):
-    """The ground steps back behind what stands on it and what is drawn over it."""
+    """The ground steps back behind what stands on it and what is drawn over it: darker and greyer."""
     return ImageEnhance.Brightness(ImageEnhance.Color(canvas).enhance(color)).enhance(light)
 
 
@@ -240,7 +240,7 @@ def way_home(game, trace):
     far = margin * world.scale * .7071
     sheet.text(gx - far - 26, gy - far - 14, f"its margin, {margin} tiles", LABEL, anchor="rs", halo=5)
     px, py = world.at(*before[0])
-    sheet.text(px - 26, py + 70, "its trail", LABEL, color=SOFT, anchor="rs", halo=5)
+    sheet.text(px + 26, py + 50, "its trail", LABEL, color=SOFT, halo=5)
     spot = world.at(x - 1.6, y - 1)
     left, top, right, bottom = sheet.label(620, 330, "Sees a gun that was not there", f"{events['gun_seen_distance']:.1f} tiles away, too near", number=1)
     sheet.leader((right, (top + bottom) / 2), spot)

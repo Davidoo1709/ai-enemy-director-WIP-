@@ -122,7 +122,7 @@ def breakthrough(game, trace):
 
     world, ground = view(-147, -54.5, 53, SIZE, 12)
     sheet = Sheet(game, ground)
-    sheet.title("A breakthrough", f"The strongest of {trace['runs']} test runs of the mod.")
+    sheet.title("A breakthrough", f"The strongest of {trace['runs']} test runs of mod {trace['mod']}.")
     # The nearer look goes where the most fell.
     near = 1064, 520
     wide, high = 26.6, 26.6 * near[1] / near[0]
@@ -161,7 +161,7 @@ def breakthrough(game, trace):
         px, py = world.at(x, y)
         sheet.number(px + (0 if out[0] else 58), py + (0 if out[1] else 58), index, 28)
     median = trace["median_value"]
-    for row, value in enumerate((f"In half of the runs the factory lost {f'{median:,.0f} or less' if median else 'nothing'} in there.",
+    for row, value in enumerate((f"In half of the runs the factory lost {f'{median:,.0f} or less' if median else 'nothing'} inside.",
                                  "Orange marks what fell. The animals are drawn in.")):
         sheet.text(left, panel[3] - 62 + 40 * row, value, NOTE, color=SOFT)
     return sheet.image
