@@ -2078,9 +2078,13 @@ do
   assert(wave.stale==1 and wave.breakin.barred and wave.steps[wave.step]==after and wave.group.command.type==C.attack_area
     and at(wave.group.command,200),'after 3,600 ticks at walls it goes on as before')
 
-  -- What a barred wave gives up counts as stale, though it fights.
+  -- What a barred wave gives up counts as stale, though it fights, and a wall that falls to it opens
+  -- no new way.
   wave,g=striking(180)
   wave.breakin={shut={},failed=2,open=0,barred=true}
+  wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=78,type='wall',position={x=185,y=0},prototype={}},
+    final_damage_amount=5,final_health=0,tick=905}
+  assert(wave.breakin,'a wall that fell lets a barred wave look again')
   table.insert(wave.steps,orders.strike_at(wave,{x=260,y=0}))
   fights(wave,915,2115,function(tick)
     wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=77,type='wall',position={x=185,y=0},prototype={}},

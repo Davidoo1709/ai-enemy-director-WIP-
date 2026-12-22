@@ -324,8 +324,8 @@ function waves.poll(tick,rules)
       end
       wave_dig.watch(wave,tick)
     end
-    -- It may have ended there.
-    if wave and s.records[id]==wave and wave.group.valid then
+    -- A wave that ended there has no group any more.
+    if wave and wave.group.valid then
       local fighting=roster.fights(wave.group)
       if fighting then wave.fought=tick end
       local why=fighting and wave_watch.stuck(wave,tick)
