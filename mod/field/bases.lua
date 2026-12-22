@@ -307,10 +307,10 @@ function bases.merge(into,from,limit,date,identity)
 end
 
 -- The spots where a wave found the building it was sent to and at most two more (spec
--- 5.7.6): book.lures={{position, seen}}, newest first, one row per spot and 16
--- in all. Each is a lure for 36,000 ticks.
-function bases.note_lure(book,position,seen)
-  book.lures=bases.merge(book.lures,{{position={x=position.x,y=position.y},seen=seen}},bases.lure_spots,'seen',spot)
+-- 5.7.6): book.lures={{position, seen, company}}, newest first, one row per spot and 16
+-- in all, company=true where others stood beside it. Each is a lure for 36,000 ticks.
+function bases.note_lure(book,position,seen,company)
+  book.lures=bases.merge(book.lures,{{position={x=position.x,y=position.y},seen=seen,company=company}},bases.lure_spots,'seen',spot)
 end
 function bases.lures(book,tick)
   local list={}

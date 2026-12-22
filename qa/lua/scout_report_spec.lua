@@ -3,6 +3,7 @@
 -- ends (spec 5.2.7, 5.7.2).
 local bases=require("field.bases")
 local traps=require("field.traps")
+local trail=require("field.trail")
 local fixture=dofile('qa/lua/trail_fixture.lua')
 local function equal(v,w,label) assert(v==w,(label or '')..' expected '..tostring(w)..' got '..tostring(v)) end
 local NOW=100005
@@ -134,5 +135,16 @@ do
   traps.file(f.book,f.point(130,5),20,tick+1)
   f.run_home(op,tick+1)
   equal(#f.book.traps,1,"traps proven after the look")
+end
+-- What nobody looked at stays, whatever the age of its proof. The engine scene of a trap dates
+-- it back past the start of the map.
+do
+  local f=fixture()
+  trap(5,-200000)(f)
+  trail.open_traps(f.book)
+  trail.open_traps(f.book,function() end)
+  equal(#f.book.traps,1,"traps nobody looked at")
+  trail.open_traps(f.book,function() return NOW end)
+  equal(#f.book.traps,0,"old traps seen without a turret")
 end
 print("PASS a trap without a turret ends once a scout has seen the whole of it")
