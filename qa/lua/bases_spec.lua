@@ -73,11 +73,11 @@ do
   assert(book==bases.book(s,a) and #book.cards==1 and book.cards[1].id==target.unit_number,
     'a card delivered at one member is not visible from another')
   local id=bases.of(s,a).id
-  a.valid=false
   bases.remove(s,a.unit_number)
+  a.valid=false
   assert(bases.book(s,b)==book,'a living member lost the shared notebook')
-  b.valid=false
   bases.remove(s,b.unit_number)
+  b.valid=false
   assert(not s.bases[id] and next(s.base_cells)==nil,'an empty base kept its knowledge')
   local newcomer=nest(5,0)
   assert(#bases.book(s,newcomer).cards==0 and bases.of(s,newcomer).id~=id,'a dissolved base passed on its notebook')
@@ -97,8 +97,8 @@ do
   local trip=s.missions[id]
   assert(trip.base==bases.of(s,origin).id)
   local target=f.entity('radar','radar',spec.position.x+10,spec.position.y,f.player)
-  origin.valid=false
   bases.remove(s,origin.unit_number)
+  origin.valid=false
   trip.scout.position={x=spec.position.x,y=spec.position.y}
   assert(trips.update(s,115,rules)[id],'the trip ended with its origin')
   assert(trip.nest==sister and trip.field_notes.stage=='home' and trip.destination.y==20,
@@ -245,8 +245,8 @@ do
   assert(not home.links,'a base that has nothing to report keeps its links in the save')
   card.shelled=nil
   s.missions={[1]={base=bases.of(s,a).id,spec=relays[1]}}
-  b.valid=false
   bases.remove(s,b.unit_number)
+  b.valid=false
   for _,v in ipairs(intel.propose(s,a,210,rules)) do
     assert(v.kind~='relay','a relay the base already pursues was offered from another member')
   end

@@ -592,26 +592,27 @@ do
   w.step(720)
   assert(s.stock[scout.unit_number].homing.reissues==0,'the failed walk was given again within 60 ticks')
   w.step(780)
-  equal(s.stock[scout.unit_number].homing.reissues,1,'first re-issue')
+  local id=scout.unit_number
+  equal(s.stock[id].homing.reissues,1,'first re-issue')
   fail(790)
   w.step(900)
   equal(s.stock[scout.unit_number].homing.reissues,2,'second re-issue')
   fail(910)
   w.account.recon_credits=2
   w.step(960)
-  assert(not s.stock[scout.unit_number] and s.stock_size==1 and s.local_count[nest.unit_number]==1,
+  assert(not s.stock[id] and s.stock_size==1 and s.local_count[nest.unit_number]==1,
     'a scout that cannot get home stayed in the stock')
   assert(not scout.valid,'the given-up scout stands on the map')
   assert(s.scout_jobs[nest.unit_number] and w.account.recon_credits==0,'no replacement clutch started')
 
   w,nest,scout=released(700)
-  s=storage.fed_brood
+  s,id=storage.fed_brood,scout.unit_number
   w.account.recon_credits=0
   w.step(4260)
-  assert(s.stock[scout.unit_number],'the home walk was given up before 3,600 ticks')
+  assert(s.stock[id],'the home walk was given up before 3,600 ticks')
   w.account.recon_credits=2
   w.step(4320)
-  assert(not s.stock[scout.unit_number] and s.scout_jobs[nest.unit_number],'a scout late by 3,600 ticks stayed in the stock')
+  assert(not s.stock[id] and s.scout_jobs[nest.unit_number],'a scout late by 3,600 ticks stayed in the stock')
 end
 print('PASS a scout that cannot get home leaves the stock and is replaced')
 
@@ -640,22 +641,24 @@ do
   s.stock[spitter.unit_number]={unit=spitter,origin=home.unit_number,home=home}
   s.stock_size,s.local_count[home.unit_number]=s.stock_size+1,s.local_count[home.unit_number]+1
   w.step(720)
+  local gone=home.unit_number
+  require('field.bases').remove(w.s,gone)
   home.valid=false
-  require('field.bases').remove(w.s,home.unit_number)
   w.step(780)
   for _,u in ipairs{scouts[1],scouts[2],spitter} do
     local record=s.stock[u.unit_number]
     assert(record and record.origin==sister.unit_number and record.home==sister,'an orphan was not rehomed to its base')
   end
   equal(#brood.scouts(sister),2,'rehomed scouts offered by the living member')
-  assert(s.local_count[sister.unit_number]==3 and not s.local_count[home.unit_number] and s.stock_size==3,
+  assert(s.local_count[sister.unit_number]==3 and not s.local_count[gone] and s.stock_size==3,
     'the per-nest count did not move with the rehomed animals')
+  gone=sister.unit_number
+  require('field.bases').remove(w.s,gone)
   sister.valid=false
-  require('field.bases').remove(w.s,sister.unit_number)
   s.stock_size=s.stock_size+92
   w.account.recon_credits=2
   w.step(840,far)
-  assert(not next(s.stock) and s.stock_size==92 and not s.local_count[sister.unit_number],
+  assert(not next(s.stock) and s.stock_size==92 and not s.local_count[gone],
     'orphans of a dissolved base stayed in the stock')
   assert(s.scout_jobs[far.unit_number],'the freed stock did not hatch again')
   tech.allowed,tech.kept=fair,kept

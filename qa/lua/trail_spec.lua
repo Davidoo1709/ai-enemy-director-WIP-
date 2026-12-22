@@ -957,8 +957,8 @@ do
   assert(id,'the trail did not launch')
   local reasons={}
   bridge.finished=function(_,_,_,_,_,summary) reasons[#reasons+1]=summary end
-  w.nest.valid=false
   require('field.bases').remove(w.s,w.nest.unit_number)
+  w.nest.valid=false
   assert(not missions.update(w.s,230,w.rules)[id] and not w.s.missions[id],'the trip outlived its base')
   assert(reasons[1]:find('origin unavailable',1,true),'the trip did not end as origin unavailable')
   assert(storage.fed_funnel.by_kind.recon_failed.trail==1 and not storage.fed_funnel.recon_lost,'the ended trip counted as a loss')

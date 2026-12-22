@@ -418,7 +418,7 @@ do
   equal(funnel('help_calls'),0,'a call nobody made was counted')
   w=scene{{0,1},{10,1},{20,9}}
   w.hit(615)
-  w.f.bury(w.nests[1])
+  w.nests[1].valid=false
   w.hit(740,w.nests[2])
   equal(w.help(750)[3],6,'a base that loses nest after nest called nobody')
 end
@@ -630,7 +630,7 @@ print('PASS the base learns what its helpers lost')
 do
   local w=scene{{0,1},{20,9}}
   w.fight(615,735)
-  w.f.bury(w.attacker)
+  w.attacker.valid=false
   assert(w.decide(750)==nil and not combat.has_alarm(750),'a dead attacker is an alarm')
   equal(total((w.help(750))),6,'the nests around read the dead attacker')
   assert(combat.on_damage{entity=w.nests[1],final_damage_amount=5,tick=760}==false,'a hit without a cause')

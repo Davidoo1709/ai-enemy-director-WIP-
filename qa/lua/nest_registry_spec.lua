@@ -229,7 +229,7 @@ do
   assert(not s.index[stranger.unit_number])
   -- Inside the refusal window further births and hits refuse without a sweep.
   local dead=nests[300]
-  local base=bases.of(s,dead).id
+  local base,id=bases.of(s,dead).id,dead.unit_number
   dead.valid=false
   for tick=0,59 do
     game.tick=tick
@@ -243,7 +243,7 @@ do
   -- The first insert after the window sweeps again and frees the dead entry.
   game.tick=60
   combat.on_spawned{entity=stranger}
-  assert(s.index[stranger.unit_number] and not s.index[dead.unit_number],'a dead entry was not evicted')
+  assert(s.index[stranger.unit_number] and not s.index[id],'a dead entry was not evicted')
   assert(not s.bases[base],'the evicted dead nest stayed in its base')
   consistent(s)
 end

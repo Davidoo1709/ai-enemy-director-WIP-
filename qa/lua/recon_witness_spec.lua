@@ -71,7 +71,8 @@ end
 do
   local w=world('trail')
   local gun,beside=w.gun(100,30),w.gun(102,30)
-  w.book.defenses={{id=gun.unit_number,name='gun-turret',type='ammo-turret',position=point(100,30),reach=18,seen=100}}
+  local dead=gun.unit_number
+  w.book.defenses={{id=dead,name='gun-turret',type='ammo-turret',position=point(100,30),reach=18,seen=100}}
   local op=w.leave(600)
   w.move(80,0)
   missions.update(w.s,615,w.rules)
@@ -85,9 +86,9 @@ do
   local b=w.book.breaches[1]
   assert(#w.book.breaches==1 and b.type=='ammo-turret' and b.tick==620 and b.position.x==100 and b.position.y==30,
     'the breach did not reach the base')
-  assert(b.near[beside.unit_number] and not b.near[gun.unit_number],'the breach does not name the turret left beside it')
+  assert(b.near[beside.unit_number] and not b.near[dead],'the breach does not name the turret left beside it')
   for _,d in ipairs(w.book.defenses) do
-    equal(d.destroyed,d.id==gun.unit_number and 620 or nil,'the mark of turret '..d.id)
+    equal(d.destroyed,d.id==dead and 620 or nil,'the mark of turret '..d.id)
   end
 end
 print('PASS a trail files a turret it saw die as a breach and as destroyed when it is back')
@@ -168,9 +169,10 @@ do
     guard.position=point(gx)
     local gun,left,right=w.gun(x,0),w.gun(x-2,0),w.gun(x+2,0)
     w.die(gun,610)
-    left.valid,right.valid=false,false
     local b=op.field_notes.breaches[1].near
-    return (b[left.unit_number] and 'left ' or '')..(b[right.unit_number] and 'right' or '')
+    local seen=(b[left.unit_number] and 'left ' or '')..(b[right.unit_number] and 'right' or '')
+    left.valid,right.valid=false,false
+    return seen
   end
   equal(near(119,20),'left ','what the scout 39 tiles off sees')
   equal(near(119,130),'left right','what a guard 11 tiles off sees')

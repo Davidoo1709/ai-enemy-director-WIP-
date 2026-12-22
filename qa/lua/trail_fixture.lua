@@ -6,6 +6,7 @@ local trail=require("field.trail")
 local deadlines=require("field.deadlines")
 local bases=require("field.bases")
 local contacts=require("field.contact_map")
+local live=dofile("qa/lua/live_object.lua")
 
 return function()
   local f={rules={difficulty="medium",alternate_route=true,experience=false}}
@@ -58,8 +59,8 @@ return function()
   local next_id=100
   function f.building(kind,name,x,y,prototype)
     next_id=next_id+1
-    local e={type=kind,name=name,surface=surface,force=player,unit_number=next_id,position=point(x,y),valid=true,
-      active=true,destructible=true,health=300,max_health=300,status=1,prototype=prototype or {is_building=true}}
+    local e=live('LuaEntity',{type=kind,name=name,surface=surface,force=player,unit_number=next_id,position=point(x,y),valid=true,
+      active=true,destructible=true,health=300,max_health=300,status=1,prototype=prototype or {is_building=true}})
     f.units[#f.units+1]=e
     return e
   end

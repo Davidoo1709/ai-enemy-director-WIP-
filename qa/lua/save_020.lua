@@ -313,8 +313,8 @@ local save={f=f,nth=nth,handlers=handlers,fielded=fielded,at=at,group_of=group_o
 -- What died with the save is gone, and the mod starts on the save and hears of
 -- its new version.
 function save.load()
-  f.bury(gone)
-  save.dead_id,save.lost_unit=f.bury(dead),f.bury(lost)
+  save.dead_id,save.lost_unit=dead.unit_number,lost.unit_number
+  for _,e in ipairs{gone,dead,lost} do e.valid=false end
   storage.fed_brood.stock_size=size
   dofile('mod/control.lua')
   configure()

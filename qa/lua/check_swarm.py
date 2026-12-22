@@ -10,12 +10,13 @@ import subprocess
 import sys
 
 root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root / "out/lua-python"))
+from lupa.lua52 import LuaRuntime
+
 JOBS = min(os.cpu_count() or 1, 8)
 
 
 def run(path):
-    sys.path.insert(0, str(root / "out/lua-python"))
-    from lupa.lua52 import LuaRuntime
     lua = LuaRuntime()
     lua.execute("package.path='mod/?.lua;'..package.path; script={active_mods={base='2.1.25'}}")
     lua.execute(path.read_text(encoding="utf-8"), name=path.as_posix())

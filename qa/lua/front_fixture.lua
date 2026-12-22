@@ -1,4 +1,5 @@
 -- Native map and unit-group services shared by the Lua front scenarios.
+local live=dofile((qa_dir or 'qa/lua')..'/live_object.lua')
 return function()
   local enemy={get_friend=function() return false end,get_cease_fire=function() return false end}
   local function unseen() return false end
@@ -36,22 +37,9 @@ return function()
     -- A unit has an attack range; what it deals a spec says.
     if kind=='unit' then u.prototype.attack_parameters={range=1,cooldown=0} end
     if kind=='unit-spawner' then u.prototype.spawning_radius,u.prototype.spawning_spacing,u.prototype.radius=2,1,3.11 end
+    u=live('LuaEntity',u)
     world[#world+1]=u
     return u
-  end
-  -- An entity dies: it leaves the world and, as a LuaEntity does, fails every
-  -- read but its validity. Returns its unit number.
-  function services.bury(e)
-    local id=e.unit_number
-    for i,other in ipairs(world) do
-      if other==e then table.remove(world,i) break end
-    end
-    for key in pairs(e) do e[key]=nil end
-    setmetatable(e,{__index=function(_,key)
-      if key=='valid' then return false end
-      error('read '..tostring(key)..' of a dead entity',2)
-    end})
-    return id
   end
   -- A placed turret without a prototype has the gun turret's collision box
   -- (data/base/prototypes/entity/turrets.lua).
@@ -62,10 +50,11 @@ return function()
     local found={}
     for _,list in ipairs{world,services.placed()} do
       for _,e in pairs(list) do
-        local box=e.prototype and e.prototype.collision_box or GUN_BOX
-        local x,y=q.position.x-e.position.x,q.position.y-e.position.y
-        if e.valid and e.name==q.name and (not q.quality or q.quality==(e.quality and e.quality.name or 'normal'))
-            and x>=box.left_top.x and x<=box.right_bottom.x and y>=box.left_top.y and y<=box.right_bottom.y then found[#found+1]=e end
+        if e.valid and e.name==q.name and (not q.quality or q.quality==(e.quality and e.quality.name or 'normal')) then
+          local box=e.prototype and e.prototype.collision_box or GUN_BOX
+          local x,y=q.position.x-e.position.x,q.position.y-e.position.y
+          if x>=box.left_top.x and x<=box.right_bottom.x and y>=box.left_top.y and y<=box.right_bottom.y then found[#found+1]=e end
+        end
       end
     end
     return found
@@ -74,30 +63,23 @@ return function()
     if q.position and not q.radius then return standing_at(q) end
     local kinds,found={},{}
     for _,kind in ipairs(type(q.type)=='table' and q.type or {q.type}) do kinds[kind]=true end
+    local forces={}
+    for _,force in ipairs(type(q.force)=='table' and not q.force.get_friend and q.force or {q.force}) do forces[force]=true end
+    local function inside(p)
+      if q.area then return p.x>=q.area[1][1] and p.x<=q.area[2][1] and p.y>=q.area[1][2] and p.y<=q.area[2][2] end
+      return (p.x-q.position.x)^2+(p.y-q.position.y)^2<=q.radius^2
+    end
     for _,u in ipairs(world) do
-      local same_force=not q.force or q.force==u.force
-      if type(q.force)=='table' then for _,force in ipairs(q.force) do if force==u.force then same_force=true end end end
-      local inside
-      if q.area then
-        inside=u.position.x>=q.area[1][1] and u.position.x<=q.area[2][1]
-          and u.position.y>=q.area[1][2] and u.position.y<=q.area[2][2]
-      else inside=(u.position.x-q.position.x)^2+(u.position.y-q.position.y)^2<=q.radius^2 end
-      if u.valid and (not q.type or kinds[u.type]) and same_force and inside then
+      if u.valid and (not q.type or kinds[u.type]) and (not q.force or forces[u.force]) and inside(u.position) then
         found[#found+1]=u
         if #found==q.limit then break end
       end
     end
     return found
   end
-  -- A unit group with the fields. As in the engine, an invalid one raises on
-  -- every read but valid; what a spec records on it stays readable.
-  local OPEN={valid=true,log=true,joined=true,started=true}
-  local function group(fields)
-    return setmetatable({},{__newindex=fields,__index=function(_,key)
-      if not fields.valid and not OPEN[key] then error('LuaCommandable was invalid: '..key,2) end
-      return fields[key]
-    end})
-  end
+  -- A unit group with the fields. What a spec records on it stays readable.
+  local RECORDS={log=true,joined=true,started=true}
+  local function group(fields) return live('LuaCommandable',fields,RECORDS) end
   local made=0
   function map.create_unit_group(q)
     made=made+1
@@ -115,8 +97,10 @@ return function()
     -- As the engine does, a destroyed group leaves each member wandering.
     function g.destroy()
       for _,u in ipairs(g.members) do
-        u.commandable.parent_group=nil
-        u.commandable.command={type=defines.command.wander,radius=10,distraction=defines.distraction.by_enemy}
+        if u.valid then
+          u.commandable.parent_group=nil
+          u.commandable.command={type=defines.command.wander,radius=10,distraction=defines.distraction.by_enemy}
+        end
       end
       g.members={}
       g.valid=false

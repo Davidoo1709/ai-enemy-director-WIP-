@@ -164,17 +164,18 @@ do
   handlers.on_gui_click{player_index=1,element=panel.host_test}
   assert(#wire==before+1 and wire[#wire][1].kind=='hello','the connection check did not ask the host for its state')
 end
-local nest = {unit_number=1,valid=true,name='biter-spawner',type='unit-spawner',active=true,
-  surface=surface,position={x=0,y=0},force=enemy}
+local live=dofile('qa/lua/live_object.lua')
+local nest=live('LuaEntity',{unit_number=1,valid=true,name='biter-spawner',type='unit-spawner',active=true,
+  surface=surface,position={x=0,y=0},force=enemy})
 local function radar(id,x)
-  return {unit_number=id,valid=true,type='radar',name='radar',health=250,destructible=true,
-    position={x=x,y=0},surface=surface,force={}}
+  return live('LuaEntity',{unit_number=id,valid=true,type='radar',name='radar',health=250,destructible=true,
+    position={x=x,y=0},surface=surface,force={}})
 end
 local targets={radar(101,21),radar(102,29)}
 local units={}
-for i=1,12 do units[i]={valid=true,type='unit',name='small-biter',unit_number=i+10,force=enemy,active=true,
+for i=1,12 do units[i]=live('LuaEntity',{valid=true,type='unit',name='small-biter',unit_number=i+10,force=enemy,active=true,
   commandable={spawner=nest,set_command=function() end},ai_settings={join_attacks=true},surface=surface,position={x=2,y=0},
-  prototype={speed=0.2,vision_distance=30,attack_parameters={range=1,cooldown=0},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}} end
+  prototype={speed=0.2,vision_distance=30,attack_parameters={range=1,cooldown=0},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}}) end
 local cars={}
 surface.find_entities_filtered=function(q)
   if q.type=='radar' then return targets elseif q.type=='unit' then return units elseif q.type=='car' then return cars end
@@ -184,7 +185,8 @@ local group
 local formed=16
 surface.create_unit_group=function(q)
   formed=formed+1
-  group={unique_id=formed,valid=true,is_script_driven=true,members={},surface=surface,force=enemy,position=q.position}
+  group=live('LuaCommandable',{unique_id=formed,valid=true,is_script_driven=true,members={},surface=surface,force=enemy,position=q.position},
+    {unique_id=true})
   local made=group
   made.add_member=function(u) u.commandable.parent_group=made made.members[#made.members+1]=u end
   made.set_command=function(c) made.command=c end

@@ -80,7 +80,7 @@ end
 
 -- The engine reports a unit that changes groups as removed from the old one
 -- and added to the new one: at once, or when flush() runs, both with
--- deferred 'both' or only one with 'added' or 'removed'.
+-- deferred 'both' or only one with 'added' or 'removed'. No event names a unit that is gone.
 local deferred,queue=false,{}
 local function raise(handler,event)
   if deferred=='both' or (deferred=='added' and handler==waves.unit_added)
@@ -163,6 +163,7 @@ local function die(u,tick)
   local g=u.commandable.parent_group
   waves.entity_died{entity=u,damage_type={name='physical'},tick=tick}
   leave(u)
+  flush()
   u.valid=false
   return g
 end
@@ -785,7 +786,7 @@ do
   waves.poll(405,{})
   local c=support.command
   assert(c.type==C.attack and c.target==e and c.distraction==D.by_enemy,'the support group does not raze with the front')
-  f.bury(e)
+  e.valid=false
   -- The wave goes on to the next target as a chain, from where its front stands.
   local next_one=f.entity('assembling-machine','assembling-machine-1',240,0,f.player)
   base.book.cards[2]={id=next_one.unit_number,name=next_one.name,kind='assembling-machine',position={x=240,y=0},seen=0,purpose_rank=1}
@@ -795,7 +796,7 @@ do
   waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.success,tick=500}
   assert(wave.target.card==base.book.cards[2] and wave.support and wave.support.from.x==200 and wave.support.followed==500
     and support.command.type==C.go_to_location,'the support group does not go on with the front')
-  f.bury(next_one)
+  next_one.valid=false
   base.book.cards={}
   while wave.steps[wave.step].type~='attack_area' do wave.step=wave.step+1 end
   move(g,240)
