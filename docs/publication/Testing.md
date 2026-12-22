@@ -55,7 +55,7 @@ Each number is the mean of 16 wars (seeds 1 to 16) on Nightmare and Factorio 2.1
 | Outposts | @@OUTPOSTS_BASE@@ | @@OUTPOSTS_034@@ | @@OUTPOSTS_035@@ | @@OUTPOSTS_GAIN_BASE@@ | @@OUTPOSTS_GAIN_034@@ |
 | Fortress | @@FORTRESS_BASE@@ | @@FORTRESS_034@@ | @@FORTRESS_035@@ | @@FORTRESS_GAIN_BASE@@ | @@FORTRESS_GAIN_034@@ |
 
-0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them the interval leaves out zero. Against 0.34 it is @@MORE_THAN_034@@ and @@SURE_034@@. It destroys less than 0.34 on @@BELOW_034@@.
+0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them the interval leaves out zero. It destroys more than 0.34 on @@MORE_THAN_034@@ of the nine, and on @@SURE_034@@ of them the interval leaves out zero. It destroys less than 0.34 on @@BELOW_034@@.
 
 ![Nine test bases from above, from a few machines with lone guns to a fortress behind rows of walls, with their walls and turrets marked.](gallery/bases.png)
 

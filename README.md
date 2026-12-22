@@ -62,7 +62,7 @@ We built nine test bases, from the first hours to a late fortress, and let the e
 ![Bars for the base game, 0.34 and 0.35 on each of nine test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/versions.png)
 *The mod against the base game on each base, on Nightmare.*
 
-On Nightmare, 0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and more than 0.34 on @@MORE_THAN_034@@. The gain is larger than chance would explain on @@SURE_BASE@@ and @@SURE_034@@ of them. 0.35 destroys less than 0.34 on @@BELOW_034@@.
+On Nightmare, 0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them chance does not explain the gain. It destroys more than 0.34 on @@MORE_THAN_034@@ of the nine, and chance does not explain that gain on @@SURE_034@@. It destroys less than 0.34 on @@BELOW_034@@.
 
 ![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/difficulties.png)
 *The difficulties of the mod against the base game, on two of the bases.*

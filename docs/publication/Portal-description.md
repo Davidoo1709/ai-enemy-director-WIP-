@@ -87,7 +87,7 @@ We built nine test bases, from the first hours to a late fortress, and let the e
 | Outposts | @@OUTPOSTS_BASE@@ | @@OUTPOSTS_034@@ | @@OUTPOSTS_035@@ |
 | Fortress | @@FORTRESS_BASE@@ | @@FORTRESS_034@@ | @@FORTRESS_035@@ |
 
-Compare each base with itself, because they differ in what there is to lose. 0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases and more than 0.34 on @@MORE_THAN_034@@. The gain is larger than chance would explain on @@SURE_BASE@@ and @@SURE_034@@ of them.
+Compare each base with itself, because they differ in what there is to lose. 0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them chance does not explain the gain. It destroys more than 0.34 on @@MORE_THAN_034@@ of the nine, and chance does not explain that gain on @@SURE_034@@. It destroys less than 0.34 on @@BELOW_034@@.
 
 We built the bases ourselves, a script is no human player, and single wars on the same base differ by thousands. The wars ran on Factorio 2.1.28 only. The test says nothing about long games or your own defenses. [All figures, also for the other difficulties](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md)
 
