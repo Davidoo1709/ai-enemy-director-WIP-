@@ -1,4 +1,4 @@
--- A corner like the one of an operator's own base: a double wall whose outer
+-- A corner as it stood in a player's own game: a double wall whose outer
 -- line ends in the open while the inner one goes on, three uneven gun turrets
 -- behind it, drills right at the wall, and the way into the factory past them.
 -- The rest of the ring is one row of wall with few guns, a gate and, on every

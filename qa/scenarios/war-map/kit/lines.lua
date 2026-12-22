@@ -1,5 +1,5 @@
--- What a player draws as a line: belts, pipes, poles and walls, with the turrets
--- behind them. A line is a list of corners {i,j}, the tiles it turns on.
+-- What a player draws as a line: belts, pipes, poles and walls. A line is a list
+-- of corners {i,j}, the tiles it turns on.
 local lines={}
 
 local BELTS={['transport-belt']={under='underground-belt',reach=5},
@@ -12,7 +12,6 @@ local function toward(a,b)
   if a[1]~=b[1] then return b[1]>a[1] and 'east' or 'west' end
   return b[2]>a[2] and 'south' or 'north'
 end
-lines.toward=toward
 
 -- The tiles of a line with the direction it leaves each in.
 local function tiles(points)
@@ -102,19 +101,14 @@ function lines.near(s,name,i,j,extra)
 end
 
 -- Poles along a line, at most `step` tiles apart, and one at each corner.
-function lines.poles(s,name,points,step,extra)
-  local function pole(i,j)
-    local row={}
-    for k,v in pairs(extra or {}) do row[k]=v end
-    lines.near(s,name,i,j,row)
-  end
-  pole(points[1][1],points[1][2])
+function lines.poles(s,name,points,step)
+  lines.near(s,name,points[1][1],points[1][2])
   for n=1,#points-1 do
     local a,b=points[n],points[n+1]
     local far=math.max(math.abs(b[1]-a[1]),math.abs(b[2]-a[2]))
     local parts=math.ceil(far/step)
     for k=1,parts do
-      pole(math.floor(a[1]+(b[1]-a[1])*k/parts+.5),math.floor(a[2]+(b[2]-a[2])*k/parts+.5))
+      lines.near(s,name,math.floor(a[1]+(b[1]-a[1])*k/parts+.5),math.floor(a[2]+(b[2]-a[2])*k/parts+.5))
     end
   end
 end
