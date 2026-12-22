@@ -1774,6 +1774,26 @@ do
   hit(g.members[1],77,'wall',910)
   fights(wave,915,915)
   assert(wave.group~=g and #wave.steps==1 and wave.steps[1].raze,'it tears at a wall beside its way')
+  -- A building that is not what it came for is one more that falls: with an open way it goes on tearing at many
+  -- at once. Behind a line of them it goes in at one place.
+  for _,line in ipairs{false,true} do
+    raise_walls(line and 185 or nil)
+    wave,g=striking(180,line and 220 or 182)
+    hit(g.members[1],77,'solar-panel',910)
+    assert(wave.torn==910 and not wave.walled)
+    wave.hurt=nil
+    fights(wave,915,915)
+    assert((wave.group~=g)==line and (digging(wave.group)~=false)==line,'it leaves its strike for a panel beside an open way')
+    -- Once it stands in the reach of a turret it turns on that all the same.
+    if not line then
+      local tower=f.entity('ammo-turret','gun-turret',186,8,f.player)
+      tower.prototype.is_building=true
+      base.book.defenses={turret(tower.unit_number,186,8)}
+      for tick=930,1125,15 do wave_dig.watch(wave,tick) end
+      assert(wave.group.command.target==tower,'it stands under fire because it once hit a panel')
+      tower.valid,base.book.defenses=false,{}
+    end
+  end
   -- One that razes a building and hits only walls, not the building for more than 200 ticks, tears at
   -- something beside its way: it gets the same order in a new group.
   for _,row in ipairs{{1115,false,false},{1135,true,false},{1135,false,true}} do

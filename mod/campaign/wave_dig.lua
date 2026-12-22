@@ -13,7 +13,8 @@
 -- * It breaks in at one place. In an attack on an area every unit tears at another thing, and a
 --   group that does takes no new order (wave_groups.pull_out). So a wave whose front hits a wall, or a
 --   building that is not what it came for, in such an attack leaves it: it goes in the same way, and attacks
---   what stands at its goal one by one (wave_orders.instead). A front that waits for its support
+--   what stands at its goal one by one (wave_orders.instead). Where its way is open only a wall calls it off:
+--   any other building it tears at is one more that falls, and all units at once are faster at many. A front that waits for its support
 --   group waits no more. So does one that razes a building and hits only others instead (wave_watch).
 -- * Headway decides, not hits. An order gets on while what it attacks falls to a new lowest health, the
 --   nearest of the front comes a tile nearer to it, or fewer trees and rocks stand between. No event tells
@@ -31,7 +32,8 @@
 -- wave.stands={x, y, tick} is where the front last was a tile away from the place before and
 -- when, wave.struck the tick its front last hit something, wave.shot the same for its spitters and
 -- artillery, which shoot over the line while the others stand, wave.torn the tick it last hit a wall on
--- an order that is no attack on one thing, or beside what it attacks, and wave.dug the tick it
+-- an order that is no attack on one thing, or beside what it attacks, or a building that is not what it came for,
+-- wave.walled the same for walls alone, and wave.dug the tick it
 -- last looked for a way in. One search runs in a slot, whatever the number of waves, for the one whose last
 -- look is the oldest: storage.fed_waves.dug is its tick. wave.met is the tick its order changed where it stood: it
 -- looks as soon as it can. wave.gain={ordered=the order it is about, tick=its last headway, looked=, health=,
@@ -230,16 +232,21 @@ end
 -- where the way is open and it stands in the reach of a turret it has not given up, the attack on that, to which it
 -- looks for the way in the next slot, and its step again. False where it is barred, nil where the step stands.
 -- gained is the tick of its last headway.
-local function instead(wave,step,unit,torn,gained,tick)
+local function instead(wave,step,unit,still,walled,gained,tick)
   local goal=orders.goal(step)
   -- An attack of an older save does not say where.
   if not goal then return end
   local rest=orders.instead(storage.fed_combat,wave,step)
   local way=way_in(wave,unit,goal,not (rest[1] and rest[1].type=='attack'))
-  if way and (way[1] or torn) then
+  if way and (way[1] or walled) then
     local steps=orders.through(way,rest[1] or step)
     for _,after in ipairs(rest) do steps[#steps+1]=after end
     return steps,way
+  end
+  -- It tears at a building beside an open way. It may come to stand under fire yet.
+  if way and not still then
+    wave.dug=tick-AGAIN+IDLE
+    return
   end
   local turret,given=shooter(wave,unit)
   if way and not turret then return end
@@ -289,7 +296,7 @@ function wave_dig.watch(wave,tick)
     if tick-math.max(wave.stands.tick,wave.ordered,gained or 0)>=IDLE then wave_dig.fail(wave,tick) end
     return
   end
-  local torn=wave.torn and wave.torn>=(wave.ordered or 0)
+  local torn,walled=wave.torn and wave.torn>=(wave.ordered or 0),wave.walled and wave.walled>=(wave.ordered or 0)
   -- A front that waits does not wait at a line.
   if step.type=='stop' then
     if torn then wave_groups.pull_out(wave,function() wave_steps.next_step(wave,tick) end) end
@@ -305,7 +312,7 @@ function wave_dig.watch(wave,tick)
   local unit=nearest_to(wave,wave.group.position)
   if not unit then return end
   if (wave.phase=='staging' or wave.march) and sets_out(wave,unit,torn,tick) then return end
-  local steps,way=instead(wave,step,unit,torn,gained,tick)
+  local steps,way=instead(wave,step,unit,still,walled,gained,tick)
   if steps==false then
     if wave.march then wave_groups.pull_out(wave,function() wave_completion.end_march(wave,tick) end)
     elseif SENT[wave.phase] then barred(wave,tick) end

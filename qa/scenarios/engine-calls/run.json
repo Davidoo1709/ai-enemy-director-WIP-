@@ -25,6 +25,7 @@
   {"name":"corner_march","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
   {"name":"corner_panels","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
   {"name":"corner_solid","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+  {"name":"woods","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
   {"name":"trap","inMod":true},
   {"name":"far","inMod":true},
   {"name":"hole","inMod":true},
