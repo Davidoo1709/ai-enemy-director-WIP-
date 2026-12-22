@@ -137,10 +137,10 @@ assert(way(proof,true)=='2,45 2,44 2,46','three walls between what nobody can hu
 local furnaces=line({'.F..','....'},84)
 furnaces[42]='a..b'
 assert(way(furnaces)=='2,41' and select(2,way(furnaces,true):gsub(',',''))==2,'a group between furnaces: '..way(furnaces,true))
--- A gap at the edge of what it looks at is none.
+-- A gap at the edge of what it looks at counts as one tile wide: the wall beside it falls as well.
 local edge=line({'.#.'},84)
 edge[42],edge[65]='a#b','...'
-assert(select(2,way(edge,true):gsub(',',''))==3,'it goes for a gap it sees one side of: '..way(edge,true))
+assert(way(edge,true)=='2,64','it takes a gap it sees one side of for open: '..way(edge,true))
 -- One that is longer than wide lies as it was built: across the way here, which leaves no gap.
 local pumps=line({'...'},84)
 pumps[42]='a.b'
