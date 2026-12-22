@@ -667,6 +667,19 @@ do
   -- The dead behind the guns of its own target count for that as well.
   assert(not offered(beside,north,false),'a sector behind more guns is offered')
   assert(offered(beside,north,true),'the dead beside its own target count nothing')
+  -- So does the fire of the turrets, not their number.
+  local fire=require('campaign.turret_fire')
+  local weight=fire.weight
+  fire.weight=function(_,name) return name=='flamethrower-turret' and 4 or 1 end
+  local function flames(own,other)
+    world{cards={north,beside},defenses={gun(1,0,-100),gun(2,5,-100),gun(3,100,0)}}
+    base.book.defenses[3].name='flamethrower-turret'
+    decisions.at_staging(s,wave(959,30,own),tick)
+    local packet=link.pending['operation:wave:959'] and sent('wave:959')
+    return packet~=nil and packet.options[2].id=='wave:959:go:'..contacts.sector(other.position)
+  end
+  assert(not flames(north,beside) and flames(beside,north),'the menu counts a flamethrower turret like a gun turret')
+  fire.weight=weight
   route.to=to
 end
 print('PASS the menu weighs the dead behind the same guns')

@@ -63,6 +63,7 @@ local session=require('inference.map_session')
 local words=require('inference.number_words')
 local bases=require('field.bases')
 local traps=require('field.traps')
+local trail=require('field.trail')
 local ordered=require('field.ordered')
 local decisions={}
 
@@ -189,13 +190,14 @@ local function attack(s,wave,base,noun,target,seen,tick)
     way(base,wave,target,seen,tick),wave.slots)
 end
 
--- What the base knows against the way to the target: the seen turrets that cover it and the
+-- What the base knows against the way to the target: the fire of the seen turrets there and the
 -- losses there, weighed as in the order of the candidates: those of other sectors behind the
 -- same turrets are in the loss that the candidates give its sector.
 local function danger(s,base,target,loss,seen,tick)
   local picture=composition.approach(s,base,target,seen,tick)
   local lost=math.max(loss or 0,picture.deaths,(traps.exposure(base.book,{base.anchor,target.goal})))
-  return picture.exposure+targets.death_weight*lost
+  local guns=trail.near_walk(seen,target.way or {base.anchor,target.goal},0)
+  return targets.firepower(base.book,tick)(guns)+targets.death_weight*lost
 end
 
 -- The target is an outpost and no turret fires on the way there, as one that goes before the

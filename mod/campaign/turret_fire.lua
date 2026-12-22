@@ -1,5 +1,6 @@
 -- What a seen turret fires on a wave (spec 5.2.14 point 4): the rate the base observed for its
--- class, else the prior of its prototype. Read by the estimate of a wave (target_order).
+-- class, else the prior of its prototype. Read by the estimate of a wave (target_order) and by
+-- the order of the candidates (wave_targets).
 --
 -- * A turret that carries its own ammunition (the laser's beam,
 --   the flamethrower's stream, the Tesla's chain) takes its prior from the
@@ -17,7 +18,7 @@
 --   reads.
 local bases=require('field.bases')
 local weapons=require('compat.weapons')
-local fire={}
+local fire={yardstick='gun-turret',least=0.5,most=4}
 
 -- The prototype types whose final attack result the runtime reads.
 local FINAL={projectile=true,['artillery-projectile']=true}
@@ -153,6 +154,23 @@ function fire.of(book,name,proto,class,tick)
   local total=raw(hits)
   return {hits=hits,raw=total,known=row~=nil or a~=nil and a.prior_known,
     per_second=row and row.rate or (a and a.cooldown>0 and total*60/a.cooldown or 0)}
+end
+
+-- The damage per second of the turret of the name as the book knows it, or nil.
+local function rate(book,name,tick)
+  local proto=prototypes.entity[name]
+  local shot=proto and fire.of(book,name,proto,weapons.profile(proto,name,proto.type).class,tick)
+  return shot and shot.known and shot.per_second or nil
+end
+
+-- What a turret of the name fires in gun turrets, as the book knows both at the tick: from
+-- half a one to four, in eighths, so that the sum over a line does not depend on the order
+-- of its turrets. One whose fire is not known counts as one gun turret.
+function fire.weight(book,name,tick)
+  if name==fire.yardstick then return 1 end
+  local own,gun=rate(book,name,tick),rate(book,fire.yardstick,tick)
+  if not (own and gun and gun>0) then return 1 end
+  return math.floor(math.max(fire.least,math.min(fire.most,own/gun))*8+0.5)/8
 end
 
 return fire

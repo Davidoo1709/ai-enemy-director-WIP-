@@ -22,14 +22,15 @@
 -- 3. The weakest witnessed sector. Among the base's cards seen within 36,000
 --    ticks, every 32-tile sector (contacts.sector) is represented by its card
 --    of the highest purpose rank, then nearest the base anchor, then the lowest
---    id. Its score is the seen turrets whose reach the walk from the anchor to
+--    id. Its score is the fire of the seen turrets whose reach the walk from the anchor to
 --    that card enters (trail.near_walk over the book's defense sightings not
---    marked destroyed) + 0.5 x the sector's recent deaths (death memory), or the
+--    marked destroyed), each by its damage a second in gun turrets, from 0.5 to 4
+--    (turret_fire.weight), + 0.5 x the sector's recent deaths (death memory), or the
 --    slots lost in the traps the walk enters when those are more. The dead of another sector
 --    count here too, by the share of the turrets on this walk that fire on the walk there as
 --    well, where that is more: a line that beat a wave is as deadly one sector further
 --    along. The walk is the straight
---    one, or the way round (field/route) where fewer turrets fire on that: a card behind the
+--    one, or the way round (field/route) where less fire falls on that: a card behind the
 --    open end of a line counts none of its turrets. The traps of the straight walk count
 --    either way. One search from the anchor answers for all the cards of the base, and only
 --    where a turret fires on a straight walk. - 2
@@ -62,6 +63,7 @@ local deaths=require('campaign.death_memory')
 local breach=require('field.breach')
 local traps=require('field.traps')
 local route=require('field.route')
+local fire=require('campaign.turret_fire')
 local targets={card_ticks=36000,unreachable_ticks=18000,death_weight=0.5,weak_point=2,outpost_gap=64,outpost_chain=32}
 
 local CARD_TICKS,DEATH_WEIGHT,WEAK_POINT=targets.card_ticks,targets.death_weight,targets.weak_point
@@ -217,16 +219,32 @@ end
 -- base, so it takes the reading that works the distance out in place.
 local function firing(turrets,walk) return trail.near_walk(turrets,walk,0) end
 
--- What the base knows of the way to the row's card: the turrets that fire on it (guns), the dead
+-- The fire of the turrets of a list in gun turrets as the book knows it at the tick, as a function
+-- that reads each kind of turret once.
+function targets.firepower(book,tick)
+  local weights={}
+  return function(guns)
+    local total=0
+    for _,t in ipairs(guns) do
+      weights[t.name]=weights[t.name] or fire.weight(book,t.name,tick)
+      total=total+weights[t.name]
+    end
+    return total
+  end
+end
+
+-- What the base knows of the way to the row's card: the turrets that fire on it (guns) and
+-- their fire (power), the dead
 -- of its sector, the slots lost in the traps on it, and whether a weak point leads there.
-local function survey(s,base,row,turrets,tick,way)
+local function survey(s,base,row,turrets,tick,way,power)
   local card,book,walk=row.card,base.book,{base.anchor,row.card.position}
   local guns,lost=firing(turrets,walk),(traps.exposure(book,walk))
   local round=guns[1] and way(card)
   local fewer=round and firing(turrets,round)
-  if fewer and #fewer<#guns then row.way,guns,lost=round,fewer,math.max(lost,(traps.exposure(book,round))) end
+  if fewer and power(fewer)<power(guns) then row.way,guns,lost=round,fewer,math.max(lost,(traps.exposure(book,round))) end
   local gap=card.weak_point and trail.find_weak_point(book.weak_points or {},card.weak_point)
   row.weak=gap and not traps.at(book,gap.position) or breach.weak_points(book,base.anchor,card.position,tick)[1]
+  row.power=power(guns)
   row.guns,row.lost,row.dead=guns,lost,deaths.count(s,base.id,row.sector,tick)
 end
 
@@ -260,11 +278,11 @@ function targets.candidates(s,base_id,tick,slots)
   if not base then return {} end
   local turrets=standing(base.book)
   local rows,found={},representatives(base,tick)
-  local way=ways(base,found,turrets)
-  for _,row in pairs(found) do survey(s,base,row,turrets,tick,way) end
+  local way,power=ways(base,found,turrets),targets.firepower(base.book,tick)
+  for _,row in pairs(found) do survey(s,base,row,turrets,tick,way,power) end
   for _,row in pairs(found) do
     row.loss=math.max(row.dead,row.lost,shared(found,row))
-    row.score=#row.guns+DEATH_WEIGHT*row.loss-(row.weak and WEAK_POINT or 0)
+    row.score=row.power+DEATH_WEIGHT*row.loss-(row.weak and WEAK_POINT or 0)
     row.first=slots~=nil and not (row.lured or row.unreachable) and not row.guns[1] and open(row.loss,slots)
       and outpost(base.book,row.card,tick,turrets)
     rows[#rows+1]=row

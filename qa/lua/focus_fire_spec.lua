@@ -781,10 +781,10 @@ do
   local own,guarded,open=card(60,200,0,3),card(71,0,-300,1,'radar'),card(72,0,300,1,'radar')
   -- A card under a gun the wave beats comes first, the uncovered card after
   -- it: the uncovered one is taken.
-  assert(peripheral({own,guarded,open},{turret(61,'heavy-turret',190,0),turret(62,'gun-turret',0,-290)},{nil,4,20})==72,
+  assert(peripheral({own,guarded,open},{turret(61,'heavy-turret',190,0),turret(62,'gun-turret',0,-290)},{nil,8,20})==72,
     'the uncovered card was not the peripheral target')
   -- Without the uncovered card, the beaten one.
-  assert(peripheral({own,guarded},{turret(61,'heavy-turret',190,0),turret(62,'gun-turret',0,-290)},{nil,4})==71,
+  assert(peripheral({own,guarded},{turret(61,'heavy-turret',190,0),turret(62,'gun-turret',0,-290)},{nil,8})==71,
     'a card under a beatable turret was not the peripheral target')
   -- Three other candidates are tried, the wave's own target not among them:
   -- two under turrets no wave survives, then the uncovered card.
