@@ -2,6 +2,7 @@
 package.path='mod/?.lua;'..package.path
 local f=dofile('qa/lua/front_fixture.lua')()
 settings={global={},startup={}}
+defines.compound_command={return_last=2}
 defines.group_state={gathering=0,moving=1,attacking_distraction=2,attacking_target=3,finished=4}
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script={active_mods={base='2.1.28'},register_on_object_destroyed=function() return 1 end}
@@ -32,7 +33,7 @@ local walk={{x=60,y=0},{x=92,y=0},{x=108,y=0},{x=124,y=0}}
 assert(close(woods.length{{x=0,y=0},{x=64,y=0}},64) and close(woods.length{{x=108,y=0},{x=124,y=0}},16*7),'the length in open tiles: '..woods.length{{x=108,y=0},{x=124,y=0}})
 assert(close(woods.length(walk),32+16*4+16*7),'the length over several stretches: '..woods.length(walk))
 assert(close(woods.slowness(walk),(32+16*4+16*7)/64) and woods.slowness{{x=0,y=0},{x=0,y=0}}==1,'how much a walk is slowed')
-assert(close(woods.on_walk(walk),.3) and woods.on_walk{{x=0,y=0},{x=20,y=0}}==0,'the thickest stretch')
+assert(close(woods.on_walk(walk),.3) and close(woods.on_walk{{x=124,y=0},{x=108,y=0},{x=0,y=0}},.3) and woods.on_walk{{x=0,y=0},{x=20,y=0}}==0,'the thickest stretch')
 print('PASS a wood costs what a group needs to get through it')
 
 -- The rest of a walk from the first reach on.
@@ -114,6 +115,35 @@ found=corridors(square)
 local flank=found.left or found.right
 assert(flank and math.sqrt((flank.staging.x-200)^2+flank.staging.y^2)>math.sqrt((found.direct.staging.x-200)^2),'no flank beside a square line')
 
+-- Where the direct way is hardly wooded they are not looked for so far out.
+local share=.3*.42/(found.direct.slow-1)
+wood=function(x) return x<156 and share or 0 end
+found=corridors(square)
+assert(close(found.direct.slow,1.42) and not found.left and not found.right,'flanks far out where the direct way is hardly wooded')
+-- Only the way from the first known reach on counts: the wood before it costs time, not units.
+wood=function(x,y) return x>=100 and x<170 and .3 or 0 end
+assert(close(corridors{gun(10,200,0)}.direct.slow,1),'the wood before the reach slows the last leg')
+
+-- A flank through barer ground that a turret more fires on is no place to stage at, the safer one of two is.
+do
+  local approaches=order.approaches
+  local function corridor(name,exposure,slow) return {name=name,exposure=exposure,trapped=0,slow=slow,near={}} end
+  local function taken(direct,left,right)
+    order.approaches=function() return {direct=direct,left=left,right=right} end
+    return orders.approach(s,wave,1).name
+  end
+  local direct=corridor('direct',1,4)
+  assert(taken(direct,corridor('left',2,1))=='direct' and taken(direct,corridor('left',1,1))=='left' and taken(direct,corridor('left',1,3.5))=='direct')
+  assert(taken(direct,corridor('left',0,4))=='direct','a safer flank on the same ground is the choice of the plan')
+  assert(taken(direct,corridor('left',1,2),corridor('right',0,2))=='right' and taken(nil,corridor('left',1,1),corridor('right',1,1))=='left')
+  order.approaches=approaches
+end
+-- Of two plans that cost the same the one over barer ground goes first, whatever their order.
+do
+  local function plan(slow) return {slow=slow,near={},estimate={killable=true,win=1,trapped=0,prior_known=true,damage_taken=0,time_under_fire=0}} end
+  assert(order.ahead(plan(1),plan(2))==true and order.ahead(plan(2),plan(1))==false and order.ahead(plan(2),plan(1.9))==nil and order.ahead(plan(nil),plan(2))==nil)
+end
+
 -- What fires on the way fires as long as the wood holds the group.
 local function cost(density,at)
   wood=function(x) return x>=(at or 150) and density or 0 end
@@ -144,3 +174,16 @@ assert(not staging.way_round(base,nil,goal,'small-biter',line,3),'it goes round 
 wood=function() return .3 end
 assert(staging.way_round(base,nil,goal,'small-biter',line,3),'in a wood all over it goes round no more')
 print('PASS no way round leads through a wood that takes longer')
+
+-- The path finder hears of the walk of an order before the group gets it (native_economy.walk), over all parts of it.
+do
+  local native_economy=require('campaign.native_economy')
+  local walk,walked=native_economy.walk
+  native_economy.walk=function(points) walked=points end
+  local w=wave_of(2)
+  w.group.set_command=function() assert(walked,'the order comes before the look at the woods') end
+  orders.issue(w,{type='compound',commands={{type='go_to',destination={x=50,y=0},radius=8},{type='attack_area',destination={x=90,y=5},radius=16}}})
+  assert(#walked==3 and walked[1]==w.group.position and walked[2].x==50 and walked[3].y==5,'the walk of a compound order')
+  native_economy.walk=walk
+end
+print('PASS an order looks at the woods on its way first')
