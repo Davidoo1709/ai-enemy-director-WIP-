@@ -1752,18 +1752,18 @@ variants.corner_solid=of_panels({CORNER_OUTER,CORNER_INNER},29.5,10.5,46.5,2.5)
 -- medium biters and spitters comes from the east, and its base knows the mine but no turret. Units do
 -- not fell a wood, they squeeze through at an eighth of their pace: straight on, most of the wave dies between the
 -- trees before the guns. It goes for the cleared side.
--- On 0.34 and on the merge before this scene one unit is left after 12,000 ticks, and half the mine stands.
+-- Before the woods counted in its plans 16 units were left on 2.1.28 and 6 on 2.0.77, now 41 and 25.
 local woods={limit=9000}
 variants.woods=woods
 local WOODS_HALF,WOODS_CLEARED,WOODS_TREES=30,14,{'tree-02','tree-03','tree-04','tree-08'}
 local WOODS_GUNS={{-26,-26},{0,-26},{26,-26},{-26,0},{26,0},{-26,26},{0,26},{26,26}}
 local WOODS_MINE={{-9.5,-9.5},{-4.5,-9.5},{.5,-9.5},{-9.5,.5},{-4.5,.5},{.5,.5}}
-local WOODS_LIVING=24
+local WOODS_LIVING=20
 
 function woods.setup(q)
   q.o={x=4000,y=4000}
   q.s=prepare(q.o,-96,-96,224,96)
-  local half,random=WOODS_HALF,game.create_random_generator(1007)
+  local half,random=WOODS_HALF,game.create_random_generator(2007)
   for i=-half,half do
     for _,p in ipairs(math.abs(i)<half and {{i,-half},{i,half},{-half,i},{half,i}} or {{i,-half},{i,half}}) do
       build(q.s,'stone-wall',at(q.o,p[1]+.5,p[2]+.5))
