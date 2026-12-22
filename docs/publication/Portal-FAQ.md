@@ -2,16 +2,16 @@
 
 No. The mod is complete without it: its own rules gather the waves, choose the targets, find the holes and send the scouts. The tab **Model and help** then says **No model connected**, and nothing is missing.
 
-A host program for Windows adds one small model, Liquid d1-2B. It may answer two questions: where a wave strikes, and what a group that defends a nest does. In our tests the model made no difference that stands out from the spread of the runs. It stays in the mod so that it can be tested further.
+A host program for Windows adds one small model, Liquid d1-2B. It may answer two questions: where a wave strikes, and what a group that defends a nest does. When we last measured it, with 0.30, the model made no difference that stood out from the spread of the runs. It stays in the mod so that it can be tested further.
 
 ## What is new in 0.35?
 
 - **A way in.** A wave that stands before a closed line tears down one way through it, where that is fastest, and goes on to its target. Any building in the line counts, not only walls. Before, a wave could stand under your guns for a long time.
-- **Before the attack.** A wave that meets your line on the way to its gathering place attacks from where it stands.
 - **An end.** When two ways in have failed, the wave attacks what it can reach around its target. If that brings nothing, it takes another target or goes home.
-- **Scouts** break off a walk on which the game leads them round a wood toward a turret they know. One that falls behind its group no longer loses its report.
-- **Messengers** between bases go round the turrets their base knows, and come home when there is no way round. Parties that found new nests go round them as well.
-- **Turrets without a building.** A wave whose base knows your line but nothing behind it keeps clear of the turrets on its way, and in the end attacks the one where the least fire falls on it.
+- **Woods.** Waves cross them now. From Medium on, the mod had made a tree as dear as a wall for the game's path search, and whole waves stood before a wood. They prefer glades and the side with fewer trees.
+- **Trails that lead nowhere.** Smoke can lead every scout to the same empty spot. The base then knew no target and, on Hard and Nightmare, saved credits for nothing. It now remembers such trails and sends the next scout another way.
+- **Scouts** break off a walk on which the game leads them round a wood toward a turret they know. One that falls behind its group no longer loses its report. Messengers between bases and parties that found new nests go round known turrets as well.
+- **Turrets without a building.** A base that knows your line but nothing behind it now uses that for its next wave: the wave goes for the turret where the least fire falls on it.
 - **The window** is new. See the next question.
 - **Factorio 2.1.28** is the oldest 2.1 version that the 2.1 edition runs on.
 
@@ -93,14 +93,14 @@ Five more settings change the native enemies and the map. The first three start 
 - **Also speed up the game's own attacks** (map setting, admins) changes what an attack costs in pollution and how long the enemy waits between expansions: Easy 125% of the save's own values, Medium 100%, Hard 80%, Nightmare 60%. Turn it off and save before you remove the mod.
 - **Native biter and spitter hatching interval (startup)**: the same percentages for how often nests hatch.
 - **Role units (startup)**: see "What are the role units, and how do I turn them on?".
-- **Walk round rocks and walls** (map setting, admins, on by default): the pathfinder pays more for going through a rock or a building, so units walk round short walls and rocks. A closed ring is still attacked. It applies to every enemy unit, also those of other mods. Switch it off before you remove the mod.
+- **Walk round rocks and walls** (map setting, admins, on by default): the pathfinder pays more for going through a rock or a building, so units walk round short walls and rocks. A closed ring is still attacked. While a party of the Director looks for its way through woods, the old price is back for up to 20 seconds at a time. The setting applies to every enemy unit, also those of other mods. Switch it off before you remove the mod.
 - **Exploring beyond your pollution** (map setting, admins): **Scouts and attacks** (default), **Scouts** or **Off**. It is a ceiling above the difficulty. With **Scouts**, a colony needs a group that your pollution raised before it begins to attack. With **Off**, scouts stay with the pollution as before.
 
 ## How do I update, and what happens to my save?
 
 Back up the save first. It goes on in 0.35, but it cannot go back to an older version. Update the game mod in the Mods menu, and the Windows host with the new ZIP if you use it: mod and host must have the same version.
 
-**From 0.30 or later.** Scouts, credits and everything the bases know stay: buildings, turrets, gaps, ends of lines and traps. Waves under way go on.
+**From 0.30 to 0.34.** Scouts, credits and everything the bases know stay: buildings, turrets, gaps, ends of lines and traps. Waves under way go on.
 
 **Later updates.** An update of Factorio, of this mod or of another mod does not wipe what the bases know. Only when turrets, the enemy's units, walls or the startup settings of this mod have changed do they forget the turrets, gaps and line ends, because these were measured with the old weapons. The buildings they have seen stay known.
 
@@ -177,9 +177,16 @@ Mods that only add enemy types, such as **Bob's Enemies** or **Armoured Biters**
 
 ## What does it cost in UPS?
 
-On our test war map, a small factory, the regular work of the script takes 0.18 ms a tick on Medium and 0.31 ms on Nightmare with 0.34 (0.19 and 0.32 ms with 0.33). Its event handlers add 0.03 ms on Nightmare. The longest single step took 39 ms. One tick at 60 UPS has 16.7 ms.
+We measured it on our largest test base: more than 30,000 buildings and twelve enemy bases, on Nightmare and without the model.
 
-The figures for a megabase are from version 0.30 and were not measured again. It was a community factory that makes about 3,000 science packs a minute, without the host. An update took 28.2 ms without the mod and 29.3 ms with it on Factorio 2.1, and 20.5 ms and 20.8 ms on Factorio 2.0 (means of four runs of 3,600 ticks each, taken by turns; the runs of one kind differ by 2 to 3 ms). The regular work of the script, without its event handlers, took 0.4 ms a tick on average. It ran every 15 ticks, for about 6 ms then, and in one of twenty cases for more than 12 to 17 ms. The longest step in 30,000 ticks took 61 ms. Our test PC ran this factory below 60 UPS even without the mod.
+| ms | Factorio 2.0.77 | Factorio 2.1.28 |
+| --- | ---: | ---: |
+| Script of the mod, per tick | @@C20_SCRIPT@@ | @@C21_SCRIPT@@ |
+| Longest step of the script | @@C20_SLOT_MAX@@ | @@C21_SLOT_MAX@@ |
+| Whole update without the mod | @@C20_BASE@@ | @@C21_BASE@@ |
+| Whole update with the mod | @@C20_MOD@@ | @@C21_MOD@@ |
+
+At 60 UPS a tick has 16.7 ms. The script does its regular work in one step every 15 ticks, and the longest step is one of these.
 
 The mod's own work, the groups and their pathfinding use part of the time of each tick. To measure it on your factory, compare two copies of the same save with and without the Director.
 

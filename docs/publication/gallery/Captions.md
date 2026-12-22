@@ -8,7 +8,7 @@ The first ten images are for the mod portal, in this order. Each measured or rec
 
 **Nine test bases.** The bases on which we compare the mod with the base game, from the first hours to a late fortress, drawn from what stood on the map in Factorio 2.1.28 before the first tick. Walls and turrets are marked. They are not to one scale, and Classic, Woods and Fortress are cut: the two outposts, most of the wood and the iron mine are not shown. Another seed of the map turns a base (all but Classic) and moves its weak places. [Plotted data](bases.json)
 
-**The mod on nine bases.** 16 test wars of 17 minutes for each bar, on Factorio 2.1.28 from the same start saves: the base game, 0.34 and 0.35, both on Nightmare and without the model. Shown is the mean value of what the enemy destroyed, in raw resources, turrets included. Walls are not counted, because an enemy that only chews on walls would look strong. Compare each base with itself: they differ much in what there is to lose. The thin lines are 95% intervals. [Plotted data](versions.json)
+**The mod on nine bases.** 16 test wars of 17 minutes for each bar, on Factorio 2.1.28 from the same start saves: the base game, 0.34 and 0.35, both on Nightmare and without the model. Shown is the mean value of what the enemy destroyed, in raw resources, turrets included and walls not counted ([why](../Testing.md#what-is-counted)). Compare each base with itself: they differ much in what there is to lose. The thin lines are 95% intervals. [Plotted data](versions.json)
 
 **Four difficulties.** 16 test wars of 17 minutes for each bar, on the test bases Classic and Frontier and Factorio 2.1.28, with 0.35 and without the model. The difficulty is a setting of the mod, so the base game has one bar. The value is counted as in the picture before, without walls. The other seven bases were not played on Easy, Medium and Hard. The thin lines are 95% intervals. [Plotted data](difficulties.json)
 
@@ -20,7 +20,7 @@ The first ten images are for the mod portal, in this order. Each measured or rec
 
 **Who decides?** The mod's rules decide everything. With the Windows host, the small local model Liquid d1-2B may answer two questions: where a wave strikes, and what a group that defends a nest does. The rules apply when it is off, late or wrong. The four scenes are drawn, not recorded.
 
-**What it costs a large factory.** 0.35 on Nightmare on our test base Large: more than 30,000 buildings and twelve enemy bases, on Factorio 2.0.77 and 2.1.28. On the left, the time of the mod's script with its event handlers; the rows below it are of its regular work, which comes every 15 ticks. On the right, the time of one whole update of the game, four runs each without and with the mod, taken by turns from one save. Measured on our test PC; the host and the model were not running. [Plotted data](performance.json)
+**What it costs a large factory.** 0.35 on Nightmare on our test base Large: more than 30,000 buildings and twelve enemy bases, on Factorio 2.0.77 and 2.1.28. On the left, the time of the mod's script with its event handlers, on the version where it takes longer. The rows below it are of its regular work, which comes every 15 ticks, and show the higher value of the two versions. On the right, the time of one whole update of the game, four runs each without and with the mod, taken by turns from one save. Measured on our test PC; the host and the model were not running. [Plotted data](performance.json)
 
 ## Only in the documents
 

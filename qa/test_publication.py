@@ -1,7 +1,7 @@
 """Check the changelog, the documents and the portal texts, and the script that fills their figures.
 
-MeasuredFigures fails until qa/war_figures.py --fill has put the figures of the last test series in. Everything else
-must pass at any time.
+MeasuredFigures fails until the figures of the last test series are in. A figure that is still awaited stands in the texts as
+@@NAME@@, or as [[NAME]] where qa/war_figures.py --fill puts it in. Everything else must pass at any time.
 """
 import json
 from pathlib import Path
@@ -191,6 +191,10 @@ class MeasuredFigures(unittest.TestCase):
 
     def test_no_marker_is_left(self):
         left = {path.name: sorted(set(figures.MARKER.findall(path.read_text(encoding='utf-8')))) for path in figures.TEXTS}
+        self.assertEqual({name: marks for name, marks in left.items() if marks}, {})
+
+    def test_no_awaited_figure_is_left(self):
+        left = {path.name: sorted(set(re.findall(r'@@\w+@@', path.read_text(encoding='utf-8')))) for path in figures.TEXTS}
         self.assertEqual({name: marks for name, marks in left.items() if marks}, {})
 
     def test_no_token_is_left(self):

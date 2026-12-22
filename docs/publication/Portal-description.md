@@ -21,7 +21,7 @@ The aliens on Nauvis attack together. Scouts follow your pollution and search yo
 - **Four difficulties**, from Easy to Nightmare, which you can change during play.
 - **Works in a running save.** Keep a backup.
 
-> **The mod is still in development.** One small local model, Liquid d1-2B, can be added on a Windows host. In our tests the models made the enemy no more dangerous than well written rules, so it is there only to be tested further. The mod is complete without it.
+> **The mod is still in development.** One small local model, Liquid d1-2B, can be added on a Windows host. When we last measured it, with 0.30, the model made the enemy no more dangerous than the rules alone. It is there to be tested further. The mod is complete without it.
 
 ## A breakthrough
 
@@ -37,6 +37,8 @@ The aliens on Nauvis attack together. Scouts follow your pollution and search yo
 - **Waves tear down their own way in.** A wave that stands before a closed line picks the fastest way through, tears it down and goes in. Before, it could stand under your guns for a long time. A row of solar panels or machines in the line is torn down like a wall.
 - **Attacks have an end.** A wave whose second way in fails as well attacks what it can reach around its target. If that brings nothing, it takes another target or goes home.
 - **Scouts stay out of reach.** The game could walk a scout round a wood and under your turrets. The scout now breaks such a walk off. Messengers between bases and parties that found new nests go round the turrets their base knows, too.
+- **Waves get through woods.** From Medium on, the mod had made a tree as dear as a wall for the game's path search, and whole waves stood before a wood. Now they cross it. They prefer glades and the side with fewer trees.
+- **A colony no longer sits idle on its savings.** Smoke can lead every scout to the same empty spot. The base then knew no target and, on Hard and Nightmare, bought nothing. Now it remembers such trails and sends the next scout another way.
 - **Turrets are enough to go by.** A base that knows your line but no building behind it now uses that for its next wave.
 - **A new window** with three tabs. **Overview** says in words what the colonies do and how the last four attacks went. The radar contacts are gone.
 - **The 2.1 edition needs Factorio 2.1.28.**
@@ -71,17 +73,23 @@ The scouts have limits. A far end can take them up to five trips. In our tests t
 
 ## Measured
 
-A script plays the same factory again and again: it repairs, rebuilds and adds gun turrets while the enemy attacks for 17 minutes. Each number is the mean of 32 wars on the same start saves, in the raw resources that the destroyed buildings cost.
+We built nine test bases, from the first hours to a late fortress, and let the enemy attack each of them for 17 minutes. A script plays the defender: it repairs and rebuilds, and on most bases it adds gun turrets. Each number is the mean of 16 wars on Nightmare from the same start saves: what the destroyed buildings cost in raw resources, without walls.
 
-| Destroyed per war | Medium | Hard | Nightmare |
+| Destroyed per war | Base game | Mod 0.34 | Mod 0.35 |
 | --- | ---: | ---: | ---: |
-| Base game, which has no such setting | 3,942 | 3,942 | 3,942 |
-| Mod 0.33 | 4,320 | 4,538 | 6,515 |
-| Mod 0.34 | 4,650 | 5,029 | 8,189 |
+| Starter | @@STARTER_BASE@@ | @@STARTER_034@@ | @@STARTER_035@@ |
+| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_034@@ | @@CLASSIC_035@@ |
+| Corner | @@CORNER_BASE@@ | @@CORNER_034@@ | @@CORNER_035@@ |
+| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_034@@ | @@FRONTIER_035@@ |
+| Woods | @@WOODS_BASE@@ | @@WOODS_034@@ | @@WOODS_035@@ |
+| Cliffs | @@CLIFFS_BASE@@ | @@CLIFFS_034@@ | @@CLIFFS_035@@ |
+| Lakes | @@LAKES_BASE@@ | @@LAKES_034@@ | @@LAKES_035@@ |
+| Outposts | @@OUTPOSTS_BASE@@ | @@OUTPOSTS_034@@ | @@OUTPOSTS_035@@ |
+| Fortress | @@FORTRESS_BASE@@ | @@FORTRESS_034@@ | @@FORTRESS_035@@ |
 
-On Nightmare 0.34 destroys about twice as much as the base game and a quarter more than 0.33. On Medium and Hard it also destroys more than 0.33 on average, but that gain is within chance.
+Compare each base with itself, because they differ in what there is to lose. 0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases and more than 0.34 on @@MORE_THAN_034@@. The gain is larger than chance would explain on @@SURE_BASE@@ and @@SURE_034@@ of them.
 
-It is one kind of factory at one stage of the game, and a script is no human player. The test says nothing about long games or your own defenses. [All figures and how we test](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md)
+We built the bases ourselves, a script is no human player, and single wars on the same base differ by thousands. The wars ran on Factorio 2.1.28 only. The test says nothing about long games or your own defenses. [All figures, also for the other difficulties](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md)
 
 ## Settings worth knowing
 
