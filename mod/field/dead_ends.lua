@@ -1,5 +1,6 @@
 -- The dead ends of a base: the headings on which its scouts, or a wave on the march, followed the
--- pollution and saw nothing of the player.
+-- pollution and saw nothing of the player. One that ran out of time while it still followed the pollution is none:
+-- what it looked for lies farther on that heading.
 --
 -- Smoke does not always rise toward the factory. A wood swallows it on the way, and what is left
 -- lies thickest at some spot near the nest: a trail climbs there, finds no more
@@ -35,6 +36,8 @@ end
 -- A trip is home whose notes show nothing of the player, or a wave ends its march so.
 function dead_ends.file(book,notes,tick)
   local t=notes.trail
+  -- The first gain ends the roaming of a trail (field.trail_legs).
+  if t and t.ended=='budget' and not t.roam then return end
   if not (t and t.sent) or #(notes.cards or {})>0 or #(notes.defenses or {})>0 or #(t.turrets or {})>0 then return end
   book.dead_ends=book.dead_ends or {}
   table.insert(book.dead_ends,1,{heading=t.sent.heading,seen=tick})

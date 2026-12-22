@@ -77,7 +77,7 @@ function orders.issue(wave,step)
   if step.dig and orders.all_ranged(wave.group) then c.distraction=defines.distraction.by_enemy end
   local walk={wave.group.position}
   for _,part in ipairs(step.commands or {step}) do walk[#walk+1]=part.destination or part.position end
-  native_economy.walk(walk)
+  native_economy.walk(wave.group,walk)
   wave.group.set_command(c)
   wave.issued=c.type
 end

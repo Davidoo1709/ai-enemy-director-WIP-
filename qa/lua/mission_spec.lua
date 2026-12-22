@@ -6,7 +6,7 @@ first.commandable.parent_group=group
 -- The path finder hears of each walk before the group gets it (native_economy.walk).
 local native_economy=require('campaign.native_economy')
 local walked
-native_economy.walk=function(points) walked=points end
+native_economy.walk=function(party,points) assert(party==group) walked=points end
 group.set_command=function(cmd)
   assert(walked and walked[1]==group.position and walked[2].x==cmd.destination.x and walked[2].y==cmd.destination.y,'a walk without a look at the woods on it')
   walked=nil

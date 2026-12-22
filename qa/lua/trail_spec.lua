@@ -378,6 +378,17 @@ do
   dead_ends.file(book,{trail={sent=sent.sent,turrets={{id=1}}},cards={},defenses={}},10)
   dead_ends.file(book,{cards={},defenses={}},10)
   assert(book.dead_ends[1].seen==9,'a trip that saw something of the player is a dead end')
+  -- The smoke rises all the way west and the factory lies out of reach: the trip ends for its budget on the right heading,
+  -- and the next one leaves the same way.
+  air=function(p) return math.max(0,200-p.x) end
+  units,book.dead_ends={},nil
+  for i=1,2 do
+    trips={}
+    leave()
+    trip()
+    assert(trips[1].heading==180 and trips[1].ended=='budget' and trips[1].cards==0 and trips[1].out>=11,'the case')
+    assert(not book.dead_ends,'trip '..i..' ran out of time on the right heading and is a dead end')
+  end
 end
 print("PASS a base whose trails come to nothing looks elsewhere and finds the factory")
 

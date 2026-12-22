@@ -266,8 +266,7 @@ pacing.hatching(spawners,'nightmare')
 assert(spawners['biter-spawner'].spawning_cooldown[1]==216 and spawners['biter-spawner'].spawning_cooldown[2]==72)
 assert(spawners['spitter-spawner'].spawning_cooldown[1]==288 and spawners['spitter-spawner'].spawning_cooldown[2]==60)
 assert(spawners['unrelated-spawner'].spawning_cooldown[1]==600)
--- Woods. While a party of the Director walks through trees the map has its own price, for 3,600 ticks from
--- its order on.
+-- Woods. While the engine looks for the way of a party of the Director through trees the map has its own price.
 local counted,trees={},{}
 nauvis.count_entities_filtered=function(q)
   assert(q.type[1]=='tree' and q.type[2]=='simple-entity' and #q.type==2)
@@ -278,67 +277,204 @@ nauvis.count_entities_filtered=function(q)
   end
   return n
 end
-storage={}
-fields.path_finder[penalty]=10
-game.tick=1000
-options.native_pathing=true
-apply('nightmare')
-priced(300)
-local line={{x=0,y=0},{x=100,y=0}}
-pacing.walk(line)
-priced(300)
-assert(#counted==4 and not storage.fed_native_woods,'an open walk changes the price')
--- A wood on the last of four stretches, of 41 by 16 tiles, with a tree on less and on more than every tenth.
-trees={{x=95,y=5,n=65}}
-pacing.walk(line)
-priced(300)
-trees[1].n=66
-pacing.walk(line)
-priced(10)
-assert(storage.fed_native_woods==4600)
-for tick=1060,4540,60 do
+defines={group_state={gathering=0,moving=1,attacking_distraction=2,attacking_target=3}}
+local next_id=0
+local function party(x,y)
+  next_id=next_id+1
+  return {valid=true,unique_id=next_id,position={x=x or 0,y=y or 0},state=1}
+end
+-- The order goes to the path finder first, then to the group.
+local function order(group,points,command)
+  table.insert(points,1,group.position)
+  pacing.walk(group,points)
+  group.command=command or {type=2}
+end
+-- The next look of the 60-tick work, and the price after it.
+local function look(tick,value)
   game.tick=tick
   pacing.sync(options)
-  priced(10)
+  priced(value)
 end
-game.tick=4600
-pacing.sync(options)
+local function fresh(difficulty)
+  options.native_pathing=false
+  pacing.sync(options)
+  storage={}
+  fields.path_finder[penalty]=10
+  game.tick=960
+  options.native_pathing=true
+  apply(difficulty or 'nightmare')
+end
+fresh()
 priced(300)
-assert(not storage.fed_native_woods)
--- Another order in the woods prolongs it, but the trees are counted once in 300 ticks.
-pacing.walk(line)
-counted={}
-game.tick=4899
-pacing.walk(line)
-assert(#counted==0 and storage.fed_native_woods==8200)
-game.tick=4900
-pacing.walk(line)
-assert(#counted==4 and storage.fed_native_woods==8500)
--- A walk along both axes, and over several points; one without a length has its place looked at.
-counted={}
-game.tick=6000
-trees={}
-pacing.walk{{x=0,y=0},{x=0,y=-40},{x=0,y=-40}}
+local g=party()
+order(g,{{x=100,y=0}})
+priced(300)
+assert(#counted==4 and not storage.fed_native_walks,'an open walk changes the price')
+-- A wood on the last of four stretches, of 41 by 16 tiles, with a tree on less and on more than every tenth.
+trees={{x=95,y=5,n=65}}
+order(g,{{x=100,y=0}})
+priced(300)
+trees[1].n=66
+order(g,{{x=100,y=0}})
+priced(10)
+-- Until the group sets out, however short that is, and no longer: it goes on through the wood for a long time.
+look(1020,10)
+look(1080,10)
+g.position={x=0,y=1}
+look(1140,10)
+g.position={x=0,y=1.1}
+look(1200,300)
+assert(not storage.fed_native_walks,'the party is not forgotten')
+look(1260,300)
+-- Several wait: the last one counts. One whose group is gone, or that has no order any more, waits for nothing.
+local a,b,c=party(),party(),party()
+for _,group in ipairs{a,b,c} do order(group,{{x=100,y=0}}) end
+look(1320,10)
+a.position={x=-9,y=0}
+look(1380,10)
+b.valid=false
+b.position,b.command,b.state=nil,nil,nil
+look(1440,10)
+c.command=nil
+look(1500,300)
+assert(not storage.fed_native_walks)
+-- One that fights where it stands does not look for a way, one that gathers first soon does, and an order over open ground ends the wait.
+a=party()
+order(a,{{x=100,y=0}})
+priced(10)
+a.state=3
+look(1560,300)
+a.state=0
+look(1580,10)
+a.state=2
+look(1600,300)
+a.state=1
+look(1620,10)
+order(a,{{x=0,y=50}})
+look(1680,300)
+assert(not storage.fed_native_walks)
+print('PASS the price of the map holds until a party in woods sets out')
+
+-- An order of several parts: the engine looks for each way as that part begins, and takes the parts it has done
+-- out of the command. Here the first and the third lead through trees.
+trees={{x=55,y=5,n=66},{x=95,y=205,n=66}}
+a=party()
+local parts={{},{},{}}
+order(a,{{x=100,y=0},{x=100,y=100},{x=100,y=200}},{type=3,commands=parts})
+trees={{x=95,y=5,n=900}}
+assert(storage.fed_native_walks.parties[a.unique_id].woods[1] and not storage.fed_native_walks.parties[a.unique_id].woods[2]
+  and storage.fed_native_walks.parties[a.unique_id].woods[3],'the case')
+priced(10)
+a.position={x=20,y=0}
+look(1740,300)
+-- It stands in the trees for a while, on its way.
+look(1800,300)
+a.position={x=100,y=0}
+table.remove(parts,1)
+look(1860,300)
+a.position={x=100,y=100}
+table.remove(parts,1)
+look(1920,10)
+a.position={x=100,y=102}
+look(1980,300)
+assert(not storage.fed_native_walks,'the party is not forgotten after its last wood')
+print('PASS each part of an order through woods has the price of the map as it begins')
+
+-- No party, and no number of them one after the other, keeps the price low: 1,200 ticks on end, then as long a rest.
+fresh()
+trees={{x=95,y=5,n=90}}
+for tick=960,2100,60 do
+  game.tick=tick
+  order(party(),{{x=100,y=0}})
+  look(tick,10)
+end
+look(2160,300)
+order(party(),{{x=100,y=0}})
+priced(300)
+look(3300,300)
+g=party()
+order(g,{{x=100,y=0}})
+priced(300)
+look(3360,10)
+-- One that never sets out is given up 2,400 ticks after its order.
+for id,row in pairs(storage.fed_native_walks.parties) do if row.group~=g then storage.fed_native_walks.parties[id]=nil end end
+for tick=3420,4500,60 do look(tick,10) end
+look(4560,300)
+look(5640,300)
+look(5700,300)
+assert(not next(storage.fed_native_walks.parties),'a party that never sets out waits for ever')
+look(5760,300)
+assert(not storage.fed_native_walks)
+-- After a wait that ended in time there is no rest.
+order(g,{{x=100,y=0}})
+look(5820,10)
+g.position={x=5,y=0}
+look(5880,300)
+order(g,{{x=100,y=0}})
+priced(10)
+for tick=5940,7020,60 do look(tick,10) end
+look(7080,300)
+print('PASS the price of the map in woods has an end')
+
+-- A walk along both axes; one without a length has its place looked at.
+fresh()
+counted,trees={},{}
+pacing.walk(party(),{{x=0,y=0},{x=0,y=-40},{x=0,y=-40}})
 assert(#counted==3 and counted[1][1][1]==-8 and counted[1][1][2]==-28 and counted[1][2][1]==8 and counted[1][2][2]==8,'the stretches of a walk')
 -- The setting goes off, or the difficulty is Easy: nothing is kept, and nothing counted.
+trees={{x=95,y=5,n=900}}
+order(g,{{x=100,y=0}})
+priced(10)
 options.native_pathing=false
 pacing.sync(options)
 priced(10)
-assert(not storage.fed_native_woods and not storage.fed_native_pathing)
-counted,trees={},{{x=95,y=5,n=900}}
-pacing.walk(line)
+assert(not storage.fed_native_walks and not storage.fed_native_pathing)
+counted={}
+order(g,{{x=100,y=0}})
 assert(#counted==0,'without the setting it counts trees')
 options.native_pathing=true
 apply('easy')
-pacing.walk(line)
-assert(#counted==0 and not storage.fed_native_woods)
--- A price somebody else has set stays, in woods as well.
-apply('nightmare')
+order(g,{{x=100,y=0}})
+assert(#counted==0 and not storage.fed_native_walks)
+
+-- A price somebody else sets stays: before the wait, while the price is low, and also in the last tick of that.
+fresh()
 fields.path_finder[penalty]=55
-pacing.walk(line)
+order(g,{{x=100,y=0}})
 priced(55)
-game.tick=20000
+look(1020,55)
+counted={}
+order(g,{{x=100,y=0}})
+assert(#counted==0 and not storage.fed_native_walks,'it counts trees for a price it does not own')
+for _,moves in ipairs{false,true} do
+  fresh()
+  g=party()
+  order(g,{{x=100,y=0}})
+  look(1020,10)
+  fields.path_finder[penalty]=55
+  if moves then g.position={x=9,y=0} end
+  for tick=1080,4620,60 do look(tick,55) end
+  options.native_pathing=false
+  pacing.sync(options)
+  priced(55)
+end
+-- Seen by the next order too, and a map with a price of its own gets that one in woods.
+fresh()
+order(party(),{{x=100,y=0}})
+fields.path_finder[penalty]=55
+order(party(),{{x=100,y=0}})
+look(1020,55)
+options.native_pathing=false
 pacing.sync(options)
-priced(55)
-print('PASS in woods the path finder has the price of the map')
+storage={}
+fields.path_finder[penalty]=20
+options.native_pathing=true
+apply('hard')
+priced(100)
+g=party()
+order(g,{{x=100,y=0}})
+priced(20)
+g.position={x=9,y=0}
+look(1080,100)
+print('PASS in woods a price somebody else sets is kept')
 print('PASS native settings preserve save baselines, external edits and prototype scope')
