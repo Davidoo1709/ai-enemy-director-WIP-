@@ -52,16 +52,18 @@ Hard and Nightmare differ in more than size: their colonies earn more, attack a 
 
 ## What it changes, measured
 
-A script plays the same factory again and again: it repairs, rebuilds and adds gun turrets while the enemy attacks for 17 minutes. Each number is the mean of {{WAR_RUNS}} wars on the same start saves, in the raw resources that the destroyed buildings cost.
+A script plays the same factory again and again: it repairs, rebuilds and adds gun turrets while the enemy attacks for 17 minutes. Each number is the mean of 32 wars on the same start saves, in the raw resources that the destroyed buildings cost.
 
 | Destroyed per war | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: |
-| Base game, which has no such setting | {{BASE_VALUE}} | {{BASE_VALUE}} | {{BASE_VALUE}} |
-| Mod 0.33 | {{V33_MEDIUM_VALUE}} | {{V33_HARD_VALUE}} | {{V33_NIGHTMARE_VALUE}} |
-| Mod 0.34 | {{V34_MEDIUM_VALUE}} | {{V34_HARD_VALUE}} | {{V34_NIGHTMARE_VALUE}} |
+| Base game, which has no such setting | 3,942 | 3,942 | 3,942 |
+| Mod 0.33 | 4,320 | 4,538 | 6,515 |
+| Mod 0.34 | 4,650 | 5,029 | 8,189 |
 
 ![Bars for the base game, 0.33 and 0.34 on Medium, Hard and Nightmare: the value destroyed, the part of it inside the walls, outposts included, and the turrets destroyed.](docs/publication/gallery/versions.png)
 *The mod against the base game, on the same maps.*
+
+On Nightmare 0.34 destroys about twice as much as the base game and a quarter more than 0.33. On Medium and Hard it also destroys more than 0.33 on average, but that gain is within chance.
 
 It is one kind of factory at one stage of the game, and a script is no human player. The test says nothing about the first hours, long games or your own defenses. [How we test, with intervals](docs/publication/Testing.md#the-war-map-three-ways-to-play-the-same-game)
 

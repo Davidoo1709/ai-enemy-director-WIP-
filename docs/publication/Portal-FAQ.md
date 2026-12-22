@@ -164,7 +164,7 @@ Mods that only add enemy types, such as **Bob's Enemies** or **Armoured Biters**
 
 ## What does it cost in UPS?
 
-On our test war map, a small factory, the regular work of the script takes {{TICK_V34_MEDIUM}} ms a tick on Medium and {{TICK_V34_NIGHTMARE}} ms on Nightmare with 0.34 ({{TICK_V33_MEDIUM}} and {{TICK_V33_NIGHTMARE}} ms with 0.33). Its event handlers add {{EVENTS_V34_NIGHTMARE}} ms on Nightmare. The longest single step took {{STEP_V34_NIGHTMARE}} ms. One tick at 60 UPS has 16.7 ms.
+On our test war map, a small factory, the regular work of the script takes 0.18 ms a tick on Medium and 0.31 ms on Nightmare with 0.34 (0.19 and 0.32 ms with 0.33). Its event handlers add 0.03 ms on Nightmare. The longest single step took 39 ms. One tick at 60 UPS has 16.7 ms.
 
 The figures for a megabase are from version 0.30 and were not measured again. It was a community factory that makes about 3,000 science packs a minute, without the host. An update took 28.2 ms without the mod and 29.3 ms with it on Factorio 2.1, and 20.5 ms and 20.8 ms on Factorio 2.0 (means of four runs of 3,600 ticks each, taken by turns; the runs of one kind differ by 2 to 3 ms). The regular work of the script, without its event handlers, took 0.4 ms a tick on average. It ran every 15 ticks, for about 6 ms then, and in one of twenty cases for more than 12 to 17 ms. The longest step in 30,000 ticks took 61 ms. Our test PC ran this factory below 60 UPS even without the mod.
 

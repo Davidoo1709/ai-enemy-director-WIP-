@@ -69,13 +69,15 @@ The scouts have limits. A far end can take them up to five trips. In our tests t
 
 ## Measured
 
-A script plays the same factory again and again: it repairs, rebuilds and adds gun turrets while the enemy attacks for 17 minutes. Each number is the mean of {{WAR_RUNS}} wars on the same start saves, in the raw resources that the destroyed buildings cost.
+A script plays the same factory again and again: it repairs, rebuilds and adds gun turrets while the enemy attacks for 17 minutes. Each number is the mean of 32 wars on the same start saves, in the raw resources that the destroyed buildings cost.
 
 | Destroyed per war | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: |
-| Base game, which has no such setting | {{BASE_VALUE}} | {{BASE_VALUE}} | {{BASE_VALUE}} |
-| Mod 0.33 | {{V33_MEDIUM_VALUE}} | {{V33_HARD_VALUE}} | {{V33_NIGHTMARE_VALUE}} |
-| Mod 0.34 | {{V34_MEDIUM_VALUE}} | {{V34_HARD_VALUE}} | {{V34_NIGHTMARE_VALUE}} |
+| Base game, which has no such setting | 3,942 | 3,942 | 3,942 |
+| Mod 0.33 | 4,320 | 4,538 | 6,515 |
+| Mod 0.34 | 4,650 | 5,029 | 8,189 |
+
+On Nightmare 0.34 destroys about twice as much as the base game and a quarter more than 0.33. On Medium and Hard it also destroys more than 0.33 on average, but that gain is within chance.
 
 It is one kind of factory at one stage of the game, and a script is no human player. The test says nothing about long games or your own defenses. [All figures and how we test](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md)
 

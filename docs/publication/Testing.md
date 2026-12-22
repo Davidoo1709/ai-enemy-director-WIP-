@@ -14,35 +14,35 @@ This is the test behind the figures in the README. It asks what the mod changes 
 
 ### 0.34 against 0.33 and the base game
 
-Each number is the mean of {{WAR_RUNS}} wars (seeds {{WAR_SEEDS}}) on Factorio {{WAR_ENGINE}}, without the model. All versions start from the same saves. The base game has no difficulty of this kind, so it has one row of wars and stands in every table with the same numbers.
+Each number is the mean of 32 wars (seeds 57 to 88) on Factorio 2.1.25, without the model. All versions start from the same saves. The base game has no difficulty of this kind, so it has one row of wars and stands in every table with the same numbers.
 
 | Medium | Base game | Mod 0.33 | Mod 0.34 |
 | --- | ---: | ---: | ---: |
-| Value destroyed | {{BASE_VALUE}} | {{V33_MEDIUM_VALUE}} | {{V34_MEDIUM_VALUE}} |
-| Of it inside the walls, outposts included | {{BASE_INSIDE}} | {{V33_MEDIUM_INSIDE}} | {{V34_MEDIUM_INSIDE}} |
-| Turrets destroyed | {{BASE_TURRETS}} | {{V33_MEDIUM_TURRETS}} | {{V34_MEDIUM_TURRETS}} |
-| Units the enemy lost | {{BASE_LOST}} | {{V33_MEDIUM_LOST}} | {{V34_MEDIUM_LOST}} |
+| Value destroyed | 3,942 | 4,320 | 4,650 |
+| Of it inside the walls, outposts included | 1,183 | 1,966 | 2,067 |
+| Turrets destroyed | 35 | 31 | 33 |
+| Units the enemy lost | 450 | 559 | 539 |
 
 | Hard | Base game | Mod 0.33 | Mod 0.34 |
 | --- | ---: | ---: | ---: |
-| Value destroyed | {{BASE_VALUE}} | {{V33_HARD_VALUE}} | {{V34_HARD_VALUE}} |
-| Of it inside the walls, outposts included | {{BASE_INSIDE}} | {{V33_HARD_INSIDE}} | {{V34_HARD_INSIDE}} |
-| Turrets destroyed | {{BASE_TURRETS}} | {{V33_HARD_TURRETS}} | {{V34_HARD_TURRETS}} |
-| Units the enemy lost | {{BASE_LOST}} | {{V33_HARD_LOST}} | {{V34_HARD_LOST}} |
+| Value destroyed | 3,942 | 4,538 | 5,029 |
+| Of it inside the walls, outposts included | 1,183 | 1,958 | 2,345 |
+| Turrets destroyed | 35 | 36 | 36 |
+| Units the enemy lost | 450 | 653 | 671 |
 
 | Nightmare | Base game | Mod 0.33 | Mod 0.34 |
 | --- | ---: | ---: | ---: |
-| Value destroyed | {{BASE_VALUE}} | {{V33_NIGHTMARE_VALUE}} | {{V34_NIGHTMARE_VALUE}} |
-| Of it inside the walls, outposts included | {{BASE_INSIDE}} | {{V33_NIGHTMARE_INSIDE}} | {{V34_NIGHTMARE_INSIDE}} |
-| Turrets destroyed | {{BASE_TURRETS}} | {{V33_NIGHTMARE_TURRETS}} | {{V34_NIGHTMARE_TURRETS}} |
-| Units the enemy lost | {{BASE_LOST}} | {{V33_NIGHTMARE_LOST}} | {{V34_NIGHTMARE_LOST}} |
+| Value destroyed | 3,942 | 6,515 | 8,189 |
+| Of it inside the walls, outposts included | 1,183 | 3,059 | 3,778 |
+| Turrets destroyed | 35 | 49 | 60 |
+| Units the enemy lost | 450 | 927 | 932 |
 
 The next table shows how much more value 0.34 destroys in a war, as the 95% interval of a bootstrap over the pairs of the same seed. When the interval holds zero, the test cannot tell the two apart.
 
 | Value destroyed, 0.34 against | Medium | Hard | Nightmare |
 | --- | --- | --- | --- |
-| the base game | {{V34_MEDIUM_OVER_BASE}} | {{V34_HARD_OVER_BASE}} | {{V34_NIGHTMARE_OVER_BASE}} |
-| 0.33 | {{V34_MEDIUM_OVER_V33}} | {{V34_HARD_OVER_V33}} | {{V34_NIGHTMARE_OVER_V33}} |
+| the base game | −123 to +1,578 | +186 to +1,973 | +3,159 to +5,404 |
+| 0.33 | −439 to +1,162 | −386 to +1,390 | +504 to +2,787 |
 
 ![Bars for the base game, 0.33 and 0.34 on Medium, Hard and Nightmare: the value destroyed, the part of it inside the walls, outposts included, and the turrets destroyed.](gallery/versions.png)
 
@@ -121,13 +121,13 @@ python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package 
 
 ## Cost per tick
 
-**On the war map, 0.34 against 0.33.** The script works every 15 ticks. The first row is the time of this regular work, spread over all ticks. The handlers of the game's events, for hits, deaths and births, run beside it, and only 0.34 can measure them.
+**On the war map, 0.34 against 0.33.** The script works every 15 ticks. The first row is the time of this regular work, spread over all ticks. The handlers of the game's events, for hits, deaths and births, run beside it, and only 0.34 can measure them. Each figure is the mean of three games of 60,000 ticks on Factorio 2.1.25, and the longest step is the longest of the three. Single games differ by up to a half, so this shows that 0.34 costs no more, not that it costs less.
 
 | ms | Medium, 0.33 | Medium, 0.34 | Nightmare, 0.33 | Nightmare, 0.34 |
 | --- | ---: | ---: | ---: | ---: |
-| Regular work, per tick | {{TICK_V33_MEDIUM}} | {{TICK_V34_MEDIUM}} | {{TICK_V33_NIGHTMARE}} | {{TICK_V34_NIGHTMARE}} |
-| Event handlers, per tick | not measured | {{EVENTS_V34_MEDIUM}} | not measured | {{EVENTS_V34_NIGHTMARE}} |
-| Longest single step | {{STEP_V33_MEDIUM}} | {{STEP_V34_MEDIUM}} | {{STEP_V33_NIGHTMARE}} | {{STEP_V34_NIGHTMARE}} |
+| Regular work, per tick | 0.19 | 0.18 | 0.32 | 0.31 |
+| Event handlers, per tick | not measured | 0.02 | not measured | 0.03 |
+| Longest single step | 31 | 24 | 51 | 39 |
 
 **On a megabase, measured with 0.30 and not since.**
 

@@ -61,6 +61,8 @@ Date: 2026-12-22
   Info:
     - The script does less work for each hit in a large fight, and bases, waves and messengers
       no longer work out the same lists several times.
+    - In 32 test wars, Nightmare destroys a quarter more than in 0.33 and twice as much as the
+      base game. The gains on Medium and Hard are within chance.
     - Tested with Factorio 2.0.77, 2.1.25 and 2.1.28.
 ---------------------------------------------------------------------------------------------------
 Version: 0.34.20
@@ -125,6 +127,8 @@ Date: 2026-12-22
   Info:
     - The script does less work for each hit in a large fight, and bases, waves and messengers
       no longer work out the same lists several times.
+    - In 32 test wars, Nightmare destroys a quarter more than in 0.33 and twice as much as the
+      base game. The gains on Medium and Hard are within chance.
     - Tested with Factorio 2.0.77, 2.1.25 and 2.1.28.
 ---------------------------------------------------------------------------------------------------
 Version: 0.33.21
