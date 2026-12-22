@@ -154,6 +154,14 @@ class VersionsTests(WarFiles):
         with self.assertRaisesRegex(ValueError, 'differ in their seeds'):
             war_versions.collect(self.folder('fewer', *(war(seed, 'base') for seed in range(3))), self.levels)
 
+    def test_the_runs_on_another_base_are_a_series_of_their_own(self):
+        row = lambda seed, value: war(seed, 'base', value=value, base='corner')
+        base = self.base(*(row(seed, 7) | dict(engine='2.1.28-corner') for seed in range(4)))
+        self.assertEqual(war_versions.series(base, 'base')[1][0]['run']['value']['total'], 100)
+        self.assertEqual(war_versions.series(base, 'base', ground='corner')[1][0]['run']['value']['total'], 7)
+        with self.assertRaisesRegex(ValueError, 'must hold runs of the arm base'):
+            war_versions.collect(base, self.levels, 'woods')
+
     def test_the_command_writes_the_file(self):
         output = self.root / 'versions.json'
         arguments = ['war_versions.py', '--base', self.base(), '--output', str(output)]
@@ -162,6 +170,15 @@ class VersionsTests(WarFiles):
         with mock.patch.object(sys, 'argv', arguments), contextlib.redirect_stdout(io.StringIO()):
             war_versions.main()
         self.assertEqual(list(json.loads(output.read_bytes())['levels']), list(war_versions.LEVELS))
+
+
+class PlaceTests(unittest.TestCase):
+    def test_a_tile_lies_in_a_square_or_in_an_outline(self):
+        # An L whose north-eastern quarter is open ground.
+        corner = dict(places=[dict(x=100, y=0, outline=[[-10, -10], [0, -10], [0, 0], [10, 0], [10, 10], [-10, 10]])])
+        square = dict(places=[dict(x=100, y=0, half=10)])
+        for x, y, within in ((95, -5, (True, True)), (105, -5, (False, True)), (105, 5, (True, True)), (89, 0, (False, False))):
+            self.assertEqual((war_figures.within(corner, x, y), war_figures.within(square, x, y)), within)
 
 
 class BreakthroughTests(WarFiles):

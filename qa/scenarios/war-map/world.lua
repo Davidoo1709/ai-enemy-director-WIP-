@@ -119,10 +119,24 @@ local function run_train(s,train)
   first.train.manual_mode=false
 end
 
+-- A new pole takes a wire to its neighbours by itself, but not to one that has
+-- five already: where two networks are left within reach the player joins them.
+local function join_networks(s,poles)
+  local copper=defines.wire_connector_id.pole_copper
+  for _,pole in ipairs(poles) do
+    for _,other in ipairs(s.find_entities_filtered{type='electric-pole',position=pole.position,radius=pole.prototype.get_max_wire_distance()}) do
+      if other.electric_network_id~=pole.electric_network_id then
+        pole.get_wire_connector(copper,true).connect_to(other.get_wire_connector(copper,true))
+      end
+    end
+  end
+end
+
 -- roles, stocks, chests and line of q tell the scripted player what is his to do.
 function world.factory(q,s,drawn)
   local force=game.forces.player
   ground(s,drawn)
+  local poles={}
   for _,row in ipairs(drawn.buildings) do
     local p=at(row.x,row.y)
     if row.line then level(s,row.x,row.y,2,2) end
@@ -137,8 +151,10 @@ function world.factory(q,s,drawn)
     end
     if row.line then q.line[#q.line+1]={name=row.name,at=e.position} end
     if e.electric_buffer_size then e.energy=e.electric_buffer_size end
+    if e.type=='electric-pole' then poles[#poles+1]=e end
     player.equip(s,e,row)
   end
+  join_networks(s,poles)
   for _,train in ipairs(drawn.trains) do run_train(s,train) end
   for _,tree in ipairs(drawn.trees) do s.create_entity{name=tree.name,position=at(tree.x,tree.y)} end
 end
