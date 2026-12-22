@@ -30,7 +30,10 @@ local ordered = require("field.ordered")
 local work = require("campaign.work_phases")
 local decisions = require("campaign.wave_decisions")
 
-local function on_event(events,handler,filters) script.on_event(events,work.timed(handler),filters) end
+-- With several events the engine refuses a third argument, even nil.
+local function on_event(events,handler,filters)
+  if filters then script.on_event(events,work.timed(handler),filters) else script.on_event(events,work.timed(handler)) end
+end
 
 local function mode(world_options)
   if not world_options.enabled then return "disabled" end

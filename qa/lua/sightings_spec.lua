@@ -52,7 +52,7 @@ local function fixture()
   assert(spec and spec.position.x==48 and spec.position.y==0,"Expected an outbound scout waypoint at x=48")
   -- Intelligence reads the mission's destination on the home leg only. This
   -- surface is free everywhere, so the walked home tile is the nest position.
-  local op={id=1,nest=n,spec=spec,origin=n.position,started=0,cost=1,scout=u,destination=n.position}
+  local op={id=1,nest=n,spec=spec,origin=n.position,started=0,cost=1,scout=u,group={valid=true},destination=n.position}
   intel.begin(s,op,0)
   return s,u,op
 end
