@@ -354,6 +354,24 @@ static class Program
             args.EndsWith("EnemyDirector.Setup.dll\" --start-host --root \""+kit.Root+"\" --window") &&
             File.ReadAllBytes(otherLink).SequenceEqual(before),
             "existing autostart link now runs managed setup while preserving other installations");
+        // Windows can protect the desktop. The update goes on without the shortcut, but the player hears of it.
+        var guarded=Directory.CreateDirectory(Path.Combine(temp,"guarded shortcuts")).FullName;
+        string guardedLink=Path.Combine(guarded,"Factorio with Enemy Director.lnk");
+        dynamic stale=shell.CreateShortcut(guardedLink);
+        stale.TargetPath=legacyExe;
+        stale.WorkingDirectory=kit.Root;
+        stale.Save();
+        File.SetAttributes(guardedLink,FileAttributes.ReadOnly);
+        List<string> notices=[];
+        kit.RefreshShortcutAt(false,guarded,source,new UpdateChecks.Reports(notices));
+        bool refused=false;
+        try { kit.UpdateShortcutAt(false,false,guarded,source); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { refused=true; }
+        File.SetAttributes(guardedLink,FileAttributes.Normal);
+        Check(notices is [{ } notice] && notice.Contains("desktop shortcut"),"a shortcut that cannot be written does not stop the update");
+        Check(refused,"a shortcut that the player asked for still fails with its reason");
+        kit.RefreshShortcutAt(false,guarded,source,new UpdateChecks.Reports(notices));
+        dynamic renewed=shell.CreateShortcut(guardedLink);
+        Check(notices.Count==1 && ((string)renewed.Arguments).Contains("--play --root"),"the next run updates it");
         kit.UpdateShortcutAt(false,false,shortcuts,source);
         dynamic desktop=shell.CreateShortcut(Path.Combine(shortcuts,"Factorio with Enemy Director.lnk"));
         Check(((string)desktop.Arguments).Contains("EnemyDirector.Setup.dll\" --play --root"),"desktop launch uses the installed setup DLL");

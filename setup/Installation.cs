@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -175,7 +176,7 @@ public sealed class Installation(string root)
                 var verified = state.Current with { Device = device, Backend = backend };
                 if (verified != state.Current || state.RolledBack || state.Choice != choice)
                     Save(StatePath,state with { Current = verified, RolledBack = false, Choice = choice });
-                RefreshOwnedShortcuts();
+                RefreshOwnedShortcuts(progress);
                 RemoveLeftovers(state);
                 progress?.Report("Verified all installed files. The local installation is up to date.");
                 return verified;
@@ -243,7 +244,7 @@ public sealed class Installation(string root)
             var slot = new Slot(relative,backend,device);
             Directory.CreateDirectory(Data);
             Save(StatePath, new InstallationState(slot, previous, Choice:choice));
-            RefreshOwnedShortcuts();
+            RefreshOwnedShortcuts(progress);
             return slot;
         }
         finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
@@ -420,24 +421,26 @@ public sealed class Installation(string root)
     public void Shortcut(bool autostart)
     {
         using var setupLock=Lock();
-        UpdateShortcut(autostart,existingOnly:false);
+        string location=ShortcutFolder(autostart);
+        if (location.Length==0) throw new IOException("Windows could not locate the requested shortcut folder.");
+        UpdateShortcutAt(autostart,existingOnly:false,location,AppContext.BaseDirectory);
     }
 
-    private void RefreshOwnedShortcuts()
+    private static string ShortcutFolder(bool autostart) =>
+        Environment.GetFolderPath(autostart ? Environment.SpecialFolder.Startup : Environment.SpecialFolder.DesktopDirectory);
+
+    private void RefreshOwnedShortcuts(IProgress<string>? progress)
     {
-        UpdateShortcut(false,existingOnly:true);
-        UpdateShortcut(true,existingOnly:true);
+        foreach (bool autostart in new[]{false,true})
+            if (ShortcutFolder(autostart) is { Length:>0 } location) RefreshShortcutAt(autostart,location,AppContext.BaseDirectory,progress);
     }
 
-    private void UpdateShortcut(bool autostart,bool existingOnly)
+    // The host is installed by now, so a shortcut that Windows protects must not stop the mod and the game after it.
+    internal void RefreshShortcutAt(bool autostart,string location,string source,IProgress<string>? progress)
     {
-        var location=Environment.GetFolderPath(autostart ? Environment.SpecialFolder.Startup : Environment.SpecialFolder.DesktopDirectory);
-        if (string.IsNullOrEmpty(location))
-        {
-            if (existingOnly) return;
-            throw new IOException("Windows could not locate the requested shortcut folder.");
-        }
-        UpdateShortcutAt(autostart,existingOnly,location,AppContext.BaseDirectory);
+        try { UpdateShortcutAt(autostart,existingOnly:true,location,source); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or COMException)
+        { progress?.Report($"Windows did not let setup update the {(autostart ? "sign-in" : "desktop")} shortcut. It stays as it is, and setup goes on."); }
     }
 
     internal void UpdateShortcutAt(bool autostart,bool existingOnly,string location,string source)
