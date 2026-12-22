@@ -35,6 +35,7 @@ function turret.set_priority_target(i,name)
   list[i]=prototypes.entity[name]
   turret.priority_targets=list
 end
+function turret.get_priority_target(i) return turret.priority_targets[i] end
 local player={selected=turret,force=force,can_reach_entity=function() return false end,print=function() end}
 local allowed=false
 game={get_player=function() return player end,permissions={get_group=function() return {allows_action=function() return allowed end} end}}
@@ -66,4 +67,22 @@ turret.priority_targets={explicit}
 same(priorities.apply(turret),"unchanged")
 turret.priority_targets={}
 same(priorities.apply(turret),"empty")
+-- A list with an empty slot between two entries keeps both, and the variants follow the last.
+do
+  local slots={[1]=proto("small-spitter"),[3]=extra}
+  local gapped=setmetatable({valid=true,type="ammo-turret",get_control_behavior=function() end,
+    get_priority_target=function(i) return slots[i] end,set_priority_target=function(i,name) slots[i]=prototypes.entity[name] end},
+    {__index=function(_,key)
+      assert(key=="priority_targets",key)
+      local list={}
+      for i=1,8 do list[#list+1]=slots[i] end
+      return list
+    end})
+  same(priorities.apply(gapped),"added")
+  same(slots[1].name,"small-spitter")
+  same(slots[2],nil)
+  same(slots[3],extra)
+  same(slots[4].name,"fed-artillery-spitter-1")
+  same(slots[5],nil)
+end
 return true
