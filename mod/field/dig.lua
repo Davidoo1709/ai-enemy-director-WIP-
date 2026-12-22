@@ -11,8 +11,8 @@
 -- tile to tile across their sides. Every building of the player that the units collide with is
 -- in the way, walls and gates like a row of solar panels; what they walk over, belts and
 -- rails, is not. A building costs as many tiles as the group could walk in the time it
--- takes to tear it down, which the caller knows, and what it cannot hurt is closed, like water
--- and cliffs. So the way is the fastest one: round the end of a line near by, and through it
+-- takes to tear it down, which the caller knows, and what it cannot hurt, or not in the time of
+-- 1,000 tiles, is closed, like water and cliffs. So the way is the fastest one: round the end of a line near by, and through it
 -- where it is weakest.
 --
 -- A group that walks, or attacks an area, goes through a hole of 3 tiles at once, and stands
@@ -25,10 +25,14 @@
 -- way: that building stands in no way, and from closed ground the search goes to the nearest
 -- open tile. Costs are whole numbers and equal ones are taken in the order of the tiles, so
 -- every peer finds the same way.
-local dig={side=48}
+local dig={side=48,most=1000}
 
-local SIDE=dig.side
+local SIDE,MOST=dig.side,dig.most
 local TILES=SIDE*SIDE
+
+-- The price in whole tiles, nil for more than 1,000: the search counts up to what a way costs, and a
+-- mod's wall may have any health.
+local function in_tiles(price) return price and price<=MOST and math.max(1,math.ceil(price)) or nil end
 
 -- The open tile nearest to the one, itself if it is one: by the rings around it.
 local function open_at(k,closed)
@@ -69,7 +73,7 @@ function dig.way(surface,from,to,about)
     local kind=kinds[name]
     if kind==nil then
       local proto=e.prototype
-      kind=proto.is_building and {w=proto.tile_width,h=proto.tile_height,cost=about.price(proto)} or false
+      kind=proto.is_building and {w=proto.tile_width,h=proto.tile_height,cost=in_tiles(about.price(proto))} or false
       kinds[name]=kind
     end
     if kind then

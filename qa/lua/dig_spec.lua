@@ -130,6 +130,18 @@ assert(select(2,way(ends_near,true):gsub(',',''))==1,'a group walks round a line
 local mixed_line=line({'.H.'},84)
 mixed_line[42],mixed_line[45]='aHb','.#.'
 assert(way(mixed_line)=='2,45','a group goes through hard walls beside a weak one: '..way(mixed_line))
+-- The price may be anything a mod makes of it: above 1,000 tiles, more than three minutes of a small
+-- group's work, a building counts as one nobody can hurt, and the search ends in any case.
+local function priced(cost,wide)
+  local surface,from,to=surface_of(tall{'.#.','a#b','.#.'})
+  local budget=0
+  debug.sethook(function() budget=budget+1 assert(budget<200,'the search does not end at a price of '..tostring(cost)) end,'',1e5)
+  local list=dig.way(surface,from,to,{layers=LAYERS,forces=FORCES,price=function() return cost end,wide=wide})
+  debug.sethook()
+  return list
+end
+for _,cost in ipairs{1000,.3,17.5} do assert(#priced(cost)==1 and #priced(cost,true)==3,'a price of '..cost) end
+for _,cost in ipairs{1000.5,1e12,1e300,math.huge,0/0} do assert(priced(cost)==nil and priced(cost,true)==nil,'a price of '..cost) end
 -- What it cannot hurt is closed, and no group gets by right beside it.
 local proof=line({'.X.'},84)
 proof[42]='aXb'

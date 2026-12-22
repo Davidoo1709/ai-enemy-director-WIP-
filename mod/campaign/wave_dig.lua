@@ -103,7 +103,7 @@ local function way_in(wave,unit,goal,wide)
   local felling,pace=order.felling(roster.units(wave)),deadlines.pace(wave.group.members)
   local function price(proto)
     local ticks=felling(proto)
-    return ticks and math.max(1,math.ceil(ticks*pace))
+    return ticks and ticks*pace
   end
   return dig.way(unit.surface,unit.position,ahead(unit.position,goal),{layers=unit.prototype.collision_mask.layers,
     forces=contacts.hostile_forces(unit),price=price,wide=wide,shut=wave.breakin and wave.breakin.shut,apart=APART})
