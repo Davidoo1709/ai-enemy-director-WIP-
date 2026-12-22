@@ -44,6 +44,7 @@ class DrawingTests(unittest.TestCase):
         walls = [(50, 0, 48), (60, -49, 0), (8500, 48, -30)]
         self.assertEqual(route(first, walls, 48)[:2], [(.5, 53.5), (.5, 48.5)])
         self.assertEqual(route(second, walls, 48)[:2], [(53.5, -29.5), (48.5, -29.5)])
+        self.assertEqual(route(second, [], 48)[:2], [(53.5, -30), (48.5, -30)], 'no wall fell: the nearest side')
 
     def test_the_place_of_a_sprite_on_its_files(self):
         from figures.game import pictures

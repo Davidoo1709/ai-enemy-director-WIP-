@@ -14,7 +14,6 @@ resources; turrets are the turrets destroyed and lost the units that the enemy l
 import math
 
 from .maps import column, meadow, quiet
-from . import sheet as style
 from .sheet import DARK, HEAD, HEIGHT, INK, LABEL, LEAD, MARGIN, NOTE, SIZE, SOFT, WIDTH, Sheet
 from .world import World
 
@@ -114,7 +113,8 @@ def versions(game, data):
     boxes = [(MARGIN, TOP, round(halfway), foot)]
     if len(shown) > 1:
         high = (foot - TOP - GAP * (len(shown) - 2)) / (len(shown) - 1)
-        boxes += [(round(halfway + GAP), round(TOP + (high + GAP) * k), WIDTH - MARGIN, round(TOP + (high + GAP) * k + high)) for k in range(len(shown) - 1)]
+        tops = [TOP + (high + GAP) * k for k in range(len(shown) - 1)]
+        boxes += [(round(halfway + GAP), round(top), WIDTH - MARGIN, round(top + high)) for top in tops]
     for index, (measure, box) in enumerate(zip(shown, boxes)):
         bars(sheet, box, MEASURES[measure], [(level.capitalize(), rows.get(measure, [])) for level, rows in levels.items()], colors,
              *((46, 118) if index == 0 else (LABEL, 92)))
@@ -217,6 +217,6 @@ def performance(game, data):
                 sheet.disc(at(run), level + 42, 9, INK)
     sheet.line([(at(budget), well[1] + 56), (at(budget), base)], 4, INK, dash=(16, 12), share=.8)
     sheet.text(at(budget) + 14, well[1] + 52, "60 UPS", NOTE, color=SOFT)
-    sheet.note(f"Mod {data['mod']}. Dots: the runs of {engines[0]['ticks_per_run']:,} ticks. Without the mod, too, our test PC runs this factory below 60 UPS.",
-               x=WIDTH / 2, y=HEIGHT - 42, anchor="ms")
+    sheet.note(f"Mod {data['mod']}. Dots: the runs of {engines[0]['ticks_per_run']:,} ticks. "
+               "Without the mod, too, our test PC runs this factory below 60 UPS.", x=WIDTH / 2, y=HEIGHT - 42, anchor="ms")
     return sheet.image

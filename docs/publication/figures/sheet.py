@@ -112,13 +112,6 @@ class Sheet:
         self.cover((x - radius, y - radius, x + radius + 1, y + radius + 1),
                    lambda draw, at: draw.ellipse((*at((x - radius, y - radius)), *at((x + radius, y + radius))), fill=255), color, share)
 
-    def ring(self, x, y, radius, width, color, share=1.0):
-        def paint(draw, at):
-            draw.ellipse((*at((x - radius, y - radius)), *at((x + radius, y + radius))), fill=255)
-            inner = radius - width
-            draw.ellipse((*at((x - inner, y - inner)), *at((x + inner, y + inner))), fill=0)
-        self.cover((x - radius, y - radius, x + radius + 1, y + radius + 1), paint, color, share)
-
     def block(self, box, color, share=1.0, radius=0, corners=(True,) * 4):
         self.cover((*box[:2], box[2] + 1, box[3] + 1),
                    lambda draw, at: draw.rounded_rectangle((*at(box[:2]), at(box[2:])[0] - 1, at(box[2:])[1] - 1),
@@ -221,14 +214,10 @@ class Sheet:
         self.slice(box, (200, 128), 8, scale=3, outer=True, shadow=.7)
         self.slice(box, (0, 0), 8)
 
-    def well(self, box, deep=True):
-        """The recessed part of a window: deep for content, else shallow for text."""
-        self.slice(box, (17, 0), 8, centre=(42, 8) if deep else (76, 8))
+    def well(self, box):
+        """The recessed part of a window, for a chart."""
+        self.slice(box, (17, 0), 8, centre=(42, 8))
         self.slice(box, (183, 128), 8, scale=2, shadow=.9)
-
-    def raised(self, box):
-        """A raised row in a window."""
-        self.slice(box, (68, 0), 8)
 
     def slot(self, box):
         sheet = self.game.sheet("__core__/graphics/gui-new.png").crop((0, 736, 80, 816))
@@ -267,22 +256,15 @@ class Sheet:
         self.image.paste(picture, box[:2])
         self.slice(box, (183, 128), 8, scale=2, shadow=1)
 
-    def title(self, title, lead, corner="left"):
-        """The window with the picture's name and its one statement. Returns its box."""
+    def title(self, title, lead):
+        """The window with the picture's name and its one statement."""
         side, gap = 132, 32
-        rows = lead if isinstance(lead, (list, tuple)) else [lead]
-        wide = max(self.wide(title, TITLE, "Bold"), *(self.wide(row, LEAD) for row in rows))
-        width = round(gap + side + gap + wide + 1.4 * gap)
-        height = 2 * 28 + side + 58 * (len(rows) - 1)
-        left = MARGIN if corner == "left" else WIDTH - MARGIN - width
-        box = (left, MARGIN, left + width, MARGIN + height)
-        self.window(box)
-        self.emblem(left + gap, MARGIN + 28, side)
-        x = left + gap + side + gap
-        self.text(x, MARGIN + 28 + 70, title, TITLE, color=HEAD, weight="Bold")
-        for index, row in enumerate(rows):
-            self.text(x, MARGIN + 28 + 128 + 58 * index, row, LEAD)
-        return box
+        wide = max(self.wide(title, TITLE, "Bold"), self.wide(lead, LEAD))
+        self.window((MARGIN, MARGIN, MARGIN + round(gap + side + gap + wide + 1.4 * gap), MARGIN + 56 + side))
+        self.emblem(MARGIN + gap, MARGIN + 28, side)
+        x = MARGIN + gap + side + gap
+        self.text(x, MARGIN + 98, title, TITLE, color=HEAD, weight="Bold")
+        self.text(x, MARGIN + 156, lead, LEAD)
 
     def number(self, x, y, value, radius=32):
         self.disc(x, y, radius + 5, DARK, .8)

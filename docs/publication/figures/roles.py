@@ -1,6 +1,6 @@
 """The picture of the role units: the seven roles as the mod tints them, in their five tiers and true sizes."""
 from .maps import quiet
-from .sheet import HEAD, HEIGHT, INK, LABEL, MARGIN, NOTE, SIZE, SOFT, WIDTH, Sheet
+from .sheet import HEAD, HEIGHT, LABEL, MARGIN, NOTE, SIZE, SOFT, WIDTH, Sheet
 from .world import World
 
 TIERS = ("Small", "Medium", "Big", "Behemoth", "Nightmare")

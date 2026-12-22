@@ -4,7 +4,7 @@ import random
 from .factory import spots
 from .maps import column, covered, meadow, quiet
 from . import sheet as style
-from .sheet import ENEMY, HEIGHT, INK, MARGIN, SIZE, WIDTH, Sheet
+from .sheet import INK, MARGIN, SIZE, WIDTH, Sheet
 from .world import World
 
 WALL, HOLE = 84, range(33, 38)
@@ -79,7 +79,7 @@ def attack(game):
     for number, x, y, anchor, head, body in (
             (1, 505, 268, "left", "Scout", "walks along your line"),
             (2, 700, 1150, "left", "Report", "turrets, gaps and targets"),
-            (3, MARGIN, 470, "left", "Bank", "pollution fills it"),
+            (3, MARGIN, 470, "left", "Bank", "saves for a wave"),
             (4, MARGIN, 1060, "left", "Clutch", "the nests hatch the wave"),
             (5, 905, 436, "left", "Form up", "outside known reach"),
             (6, WIDTH - MARGIN, 484, "right", "Strike", "at one point of the line"),

@@ -100,6 +100,6 @@ def who_decides(game):
             sheet.block((right - width, level - 46, right, level + 18), PLAYER if model else "#58534e", radius=8)
             sheet.text(right - width / 2, level - 1, answer, LABEL, weight="SemiBold", color=DARK if model else INK, anchor="ms")
             right -= width + 12
-    sheet.text(WIDTH / 2, HEIGHT - 60, "The model is optional and runs on your PC. If it is off, late or wrong, the rule decides after five seconds at most.",
-               LABEL, anchor="ms", halo=5)
+    sheet.text(WIDTH / 2, HEIGHT - 60, "The model is optional and runs on your PC. "
+               "If it is off, late or wrong, the rule decides after five seconds at most.", LABEL, anchor="ms", halo=5)
     return sheet.image

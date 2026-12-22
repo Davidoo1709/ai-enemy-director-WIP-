@@ -4,8 +4,8 @@ import random
 
 from . import sheet as style
 from .game import ROOT, plain, runtime
-from .maps import meadow, quiet
-from .sheet import ENEMY, HEAD, HEIGHT, INK, LABEL, MARGIN, NOTE, SIZE, SOFT, Sheet
+from .maps import meadow, point_at, quiet
+from .sheet import ENEMY, HEAD, HEIGHT, LABEL, MARGIN, NOTE, SIZE, SOFT, Sheet
 from .world import World
 
 LINE = {"stone-wall", "gun-turret", "laser-turret"}
@@ -37,9 +37,12 @@ def raids(losses, gap=1800):
 
 
 def route(raid, walls, half, step=7):
-    """The way of a raid by what fell: the hole in the wall nearest to its first loss, then the losses in their order."""
+    """The way of a raid by what fell: the hole in the wall nearest to its first loss, then the losses in their order.
+
+    Where no wall fell shortly before, it came in at the nearest side: the light one has an open road."""
     start, first = raid[0][0], raid[0][1:]
-    holes = [(x + .5, y + .5) for tick, x, y in walls if start - 1500 < tick <= start]
+    holes = [(x + .5, y + .5) for tick, x, y in walls if start - 1500 < tick <= start] or [
+        (side * (half + .5), first[1]) for side in (-1, 1)] + [(first[0], side * (half + .5)) for side in (-1, 1)]
     hole = min(holes, key=lambda place: math.dist(place, first))
     out = max(((1, 0), (-1, 0), (0, 1), (0, -1)), key=lambda side: side[0] * hole[0] + side[1] * hole[1])
     points = [(hole[0] + 5 * out[0], hole[1] + 5 * out[1]), hole]
@@ -130,33 +133,37 @@ def breakthrough(game, trace):
     x, y = max(((x, y) for _, x, y in inside), key=lambda place: (count(*place), place))
     box = (MARGIN + 14, 300, MARGIN + 14 + near[0], 300 + near[1])
     close, picture = view(x - wide / 2, y - high / 2, x + wide / 2, near, 24)
-    corners = (*world.at(close.west, close.north), *world.at(close.east, close.south))
-    for level, corner in ((box[1] - 14, corners[1]), (box[3] + 14, corners[3])):
-        sheet.line([(box[2] + 14, level), (corners[0], corner)], 3, INK, share=.45)
-    left, top, right, bottom = corners
-    sheet.line([(left, top), (right, top), (right, bottom), (left, bottom), (left, top)], 4, INK, share=.9)
+    point_at(sheet, world, box, close)
     sheet.camera(box, picture)
 
     panel = (MARGIN, 868, MARGIN + near[0] + 28, HEIGHT - MARGIN)
     sheet.window(panel)
     left, right = panel[0] + 36, panel[2] - 36
     sheet.text(left, panel[1] + 62, "Lost inside the factory, in raw resources", LABEL, color=HEAD, weight="SemiBold")
-    for x, value, name, color in ((left, trace["value"], "with the mod", ENEMY), (left + 470, trace["base_value"], "base game, same start", "#a8a29a")):
+    for x, value, name, color in ((left, trace["value"], "with the mod", ENEMY),
+                                  (left + 470, trace["base_value"], "base game, same start", "#a8a29a")):
         sheet.block((x, panel[1] + 96, x + 10, panel[1] + 226), color, radius=4)
         sheet.text(x + 34, panel[1] + 176, f"{value:,.0f}", 108, weight="Bold")
         sheet.text(x + 34, panel[1] + 224, name, NOTE, color=SOFT)
     begin = trace["hit"]["tick"]
     clock = lambda tick: f"{(tick - begin) // 3600}:{(tick - begin) // 60 % 60:02d}"
-    side = trace["hit"]["at"].partition("-")[2]
-    events = [(f"A wave of {trace['units']} hits the {side} side", begin, next((x + .5, y + .5) for tick, _, x, y in trace["losses"] if tick >= begin)),
+    place, _, side = trace["hit"]["at"].partition("-")
+    wave = f"A wave of {trace['units']} hits "
+    events = [(wave + f"the {side} side", begin, next((x + .5, y + .5) for tick, _, x, y in trace["losses"] if tick >= begin))
+              if place == "main" else (wave + "an outpost first", begin, None),
               ("The line of the factory breaks", trace["broken"], routes[0][1])]
     if len(parts) > 1:
-        events.append(("Another group comes in", next((tick for tick in trace["entered"][1:] if tick > parts[1][0][0] - 1500), parts[1][0][0]), routes[1][1]))
-    for index, (what, tick, (x, y)) in enumerate(events, 1):
+        second = parts[1][0][0]
+        entry = next((tick for tick in trace["entered"][1:] if tick > second - 1500), second)
+        events.append(("Another group comes in", entry, routes[1][1]))
+    for index, (what, tick, spot) in enumerate(events, 1):
         level = panel[1] + 272 + 60 * (index - 1)
         sheet.number(left + 26, level, index, 26)
         sheet.text(left + 84, level + 14, what, LABEL)
         sheet.text(right, level + 14, clock(tick), LABEL, weight="SemiBold", anchor="rs")
+        if not spot:
+            continue
+        x, y = spot
         out = max(((1, 0), (-1, 0), (0, 1), (0, -1)), key=lambda way: way[0] * x + way[1] * y)
         px, py = world.at(x, y)
         sheet.number(px + (0 if out[0] else 58), py + (0 if out[1] else 58), index, 28)

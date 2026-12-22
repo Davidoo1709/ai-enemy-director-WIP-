@@ -5,7 +5,7 @@ import random
 from PIL import ImageEnhance
 
 from . import sheet as style
-from .sheet import ENEMY, HEIGHT, INK, LABEL, MARGIN, NOTE, PLAYER, SIZE, SOFT, WIDTH, Sheet
+from .sheet import ENEMY, HEIGHT, INK, LABEL, MARGIN, PLAYER, SIZE, SOFT, WIDTH, Sheet
 from .world import World
 
 def meadow(world, clear=()):
@@ -65,7 +65,7 @@ def column(points, count, wide=4, gap=2.7, seed=5):
 
 
 def point_at(sheet, world, box, close):
-    """Joins a camera window at the left with the place that it shows. Returns the frame of the place on the map."""
+    """Frames the place that a camera window at the left shows, and joins the two."""
     left, top, right, bottom = (*world.at(close.west, close.north), *world.at(close.east, close.south))
     for y, corner in ((box[1] - 14, top), (box[3] + 14, bottom)):
         sheet.line([(box[2] + 14, y), (left, corner)], 3, INK, share=.45)
@@ -242,7 +242,8 @@ def way_home(game, trace):
     px, py = world.at(*before[0])
     sheet.text(px + 26, py + 50, "its trail", LABEL, color=SOFT, halo=5)
     spot = world.at(x - 1.6, y - 1)
-    left, top, right, bottom = sheet.label(620, 330, "Sees a gun that was not there", f"{events['gun_seen_distance']:.1f} tiles away, too near", number=1)
+    left, top, right, bottom = sheet.label(620, 330, "Sees a gun that was not there",
+                                           f"{events['gun_seen_distance']:.1f} tiles away, too near", number=1)
     sheet.leader((right, (top + bottom) / 2), spot)
     sheet.label(1520, 250, "Goes round it", f"at least {closest['go_around']['distance']:.1f} tiles away", number=2)
     sheet.label(WIDTH - MARGIN, HEIGHT - 260, "Home", "to report", number=3, anchor="right")
