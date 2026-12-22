@@ -7,7 +7,10 @@ defines = {events=setmetatable({}, {__index=function(_, k) return k end}),
   command={attack=1,go_to_location=2,wander=3},distraction={none=0},
   group_state={gathering=0,moving=1,attacking_distraction=2,attacking_target=3,finished=4}}
 script = {on_init=function(f) init=f end, on_configuration_changed=function(f) configure=f end,
-  on_event=function(e,f,filter)
+  on_event=function(e,f,...)
+    -- As the engine: a third argument, even nil, is refused with several events or a custom input.
+    assert(select('#',...)==0 or type(e)=='string' and e:sub(1,3)=='on_' and type((...))=='table','Filters can only be used when registering single non custom-input events.')
+    local filter=...
     for _,name in ipairs(type(e) == 'table' and e or {e}) do handlers[name],filters[name]=f,filter end
   end, on_nth_tick=function(n,f) nth[n]=f end}
 local iface
