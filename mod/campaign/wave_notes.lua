@@ -165,24 +165,6 @@ function notes.observer(wave)
   return best
 end
 
--- Confirm on sight (R87): a vanished building leaves the wave's own cards at
--- once. One the base still holds a card of is missing, until the base is
--- told. What the scan just showed stands; for the rest the spot itself is
--- looked at, because a crowded scan does not show every building.
-local function confirm(own,book,unit,tick)
-  local shown,missing={},{}
-  for _,card in ipairs(own.cards) do shown[card.id]=card.seen==tick end
-  for i=#own.cards,1,-1 do
-    local card=own.cards[i]
-    if not shown[card.id] and contacts.vanished(unit,card) then table.remove(own.cards,i) end
-  end
-  for _,card in ipairs(book and book.cards or {}) do
-    local known=own.missing and own.missing[card.id]
-    missing[card.id]=known or not shown[card.id] and contacts.vanished(unit,card) and tick or nil
-  end
-  own.missing=next(missing) and missing
-end
-
 -- The wave's spot is a lure that is not in its list yet.
 local function lure(own)
   local spot=own.spot
@@ -256,7 +238,7 @@ function notes.observe(s,wave,tick)
   local goal=wave.phase=='dispatched' and wave.target and wave.target.sector
   local defenses,cards=intel.wave_scan(own,unit,tick,base and base.anchor or wave.group.position,goal,
     base and bases.lures(base.book,tick) or {})
-  confirm(own,base and base.book,unit,tick)
+  intel.confirm(own,base and base.book,unit,tick)
   intel.note_closed(own,base and base.book,unit,tick)
   judge(wave,own,unit,cards,defenses,tick)
   local seen,fresh={},{}
