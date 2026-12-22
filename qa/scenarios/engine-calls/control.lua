@@ -28,6 +28,8 @@
 --   corner_march  the same with a wave on a trail march
 --   corner_panels, corner_solid  corner_stage with solar panels in the line, and as the line
 --   woods   a wave at a closed factory in a dense wood, one side of it cleared
+--   works   a wave in the open works around its target, and what it razes on its way
+--   works_walled, works_panels  the same with a closed ring of walls or solar panels in the works
 --   trap    a gap with hidden guns that kills two waves, and the waves after them
 --   far     a trap near the nest and the target far behind it
 --   hole    a wall a wave opens, the next wave, and the one after it is closed
@@ -1811,6 +1813,66 @@ function woods.update(q,tick)
   m.ended,m.living,m.mine,m.guns,m.phase=tick-q.start,living,mine,guns,q.wave.phase
   expect(q,mine==0,mine..' drills stand after '..m.ended..' ticks')
   expect(q,living>=WOODS_LIVING,living..' of '..#q.units..' units are left')
+  finish(q)
+end
+
+-- works, works_walled, works_panels ---------------------------------------------
+
+-- A wave whose strike leads through open works, so that it hits furnaces and belts from its first step on, more
+-- than 16 tiles before its goal. It razes the works on its way: that is no line. Where a closed ring of
+-- walls or of solar panels stands in the works around the goal, that is one, and the wave goes in.
+-- On the state before this scene the furnaces ended the strike as a line does, and the wave went from
+-- building to building: 95 of them in 3,000 ticks in place of 167.
+local works={limit=12000,time=3000,least=125}
+variants.works=works
+variants.works_walled=setmetatable({ring={name='stone-wall',size=1}},{__index=works})
+variants.works_panels=setmetatable({ring={name='solar-panel',size=3}},{__index=works})
+local WORKS,RING=100,21
+
+function works.setup(q)
+  local ring=variants[q.variant].ring
+  q.o={x=4000,y=4000}
+  q.s=prepare(q.o,-64,-96,192,96)
+  q.base=base_with_card(q,WORKS)
+  q.target=q.s.find_entities_filtered{name='assembling-machine-1'}[1]
+  q.town={}
+  if ring then
+    for i=-RING,RING,ring.size do
+      for _,p in ipairs{{i,-RING},{i,RING},{-RING,i},{RING,i}} do
+        local place=at(q.o,WORKS+p[1]+.5,p[2]+.5)
+        if q.s.can_place_entity{name=ring.name,position=place,force='player'} then build(q.s,ring.name,place) end
+      end
+    end
+  end
+  for x=WORKS-74,WORKS-26,6 do
+    for y=-24,24 do q.town[#q.town+1]=build(q.s,'transport-belt',at(q.o,x+2.5,y+.5)) end
+    for y=-24,24,6 do q.town[#q.town+1]=build(q.s,'stone-furnace',at(q.o,x,y)) end
+  end
+  local wave=adopted(q,'medium-biter',40,game.tick)
+  local card=q.base.book.cards[1]
+  wave.target={kind='sector',card=card,sector=contacts.sector(card.position),goal=card.position}
+  wave.phase,wave.sent,wave.dispatch_slots='dispatched',game.tick,wave.slots
+  wave.steps,wave.step={orders.strike_at(wave,card.position)},1
+  wave_steps.leave(wave,game.tick)
+  q.wave=wave
+end
+
+function works.update(q,tick)
+  local wave,m=q.wave,q.m
+  local step=wave.steps[wave.step]
+  m.dug=m.dug or step~=nil and step.dig==true
+  local ring=variants[q.variant].ring
+  local over=not wave_registry.state().records[wave.id]
+  if ring then over=over or not q.target.valid
+  else over=over or tick-q.start>=works.time end
+  if not over and tick-q.start<works.limit-1 then return end
+  local razed=0
+  for _,e in ipairs(q.town) do razed=razed+(e.valid and 0 or 1) end
+  m.ended,m.razed,m.target,m.living=tick-q.start,razed,q.target.valid,table_size(wave.members)
+  if ring then
+    expect(q,not q.target.valid,'the target within the ring stands')
+    expect(q,m.dug,'the wave did not go in through the ring')
+  else expect(q,razed>=works.least,'the wave razed '..razed..' of '..#q.town..' in '..works.time..' ticks') end
   finish(q)
 end
 
