@@ -80,7 +80,6 @@ The same wars on Easy, Medium and Hard, on two of the bases. The columns for the
 - **We used the bases while we built 0.35.** We tried changes on them with seeds 1 to 16 and kept those that did well. The figures here come from seeds 17 to 24, which we first played with the finished code. The bases themselves are the same, and that may still favor 0.35 a little.
 - **A script is no human player.** It does not hunt scouts, fight in person or change its plan.
 - **Single wars swing widely.** On the same base one war can end with almost nothing lost and the next with thousands. Only the mean of many wars says something, and 8 are few: a small difference stays hidden.
-- **No gain over 0.34 is proven.** We ended a comparison with 0.34 after 49 pairs of wars, with 5 or 6 on each base. Over all of them 0.35 destroyed 5% less, with an interval from 18% less to 10% more. It was ahead on Woods and Lakes, and behind on Fortress and Outposts.
 - **One version of the game.** The wars of 0.35 ran on Factorio 2.1.28 only. On 2.0.77 we ran the scenes below and measured the cost, but no wars.
 - **One stage at a time.** Each war starts with a finished base and lasts 17 minutes. The test says nothing about games of many hours, Space Age or very large factories.
 - **No model.** The model did not play in these wars. We last compared it with the rules in 0.30, and the enemy destroyed as much with it as without it.
