@@ -86,6 +86,6 @@ return {
   -- The trees take most of what the factory gives off, so the hours before weigh more.
   smoke={amount=300,chunks=8},
   nature={water=.3},
-  player={magazine='piercing-rounds-magazine',rounds=20,refill=1800,reaction=5400,added=2,most=8},
+  player=require('kit.hands').green,
   draw=draw
 }

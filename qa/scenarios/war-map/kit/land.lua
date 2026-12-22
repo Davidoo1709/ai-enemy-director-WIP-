@@ -5,8 +5,42 @@
 local area=require('area')
 
 local TREES={'tree-02','tree-03','tree-04','tree-08'}
--- Every cliff stands in a cell of 4 by 4 tiles, half a tile below its middle.
-local CELL=4
+-- Every cliff stands in a cell of 4 by 4 tiles, half a tile below its middle, and
+-- a line that wavers may step aside after so many tiles.
+local CELL,BEND=4,16
+-- The ground that a piece of cliff closes around its position, by the side it
+-- comes from and the one it goes to: left, top, right, bottom, and whether that
+-- box stands on its corner. From the game's prototypes, alike on 2.0 and 2.1.
+local BOXES={
+  ['north-to-south']={-1,-2,1,2},
+  ['west-to-east']={-2,-1.5,2,1.5},
+  ['east-to-west']={-2,-0.5,2,0.5},
+  ['south-to-north']={-1,-2,1,2},
+  ['west-to-north']={-2.31,-2.87,-0.19,1.37,true},
+  ['north-to-east']={-0.87,-1.81,3.37,0.31,true},
+  ['east-to-south']={0.04,-0.52,1.46,3.02,true},
+  ['south-to-west']={-2.52,0.54,1.02,1.96,true},
+  ['west-to-south']={-3.37,-0.31,0.87,1.81,true},
+  ['north-to-west']={-1.46,-3.02,-0.04,0.52,true},
+  ['east-to-north']={-1.02,-1.96,2.52,-0.54,true},
+  ['south-to-east']={0.19,-1.37,2.31,2.87,true},
+  ['west-to-none']={-2.21,-1.41,-0.79,1.41,true},
+  ['none-to-east']={0.09,-0.71,2.91,0.71,true},
+  ['east-to-none']={0.9,-0.66,1.6,2.16,true},
+  ['none-to-west']={-2.67,0.4,0.18,1.11,true},
+  ['north-to-none']={-0.91,-1.71,1.91,-0.29,true},
+  ['none-to-south']={0.15,-0.77,0.85,2.77,true},
+  ['south-to-none']={-2.27,0.65,1.27,1.35,true},
+  ['none-to-north']={-1.21,-2.41,0.21,0.41,true}
+}
+
+local function covers(box,x,y)
+  local mx,my=(box[1]+box[3])/2,(box[2]+box[4])/2
+  local dx,dy=x-mx,y-my
+  if box[5] then dx,dy=(dx+dy)*math.sqrt(.5),(dy-dx)*math.sqrt(.5) end
+  -- A tile is closed when the box reaches well into it.
+  return math.abs(dx)<(box[3]-box[1])/2+.3 and math.abs(dy)<(box[4]-box[2])/2+.3
+end
 
 -- Tiles deep in the shape, negative outside.
 local function depth(shape,x,y)
@@ -84,17 +118,34 @@ return function()
   end
 
   -- A line of cliffs from cell to cell. Each piece tells the side it comes from
-  -- and the one it goes to, so that the line has no hole.
-  function land.cliff(s,points)
+  -- and the one it goes to, so that the line has no hole. waver: so many tiles the
+  -- line may step aside every BEND tiles, as cliffs do, a multiple of CELL.
+  function land.cliff(s,points,waver)
+    local line={points[1]}
+    for n=1,#points-1 do
+      local a,b=points[n],points[n+1]
+      local dx,dy=b[1]-a[1],b[2]-a[2]
+      local length=math.max(math.abs(dx),math.abs(dy))
+      for k=1,waver and math.floor(length/BEND)-1 or 0 do
+        local aside=s.random(-waver/CELL,waver/CELL)*CELL
+        local x,y=a[1]+dx*k*BEND/length,a[2]+dy*k*BEND/length
+        line[#line+1]=math.abs(dx)>math.abs(dy) and {x,y+aside} or {x+aside,y}
+      end
+      line[#line+1]=b
+    end
     local cells={}
     local function step(a,b)
       local last=cells[#cells]
+      local before=cells[#cells-1]
       if last and last[1]==a and last[2]==b then return end
-      cells[#cells+1]={a,b}
+      -- A step back takes the last one away.
+      if before and before[1]==a and before[2]==b then cells[#cells]=nil
+      else cells[#cells+1]={a,b} end
     end
-    for n=1,#points-1 do
-      local x,y=s.point(points[n][1],points[n][2])
-      local tx,ty=s.point(points[n+1][1],points[n+1][2])
+    for n=1,#line-1 do
+      -- Half a tile inside its cell, so that a point on the edge of two is in one of them however the base is turned.
+      local x,y=s.point(line[n][1]+.5,line[n][2]+.5)
+      local tx,ty=s.point(line[n+1][1]+.5,line[n+1][2]+.5)
       local length=math.max(math.abs(tx-x),math.abs(ty-y))
       for k=0,length do
         local a,b=math.floor((x+(tx-x)*k/length)/CELL),math.floor((y+(ty-y)*k/length)/CELL)
@@ -110,9 +161,14 @@ return function()
       return to[2]>from[2] and 'south' or 'north'
     end
     for n,cell in ipairs(cells) do
-      land.cliffs[#land.cliffs+1]={x=CELL*cell[1]+2,y=CELL*cell[2]+2.5,
-        orientation=toward(cell,cells[n-1])..'-to-'..toward(cell,cells[n+1])}
-      s.claim(CELL*cell[1],CELL*cell[2],CELL,'cliff')
+      local way=toward(cell,cells[n-1])..'-to-'..toward(cell,cells[n+1])
+      local x,y=CELL*cell[1]+2,CELL*cell[2]+2.5
+      land.cliffs[#land.cliffs+1]={x=x,y=y,orientation=way}
+      for i=x-4,x+3 do
+        for j=y-4.5,y+3.5 do
+          if covers(BOXES[way],i+.5-x,j+.5-y) then s.world.take(i,j,'cliff') end
+        end
+      end
     end
   end
 

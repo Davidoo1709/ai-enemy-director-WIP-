@@ -25,6 +25,8 @@ local function key(i,j) return i*100000+j end
 -- random is the generator that all of the base's chances come from.
 return function(random,root)
   local rows,taken={},{}
+  -- The frame of the world itself, in which the rows are kept.
+  local world
 
   local function each_tile(name,x,y,direction,visit)
     local w,h=size(name,direction)
@@ -37,7 +39,7 @@ return function(random,root)
   end
 
   local function frame(t)
-    local s={rows=rows,random=random,turn=t,size=size}
+    local s={rows=rows,random=random,turn=t,size=size,world=world}
 
     -- A frame within this one, its middle at x,y here.
     function s.at(x,y,quarters,flip) return frame(turn.join(t,turn.new(x,y,quarters,flip))) end
@@ -87,20 +89,11 @@ return function(random,root)
       local x,y=turn.point(t,i+.5,j+.5)
       taken[key(math.floor(x),math.floor(y))]=what
     end
-    -- A square of the world itself, whatever the frame.
-    function s.claim(x,y,side,what)
-      for i=x,x+side-1 do
-        for j=y,y+side-1 do
-          assert(not taken[key(i,j)] or taken[key(i,j)]==what,'the plan puts a '..what..' on '..tostring(taken[key(i,j)]))
-          taken[key(i,j)]=what
-        end
-      end
-    end
+
     return s
   end
 
-  local base=frame(root or turn.NONE)
-  -- The frame of the world itself, in which the rows are kept.
-  base.world=frame(turn.NONE)
-  return base
+  world=frame(turn.NONE)
+  world.world=world
+  return frame(root or turn.NONE)
 end
