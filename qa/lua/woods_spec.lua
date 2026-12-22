@@ -179,8 +179,8 @@ print('PASS no way round leads through a wood that takes longer')
 do
   local native_economy=require('campaign.native_economy')
   local walk,walked=native_economy.walk
-  native_economy.walk=function(points) walked=points end
   local w=wave_of(2)
+  native_economy.walk=function(party,points) assert(party==w.group) walked=points end
   w.group.set_command=function() assert(walked,'the order comes before the look at the woods') end
   orders.issue(w,{type='compound',commands={{type='go_to',destination={x=50,y=0},radius=8},{type='attack_area',destination={x=90,y=5},radius=16}}})
   assert(#walked==3 and walked[1]==w.group.position and walked[2].x==50 and walked[3].y==5,'the walk of a compound order')

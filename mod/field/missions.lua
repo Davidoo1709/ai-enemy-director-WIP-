@@ -35,7 +35,7 @@ local function march(op,point)
   if op.scout.valid then
     op.walk_from={x=op.scout.position.x,y=op.scout.position.y}
   end
-  native_economy.walk{op.group.position,op.command_point}
+  native_economy.walk(op.group,{op.group.position,op.command_point})
   op.group.set_command{type=defines.command.go_to_location,destination=op.command_point,radius=2,
     distraction=defines.distraction.none}
   op.group.start_moving()

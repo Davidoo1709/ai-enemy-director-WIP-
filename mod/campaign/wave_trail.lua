@@ -42,12 +42,16 @@ end
 
 -- The end of the march: {target=} for the weakest turret the wave's members
 -- saw, else for the weakest place of the line its base knows, else {home=true}: its base minds that nothing
--- lies on that heading.
-local function ending(s,wave,tick)
+-- lies on that heading, by the reason the march ended for.
+local function ending(s,wave,tick,reason)
   local turret=order.weakest(s,wave,tick) or targets.weakest(s,wave.base,order.seen(s,wave),tick)
   if turret then return at(turret.position) end
   local base=bases.get(s,wave.base)
-  if base and wave.march then dead_ends.file(base.book,{trail=wave.march.trail},tick) end
+  local t=wave.march and wave.march.trail
+  if base and t then
+    t.ended=reason
+    dead_ends.file(base.book,{trail=t},tick)
+  end
   return {home=true}
 end
 
@@ -97,15 +101,15 @@ function wave_trail.step(s,wave,tick)
   if card then return at(card.position,card) end
   local unit=notes.observer(wave)
   if not unit then return {home=true} end
-  if tick>=march.deadline then return ending(s,wave,tick) end
+  if tick>=march.deadline then return ending(s,wave,tick,'budget') end
   local seen={}
   for _,d in ipairs(own.defenses) do
     if not d.destroyed then seen[#seen+1]=d end
   end
   trip_caution.sight(march,seen)
   for _,id in ipairs(ordered.keys(own.gone)) do trip_caution.forget(march.trail,id) end
-  local p=trail_legs.plan_leg(march,unit,length(unit))
-  if not p then return ending(s,wave,tick) end
+  local p,reason=trail_legs.plan_leg(march,unit,length(unit))
+  if not p then return ending(s,wave,tick,reason) end
   return {position=p}
 end
 

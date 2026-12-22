@@ -34,9 +34,15 @@ local prices = {
 -- trees, they squeeze through at a small part of their pace, and that is worth a detour of some
 -- tiles, not of 300. With the prices above no way leads close enough past the trees: 30 medium biters
 -- before 40 tiles of wood (0.32 trees a tile, no way round, 2.1.28) set out after 550 ticks in place of 190, and
--- in 3,500 ticks none came through in place of 26. So the map has its own price while a party of
--- the Director walks through woods: from its order on for 3,600 ticks, longer than any leg.
-local woods_ticks, woods_again = 3600, 300
+-- in 3,500 ticks none came through in place of 26. So the map has its own price while a party of the Director
+-- sets out through woods.
+--
+-- The engine reads the price only while it looks for a way, once for each part of an order, as
+-- that part begins. Meanwhile the group's place does not move, not even when it was on the way. One
+-- search took 10 to 530 ticks for up to 400 tiles, at most 1,010 for 600 tiles of wood, and several at once share
+-- the engine's time. Units that fall behind look for ways of their own later on, so the price stays low for 300 ticks more.
+-- It is low for at most 1,200 ticks on end, then it rests for as long.
+local beyond, longest = 300, 1200
 
 local function scaled(key, base, factor)
   if key == penalty then return math.max(base, factor) end
@@ -50,7 +56,8 @@ local function scaled(key, base, factor)
 end
 
 -- Sections returned by game.map_settings are live proxies. Only write the
--- fields we own, and keep the expansion range ordered between writes.
+-- fields we own, and keep the expansion range ordered between writes. A factor of 0 for the path
+-- price writes the map's own value and still owns the field.
 local function sync_section(state, name, factor)
   local owned = state[name]
   if owned == false or (not factor and not owned) then return end
@@ -122,34 +129,92 @@ local function pace(options)
   storage.fed_native_map_pacing = options.native_map_pacing and next(state) and state or nil
 end
 
+-- storage.fed_native_walks = {parties=, waited=, opened=, rests=}: the parties under way through woods by
+-- the id of their group, when one of them last waited for its way, since when the map has its own price, and until
+-- when it does not get it again. A party holds its group, for each part of its order whether that leads through
+-- woods, how many parts are left with the one it is on, and since when and from where it waits for its way.
+
+local function fights(group)
+  local states = defines.group_state
+  return group.state == states.attacking_target or group.state == states.attacking_distraction
+end
+
+-- Whether a party waits for its way through woods. One that gathers first waits as well, one that
+-- fights where it stands does not. One that has no woods before it any more is forgotten.
+local function waits(walks, tick)
+  local any = false
+  for id, party in pairs(walks.parties) do
+    local group, ahead = party.group, false
+    local command = group.valid and group.command
+    -- The engine takes each part it has done out of a compound order.
+    local left = command and (command.commands and #command.commands or 1) or 0
+    if left < party.left then
+      local place = left > 0 and group.position
+      party.left, party.since, party.from = left, tick, place and {x=place.x, y=place.y}
+    end
+    if left > 0 then
+      local place, part = group.position, #party.woods - party.left + 1
+      if party.from and math.max(math.abs(place.x - party.from.x), math.abs(place.y - party.from.y)) > 1 then party.from = nil end
+      ahead = party.woods[part] and party.from ~= nil and tick - party.since < 2 * longest
+      any = any or ahead and not fights(group)
+      for i = part + 1, #party.woods do ahead = ahead or party.woods[i] end
+    end
+    if not ahead then walks.parties[id] = nil end
+  end
+  return any
+end
+
+-- Whether the map gets its own price: a party waits for its way, or did less than 300 ticks ago.
+local function lowers(walks, tick)
+  if not walks.waited or tick - walks.waited >= beyond then return false end
+  if walks.rests and tick < walks.rests then return false end
+  if walks.opened and tick - walks.opened >= longest then
+    walks.opened, walks.rests = nil, tick + longest
+    return false
+  end
+  walks.opened, walks.rests = walks.opened or tick, nil
+  return true
+end
+
 local function route(options)
   local price
   if options.native_pathing and active(options) then
     local legacy = script.active_mods and script.active_mods.base:match('^2%.0%.')
     price = prices[legacy and '2.0' or '2.1'][options.difficulty]
   end
-  if storage.fed_native_woods and (not price or game.tick >= storage.fed_native_woods) then storage.fed_native_woods = nil end
-  if storage.fed_native_woods then price = nil end
-  local state = storage.fed_native_pathing
+  local state, walks = storage.fed_native_pathing, storage.fed_native_walks
+  if walks and price and not (state and state.path_finder == false) then
+    if waits(walks, game.tick) then walks.waited = game.tick end
+    if lowers(walks, game.tick) then price = 0
+    else
+      walks.opened = nil
+      if not next(walks.parties) and game.tick >= (walks.rests or 0) then storage.fed_native_walks = nil end
+    end
+  else storage.fed_native_walks = nil end
   if not price and not state then return end
   state = state or {}
   sync_section(state, 'path_finder', price)
   storage.fed_native_pathing = options.native_pathing and next(state) and state or nil
 end
 
--- A party gets the order to walk over the points now: where that leads through woods the price of the
--- map holds for it. storage.fed_native_woods is the tick until which it does.
-function native.walk(points)
-  local till = storage.fed_native_woods
-  if not (till or storage.fed_native_pathing) then return end
-  local tick = game.tick
-  if till and till - tick > woods_ticks - woods_again then return end
-  if woods.on_walk(points) < woods.thick then return end
-  storage.fed_native_woods = tick + woods_ticks
-  local state = storage.fed_native_pathing
-  if not state then return end
-  sync_section(state, 'path_finder')
-  storage.fed_native_pathing = next(state) and state or nil
+-- A group gets the order to walk from the first of the points over the others now, one part of the order
+-- to each: where a part leads through woods the map has its own price as the party sets out on it.
+function native.walk(group, points)
+  local state, walks, tick = storage.fed_native_pathing, storage.fed_native_walks, game.tick
+  if not (state and state.path_finder) then return end
+  local parts, any = {}, false
+  for i = 2, #points do
+    parts[i-1] = woods.on_walk{points[i-1], points[i]} >= woods.thick
+    any = any or parts[i-1]
+  end
+  if walks then walks.parties[group.unique_id] = nil end
+  if not any then return end
+  walks = walks or {parties={}}
+  storage.fed_native_walks = walks
+  walks.parties[group.unique_id] = {group=group, woods=parts, left=#parts, since=tick, from={x=points[1].x, y=points[1].y}}
+  if not parts[1] then return end
+  walks.waited = tick
+  if lowers(walks, tick) then sync_section(state, 'path_finder', 0) end
 end
 
 -- True while either setting is on or still holds a value of the map.

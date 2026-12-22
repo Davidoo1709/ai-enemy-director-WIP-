@@ -889,7 +889,8 @@ end
 print('PASS a cardless wave among its nests marches toward the polluted chunk beside them')
 
 -- A march that ends without anything to attack is a dead end for its base (field.dead_ends): the next wave, like the
--- next scout, takes another heading and goes on without a gain. One whose base knows a turret ends at that.
+-- next scout, takes another heading and goes on without a gain. One whose base knows a turret ends at that, and
+-- one that ran out of time while it still climbed is no dead end.
 do
   local trail=require('campaign.wave_trail')
   local haze=f.map.get_pollution
@@ -899,14 +900,20 @@ do
   local wave=gathered(vanilla(5,0,3),0)
   assert(wave.march and wave.march.trail.sent.heading==0 and not wave.march.trail.roam,'the case')
   wave.march.deadline=100
-  local over=trail.step(s,wave,100)
-  assert(over.home and #base.book.dead_ends==1 and base.book.dead_ends[1].heading==0 and base.book.dead_ends[1].seen==100,'the base does not mind where its march came to nothing')
+  assert(trail.step(s,wave,100).home and not base.book.dead_ends,'a march out of time on its way up the smoke is a dead end')
+  wave.march.deadline=1000
+  local over,legs=nil,0
+  repeat over,legs=trail.step(s,wave,100),legs+1 until over.home or legs==5
+  assert(over.home and wave.march.trail.ended=='no_gain' and #base.book.dead_ends==1 and base.book.dead_ends[1].heading==0 and base.book.dead_ends[1].seen==100,'the base does not mind where its march came to nothing')
   local again=trail.begin(s,wave,200)
   assert(again.position and wave.march.trail.sent.heading==180 and wave.march.trail.roam,'the next march takes the same way')
+  -- The next one roams, and time or its reach ends that: nothing lies there either.
+  wave.march.deadline=250
+  assert(trail.step(s,wave,250).home and #base.book.dead_ends==2 and base.book.dead_ends[1].heading==180,'a march that roamed to no end is no dead end')
   book({},{gun(10,-60,0)})
   wave.march.deadline=300
   local other=trail.step(s,wave,300)
-  assert(other.target and #base.book.dead_ends==1,'a march that ends at a turret is a dead end')
+  assert(other.target and #base.book.dead_ends==2,'a march that ends at a turret is a dead end')
   f.map.get_pollution,base.book.dead_ends=haze,nil
 end
 print('PASS a march that comes to nothing sends the next one elsewhere')
