@@ -218,7 +218,7 @@ do
     book.cards={card_of(7,80,10)}
     local op=search(card_of(8,60,10),60,nil,nil,'scout')
     equal(op.field_notes.missing[7],100,"an empty place")
-    local walk={field_notes={cards={},defenses={},visits={},stage='out'},nest=n,spec={kind='scout',position=point(90)},origin=point(0)}
+    local walk={field_notes={cards={},defenses={},visits={},stage='out'},nest=n,group={valid=true},spec={kind='scout',position=point(90)},origin=point(0)}
     local u=op.scout
     intel.step(s,walk,u,pace,false,rules)
     equal(walk.field_notes.missing[7],pace,"an empty place on the way")

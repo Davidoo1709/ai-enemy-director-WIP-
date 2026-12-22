@@ -39,7 +39,7 @@ local function fixture()
   local spec
   for _,v in ipairs(intel.propose(s,n,0,rules)) do if v.kind=="scout" then spec=v end end
   assert(spec and spec.position.x==48 and spec.position.y==0,"Expected an outbound scout waypoint at x=48")
-  local op={id=1,nest=n,spec=spec,origin=n.position,started=0,cost=1,scout=u}
+  local op={id=1,nest=n,spec=spec,origin=n.position,started=0,cost=1,scout=u,group={valid=true}}
   intel.begin(s,op,0)
   return s,u,op,machine
 end
