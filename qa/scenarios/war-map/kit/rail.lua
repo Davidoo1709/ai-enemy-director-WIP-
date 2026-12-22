@@ -26,4 +26,12 @@ function rail.shuttle(s,trains,i,north,south,stops)
   trains[#trains+1]=train
 end
 
+-- Inserters beside the wagons, on the eastern side of the track, and none where
+-- two wagons meet. into: they fill the wagons from the belt east of them.
+function rail.beside(s,gear,i,from,to,into)
+  for j=from,to do
+    if j~=from+6 then s.put(gear.quick,i+1,j,{direction=into and 'east' or 'west'}) end
+  end
+end
+
 return rail

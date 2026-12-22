@@ -36,9 +36,7 @@ local function copper(s,land)
   blocks.mine(s.at(18,-150,2),gear,land,'copper-ore',3,2500)
   -- Past the wagons; what they do not take waits on the belt.
   lines.belt(s,gear.belt,{{-4,-151},{-7,-151},{-7,-139}})
-  for j=-151,-139 do
-    if j%7~=0 then s.put(gear.quick,-8,j,{direction='east'}) end
-  end
+  rail.beside(s,gear,-9,-151,-139,true)
   lines.wall(s,{{-18,-140},{-18,-166},{s.random(4,14),-166}})
   guns(s,{{'gun-turret',-15,-160},{'gun-turret',2,-162},{'gun-turret',22,-158},{'gun-turret',14,-142}})
 end
@@ -48,9 +46,7 @@ local function main_place(s,land,trains)
   -- The track goes through a gate.
   lines.wall(s,{{-47,-43},{45,-43},{45,38},{-47,38}},{closed=true,gates={{-10,-43,-9,-43},{20,38,23,38}}})
   -- Out of the wagons, down to the copper.
-  for j=-25,-13 do
-    if j%7~=0 then s.put(gear.quick,-8,j,{direction='west'}) end
-  end
+  rail.beside(s,gear,-9,-25,-13)
   lines.belt(s,gear.belt,{{-7,-25},{-7,-12},{-5,-12},{-5,3},{-7,3},{-7,5}})
   blocks.smelter(s.at(-8,7,2),gear,5)
   lines.belt(s,gear.belt,{{117,-15},{32,-15}},'south')

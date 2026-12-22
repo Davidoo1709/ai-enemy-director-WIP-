@@ -106,10 +106,12 @@ return function(base,pole)
     while apart(at,goal)>math.min(reach.wire,wires[goal.name].wire) do
       local wire=math.min(reach.wire,wires[at.name].wire)
       -- Straight on rather than askew.
-      at=best(at,wire,function(p)
-        if apart(p,at)>wire then return end
-        return apart(p,goal)+.2*math.min(math.abs(p.x-at.x),math.abs(p.y-at.y))
+      local last=at
+      at=best(last,wire,function(p)
+        if apart(p,last)>wire then return end
+        return apart(p,goal)+.2*math.min(math.abs(p.x-last.x),math.abs(p.y-last.y))
       end)
+      assert(apart(at,goal)<apart(last,goal)-1,'no way for poles from '..last.x..','..last.y..' to '..goal.x..','..goal.y)
       join(#poles)
     end
   end

@@ -51,7 +51,7 @@ function player.equip(s,e,row)
   elseif e.burner then e.insert{name='coal',count=FUEL}
   elseif row and row.role=='stock' then stock(e)
   elseif row and row.role=='coal' then e.insert{name='coal',count=FULL}
-  elseif row and row.role=='feed' then e.insert{name=row.item,count=FULL}
+  elseif row and (row.role=='feed' or row.role=='ammo') then e.insert{name=row.item or hands.magazine,count=FULL}
   elseif row and row.role=='ore' then e.insert{name=row.ore,count=FULL} end
 end
 
@@ -72,10 +72,11 @@ function player.trains(q,s)
     if chest and row.role=='fuel' then
       local short=FUEL-chest.get_item_count('coal')
       if short>0 then chest.insert{name='coal',count=short} end
-    elseif chest and row.role=='feed' then
+    elseif chest and (row.role=='feed' or row.role=='ammo') then
       -- What another part of his factory makes: there is always enough of it.
-      local short=FULL-chest.get_item_count(row.item)
-      if short>0 then chest.insert{name=row.item,count=short} end
+      local item=row.item or hands.magazine
+      local short=FULL-chest.get_item_count(item)
+      if short>0 then chest.insert{name=item,count=short} end
     elseif chest and row.role=='mined' then
       for _,item in ipairs(chest.get_inventory(defines.inventory.chest).get_contents()) do
         reserve[item.name]=(reserve[item.name] or 0)+item.count

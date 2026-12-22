@@ -97,6 +97,18 @@ function blocks.well(s,land,i,j)
   lines.pipe(s,{{i,j-1},{i+2,j-1}})
 end
 
+-- A refinery and the chemical plant that makes plastic of its gas, with coal
+-- from a chest. The crude oil comes in at 3, 9.
+function blocks.plastic(s,gear)
+  s.put('oil-refinery',0,4,{direction='north',recipe='basic-oil-processing'})
+  lines.pipe(s,{{4,3},{7,3}})
+  s.put('chemical-plant',5,0,{direction='south',recipe='plastic-bar'})
+  s.put(gear.chest,3,1,{role='feed',item='coal'})
+  s.put(gear.inserter,4,1,{direction='west'})
+  s.put(gear.inserter,8,1,{direction='west'})
+  s.put(gear.chest,9,1,{role='goods'})
+end
+
 -- Flamethrower turrets that look north, `step` tiles from one to the next, with
 -- the pipe through all of them: their oil comes in at -1, 2 or leaves at the other end.
 function blocks.flames(s,n,step)
@@ -158,12 +170,16 @@ function blocks.depot(s,gear,n)
   s.put(gear.pole,n,1)
 end
 
--- Solar panels and accumulators around a substation, 18 by 18 tiles.
-function blocks.solar(s)
+-- Solar panels and accumulators around a substation, 18 by 18 tiles. A pole in
+-- the north and in the south stands where a panel would, for the wire out.
+function blocks.solar(s,gear)
   s.put('substation',8,8)
+  s.put(gear.pole,8,1)
+  s.put(gear.pole,9,16)
   for a=0,5 do
     for b=0,5 do
-      if a<2 or a>3 or b<2 or b>3 then s.put('solar-panel',3*a,3*b) end
+      local middle=a>=2 and a<=3 and b>=2 and b<=3
+      if not middle and not (a==2 and b==0) and not (a==3 and b==5) then s.put('solar-panel',3*a,3*b) end
     end
   end
   for a=0,2 do
