@@ -830,7 +830,28 @@ function line_end.update(q,tick)
   check(target,'nothing behind the line is a target of the base',book.cards)
   local row=storage.fed_trail_log[#storage.fed_trail_log]
   check(row and row.line_ends==1 and (row.seen_out.left or row.seen_out.right),'the report does not show the end',row)
-  pass{ended=trip.ended,legs=trip.out,seen_turrets=target.seen_turrets,log=row,ticks=tick-q.start}
+  pass{ended=trip.ended,legs=trip.out,seen_turrets=target.seen_turrets,log=row,ticks=tick-q.start,path=q.path}
+end
+
+-- 6f. The same line in rough ground: the scout's way along it, 26 tiles out, leads through a
+-- belt of trees, then rocks, then a cliff that covers its stations as far as the end. It
+-- walks beside them and finds the end all the same.
+local line_woods={update=line_end.update}
+function line_woods.setup(tick)
+  local q=line_end.setup(tick)
+  local s,o,way=q.nest.surface,q.o,q.line+reach('gun-turret')+8
+  for x=26,54 do
+    for y=way-1,way+1 do build(s,'tree-01',at(o,x+.5,y+.5),'neutral') end
+  end
+  for x=8,24,4 do build(s,'big-rock',at(o,x,way),'neutral') end
+  for x=-40,4,4 do build(s,'cliff',at(o,x,way),'neutral',{cliff_orientation='west-to-east'}) end
+  local name=units.scout_name(q.nest.force.get_evolution_factor(s),false)
+  local covered=0
+  for x=-40,54 do
+    if s.entity_prototype_collides(name,at(o,x,way),false) then covered=covered+1 end
+  end
+  check(covered>=60,'the obstacles do not cover the way along the line',{covered=covered})
+  return q
 end
 
 -- 6d. The way home keeps the margin (R95) and ends in movement (R96): on the
@@ -1459,6 +1480,7 @@ local variants={
   ['gap-wave']={gap_wave,30000},
   ['trail-home']={trail_home,16000},
   ['line-end']={line_end,16000},
+  ['line-woods']={line_woods,16000},
   ['stock-starvation']={stock_starvation,16000},
   ['hatch-ground']={hatch_ground,8000},
   ['whole-run']={whole,RUN+1000},

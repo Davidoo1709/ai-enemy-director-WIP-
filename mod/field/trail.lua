@@ -1091,8 +1091,8 @@ local function enter(t,unit)
     turn(side)
     local f=local_frame(t,probe,here)
     local p=station(t,f,(frame(f,here))+step)
-    if standing(unit,p) then return unit.surface.get_pollution(p) end
-    return -math.huge
+    p=footing(unit,p)
+    return p and unit.surface.get_pollution(p) or -math.huge
   end
   if t.aside and clear(t,here,toward(here,t.aside.way,leg),true) then
     turn(dot(axis,ray(t.aside.way))<0 and -1 or 1)

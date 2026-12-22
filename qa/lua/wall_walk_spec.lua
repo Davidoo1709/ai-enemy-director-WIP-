@@ -50,6 +50,13 @@ for label,obstacles in pairs{
 end
 print("PASS a tree, a rock or a cliff on a station does not end the walk along a line")
 
+-- The side whose air reads more comes first, with a tree on its first station too.
+do
+  local f,op=scene(600,function(p) return box(p,59,16,1.5) end)
+  for tick=1,3 do f.reach(op,tick) end
+  assert(op.field_notes.trail.walk.kind=='step' and op.destination.y>8,"A tree turned the scout to the other side of the line")
+end
+
 -- Woods without a way by end both sides. The base keeps both places, and the next trail goes
 -- on at one. Sent there and stopped by the same woods, it files the place no more.
 do
