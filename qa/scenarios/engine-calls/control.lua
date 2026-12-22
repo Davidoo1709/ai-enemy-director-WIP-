@@ -22,6 +22,8 @@
 --   round   a wave that knows a walled line of turrets and the open side beyond its end
 --   half    the losses of the same wave when its base knows half of the line
 --   blind   its losses when the base knows no turret of it
+--   corner  a wave at two closed wall lines, and that none of it stands about under fire
+--   corner_blind  the same with more spitters, of a base that knows no turret
 --   trap    a gap with hidden guns that kills two waves, and the waves after them
 --   far     a trap near the nest and the target far behind it
 --   hole    a wall a wave opens, the next wave, and the one after it is closed
@@ -906,19 +908,22 @@ function walled.update(q,tick)
   finish(q)
 end
 
--- A group of the named units beside the nest that the product adopts, and of as many
--- small spitters as given: it takes the engine's own groups alone, so this one passes for
--- such a group.
-local function adopted(q,name,count,tick,spitters)
-  local list={}
-  for i=1,count do list[i]=name end
-  for _=1,spitters or 0 do list[#list+1]='small-spitter' end
-  local group=group_at(q.s,at(q.o,24,0),list)
+-- The product adopts the group: it takes the engine's own groups alone, so this one passes
+-- for such a group.
+local function adopt(q,group,tick)
   local eligible=adoption.eligible
   adoption.eligible=function() return true end
   waves.on_gathered{group=group,tick=tick}
   adoption.eligible=eligible
   return assert(wave_registry.state().records[group.unique_id],'the product did not adopt the group')
+end
+
+-- A group of the named units beside the nest, and of as many small spitters as given.
+local function adopted(q,name,count,tick,spitters)
+  local list={}
+  for i=1,count do list[i]=name end
+  for _=1,spitters or 0 do list[#list+1]='small-spitter' end
+  return adopt(q,group_at(q.s,at(q.o,24,0),list),tick)
 end
 
 -- A nest at the origin whose base knows an assembler the given tiles east.
@@ -1589,6 +1594,115 @@ function round_end.update(q,tick)
   finish(q)
 end
 
+-- corner, corner_blind --------------------------------------------------------
+
+-- The corner of the operator's picture of 2026-12-22, in his tiles: two closed wall lines with
+-- a free tile between them, the outer one ending in the open at y=37, three gun turrets that
+-- are loaded, and a mine behind them. A wave of 60 small and medium biters and spitters comes at it from
+-- the east, or from the north-east with more spitters and without knowing a turret. It goes in and
+-- razes the mine, and on the way no unit stands about under fire: idle is the time, in seconds of
+-- all units together, that they are in the reach of a loaded turret and for 120 ticks have neither moved
+-- a tile nor hit anything. A biter within 4 tiles of a wall that is being torn down
+-- waits for its turn there.
+-- On 0.34 the first wave stands about for 79 seconds and needs twice as long, and after 8,000
+-- ticks the second tears at the walls all over with two turrets and half the mine standing.
+local corner={limit=8000,nest={200,20},mix={['small-biter']=22,['medium-biter']=8,['small-spitter']=22,['medium-spitter']=8}}
+variants.corner=corner
+variants.corner_blind=setmetatable({blind=true,nest={200,-40},
+  mix={['small-biter']=12,['medium-biter']=4,['small-spitter']=36,['medium-spitter']=8}},{__index=corner})
+-- The first and the last tile of each straight piece of wall.
+local CORNER={{30,10,30,36},{3,10,29,10},{3,-40,3,9},{28,12,28,48},{1,12,27,12},{1,-40,1,11},{13,48,27,48},{13,49,13,90},
+  {-90,-40,0,-40},{-90,-39,-90,90},{-89,90,12,90}}
+local CORNER_GUNS={{23,15},{26,35},{22,46}}
+local CORNER_MINE={{10.5,16.5},{15.5,16.5},{19.5,16.5},{23.5,18.5},{23.5,21.5},{23.5,24.5}}
+local IDLE_TICKS,IDLE_MOST=120,30
+
+function corner.setup(q)
+  local row=variants[q.variant]
+  q.o={x=4000,y=4000}
+  q.s=prepare(q.o,-96,-96,256,96)
+  for _,w in ipairs(CORNER) do
+    for x=w[1],w[3] do
+      for y=w[2],w[4] do build(q.s,'stone-wall',at(q.o,x+.5,y+.5)) end
+    end
+  end
+  local nest=build(q.s,'biter-spawner',at(q.o,row.nest[1],row.nest[2]),'enemy')
+  engagements.on_spawned{entity=nest,tick=game.tick}
+  local book=assert(bases.of(storage.fed_combat,nest),'the nest has no base').book
+  book.cards,book.defenses,q.guns,q.mine={},{},{},{}
+  for i,p in ipairs(CORNER_GUNS) do
+    local gun=build(q.s,'gun-turret',at(q.o,p[1],p[2]))
+    gun.insert{name='firearm-magazine',count=100}
+    q.guns[i]=gun
+    if not row.blind then
+      book.defenses[i]={id=gun.unit_number,name=gun.name,type=gun.type,position={x=gun.position.x,y=gun.position.y},reach=18,seen=game.tick}
+    end
+  end
+  for i,p in ipairs(CORNER_MINE) do
+    local drill=build(q.s,'electric-mining-drill',at(q.o,p[1],p[2]))
+    q.mine[i]=drill
+    book.cards[i]={id=drill.unit_number,name=drill.name,kind=drill.type,position={x=drill.position.x,y=drill.position.y},
+      seen=game.tick,purpose_rank=3,hops=0}
+  end
+  local list={}
+  for _,name in ipairs{'small-biter','medium-biter','small-spitter','medium-spitter'} do
+    for _=1,row.mix[name] do list[#list+1]=name end
+  end
+  q.wave=adopt(q,group_at(q.s,at(q.o,row.nest[1]-24,row.nest[2]),list),game.tick)
+  q.units,q.last,q.torn,q.m.idle,q.m.idle_most={},{},{},0,0
+  for i,u in ipairs(q.wave.group.members) do
+    q.units[i],q.last[u.unit_number]=u,{x=u.position.x,y=u.position.y,tick=game.tick}
+  end
+end
+
+function corner.damaged(q,event)
+  local cause,e=event.cause,event.entity
+  local last=cause and cause.valid and q.last[cause.unit_number]
+  if not last then return end
+  last.tick=event.tick
+  if e.type=='wall' then q.torn[e.unit_number]={x=e.position.x,y=e.position.y,tick=event.tick} end
+end
+
+local function near(p,list,radius)
+  for _,q in pairs(list) do
+    if (p.x-q.x)^2+(p.y-q.y)^2<=radius^2 then return true end
+  end
+  return false
+end
+
+function corner.update(q,tick)
+  if (tick-q.start)%30~=0 then return end
+  local m,loaded,torn,living,idle,mine=q.m,{},{},0,0,0
+  for _,gun in ipairs(q.guns) do
+    if gun.valid and not gun.get_inventory(defines.inventory.turret_ammo).is_empty() then loaded[#loaded+1]=gun.position end
+  end
+  for _,wall in pairs(q.torn) do
+    if tick-wall.tick<=IDLE_TICKS then torn[#torn+1]=wall end
+  end
+  for _,u in ipairs(q.units) do
+    if u.valid then
+      living=living+1
+      local p,last=u.position,q.last[u.unit_number]
+      if (p.x-last.x)^2+(p.y-last.y)^2>1 then last.x,last.y,last.tick=p.x,p.y,tick end
+      if tick-last.tick>IDLE_TICKS and near(p,loaded,18) and not (u.prototype.attack_parameters.range<3 and near(p,torn,4)) then
+        idle=idle+1
+      end
+    end
+  end
+  m.idle,m.idle_most=m.idle+idle/2,math.max(m.idle_most,idle)
+  for _,drill in ipairs(q.mine) do mine=mine+(drill.valid and 1 or 0) end
+  local over=mine==0 or not wave_registry.state().records[q.wave.id]
+  if not over and tick-q.start<corner.limit-30 then return end
+  m.ended,m.living,m.phase,m.mine,m.guns,m.events=tick-q.start,living,q.wave.phase,mine,0,{}
+  for _,gun in ipairs(q.guns) do m.guns=m.guns+(gun.valid and 1 or 0) end
+  for i,event in ipairs(wave_log.rows().waves[1].events or {}) do
+    m.events[i]=event.what..' '..(event.tick-q.start)..(event.at and ' '..event.at.x-q.o.x..','..event.at.y-q.o.y or '')
+  end
+  expect(q,mine==0 and m.guns==0,mine..' drills and '..m.guns..' turrets stand after '..m.ended..' ticks')
+  expect(q,m.idle<=IDLE_MOST,'units stood about under fire for '..m.idle..' seconds')
+  finish(q)
+end
+
 -- trap ----------------------------------------------------------------------
 
 -- The base knows an assembler with one turret, and a gap in the wall on its way there.
@@ -1788,9 +1902,12 @@ function hole.update(q,tick)
     for i,b in ipairs(holes(q,book.breaches)) do q.open[i]=b.position.y-q.o.y end
   elseif n==2 then
     local known=false
-    for _,y in ipairs(q.open) do known=known or row.way and math.abs(row.way-y)<=4 end
+    -- Where the hole lies right before its staging point the fire behind it draws the wave in
+    -- from there, before it is sent.
+    local way=row.way or row.inside and row.inside.y
+    for _,y in ipairs(q.open) do known=known or way and math.abs(way-y)<=4 end
     expect(q,known,'the second wave was not sent through a hole the first one opened')
-    expect(q,row.inside and row.way and math.abs(row.inside.y-row.way)<=4,'the second wave did not come in through it')
+    expect(q,row.inside and math.abs(row.inside.y-way)<=4,'the second wave did not come in through it')
     for _,p in ipairs(q.all) do
       if not q.s.find_entity('stone-wall',p) then build(q.s,'stone-wall',p) end
     end

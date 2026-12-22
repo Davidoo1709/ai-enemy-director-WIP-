@@ -86,16 +86,31 @@ local function nest(id,x)
   return {unit_number=id,valid=true,name='biter-spawner',type='unit-spawner',active=true,health=350,max_health=350,
     surface=surface,position={x=x,y=0},force=enemy}
 end
+local function group(id,x)
+  local g={unique_id=id,valid=true,position={x=x,y=0},surface=surface,force=enemy,state=defines.group_state.moving,members={}}
+  g.set_command=function(c) g.command=c end
+  g.start_moving=function() end
+  g.destroy=function() g.valid,g.command=false,nil end
+  g.add_member=function(u)
+    u.commandable.parent_group.members={}
+    u.commandable.parent_group,g.members=g,{u}
+  end
+  return g
+end
+-- A wave that leaves its fight for a breach does so in a new group.
+local made=900
+surface.create_unit_group=function(q)
+  made=made+1
+  return group(made,q.position.x)
+end
 local function wave(id,x)
   local waves=require('campaign.waves')
   local wave_registry=require('campaign.wave_registry')
   local wave_steps=require('campaign.wave_steps')
-  local g={unique_id=id,valid=true,position={x=x,y=0},surface=surface,force=enemy,state=defines.group_state.moving}
+  local g=group(id,x)
   local u={unit_number=id*10,valid=true,type='unit',name='small-biter',position={x=x,y=0},surface=surface,force=enemy,health=15,
     prototype={speed=0.2,vision_distance=30,attack_parameters={range=1,cooldown=0},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},commandable={parent_group=g}}
   g.members={u}
-  g.set_command=function(c) g.command=c end
-  g.destroy=function() g.valid,g.command=false,nil end
   local w=wave_registry.register(g,nil,game.tick)
   w.steps={{type='go_to',destination={x=x-400,y=0},radius=8,distraction='none'}}
   wave_steps.advance(w,game.tick)
@@ -428,6 +443,7 @@ end
 -- breach called while they do. Returns the save without the profiler's flag.
 local function game_of(before)
   boot()
+  made=900
   local combat=require('field.engagements')
   for i=1,12 do combat.on_spawned{spawner=nest(i,i*200),tick=0} end
   combat.state().watch_nests={[3]=0,[7]=0}

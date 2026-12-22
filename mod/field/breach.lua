@@ -76,7 +76,8 @@
 --   the hole its plan leads through, more than 24 tiles from there, takes no move: a turret
 --   it met before the line and killed opens no way. Nor does one in focus
 --   fire: the fall of a turret of its set, or of a wall on the way to
---   it, is part of its plan (ruling T37-1).
+--   it, is part of its plan (ruling T37-1). Nor does one on its way in through the walls
+--   (campaign/wave_dig), until its plan is over.
 -- * A wave that is inside as its order ends widens no more: it pushes, and goes on
 --   (ruling T37-11).
 -- * Open. A queue entry is open for 3,600 ticks. A breach the base book holds
@@ -668,12 +669,14 @@ end
 
 -- The wave is in focus fire: out at its target with a step ahead that attacks
 -- a turret still standing, not a building it razes. What falls just now (dead)
--- stands until its death is reported.
+-- stands until its death is reported. So is a wave on its way in through the walls: the hole is
+-- its own, and it goes on through it to what it came for (wave_dig).
 local function suppresses(wave,dead)
-  if wave.phase~='dispatched' then return false end
-  for i=wave.step,#wave.steps do
-    local step=wave.steps[i]
-    if step.type=='attack' and not step.raze and step.target_id~=dead and seen_turret.find(step.target_id,step) then return true end
+  if wave.phase~='dispatched' or not wave.steps[wave.step] then return false end
+  for i,step in ipairs(wave.steps) do
+    if step.dig then return true end
+    if i>=wave.step and step.type=='attack' and not step.raze and step.target_id~=dead
+      and seen_turret.find(step.target_id,step) then return true end
   end
   return false
 end

@@ -12,6 +12,7 @@
 -- plan from its compound dispatch or its focus fire on, which a re-plan
 -- replaces. strike marks the attack_area that goes at targets, not at a place on
 -- the way, and raze the attack on a building it left standing (orders.left_standing).
+-- dig marks the attack on a wall of the way in (wave_dig).
 --
 -- A walk is cut into legs the wave walks in at most 3,000 ticks at its group pace, so
 -- each completes well inside the 3,600 ticks after which a wave counts as stale. An
@@ -33,6 +34,7 @@ local seen_turret=require('field.seen_turret')
 local staging=require('campaign.wave_staging')
 local targets=require('campaign.wave_targets')
 local order=require('campaign.target_order')
+local units=require('campaign.brood_units')
 local roster=require('campaign.wave_roster')
 local orders={leg_ticks=3000,walk_radius=8,attack_radius=order.attack_radius,hold_ticks=600,split_slots=150,split_delay=60,
   raze_near=64,aside_limit=64}
@@ -57,10 +59,21 @@ local function command(step)
   return c
 end
 
+-- Whether every member of the group is a spitter or artillery.
+local function all_ranged(group)
+  for _,unit in ipairs(group.members) do
+    if unit.valid and units.role(unit.name)~='ranged' then return false end
+  end
+  return true
+end
+
 -- One set_command per step. The wave remembers the type it gave, so a command
--- of another type found on its group later is the engine's.
+-- of another type found on its group later is the engine's. A group of spitters that tears down a
+-- wall shoots over it at the turrets in its range first; the others get at a turret only through
+-- the hole.
 function orders.issue(wave,step)
   local c=command(step)
+  if step.dig and all_ranged(wave.group) then c.distraction=defines.distraction.by_enemy end
   wave.group.set_command(c)
   wave.issued=c.type
 end
@@ -392,17 +405,42 @@ local function in_raze_order(rows)
   return rows
 end
 
+-- The part of the step that comes last: what a compound order is given for.
+local function last_of(step) return step.commands and step.commands[#step.commands] or step end
+
+-- The place the step leads to.
+function orders.goal(step)
+  local last=last_of(step)
+  return last.position or last.destination
+end
+
+-- The attacks on the sightings of the rows {card=} that a member sees standing, in their order. The
+-- members turn on a turret or a player that comes into their reach (by_enemy) as in a strike, and
+-- then on the building again; with no distraction they let a turret shoot them.
+local function attacks_on(wave,rows,plan)
+  local members,steps=roster.units(wave),{}
+  for _,row in ipairs(rows) do
+    for _,unit in ipairs(members) do
+      local seen,e=contacts.look(unit,row.card)
+      if e and contacts.strikes(unit,e) then
+        steps[#steps+1]={type='attack',target_id=e.unit_number,name=e.name,position={x=e.position.x,y=e.position.y},
+          surface=unit.surface.name,distraction='by_enemy',plan=plan,raze=true}
+      end
+      if seen then break end
+    end
+  end
+  return steps
+end
+
 -- What the strike that the engine reports as completed left standing (ruling
 -- T37-9). An attack_area is one round of attacks: the engine ends it when the members
 -- have struck once (both engines, 60 to 120 ticks), whatever still stands, while an
 -- attack on an entity goes on round by round until that is gone. So the wave attacks
 -- each target within the strike's radius that a member sees standing: the building at
 -- its own goal, then the cards of its base and of its own notes, in the order of the
--- razing. The members turn on a turret or a player that comes into their reach
--- (by_enemy) as in the strike, and then on the building again; with no distraction
--- they let a turret shoot them. Returns the attack steps, none for another order.
+-- razing. Returns the attack steps, none for another order.
 function orders.left_standing(s,wave,step)
-  local strike=step.commands and step.commands[#step.commands] or step
+  local strike=last_of(step)
   if not strike.strike then return {} end
   local goal,rows,known=wave.target and wave.target.goal,{},{}
   local function add(sighting)
@@ -418,16 +456,32 @@ function orders.left_standing(s,wave,step)
   for _,d in ipairs(wave.notes and wave.notes.defenses or {}) do
     if goal and contacts.on_spot(d.position,goal) then add(d) end
   end
-  local members,steps=roster.units(wave),{}
-  for _,row in ipairs(in_raze_order(rows)) do
-    for _,unit in ipairs(members) do
-      local seen,e=contacts.look(unit,row.card)
-      if e and contacts.strikes(unit,e) then
-        steps[#steps+1]={type='attack',target_id=e.unit_number,name=e.name,position={x=e.position.x,y=e.position.y},
-          surface=unit.surface.name,distraction='by_enemy',plan=step.plan,raze=true}
-      end
-      if seen then break end
+  return attacks_on(wave,in_raze_order(rows),step.plan)
+end
+
+-- The steps that take the place of an attack on an area in which the wave tears at walls: for
+-- a strike the attacks on what stands at its goal, for any other the attack on the turret it
+-- was given for. None once the wave is there and sees nothing of the kind; before that, and for any
+-- other step, the step itself.
+function orders.instead(s,wave,step)
+  local area=last_of(step)
+  if area.type~='attack_area' then return {step} end
+  local steps=orders.left_standing(s,wave,step)
+  if not area.strike then
+    for _,t in ipairs(order.seen(s,wave)) do
+      if contacts.on_spot(t.position,area.destination) then steps=attacks_on(wave,{{card=t}},step.plan) end
     end
+  end
+  if steps[1] or dist(wave.group.position,area.destination)<=ATTACK_RADIUS then return steps end
+  return {step}
+end
+
+-- The attacks on the walls of the way in (field/dig), in their order.
+function orders.through(walls)
+  local steps={}
+  for i,e in ipairs(walls) do
+    steps[i]={type='attack',target_id=e.unit_number,name=e.name,position={x=e.position.x,y=e.position.y},
+      surface=e.surface.name,distraction='none',dig=true}
   end
   return steps
 end

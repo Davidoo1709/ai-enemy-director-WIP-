@@ -19,6 +19,8 @@
   {"name":"round","inMod":true},
   {"name":"half","inMod":true},
   {"name":"blind","inMod":true},
+  {"name":"corner","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+  {"name":"corner_blind","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
   {"name":"trap","inMod":true},
   {"name":"far","inMod":true},
   {"name":"hole","inMod":true},

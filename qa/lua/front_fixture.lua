@@ -7,7 +7,7 @@ return function()
   local function unseen() return false end
   -- A force without research and without radars.
   local player={index=1,is_chunk_visible=unseen,get_ammo_damage_modifier=function() return 0 end,get_turret_attack_modifier=function() return 0 end}
-  local map={name='nauvis',index=1,count_tiles_filtered=function() return 0 end,entity_prototype_collides=function() return false end,get_random_chunk=function() end,
+  local map={name='nauvis',index=1,count_tiles_filtered=function() return 0 end,find_tiles_filtered=function() return {} end,entity_prototype_collides=function() return false end,get_random_chunk=function() end,
     is_chunk_generated=function() return true end,
     get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
     find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end}

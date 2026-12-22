@@ -40,13 +40,14 @@ local function reform(wave)
   return not wave.group.valid and form(wave,roster.free(wave))
 end
 
--- A group in a fight at walls takes no new order, not even a stop (2.1.25; scenes half and
--- blind of engine-calls): its units tear at one wall after another. In a new group the same
--- units do what it is told. Any other group stays as it is. The order comes from the given
+-- A group in a fight takes no new order before that is over (2.1.25 and 2.1.28), and a fight
+-- at walls, or for a target behind them, is not over for a long time: its units tear at one wall after
+-- another, or wait for their way. In a new group the same units do what it is told. A group that
+-- does not fight stays as it is. The order comes from the given
 -- function, and the new group sets out on it.
 function wave_groups.pull_out(wave,command)
   local old=wave.group
-  if old.state~=defines.group_state.attacking_target then return command() end
+  if not roster.fights(old) then return command() end
   form(wave,roster.among(wave,{old}))
   if old.valid then old.destroy() end
   command()

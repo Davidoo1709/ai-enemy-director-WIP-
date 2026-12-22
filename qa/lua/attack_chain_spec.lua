@@ -1515,7 +1515,10 @@ do
   local new=wave.group
   assert(new~=support and new.valid and not support.valid and new.command and wave_registry.state().records[id]==wave,'the group that fights at walls got the order')
   assert(#new.members==#units and count(wave.members)==#units and waves.is_wave(new),'units were lost on the way to the new group')
-  wave.steps,wave.step={{type='attack_area',destination={x=200,y=0},radius=3,distraction='by_enemy',strike=true},
+  -- An attack on an area at walls ends at once (below); one on a building behind them
+  -- lasts as long as the wave gets on with the wall.
+  live[78]={unit_number=78,name='gun-turret',type='ammo-turret',valid=true,position={x=200,y=0},health=480,prototype=prototypes.entity['gun-turret']}
+  wave.steps,wave.step={{type='attack',target_id=78,name='gun-turret',position={x=200,y=0},surface='nauvis',distraction='by_enemy',raze=true},
     {type='attack_area',destination={x=240,y=0},radius=3,distraction='by_enemy',strike=true}},1
   wave_steps.advance(wave,900)
   wave.completed=900
@@ -1528,3 +1531,245 @@ do
     'the fight at walls was not called off in a new group')
 end
 print('PASS a wave leaves a fight at walls in a new group')
+
+-- The way in through a closed line (wave_dig). A wall runs from y=-70 to y=70 between the wave and what it
+-- attacks, and a second one behind it.
+do
+  local wave_dig=require('campaign.wave_dig')
+  local orders=require('campaign.wave_orders')
+  prototypes.entity['stone-wall'],prototypes.entity['assembling-machine-1']={name='stone-wall'},{name='assembling-machine-1'}
+  local placed={}
+  local function raise_walls(...)
+    for _,e in ipairs(placed) do e.valid=false end
+    placed={}
+    for _,x in ipairs{...} do
+      for y=-70,70 do
+        local e=f.entity('wall','stone-wall',x+.5,y+.5,f.player)
+        e.prototype.is_building=true
+        placed[#placed+1]=e
+      end
+    end
+  end
+  local function hit(unit,id,kind,tick)
+    wave_watch.hit{cause=unit,entity={valid=true,unit_number=id,type=kind,prototype={}},final_damage_amount=5,final_health=100-tick/1000,tick=tick}
+  end
+  -- The wave fights in every slot of the time; each(tick) comes before the slot.
+  local function fights(wave,from,to,each)
+    for tick=from,to,15 do
+      wave.group.state=G.attacking_target
+      if each then each(tick) end
+      waves.poll(tick,{})
+    end
+  end
+  local function digging(g) return g.command.type==C.attack and g.command.target.type=='wall' and g.command.target end
+  local function fall(e,g,tick)
+    e.valid=false
+    complete(g,tick)
+  end
+
+  -- It stands before a wall on its way to a turret: after 60 ticks it goes in, in a new group,
+  -- all at one wall, then at the one behind it, and then its order goes on.
+  local function before_walls(...)
+    raise_walls(...)
+    local wave,g,support=marching(true)
+    wave_registry.state().dug=nil
+    move(g,175)
+    move(support,168)
+    assert(g.command.type==C.attack and g.command.target.unit_number==wave.focus.id and wave.ordered==310)
+    return wave,g,support
+  end
+  local wave,g,support=before_walls(180,182)
+  local units,plan,turret_id=#g.members,#wave.steps,wave.focus.id
+  fights(wave,315,360)
+  assert(wave.group==g,'it goes in before it stood for 60 ticks')
+  fights(wave,375,375)
+  local front=wave.group
+  local first=digging(front)
+  assert(front~=g and not g.valid and #front.members==units and front.started==1 and waves.is_wave(front),'the front did not go in with a new group')
+  assert(first and first.position.x==180.5 and math.abs(first.position.y)<=1 and front.command.distraction==D.none,'it does not tear down the wall before it')
+  assert(#wave.steps==plan+2 and wave.focus.dig and not wave.focus.raze,'its way in is no part of its plan')
+  local events
+  for _,row in ipairs(require('campaign.wave_log').rows().waves) do events=row.id==wave.id and row.events or events end
+  assert(events and events[#events].what=='dig','the wave log does not know the way in')
+  -- The spitters tear at the same wall, and shoot at a turret in their range first.
+  fights(wave,390,390)
+  assert(digging(wave.support.group)==first and wave.support.group.command.distraction==D.by_enemy,'the support group does not help')
+  -- No breach calls it away, and it does not look for another way.
+  assert(not breach.callable(wave,{dead=first.unit_number},400),'a breach calls the wave off its way in')
+  fights(wave,405,900)
+  assert(wave.group==front and digging(front)==first,'a wave on its way in looked for another')
+  fall(first,front,905)
+  local second=digging(front)
+  assert(second and second.position.x==182.5,'the wall behind the first')
+  -- Its wall falls to somebody else.
+  fall(second,front,910)
+  assert(front.command.target.unit_number==turret_id and front.command.distraction==D.none,'its order does not go on')
+  assert(not breach.callable(wave,{},915),'a breach calls it from its own hole')
+  wave.step=#wave.steps+1
+  assert(breach.callable(wave,{},915),'a wave whose plan is over is not called')
+  print('PASS a wave that stands before a closed line goes in at one place')
+
+  -- What holds it back: a tile of way, a hit by the front. A hit by the support group does not.
+  for _,how in ipairs{'moves','front','support'} do
+    wave,g,support=before_walls(180)
+    fights(wave,315,900,function(tick)
+      if how=='moves' then move(g,175-(tick/15)%2*1.5)
+      elseif wave.group==g then hit(how=='front' and g.members[1] or support.members[1],turret_id,'ammo-turret',tick) end
+    end)
+    assert((wave.group==g)==(how~='support'),how..': a wave that gets on goes in all the same')
+  end
+  -- Without a wall on the way it waits for the engine, and asks once in 300 ticks.
+  local walls,asked=require('field.dig').walls,{}
+  require('field.dig').walls=function(...) asked[#asked+1]=game.tick return walls(...) end
+  local function count_searches(wave,from,to)
+    asked={}
+    fights(wave,from,to,function(tick) game.tick=tick end)
+    return table.concat(asked,' ')
+  end
+  wave,g=before_walls()
+  assert(count_searches(wave,315,990)=='375 675 975' and wave.group==g,'searches at '..table.concat(asked,' '))
+  -- One wave looks in a slot.
+  wave,g=before_walls()
+  local other=wave_registry.register(mixed(170,0,4,0),base.id,300)
+  other.phase,other.sent='dispatched',true
+  other.steps={{type='go_to',destination={x=200,y=0},radius=8,distraction='by_damage'}}
+  wave_steps.advance(other,310)
+  assert(count_searches(wave,315,390)=='375 390','two waves look in one slot: '..table.concat(asked,' '))
+  -- A wave that walks to its staging point, holds or walks home does not go in.
+  for _,phase in ipairs{'staging','holding','home'} do
+    wave,g=before_walls(180)
+    wave.phase=phase
+    for tick=315,615,15 do wave_dig.watch(wave,tick) end
+    assert(wave.group==g,phase..': it goes in')
+  end
+  -- A wave of an older save does not know when it got its order.
+  wave,g=before_walls(180)
+  wave.ordered,wave.issued=nil,C.attack_area
+  hit(g.members[1],placed[1].unit_number,'wall',400)
+  wave_dig.watch(wave,405)
+  assert(digging(wave.group),'a wave of an older save stands before the wall')
+  wave,g=before_walls(180)
+  wave.steps[wave.step]={type='attack',target_id=turret_id}
+  for tick=315,615,15 do wave_dig.watch(wave,tick) end
+  assert(wave.group==g,'an attack of an older save, which does not say where')
+  require('field.dig').walls=walls
+  print('PASS it looks for the way in only where it stands still, and seldom')
+
+  -- A strike in which its front hits a wall ends in the next slot: it goes in at one place and
+  -- attacks what stands at the goal one by one.
+  local function striking(x,goal)
+    local wave,g,support=marching(false)
+    -- The scenes use the same ticks over again.
+    wave_registry.state().dug=nil
+    move(g,x)
+    move(support,x-8)
+    wave.steps,wave.step={orders.strike_at(wave,{x=goal or 200,y=0})},1
+    wave_steps.advance(wave,900)
+    assert(g.command.type==C.attack_area)
+    return wave,g,support
+  end
+  live={}
+  raise_walls(185)
+  wave,g,support=striking(180)
+  local mill=f.entity('assembling-machine','assembling-machine-1',200,0,f.player)
+  mill.prototype.is_building=true
+  wave.target.card.id=mill.unit_number
+  base.book.cards[1].id=mill.unit_number
+  hit(support.members[1],placed[1].unit_number,'wall',910)
+  fights(wave,915,915)
+  assert(wave.group==g,'a wall that only the spitters hit ends the strike')
+  hit(g.members[1],mill.unit_number,'assembling-machine',920)
+  fights(wave,930,930)
+  assert(wave.group==g,'a strike that hits what it came for was ended')
+  hit(g.members[1],placed[1].unit_number,'wall',940)
+  fights(wave,945,945)
+  assert(digging(wave.group) and #wave.steps==2 and wave.steps[2].raze and wave.steps[2].target_id==mill.unit_number,'the strike at walls goes on')
+  fall(digging(wave.group),wave.group,950)
+  assert(wave.group.command.target==mill,'behind the wall it does not go for the building')
+  -- Where the way is open it leaves the wall and goes for the building at once.
+  raise_walls()
+  wave,g=striking(180)
+  hit(g.members[1],77,'wall',910)
+  fights(wave,915,915)
+  assert(wave.group~=g and #wave.steps==1 and wave.steps[1].raze,'it tears at a wall beside its way')
+  -- Far from its goal it goes on with the strike, in a new group; there, with nothing
+  -- standing, it is done.
+  mill.valid=false
+  wave,g=striking(120)
+  hit(g.members[1],77,'wall',910)
+  fights(wave,915,915)
+  assert(wave.group~=g and wave.group.command.type==C.attack_area and wave.step==1,'far from its goal the strike is over')
+  wave,g=striking(190)
+  table.insert(wave.steps,orders.strike_at(wave,{x=260,y=0}))
+  hit(g.members[1],77,'wall',910)
+  fights(wave,915,915)
+  assert(wave.group.command.destination.x==260 and #wave.steps==1,'a strike at nothing goes on at the walls')
+  -- An attack on the area of a turret becomes one on the turret.
+  wave,g=striking(180)
+  local gun=f.entity('ammo-turret','gun-turret',200,4,f.player)
+  gun.prototype.is_building=true
+  base.book.defenses={turret(gun.unit_number,200,4)}
+  wave.steps,wave.step={{type='attack_area',destination={x=200,y=4},radius=12,distraction='by_damage'}},1
+  hit(g.members[1],77,'wall',910)
+  fights(wave,915,915)
+  assert(#wave.steps==1 and wave.steps[1].type=='attack' and wave.steps[1].target_id==gun.unit_number,'the turret it widens the hole at')
+  gun.valid=false
+  print('PASS a strike that hits walls goes in at one place and razes what it came for')
+
+  -- A front that waits for its support group does not wait at a wall.
+  raise_walls()
+  wave,g=striking(180)
+  wave.steps,wave.step={{type='stop',ticks=600,distraction='by_enemy',head=true},orders.strike_at(wave,{x=200,y=0})},1
+  wave_steps.advance(wave,900)
+  fights(wave,915,1200)
+  assert(wave.group==g and wave.step==1,'a front that waits in the open leaves')
+  hit(wave.group.members[1],77,'wall',1210)
+  fights(wave,1215,1215)
+  assert(wave.group~=g and wave.step==2 and wave.group.command.type==C.attack_area,'it waits at a wall')
+  -- And one in the reach of a turret does not begin to wait.
+  for _,x in ipairs{120,176} do
+    wave,g=sent(true)
+    move(g,x)
+    wave.steps,wave.step={orders.strike_at(wave,{x=200,y=0})},1
+    move(wave.support.group,x-60)
+    chain.depart(wave_registry.state(),wave,900)
+    assert((wave.steps[1].head==true)==(x==120),x..': its head start')
+  end
+
+  -- The support group leaves a fight for the attack on one thing, and for a walk only where it tears at walls.
+  for _,torn in ipairs{true,false} do
+    wave,g,support=marching(true)
+    move(g,175)
+    support.state,wave.support.issued,wave.support.step=G.attacking_target,C.attack_area,{type='attack_area'}
+    support.command={type=C.attack_area}
+    if torn then hit(support.members[1],77,'wall',400) end
+    g.state=G.moving
+    wave.focus=nil
+    chain.follow(wave_registry.state(),wave,405)
+    assert((wave.support.group~=support)==torn,'the support group '..(torn and 'stays at the walls' or 'leaves its fight for a walk'))
+    assert(waves.is_wave(wave.support.group) and wave.support.group.valid and count(wave.members)==12,'units were lost')
+  end
+  wave,g,support=marching(true)
+  move(g,175)
+  local old=support.unique_id
+  g.state,support.state,wave.support.issued=G.attacking_target,G.attacking_target,C.attack_area
+  support.command,wave.support.step={type=C.attack_area},{type='attack_area'}
+  chain.follow(wave_registry.state(),wave,405)
+  assert(wave.support.group~=support and wave.support.group.command.type==C.attack and not support.valid
+    and wave_registry.state().groups[old]==nil,'the support group fights on beside the front')
+  print('PASS nobody waits at a wall, and the support group comes along')
+
+  -- On a trail march the leg goes on once the wall has fallen.
+  raise_walls(180)
+  wave,g=marching(true)
+  move(g,175)
+  wave.march={}
+  wave.steps,wave.step={{type='go_to',destination={x=200,y=0},radius=8,distraction='by_damage'}},1
+  wave_steps.advance(wave,900)
+  fights(wave,915,975)
+  assert(digging(wave.group) and wave.march,'a march stands before the wall')
+  fall(digging(wave.group),wave.group,1000)
+  assert(wave.group.command.type==C.go_to_location and wave.group.command.destination.x==200 and wave.march,'the march forgot its leg')
+  raise_walls()
+  print('PASS a trail march goes on through a closed line')
+end

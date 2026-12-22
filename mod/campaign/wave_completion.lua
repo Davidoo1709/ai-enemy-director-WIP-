@@ -37,12 +37,18 @@ local function finish(wave,tick)
   if wave.clutch then cycle.on_returned(wave,units,tick) end
 end
 
+-- The wave tears down a wall on its way in (wave_dig): its order goes on after that.
+local function digs(wave)
+  local step=wave.steps[wave.step]
+  return step~=nil and step.dig==true
+end
+
 -- The wave's current order completed: a release falls due, the march takes its next
 -- step, the wait at its base or a hold is renewed until the wave goes, the next leg of
 -- a walk follows, the walk home ends, or the wave arrives where it walked to.
 function wave_completion.proceed(wave,tick)
   if wave.release_due then return wave_steps.release(wave,wave.release_due) end
-  if wave.march then return wave_dispatch.march(wave,wave_trail.step(storage.fed_combat,wave,tick),tick) end
+  if wave.march and not digs(wave) then return wave_dispatch.march(wave,wave_trail.step(storage.fed_combat,wave,tick),tick) end
   if wave.phase=='gathering' then return wave_home.gather(wave,tick,wave_dispatch.rules_now(tick),true) end
   if wave.phase=='defending' and not wave.steps[wave.step+1] then return wave_home.defend_on(wave,tick) end
   if wave.phase=='holding' and wave.clutch then return wave_meeting.follow(wave,tick,true) end
@@ -81,7 +87,7 @@ end
 -- N-3). Any other wave takes its next step, and one that could not get to its
 -- target notes the sector (ruling T37-2).
 function wave_completion.give_up(wave,tick)
-  if wave.march then
+  if wave.march and not digs(wave) then
     wave.march.deadline=tick
     return wave_dispatch.march(wave,wave_trail.step(storage.fed_combat,wave,tick),tick)
   end

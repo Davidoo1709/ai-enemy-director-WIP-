@@ -1933,8 +1933,8 @@ print('PASS a wave that is inside goes on to the end')
 -- only for the stale time (below).
 do
   local D=defines.group_state
-  local function hit(g,id,health,tick)
-    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=id,type='wall',prototype={}},final_damage_amount=5,final_health=health,tick=tick}
+  local function hit(g,id,health,tick,kind)
+    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=id,type=kind or 'wall',prototype={}},final_damage_amount=5,final_health=health,tick=tick}
   end
   -- The wave fights on in every slot from one tick to the other; each(tick) comes first.
   local function fights(g,from,to,each)
@@ -2049,7 +2049,7 @@ do
     'the wave attacks '..given)
   -- Nor after 18,000 ticks in which it got no order done, however much falls.
   local standing=wave.steps[wave.step]
-  fights(g,tick+15,tick+40000,function(now) hit(g,now,0,now) end)
+  fights(g,tick+15,tick+40000,function(now) hit(g,now,0,now,'container') end)
   assert(wave.phase=='dispatched' and wave.steps[wave.step]~=standing,'the ceiling sent a fighting wave home')
   -- What it only knows it does not go back for.
   sights={}
@@ -2581,7 +2581,13 @@ do
     local g=vanilla(5,0,6)
     local wave=gathered(g,0)
     wave.phase,wave.sent,wave.arrival='dispatched',true,nil
-    wave.steps,wave.step={orders.strike_at(wave,{x=200,y=0}),orders.strike_at(wave,{x=240,y=0})},1
+    -- A strike at walls ends at once (attack_chain_spec): these are attacks on two buildings behind them.
+    turret(50,'gun-turret',200,0)
+    turret(51,'gun-turret',240,0)
+    wave.steps,wave.step={},1
+    for i,x in ipairs{200,240} do
+      wave.steps[i]={type='attack',target_id=49+i,name='gun-turret',position={x=x,y=0},surface='nauvis',distraction='by_enemy',raze=true}
+    end
     wave_steps.advance(wave,900)
     wave.completed=900
     local health,id,fell,first=350,7000,0

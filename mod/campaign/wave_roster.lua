@@ -84,4 +84,9 @@ function roster.free(wave)
   return list
 end
 
+-- The engine's state of the group: it attacks its target or what distracted it.
+function roster.fights(group)
+  return group.valid and (group.state==defines.group_state.attacking_target or group.state==defines.group_state.attacking_distraction)
+end
+
 return roster

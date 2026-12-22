@@ -73,7 +73,7 @@ function wave_steps.give(wave,step,tick)
   wave.left=WALKS[wave.phase] and orders.left(wave,wave.step) or nil
   wave.command_point,wave.target_id=order_key(step)
   wave.focus=step.type=='attack' and {id=step.target_id,name=step.name,position=step.position,surface=step.surface,tick=tick,
-    distraction=step.distraction,raze=step.raze} or nil
+    distraction=step.distraction,raze=step.raze,dig=step.dig} or nil
   orders.issue(wave,step)
 end
 

@@ -7,6 +7,7 @@
 -- * wave_meeting: waves of a base that join; wave_dispatch: staging and leaving.
 -- * wave_home: the wait for mass and the defence of a nest.
 -- * wave_completion: what follows an order that ended; wave_groups: a group the engine took.
+-- * wave_dig: the way in through a closed line.
 -- * wave_watch: a fight that brings nothing.
 --
 -- What holds for all of them:
@@ -43,6 +44,7 @@ local wave_dispatch=require('campaign.wave_dispatch')
 local wave_home=require('campaign.wave_home')
 local wave_completion=require('campaign.wave_completion')
 local wave_groups=require('campaign.wave_groups')
+local wave_dig=require('campaign.wave_dig')
 local wave_watch=require('campaign.wave_watch')
 local waves={poll_budget=4}
 
@@ -106,7 +108,7 @@ function waves.on_command_completed(event)
     wave_groups.settle(wave,event.tick)
     return true
   end
-  if own~=wave.group then return chain.completed(wave,event) end
+  if own~=wave.group then return chain.completed(wave_registry.state(),wave,event) end
   if own.unique_id~=event.unit_number then return false end
   local current=wave.group.command
   if current and current.type==wave.issued then return false end
@@ -273,7 +275,7 @@ end
 -- Safety net, every 15-tick slot: every wave a member event marked, or whose group
 -- is gone, has its members settled, then at most 4 records
 -- round-robin by unique_id get the full check (with the scan and the
--- delivery), then every wave that fights is noted (a fight reads otherwise
+-- delivery), then every wave that stands before walls goes in (wave_dig), and every other one that fights is noted (a fight reads otherwise
 -- for 2 ticks of every 30, which every visit of a wave may meet), its fight without
 -- headway is given up, and every focused wave's turret is watched. A marked wave stays
 -- in the round-robin, so every wave gets a full check within ceil(n/4) slots. Returns
@@ -317,11 +319,12 @@ function waves.poll(tick,rules)
         breach.track(wave)
         if STAYING[wave.phase] then wave.track.from=nil end
       end
-      local fighting=wave_watch.attacking(wave.group)
+      local digs=wave_dig.watch(wave,tick)
+      local fighting=not digs and roster.fights(wave.group)
       if fighting then wave.fought=tick end
       local why=fighting and wave_watch.stuck(wave,tick)
       if why then wave_watch.lift(wave,tick,why)
-      elseif wave.focus then followed=followed+wave_watch.watch(wave,tick) end
+      elseif wave.focus and not digs then followed=followed+wave_watch.watch(wave,tick) end
     end
   end
   return n,followed
@@ -351,9 +354,14 @@ function waves.decide(tick,rules)
   end
 end
 
+-- A called wave takes its order, out of the fight it is in.
+local function take_call(row,tick,rules)
+  wave_groups.pull_out(row.wave,function() wave_dispatch.to_breach(row.wave,row.order,tick,rules) end)
+end
+
 -- The next waves of a breach call that is under way take their orders.
 function waves.call(tick,rules)
-  for _,row in ipairs(breach.calls(storage.fed_combat,tick,rules)) do wave_dispatch.to_breach(row.wave,row.order,tick,rules) end
+  for _,row in ipairs(breach.calls(storage.fed_combat,tick,rules)) do take_call(row,tick,rules) end
 end
 
 -- The field work, every call (each 60 ticks): the witnesses take their
@@ -363,7 +371,7 @@ end
 -- Returns the work done: the breach entries processed and the follow steps.
 function waves.field(tick,rules)
   local done={breach=0,follow=0}
-  for _,row in ipairs(breach.update(storage.fed_combat,tick,rules)) do wave_dispatch.to_breach(row.wave,row.order,tick,rules) end
+  for _,row in ipairs(breach.update(storage.fed_combat,tick,rules)) do take_call(row,tick,rules) end
   -- An entry that calls no wave is processed too.
   if breach.state().processed==tick then done.breach=1 end
   local s=wave_registry.state()
@@ -380,7 +388,7 @@ end
 -- The wave is in a fight when its group, or its chain's support group,
 -- attacks its target or what distracted it.
 local function fights(wave)
-  return wave_watch.attacking(wave.group) or (wave.support~=nil and wave_watch.attacking(wave.support.group))
+  return roster.fights(wave.group) or (wave.support~=nil and roster.fights(wave.support.group))
 end
 
 function waves.status()

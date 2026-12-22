@@ -37,6 +37,7 @@ local wave_watch={stale_limit=2}
 
 local STALE,STALE_LIMIT,LULL_TICKS=wave_steps.stale_ticks,wave_watch.stale_limit,wave_steps.lull_ticks
 local MERGE_NEAR=wave_meeting.merge_near
+local WALLS=breach.walls
 -- Repair abort (5.2.14): a focused turret's health has not fallen over
 -- 300 ticks of attack, a lull not counted.
 local REPAIR_TICKS=300
@@ -47,12 +48,6 @@ local REPAIR_TICKS=300
 local SIEGE_TICKS,SIEGE_LOWS,WALL_TICKS=1200,64,300
 -- A walk has brought its wave on when it gained 16 tiles.
 local WALK_GAIN=16
-
--- The engine's state of a valid group: it attacks its target or what
--- distracted it.
-function wave_watch.attacking(group)
-  return group.valid and (group.state==defines.group_state.attacking_target or group.state==defines.group_state.attacking_distraction)
-end
 
 -- The wave is on the last leg to its staging point, and farther from it than waves merge and
 -- than the engine lets a group of its size end its walk.
@@ -146,6 +141,13 @@ function wave_watch.hit(event)
   end
   if wave and wave.siege and event.entity.unit_number then headway(wave.siege,event) end
   if wave and wave.phase=='defending' then wave.defense.struck=event.tick end
+  if wave then
+    -- What a wave does before a wall (wave_dig).
+    local support=wave.support
+    local side=support and event.cause.commandable.parent_group==support.group and support or wave
+    side.struck=event.tick
+    if WALLS[event.entity.type] and side.issued~=defines.command.attack then side.torn=event.tick end
+  end
   local focus=wave and wave.focus
   if focus and focus.id==event.entity.unit_number then
     focus.hit,focus.dealt=event.tick,(focus.dealt or 0)+event.final_damage_amount
@@ -170,7 +172,7 @@ function wave_watch.watch(wave,tick)
     chain.follow(wave_registry.state(),wave,tick)
     followed=1
   end
-  if focus.raze then return followed end
+  if focus.raze or focus.dig then return followed end
   if not focus.hit or tick-focus.hit>LULL_TICKS then focus.health=nil
   elseif not focus.health or e.health<focus.health then
     focus.health,focus.tick,focus.dealt=e.health,tick,0
