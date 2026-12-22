@@ -1,0 +1,70 @@
+-- The live settings of the map, which admins change. What a difficulty does is told from the
+-- rules it plays by (campaign.wave_budget), so the text cannot fall behind them.
+local elements=require('interface.elements')
+local budget=require('campaign.wave_budget')
+local settings_tab={}
+
+local DIFFICULTIES={{value='easy',animal='small'},{value='medium',animal='medium'},{value='hard',animal='big'},
+  {value='nightmare',animal='behemoth'}}
+local EXPLORING={'off','scouts','scouts-and-attacks'}
+local BEHAVIOUR={{setting='fed-dynamic-pauses',field='dynamic_pauses'},{setting='fed-experience',field='experience'},
+  {setting='fed-native-pathing',field='native_pathing'},{setting='fed-native-map-pacing',field='native_map_pacing'}}
+
+local function choice(setting,value) return {fed_setting=setting,fed_value=value} end
+
+function settings_tab.build(content)
+  elements.heading(content,'difficulty_title',{'mod-setting-name.fed-difficulty'})
+  local row=elements.flow(content,'difficulty','horizontal',8)
+  local width=(elements.width-24)/4
+  for _,level in ipairs(DIFFICULTIES) do
+    local column=elements.flow(row,level.value,'vertical',2)
+    column.style.horizontal_align='center'
+    column.style.width=width
+    local button=column.add{type='sprite-button',name='button',sprite='entity/'..level.animal..'-biter',style='button',
+      tags=choice('fed-difficulty',level.value)}
+    button.style.size={width,64}
+    button.style.padding=4
+    column.add{type='label',name='word',caption={'string-mod-setting.fed-difficulty-'..level.value},style='semibold_label'}
+  end
+  local card=elements.card(content,'effect','vertical')
+  elements.text(card,'words','',elements.width-16)
+
+  elements.heading(content,'exploring_title',{'mod-setting-name.fed-exploring'}).style.top_margin=6
+  row=elements.flow(content,'exploring','horizontal',6)
+  for _,value in ipairs(EXPLORING) do
+    local button=row.add{type='button',name=value,caption={'string-mod-setting.fed-exploring-'..value},tags=choice('fed-exploring',value)}
+    button.style.width=(elements.width-12)/3
+    button.style.padding=0
+  end
+
+  elements.heading(content,'behaviour_title',{'fed-panel.behaviour'}).style.top_margin=6
+  local behaviour=elements.flow(content,'behaviour','vertical',6)
+  for _,row_of in ipairs(BEHAVIOUR) do elements.checkbox(behaviour,row_of.setting,{'fed-panel.note-'..row_of.setting}) end
+end
+
+-- One or two sentences on what the rules of the chosen difficulty let the colonies do.
+local function effect(rules)
+  local help=rules.help
+  local nests=not help and {'fed-panel.effect-help-none'} or help.radius>0 and {'fed-panel.effect-help',help.radius,help.units}
+    or {'fed-panel.effect-help-own',help.units}
+  return {'fed-panel.effect',{rules.own_cycle and 'fed-panel.effect-attacks-free' or 'fed-panel.effect-attacks-pollution'},nests,
+    rules.roam and {'fed-panel.effect-roam',math.floor(rules.roam.after/3600)} or {'fed-panel.effect-roam-none'}}
+end
+
+function settings_tab.update(content,view)
+  local options=view.options
+  for _,level in ipairs(DIFFICULTIES) do
+    local button=content.difficulty[level.value].button
+    elements.put(button,'toggled',options.difficulty==level.value)
+    elements.allow(button,view.admin,{'mod-setting-description.fed-difficulty'})
+  end
+  elements.put(content.effect.words,'caption',effect(budget.rules(options)))
+  for _,value in ipairs(EXPLORING) do
+    local button=content.exploring[value]
+    elements.put(button,'toggled',options.exploring==value)
+    elements.allow(button,view.admin,{'mod-setting-description.fed-exploring'})
+  end
+  for _,row in ipairs(BEHAVIOUR) do elements.update_checkbox(content.behaviour,row.setting,options[row.field],view.admin) end
+end
+
+return settings_tab

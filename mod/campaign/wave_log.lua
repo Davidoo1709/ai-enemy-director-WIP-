@@ -15,6 +15,8 @@ local WAVES,TRAILS,CANDIDATES,CORRIDORS,WAY,NAMES,EVENTS=log.waves,log.trails,lo
 -- The route fields a corridor may carry (field.route), copied when they hold a number, a
 -- flag or a place.
 local ROUTE={'cells','expanded','length','straight','entered'}
+-- The events a row keeps as a mark of its own.
+local MARKS={called='called',inside='broke_in'}
 
 local function tile(p)
   if not (p and p.x and p.y) then return end
@@ -65,18 +67,19 @@ local function counted(names)
   return next(result) and result or nil
 end
 
+-- The units of the wave by name, as many names as a row holds, and how many units there are.
 local function units_of(wave)
-  local names={}
+  local names,count={},0
   for _,unit in pairs(wave.members) do
-    if unit.valid then names[unit.name]=(names[unit.name] or 0)+1 end
+    if unit.valid then names[unit.name],count=(names[unit.name] or 0)+1,count+1 end
   end
-  return counted(names)
+  return counted(names),count
 end
 
 local function target_row(target)
   if not target then return end
   local card=target.card
-  return {kind=target.kind,sector=target.sector,goal=tile(target.goal),card_kind=card and card.kind,
+  return {kind=target.kind,sector=target.sector,goal=tile(target.goal),card_kind=card and card.kind,card_name=card and card.name,
     purpose_rank=card and card.purpose_rank,score=tenth(target.score),seen_turrets=target.seen_turrets,
     loss=tenth(target.loss),last=target.last}
 end
@@ -143,7 +146,8 @@ end
 function log.sent(wave,target,candidates,corridors,option,tick)
   if find(wave.id) then return end
   local corridor=option and option.corridor
-  push(ring('fed_wave_log'),{id=wave.id,base=wave.base,tick=tick,slots=wave.slots,units=units_of(wave),
+  local units,animals=units_of(wave)
+  push(ring('fed_wave_log'),{id=wave.id,base=wave.base,tick=tick,slots=wave.slots,animals=animals,units=units,
     target=target_row(target),candidates=candidate_rows(candidates or {},target),corridors=corridor_rows(corridors or {}),
     plan=option and (option.kind or corridor) and plan_row(wave,option) or nil,route=route_row(corridor and corridor.route),
     events=wave.early},WAVES)
@@ -152,8 +156,12 @@ end
 
 -- A turn of the wave's way: what it was and where, with a number the caller wants shown. A
 -- wave that has not been sent has no row yet: it carries its events (wave.early) until then.
+-- That a wave was called to a breach or came inside stays in its row (called, broke_in) when
+-- the event leaves the list; the half that a split wave sent breaks in for the whole wave.
 function log.event(wave,what,at,n,tick)
   local row=find(wave.id)
+  local marked=row or what=='inside' and wave.half_of and find(wave.half_of)
+  if marked and MARKS[what] then marked[MARKS[what]]=true end
   local event={tick=tick,what=what,at=tile(at),n=whole(n)}
   if row then
     row.events=row.events or {}
@@ -224,6 +232,49 @@ function log.trail(op,reason,tick)
   push(ring('fed_trail_log'),{base=op.base,nest=tile(nest),tick=tick,legs=#t.legs,['end']=reason,at=tile(t.legs[#t.legs]),
     steps=sides(probe),seen_out=out_of(probe),weak_points=#(notes.weak_points or {}),line_ends=#(notes.line_ends or {}),
     cards=#(notes.cards or {})},TRAILS)
+end
+
+local function happened(row,what)
+  if row[MARKS[what]] then return true end
+  -- A row of 0.34 and older has only its list of events.
+  for _,event in ipairs(row.events or {}) do
+    if event.what==what then return true end
+  end
+  return false
+end
+
+-- What a wave went for: the breach it was called to, the pollution trail, or a building with
+-- its name. A row of 0.34 and older knows only the building's type.
+local function aim(row)
+  local target=row.target
+  if happened(row,'called') or not target or target.kind=='breach' then return {kind='breach'} end
+  if target.card_kind then return {kind=target.card_kind:find('turret',1,true) and 'turret' or 'building',name=target.card_name} end
+  -- A march without a building ends at the turret it found (wave_trail).
+  return {kind=target.goal and 'turret' or 'trail'}
+end
+
+-- The units of a row of 0.34 and older are counted from its names.
+local function sent_animals(row)
+  if row.animals then return row.animals end
+  local count=0
+  for _,n in pairs(row.units or {}) do count=count+n end
+  return count
+end
+
+local ENDS={destroyed='beaten',done='home'}
+
+-- The newest waves that were sent, at most so many, newest first, for the player to read:
+-- {tick=, animals=, target={kind=, name=}, result=}. A wave that came inside broke in, whatever
+-- became of it. For one without an end, now_of(id) says how it stands, nil when it is gone.
+function log.recent(limit,now_of)
+  local rows,recent=storage.fed_wave_log or {},{}
+  for i=#rows,math.max(1,#rows-limit+1),-1 do
+    local row=rows[i]
+    local result=happened(row,'inside') and 'broke_in' or row.outcome and ENDS[row.outcome.what]
+      or not row.outcome and now_of(row.id) or 'ended'
+    recent[#recent+1]={tick=row.tick,animals=sent_animals(row),target=aim(row),result=result}
+  end
+  return recent
 end
 
 -- The rows for the report: the waves and the trails, oldest first. Reading creates nothing.

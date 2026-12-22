@@ -1,4 +1,8 @@
-data:extend{{type="custom-input",name="fed-expand-target-families",key_sequence="",consuming="none"}}
+data:extend{
+  {type="custom-input",name="fed-expand-target-families",key_sequence="",consuming="none"},
+  -- The mod's symbol in its window and on its toolbar button.
+  {type="sprite",name="fed-symbol",filename="__factorio-enemy-director__/thumbnail.png",size=144,flags={"gui-icon"}}
+}
 
 -- Powered arithmetic combinator with a script-owned output. The native
 -- circuit connectors and electric network handle signal transmission.

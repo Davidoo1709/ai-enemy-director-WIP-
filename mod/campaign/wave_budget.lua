@@ -184,7 +184,7 @@ function director.active_units(state)
   return units
 end
 
-local function recon_parties(state)
+function director.recon_parties(state)
   local parties=0
   for _ in pairs(state.recon_booked) do parties=parties+1 end
   return parties
@@ -554,7 +554,7 @@ function director.offer(state, rules, tick, active_count, alarm, recon_active, r
   elseif state.credits==0 then front_gate="no_credits"
   elseif tick<state.next_wave then front_gate="wave_cooldown"
   elseif defense_only and not logistics then front_gate="recovery_or_grace" end
-  local free_recon=math.max(0,rules.recon_limit-math.max(recon_active or 0,recon_parties(state)))
+  local free_recon=math.max(0,rules.recon_limit-math.max(recon_active or 0,director.recon_parties(state)))
   local reserve=recon_reserve or 0
   local recon_open=free_recon>0 and state.recon_credits>reserve
   local size=ramp(opening_size,rules.recruit_max,state.maturity or 0)
@@ -614,7 +614,7 @@ function director.book_recon(state, id, scouts, offer, escorts)
   escorts=escorts or 0
   if not offer or not offer.recon_open or not id or state.booked[id] or state.recon_booked[id] or type(scouts)~='number'
      or scouts<1 or scouts%1~=0 or type(escorts)~='number' or escorts<0 or escorts%1~=0 then return false end
-  if recon_parties(state)>=offer.recon_limit or scouts>state.recon_credits-offer.recon_reserve
+  if director.recon_parties(state)>=offer.recon_limit or scouts>state.recon_credits-offer.recon_reserve
      or escorts>state.credits then return false end
   state.recon_credits = state.recon_credits - scouts
   state.credits = state.credits - escorts
