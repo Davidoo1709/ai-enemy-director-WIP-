@@ -2,7 +2,7 @@
 
 No. The mod is complete without it: its own rules gather the waves, choose the targets, find the holes and send the scouts. The tab **Model and help** then says **No model connected**, and nothing is missing.
 
-A host program for Windows adds one small model, Liquid d1-2B. It may answer two questions: where a wave strikes, and what a group that defends a nest does. When we last measured it, with 0.30, the model made no difference that stood out from the spread of the runs. It stays in the mod so that it can be tested further.
+A host program for Windows adds one small model, Liquid d1-2B. It may answer two questions: where a wave strikes, and what a group that defends a nest does. When we last measured it, with 0.30, the enemy destroyed as much with it as without it. It stays in the mod so that it can be tested further.
 
 ## What is new in 0.35?
 

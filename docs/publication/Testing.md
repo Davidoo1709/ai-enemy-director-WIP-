@@ -82,7 +82,7 @@ The same wars on Easy, Medium and Hard, on two of the bases. The columns for the
 - **Single wars swing widely.** On the same base one war can end with almost nothing lost and the next with thousands. Only the mean of many wars says something, and 16 are still few.
 - **One version of the game.** The wars of 0.35 ran on Factorio 2.1.28 only. On 2.0.77 we ran the scenes below and measured the cost, but no wars.
 - **One stage at a time.** Each war starts with a finished base and lasts 17 minutes. The test says nothing about games of many hours, Space Age or very large factories.
-- **No model.** The model did not play in these wars. We last compared it with the rules in 0.30, and it made no difference that stood out from chance.
+- **No model.** The model did not play in these wars. We last compared it with the rules in 0.30, and the enemy destroyed as much with it as without it.
 
 ### A recorded war
 
