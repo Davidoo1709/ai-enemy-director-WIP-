@@ -133,12 +133,18 @@ function Get-PackageHash([string] $File) {
     finally { $stream.Dispose(); $sha.Dispose() }
 }
 
-function Test-CurrentHost([string] $Root, [string] $PackageDirectory) {
+# Play starts the active host as it is, unless it is not the one of this package or the player names another backend.
+function Test-CurrentHost([string] $Root, [string] $PackageDirectory, [string] $Backend) {
     $stateFile = Join-Path $Root 'active.json'
     if (-not [IO.File]::Exists($stateFile)) { return $false }
     $state = [IO.File]::ReadAllText($stateFile) | ConvertFrom-Json
     $slot = $state.Current.Directory
     if ($slot -notmatch '^bundles[\\/][a-zA-Z0-9_-][a-zA-Z0-9_.-]*$') { return $false }
+    if ($Backend) {
+        # Without a recorded choice setup chose the backend itself, as auto does.
+        $choice = if ($state.Choice) { $state.Choice } else { 'auto' }
+        if ($Backend -ne $choice -or ($Backend -ne 'auto' -and $Backend -ne $state.Current.Backend)) { return $false }
+    }
     if ($state.RolledBack -is [bool] -and $state.RolledBack) {
         return (Invoke-DirectorSetup @('--check-rollback','--root',$Root))
     }
@@ -353,7 +359,7 @@ try {
     Confirm-GameClosed $mods
     [void]@(Get-SupersededMods $package $mods $manifest.modSha256 $manifest.factorioSeries)
     Confirm-ProjectNotice
-    if ($Action -eq 'Install' -or -not (Test-CurrentHost $installRoot $PSScriptRoot)) {
+    if ($Action -eq 'Install' -or -not (Test-CurrentHost $installRoot $PSScriptRoot $Backend)) {
         Write-Host 'Checking the model host, its model and its runtime.'
         $import = if ($ImportDirectory) { (Resolve-Path -LiteralPath $ImportDirectory).Path }
         Invoke-DirectorSetup @(Get-InstallOptions $installRoot $Backend $InstallCancelEvent $import $Offline)

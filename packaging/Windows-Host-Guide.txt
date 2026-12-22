@@ -107,6 +107,8 @@ changes. To read the text again, open Host-notice.txt or run
   .\Install-and-Play.ps1 -Action Play
       Start the active installation. After restoring a previous package, this
       keeps the restored version active. Start.cmd updates it to this release.
+      With -Backend and another backend than the active one, Play installs that
+      one first.
 
   .\Install-and-Play.ps1 -HostOnly
       Install and start the host. The terminal prints the exact Steam launch

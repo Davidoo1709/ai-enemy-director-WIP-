@@ -159,8 +159,8 @@ def installed(bundle, client, cache, report, download_d1, factorio, other=None, 
         def invoke(*args, kit=files, version=None):
             options = ["-ModVerzeichnis", mods, "-HostVerzeichnis", host, *args]
             if "-OhneSpiel" in args:
-                # The previous release may not know the backend; it picks its own.
-                if backend and kit == files:
+                # The previous release may not know the backend; it picks its own. Play keeps the installed one.
+                if backend and kit == files and "-Aktion" not in args:
                     options.extend(["-Backend", backend])
                 options.extend(["-HostPort", str(port)])
                 series = json.loads(manifest_for(kit).read_bytes())["factorioSeries"]
