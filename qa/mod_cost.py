@@ -125,6 +125,7 @@ def main():
     start = parser.add_mutually_exclusive_group(required=True)
     start.add_argument('--seed', type=int, help='Make the war map of this seed')
     start.add_argument('--save', type=Path, help='A save that the war map has made with the base game alone')
+    parser.add_argument('--base', choices=war_runs.BASES, default=war_runs.LARGE, help='That the save is made of')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--ticks', type=int, default=30000, help='Of each run')
     parser.add_argument('--rounds', type=int, default=4, help='Runs of each arm for the whole update')
@@ -152,18 +153,18 @@ def main():
         package = scratch / args.package.name
         shutil.copyfile(args.package, package)
         start_save = args.output / 'start.zip'
-        shutil.copyfile(args.save or war_runs.start_save(engine, scratch / 'start', series, args.ticks, args.seed), start_save)
+        shutil.copyfile(args.save or war_runs.start_save(engine, scratch / 'start', series, args.ticks, args.seed, base=args.base), start_save)
 
         def prepare(name, package=None, settings=None):
             command, mods, world, server = stage(engine, scratch / name)
-            war_runs.install(mods, series, args.ticks, 1000, package, settings, version)
+            war_runs.install(mods, series, args.ticks, 1000, package, settings, version, base=args.base)
             save = world / 'saves/start.zip'
             shutil.copyfile(start_save, save)
             return command, mods, save, server
 
         base, mod, script = prepare('base'), prepare('mod', package, settings), prepare('script', package, settings)
         result = dict(engine=version, mod_sha256=digest(package), start_world_sha256=war_runs.world_digest(start_save),
-                      ticks=args.ticks, difficulty=args.difficulty)
+                      base=args.base, ticks=args.ticks, difficulty=args.difficulty)
         result['update'] = measure_updates(dict(base=(base[0], base[2]), mod=(mod[0], mod[2])), args.ticks, args.rounds, args.output)
         command, mods, save, server = script
         result['script'] = measure_script(command, mods, save, server, series, args.ticks, args.output / 'script.log')
