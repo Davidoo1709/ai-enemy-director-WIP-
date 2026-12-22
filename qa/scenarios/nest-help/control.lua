@@ -12,6 +12,7 @@ local intelligence=require('field.intelligence')
 local recruitment=require('field.recruitment')
 local adoption=require('campaign.wave_adoption')
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
 
 local O={x=700,y=0}
 local variants={}
@@ -152,7 +153,7 @@ function home.update(q,tick)
     adoption.eligible=function() return true end
     waves.on_gathered{group=group,tick=tick}
     adoption.eligible=eligible
-    q.wave=assert(waves.state().records[group.unique_id],'the product did not adopt the group')
+    q.wave=assert(wave_registry.state().records[group.unique_id],'the product did not adopt the group')
     assert(q.wave.phase=='gathering','a small wave does not wait')
     intelligence.impact(engagements.state(),q.nest,q.lab,tick)
     q.gathers=q.wave.gathers
@@ -160,7 +161,7 @@ function home.update(q,tick)
   if tick==q.start+240 then begin_fight(q,tick) end
   local wave=q.wave
   if not wave then return end
-  assert(wave.group.valid and waves.state().records[wave.id],'the wave is gone: '..wave.phase..' '..serpent.line(storage.fed_waves.released))
+  assert(wave.group.valid and wave_registry.state().records[wave.id],'the wave is gone: '..wave.phase..' '..serpent.line(storage.fed_waves.released))
   if q.car and q.hitter and not q.met then
     q.met=tick-q.first
     assert(wave.phase=='defending' and q.met<=600,'the car was met after '..q.met..' ticks in phase '..wave.phase)
@@ -227,7 +228,7 @@ function shelled.update(q,tick)
     adoption.eligible=function() return true end
     waves.on_gathered{group=group,tick=tick}
     adoption.eligible=eligible
-    q.wave=assert(waves.state().records[group.unique_id],'the product did not adopt the group')
+    q.wave=assert(wave_registry.state().records[group.unique_id],'the product did not adopt the group')
     assert(q.wave.target and q.wave.target.card and q.wave.target.card.id==q.gun.unit_number,'the next wave has another target')
   end
   if not q.hitter then return end

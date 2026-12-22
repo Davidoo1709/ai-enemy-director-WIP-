@@ -318,9 +318,9 @@ print('PASS every nest in the radius and every fight has its turn')
 
 -- The units, the donors and the wave of a call count over all its decisions, for 1,800 ticks.
 do
-  local waves=require('campaign.waves')
-  local defend_home,asked=waves.defend_home,{}
-  waves.defend_home=function(base,around,fight,dead,tick) asked[#asked+1]={base.id,#around,fight.sector,dead,tick} return tick>=810 and {} or nil end
+  local wave_home=require('campaign.wave_home')
+  local defend_home,asked=wave_home.defend_home,{}
+  wave_home.defend_home=function(base,around,fight,dead,tick) asked[#asked+1]={base.id,#around,fight.sector,dead,tick} return tick>=810 and {} or nil end
   local w=scene{{0,1},{20,12},{30,1},{40,20},{50,20}}
   local s=combat.state()
   w.fight(615,735)
@@ -346,7 +346,7 @@ do
   assert(sent_by(5)==6 and funnel('help_calls')==2,'the next call was not answered')
   assert(#asked==3 and asked[1][5]==750 and asked[2][5]==810 and asked[3][5]==2550 and asked[1][1]==1 and asked[1][2]==2
     and asked[1][3]=='nauvis/0,0' and funnel('help_waves')==2,'a call asked for more than one wave, or for none')
-  waves.defend_home=defend_home
+  wave_home.defend_home=defend_home
 
   w=scene({{0,1},{20,3},{25,3},{30,2}},'medium')
   w.fight(615,735)

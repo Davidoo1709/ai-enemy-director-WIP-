@@ -41,6 +41,8 @@ local live={}
 f.placed=function() return live end
 
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
 local decisions=require('campaign.wave_decisions')
 local order=require('campaign.target_order')
 local session=require('inference.map_session')
@@ -154,7 +156,7 @@ end
 -- The operation model is off unless a case asks for it: the target is then
 -- fixed once the wave stands at its staging point.
 local function reset(operation)
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   f.awaited()
   book({},{})
   live,sightings,evolution={},{},0
@@ -379,7 +381,7 @@ do
       arrive(g,300)
       decide(360)
       assert(wave.phase=='holding' and wave.plan=='merge' and wave.merging,gone..': the default is not to wait and merge')
-      if gone=='dissolved' then waves.dissolve(other,'small')
+      if gone=='dissolved' then wave_steps.dissolve(other,'small')
       elseif gone=='apart' then apart(other)
       else other.target,other.staging={kind='sector',card=card(60,0,-200,1),sector=contacts.sector{x=0,y=-200},goal={x=0,y=-200}},{x=0,y=-140} end
       decide(420)
@@ -594,10 +596,10 @@ do
       groups[i].command.destination=list[i].staging
     end
     if reversed then
-      local records=waves.state().records
+      local records=wave_registry.state().records
       local copy={}
       for i=4,1,-1 do copy[list[i].id]=records[list[i].id] end
-      waves.state().records=copy
+      wave_registry.state().records=copy
     end
     for i=1,4 do arrive(groups[i],300+i) end
     local asked={}

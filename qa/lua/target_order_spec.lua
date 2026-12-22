@@ -83,7 +83,7 @@ prototypes.entity['partial-turret']={name='partial-turret',type='electric-turret
 local visible={}
 f.placed=function() return visible end
 
-local waves=require('campaign.waves')
+require('campaign.waves')
 local order=require('campaign.target_order')
 local exposure=require('field.walk_exposure')
 local orders=require('campaign.wave_orders')

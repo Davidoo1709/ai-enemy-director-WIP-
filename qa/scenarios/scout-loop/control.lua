@@ -18,6 +18,7 @@ local bases=optional('field.bases')
 local ordered=optional('field.ordered')
 local work=optional('campaign.work_phases')
 local waves=optional('campaign.waves')
+local wave_registry=optional('campaign.wave_registry')
 local adoption=optional('campaign.wave_adoption')
 local targets=optional('campaign.wave_targets')
 
@@ -209,7 +210,7 @@ local function wave_from(q,name,count,tick)
   adoption.eligible=function() return true end
   waves.on_gathered{group=group,tick=tick}
   adoption.eligible=eligible
-  return assert(waves.state().records[group.unique_id],'the product did not adopt the group')
+  return assert(wave_registry.state().records[group.unique_id],'the product did not adopt the group')
 end
 
 -- The id a trip runs under now. A trip whose group the engine dissolved

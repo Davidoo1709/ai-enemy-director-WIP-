@@ -88,15 +88,17 @@ local function nest(id,x)
 end
 local function wave(id,x)
   local waves=require('campaign.waves')
+  local wave_registry=require('campaign.wave_registry')
+  local wave_steps=require('campaign.wave_steps')
   local g={unique_id=id,valid=true,position={x=x,y=0},surface=surface,force=enemy,state=defines.group_state.moving}
   local u={unit_number=id*10,valid=true,type='unit',name='small-biter',position={x=x,y=0},surface=surface,force=enemy,health=15,
     prototype={speed=0.2,vision_distance=30,attack_parameters={range=1,cooldown=0},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},commandable={parent_group=g}}
   g.members={u}
   g.set_command=function(c) g.command=c end
   g.destroy=function() g.valid,g.command=false,nil end
-  local w=waves.register(g,nil,game.tick)
+  local w=wave_registry.register(g,nil,game.tick)
   w.steps={{type='go_to',destination={x=x-400,y=0},radius=8,distraction='none'}}
-  waves.advance(w,game.tick)
+  wave_steps.advance(w,game.tick)
   return w,g
 end
 
@@ -327,10 +329,11 @@ end
 do
   boot()
   local waves,chain=require('campaign.waves'),require('campaign.wave_chain')
+  local wave_registry=require('campaign.wave_registry')
   local w,g=wave(1,50)
   local _,behind=wave(2,40)
-  waves.state().records[2]=nil
-  waves.state().groups[2]=1
+  wave_registry.state().records[2]=nil
+  wave_registry.state().groups[2]=1
   w.members[20]=true
   w.support={id=2,group=behind,followed=0,failed=1000000,issued=behind.command.type}
   w.focus={id=7,name='gun-turret',position={x=60,y=0},surface=1,tick=0}
@@ -363,7 +366,7 @@ do
   assert(over(480,64)==3,'a marching chain did not follow every 120 ticks')
   -- A focused turret that is gone ends the attack, with no follow step.
   alone.focus.id=8
-  assert(over(15,2)==0 and not waves.state().records[3],'the wave without a turret went on')
+  assert(over(15,2)==0 and not wave_registry.state().records[3],'the wave without a turret went on')
   print('PASS the follow steps of the focus watch are counted with those of phase 3')
 end
 
@@ -430,7 +433,7 @@ local function game_of(before)
     if i<=3 then
       w.phase,w.hold_deadline,w.hold_from='holding',60*i,nil
       w.steps={{type='stop',ticks=600,distraction='none'},{type='go_to',destination={x=-90,y=0},radius=8,distraction='none'}}
-      require('campaign.waves').advance(w,0)
+      require('campaign.wave_steps').advance(w,0)
     else w.phase,w.sent,w.dispatch_slots,g.state='dispatched',true,1,defines.group_state.attacking_target end
     -- The breach does not call this one.
     if i==4 then w.redirected=0 end

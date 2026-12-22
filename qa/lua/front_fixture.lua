@@ -134,11 +134,12 @@ return function()
   -- base. Returns its record.
   function services.sets_out(waves,g,tick)
     game.tick=tick
-    local size=waves.target_slots
-    waves.target_slots=function() return 0 end
+    local budget,wave_registry=require('campaign.wave_budget'),require('campaign.wave_registry')
+    local size=budget.target_slots
+    budget.target_slots=function() return 0 end
     waves.on_gathered{group=g,tick=tick}
-    waves.target_slots=size
-    return waves.state().records[g.unique_id]
+    budget.target_slots=size
+    return wave_registry.state().records[g.unique_id]
   end
   -- From now on another wave counts as on its way to every wave of fewer slots, so that
   -- it holds to its deadline; without slots only a real one does.

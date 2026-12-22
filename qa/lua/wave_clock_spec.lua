@@ -21,6 +21,8 @@ prototypes.mod_data={['fed-roles']={data={units={['small-biter']={role='biter',t
 storage.fed_link.roles.operation='off'
 
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
 local decisions=require('campaign.wave_decisions')
 local orders=require('campaign.wave_orders')
 local bases=require('field.bases')
@@ -45,12 +47,12 @@ local function wave_at(x,units)
     u.commandable,u.ai_settings={},{join_attacks=true}
     g.add_member(u)
   end
-  return waves.register(g,base.id,0)
+  return wave_registry.register(g,base.id,0)
 end
 local function orders_to(wave,x,tick)
   game.tick=tick
   wave.steps,wave.step={walk(x)},1
-  waves.advance(wave,tick)
+  wave_steps.advance(wave,tick)
 end
 -- Polls until the condition holds. The tick of the last poll.
 local function poll(from,to,over)
@@ -118,7 +120,7 @@ local function meeting()
   end
   holds.phase,holds.aim='holding',target
   holds.steps,holds.step={{type='stop',ticks=600,distraction='by_damage'}},1
-  waves.advance(holds,0)
+  wave_steps.advance(holds,0)
   comes.phase,comes.arrival='staging','staging'
   orders_to(comes,295,0)
   return holds,comes

@@ -62,7 +62,7 @@
 --   it gets there before the wave leaves: its units form a group registered as a
 --   wave whose clutch field holds the clutch. It serves a wave adopted in or
 --   after the tick it was bought, not its buyer, nor the half the buyer split
---   off. Without its wave it returns to its nests (waves.lua) and waits on.
+--   off. Without its wave it returns to its nests (wave_meeting.follow) and waits on.
 -- * Mass (ruling WS-1): a clutch never leaves alone. It joins the wave that waits at
 --   its base, also the one that bought it, is called to one on its way, or waits on.
 --   Only an open hole in reach lets it go without a wave, at once and in a pause too:

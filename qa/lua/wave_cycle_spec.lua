@@ -86,6 +86,8 @@ f.map.create_entity=function(q)
 end
 
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
 local cycle=require('campaign.wave_cycle')
 local brood=require('campaign.brood')
 local budget=require('campaign.wave_budget')
@@ -142,7 +144,7 @@ local function musters(g,tick)
   local id=g.unique_id
   game.tick=tick
   waves.on_gathered{group=g,tick=tick}
-  return waves.state().records[id]
+  return wave_registry.state().records[id]
 end
 local function complete(g,tick)
   local before=#g.log
@@ -174,7 +176,7 @@ end
 local function gun(id,x,y) return {id=id,name='gun-turret',type='ammo-turret',position={x=x,y=y},reach=18,seen=0} end
 local function reset(o)
   o=o or {}
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   storage.fed_cycle,storage.fed_brood,storage.fed_assaults=nil,nil,nil
   map_rules.change('fed-difficulty',o.difficulty or 'medium')
   evolution=o.evolution or 0
@@ -204,8 +206,8 @@ end
 local function eggs() return brood.assault_eggs(base.id) end
 local function clutch_waves()
   local list={}
-  for _,id in ipairs(require('field.ordered').keys(waves.state().records)) do
-    local w=waves.state().records[id]
+  for _,id in ipairs(require('field.ordered').keys(wave_registry.state().records)) do
+    local w=wave_registry.state().records[id]
     if w.clutch then list[#list+1]=w end
   end
   return list
@@ -216,7 +218,7 @@ local function row() return storage.fed_cycle.bases[base.id] end
 -- All waves.
 local function units_out()
   local list={}
-  for _,id in ipairs(require('field.ordered').keys(waves.state().records)) do list[#list+1]=waves.state().records[id] end
+  for _,id in ipairs(require('field.ordered').keys(wave_registry.state().records)) do list[#list+1]=wave_registry.state().records[id] end
   return list
 end
 -- A hole in the defence that opened at the tick, which was called out already.
@@ -571,7 +573,7 @@ print('PASS the clutch waits at its nests, joins the next wave, and each dispatc
 -- it waits at its nests and the next wave of its base takes it along: whole, or what is left of it.
 for _,case in ipairs{'whole','thinned'} do
   reset()
-  waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+  wave_steps.dissolve(gathered(vanilla(5,0,5),0),'disabled')
   local ready=hatch()
   local list=hatchlings()
   assert(#list==7)
@@ -593,7 +595,7 @@ for _,case in ipairs{'plain','saved','grace','rest'} do
   reset()
   -- In front of the defence nobody is on its way to wait for.
   f.awaited()
-  waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+  wave_steps.dissolve(gathered(vanilla(5,0,5),0),'disabled')
   local ready=hatch()
   assert(#hatchlings()==7 and brood.status().stock==7)
   local director,paced=storage.fed_director,rules()
@@ -653,7 +655,7 @@ do
   for _,case in ipairs{'unseen','unknown','paused'} do
     reset()
     f.awaited()
-    waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+    wave_steps.dissolve(gathered(vanilla(5,0,5),0),'disabled')
     local ready=hatch()
     base.book.cards=case=='unknown' and {} or {card(60,200,0,ready-60)}
     local director=storage.fed_director
@@ -678,7 +680,7 @@ for _,case in ipairs{{'nightmare',.2,1200},{'nightmare',.7,1200},{'hard',.2,3600
   {'nightmare',0,36000},{'medium',.7,36000},{'easy',.7,36000}} do
   reset{difficulty=case[1],evolution=case[2],credits=200}
   f.awaited()
-  waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+  wave_steps.dissolve(gathered(vanilla(5,0,5),0),'disabled')
   local ready=hatch()
   local goes=ready+60*math.ceil(case[3]/60)
   for tick=ready+60,goes-60,60 do
@@ -697,7 +699,7 @@ print('PASS the difficulty and the evolution set how long a clutch waits for a n
 for _,case in ipairs{'old','lured','unreachable','paused'} do
   reset{difficulty='nightmare',evolution=.5,credits=200}
   f.awaited()
-  waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+  wave_steps.dissolve(gathered(vanilla(5,0,5),0),'disabled')
   local ready=hatch()
   local lured=require('campaign.wave_targets').lured
   local function sees(tick)
@@ -772,7 +774,7 @@ for _,case in ipairs{{'medium',0,12,6,6},{'medium',.2,19,10,10},{'hard',0,16,8,2
   local level,size,least,deposit=case[1],case[3],case[4],case[5]
   local _,remove=another_nest(20,0)
   reset{difficulty=level,evolution=case[2],credits=deposit-1}
-  assert(waves.target_slots(rules(),case[2])==size,level..': the target size '..waves.target_slots(rules(),case[2]))
+  assert(budget.target_slots(rules(),case[2])==size,level..': the target size '..budget.target_slots(rules(),case[2]))
   local wave=gathered(vanilla(5,0,size),0)
   assert(wave.slots==size and row().owed and eggs()==0,level..': a clutch was bought with too little in the bank')
   storage.fed_director.credits=deposit
@@ -804,7 +806,7 @@ do
   for i=1,11 do undo[i]=select(2,another_nest(2*i,20)) end
   for _,now in ipairs{.1,.3,.5,.7,.9,1} do
     reset{difficulty='nightmare',evolution=now}
-    local target=waves.target_slots(rules(),now)
+    local target=budget.target_slots(rules(),now)
     storage.fed_cycle={bases={[base.id]={own=true,owed={from=base.anchor,last=0,tick=0}}},bought=0,alone=0,ended={},outcomes={}}
     -- The bank grows by a credit a minute until the base buys, from one for each slot.
     local tick,slots=0,0
@@ -815,7 +817,7 @@ do
       minute(tick)
     end
     for _,job in pairs(storage.fed_brood.assault_jobs) do
-      for _,name in ipairs(job.units) do slots=slots+waves.slots_of(name) end
+      for _,name in ipairs(job.units) do slots=slots+wave_registry.slots_of(name) end
     end
     assert(slots>=.85*target and slots<=target,'at evolution '..now..' the clutch has '..slots..' of '..target..' slots')
   end
@@ -883,7 +885,7 @@ do
     end
     local blow=storage.fed_director.blow
     fronts(3)
-    waves.dissolve_all('disabled')
+    wave_steps.dissolve_all('disabled')
     for i=#undo,1,-1 do
       bases.remove(s,undo[i])
       s.nests[i+1],s.index[undo[i]]=nil,nil
@@ -997,7 +999,7 @@ for _,level in ipairs{'nightmare','hard','medium'} do
     reset{difficulty=level,evolution=.2,credits=100,cards=case=='none' and {} or nil}
     local book,sector=base.book,contacts.sector({x=200,y=0})
     if case=='unreachable' then book.unreachable={[sector]={seen=0}} end
-    waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+    wave_steps.dissolve(gathered(vanilla(5,0,5),0),'disabled')
     for tick=60,600,60 do minute(tick) end
     if level=='medium' then assert(eggs()>0,case..': a base of Medium buys nothing')
     else
@@ -1012,7 +1014,7 @@ end
 -- A base that loses its target leaves the line for the bank.
 do
   reset{difficulty='hard',evolution=.2,credits=0}
-  waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+  wave_steps.dissolve(gathered(vanilla(5,0,5),0),'disabled')
   minute(60)
   assert(row().waits,'a base without credits does not wait for the bank')
   base.book.cards={}
@@ -1047,7 +1049,7 @@ do
       if tick>6000 and not first and rows[aimed.id].clutch then
         first=tick
         for _,job in pairs(storage.fed_brood.assault_jobs) do
-          for _,name in ipairs(job.assault==aimed.id and job.units or {}) do size=size+waves.slots_of(name) end
+          for _,name in ipairs(job.assault==aimed.id and job.units or {}) do size=size+wave_registry.slots_of(name) end
         end
       end
     end
@@ -1055,9 +1057,9 @@ do
     for _,b in ipairs(homes) do
       if b~=aimed and rows[b.id].clutch then reserves=reserves+1 end
     end
-    waves.dissolve_all('disabled')
+    wave_steps.dissolve_all('disabled')
     for i=#undo,1,-1 do undo[i]() end
-    return first,reserves,size/waves.target_slots(rules(),now)
+    return first,reserves,size/budget.target_slots(rules(),now)
   end
   for _,case in ipairs{{'medium',7,.3},{'medium',7,.6},{'medium',7,1},{'easy',8,.3}} do
     local first,reserves,part=crowd(table.unpack(case))
@@ -1135,8 +1137,8 @@ do
     minute(game.tick+60)
     assert(units_out()[1].sent and not row().owed and eggs()==0,case..': a wave on its way ordered a clutch')
     -- A native group starts the first cycle as of old and takes the cycle from the base.
-    waves.dissolve(units_out()[1],'disabled')
-    waves.dissolve(gathered(vanilla(5,0,5),game.tick+60),'disabled')
+    wave_steps.dissolve(units_out()[1],'disabled')
+    wave_steps.dissolve(gathered(vanilla(5,0,5),game.tick+60),'disabled')
     assert(not row().own and not row().closed and (row().clutch or row().owed),case..': a native group starts no cycle')
     explore('scouts-and-attacks')
   end
@@ -1153,7 +1155,7 @@ do
   assert(lone and not lone.sent and row().own,'no lone wave on its way to its staging point')
   explore('scouts')
   minute(game.tick+60)
-  waves.dissolve(lone,'dead')
+  wave_steps.dissolve(lone,'dead')
   assert(row().closed and not row().owed,'a cycle that has ended owes a clutch')
   explore('scouts-and-attacks')
   -- A native wave takes over the cycle that a base began itself.
@@ -1218,7 +1220,7 @@ print('PASS a lone clutch does not set out for a place without a staging point a
 -- with the composition it was chosen for, and its base buys the next one.
 for _,case in ipairs{'waits','hatches','pause','far','old','rebuilt'} do
   reset()
-  waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+  wave_steps.dissolve(gathered(vanilla(5,0,5),0),'disabled')
   local tick=hatch(case=='hatches')
   hole(case=='far' and 150 or 100,tick-(case=='old' and 3600 or 0))
   if case=='rebuilt' then
@@ -1334,13 +1336,13 @@ for _,case in ipairs{'leaves','arrives late','moves','turns','another','gone'} d
     base.book.deaths[contacts.sector({x=200,y=0})]={count=20,tick=0,by_type={}}
     local other=gathered(g,tick+10)
     assert(other.staging.y<0 and other.slots==2,'the second wave stages at the same point')
-    waves.dissolve(wave,'disabled')
+    wave_steps.dissolve(wave,'disabled')
     clutch.restaged=1
     minute(tick+60)
     assert(clutch.phase=='staging' and clutch.staging.y==other.staging.y and clutch.target.card.id==67 and not clutch.restaged,
       'the clutch was not called to the other wave')
   else
-    if case=='gone' then waves.dissolve(wave,'disabled')
+    if case=='gone' then wave_steps.dissolve(wave,'disabled')
     else
       wave.hold_from,wave.hold_deadline=tick+60-3600,tick+60
       if case=='leaves' then minute(tick+60) else
@@ -1380,7 +1382,7 @@ for _,case in ipairs{'turned, clutch first','turned, wave first','another'} do
     if case=='another' then arrive(clutch.group,tick+10) end
     base.book.cards={card(61,200,-5)}
     if case=='another' then
-      waves.dissolve(wave,'disabled')
+      wave_steps.dissolve(wave,'disabled')
       wave=gathered(vanilla(5,0,size),tick+20)
     else
       wave.hold_deadline=tick
@@ -1406,9 +1408,9 @@ print('PASS a clutch and a wave that stand side by side merge whatever their sec
 -- which forms the group of a living one anew: it goes on.
 for _,case in ipairs{'died','taken apart'} do
   reset()
-  waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+  wave_steps.dissolve(gathered(vanilla(5,0,5),0),'disabled')
   local clutch,wave=called()
-  waves.dissolve(wave,'disabled')
+  wave_steps.dissolve(wave,'disabled')
   local tick,clutch_slots=game.tick,clutch.slots
   if case=='died' then
     for _,u in ipairs{table.unpack(clutch.group.members)} do
@@ -1436,7 +1438,7 @@ for _,case in ipairs{'fails','stale'} do
   gathered(vanilla(5,0,5),0)
   local clutch,wave=called()
   local record,ready,tick=clutch.clutch,clutch.clutch.ready,game.tick
-  if case=='stale' then waves.release(clutch,'stale') else
+  if case=='stale' then wave_steps.release(clutch,'stale') else
     while clutch.phase=='staging' do
       tick=tick+60
       if clutch.waiting then complete(clutch.group,tick) else
@@ -1446,7 +1448,7 @@ for _,case in ipairs{'fails','stale'} do
     end
   end
   assert(clutch.phase=='home' and cycle.called(base.id)==clutch,case..': the clutch does not return to its nests')
-  waves.dissolve(wave,'disabled')
+  wave_steps.dissolve(wave,'disabled')
   while clutch.phase=='home' do arrive(clutch.group,game.tick+100) end
   assert(row().clutch==record and not waves.status().cycle.outcomes.done,case..': the clutch does not wait again')
   assert(not base.book.unreachable,case..': a clutch that could not get to its wave put the sector of that out of reach')
@@ -1462,13 +1464,13 @@ for _,case in ipairs{'fails','stale','switched off'} do
   gathered(vanilla(5,0,5),0)
   local clutch,wave=called()
   local record,cg,tick=clutch.clutch,clutch.group,game.tick
-  local unreachable=waves.state().released.home_unreachable or 0
-  waves.dissolve(wave,'disabled')
+  local unreachable=wave_registry.state().released.home_unreachable or 0
+  wave_steps.dissolve(wave,'disabled')
   minute(tick+60)
   assert(clutch.phase=='home')
   move(cg,{x=100,y=0})
   if case=='switched off' then
-    waves.dissolve_all('disabled')
+    wave_steps.dissolve_all('disabled')
     assert(not row().clutch and waves.status().cycle.outcomes.dissolved==3,'a switched-off map kept a called clutch')
   else
     if case=='stale' then
@@ -1485,12 +1487,12 @@ for _,case in ipairs{'fails','stale','switched off'} do
     end
     assert(not cg.valid and row().clutch==record and not waves.status().cycle.outcomes.done and waves.status().cycle.outcomes.dissolved==1,
       case..': the clutch that could not get home is none any more')
-    assert(waves.state().released.home_unreachable==unreachable+1,case)
+    assert(wave_registry.state().released.home_unreachable==unreachable+1,case)
     tick=60*math.ceil(game.tick/60)
     minute(tick)
     local early=gathered(vanilla(5,0,3),tick+10)
     assert(early.slots==3,case..': a wave took a clutch that is on its way')
-    waves.dissolve(early,'disabled')
+    wave_steps.dissolve(early,'disabled')
     for _,u in ipairs(hatchlings()) do
       local c=u.commandable.command
       assert(c.type==defines.command.go_to_location,case..': a unit of the clutch does not walk home')
@@ -2022,8 +2024,8 @@ for _,dies in ipairs{true,false} do
       storage.fed_director.credits,base.book.cards[1].seen=180,tick
       minute(tick)
       if tick%12000==0 then musters(vanilla(5,0,3),tick) end
-      for _,id in ipairs(require('field.ordered').keys(waves.state().records)) do
-        local w=waves.state().records[id]
+      for _,id in ipairs(require('field.ordered').keys(wave_registry.state().records)) do
+        local w=wave_registry.state().records[id]
         local g=w.group
         if w.sent and not went[id] then
           went[id]=true
@@ -2069,12 +2071,12 @@ for _,case in ipairs{'sent','killed at its nest','killed on its way','killed on 
     minute(tick)
     if tick%12000==0 then musters(vanilla(5,0,3),tick) end
     if case=='killed at its nest' and not over and row().clutch and row().clutch.ready
-        and not next(waves.state().records) then
+        and not next(wave_registry.state().records) then
       kill(hatchlings(),tick)
       over=true
     end
-    for _,id in ipairs(require('field.ordered').keys(waves.state().records)) do
-      local w=waves.state().records[id]
+    for _,id in ipairs(require('field.ordered').keys(wave_registry.state().records)) do
+      local w=wave_registry.state().records[id]
       local g=w.group
       local carries=w.mix_front~=nil or w.slots>5
       if w.sent and carries and not sent[id] then
@@ -2087,11 +2089,11 @@ for _,case in ipairs{'sent','killed at its nest','killed on its way','killed on 
             kill(g.members,tick)
             g.members,over={},true
           elseif case=='switched off' then
-            waves.dissolve_all('disabled')
+            wave_steps.dissolve_all('disabled')
             over=true
           elseif case=='killed on its way home' and w.phase=='home' then
             local units=g.members
-            waves.dissolve(w,'home_unreachable')
+            wave_steps.dissolve(w,'home_unreachable')
             kill(units,tick)
             over=true
           else
@@ -2129,36 +2131,36 @@ do
   -- Ten hatch in one hold window.
   assert(eggs()==10 and chosen==2,'the order of a dead clutch was not bought: '..eggs())
   -- The last unsent wave goes down while that clutch hatches.
-  waves.dissolve(first,'small')
+  wave_steps.dissolve(first,'small')
   assert(row().clutch and not row().owed,'a base that has a clutch owes another')
   reset()
-  waves.dissolve(gathered(vanilla(5,0,5),0),'disabled')
+  wave_steps.dissolve(gathered(vanilla(5,0,5),0),'disabled')
   local taker=gathered(vanilla(5,0,2),hatch()+10)
-  waves.release(taker,'stale')
+  wave_steps.release(taker,'stale')
   storage.fed_director.credits=0
   while taker.phase=='home' do arrive(taker.group,game.tick+100) end
   owed=row().owed
   assert(taker.phase=='done' and owed.last==9 and owed.tick==game.tick and not owed.buyer,'a clutch back home left no order')
   -- Another one that ends meanwhile changes nothing.
   gathered(vanilla(5,0,3),game.tick+10)
-  for _,w in pairs(waves.state().records) do waves.dissolve(w,'small') end
+  for _,w in pairs(wave_registry.state().records) do wave_steps.dissolve(w,'small') end
   assert(row().owed==owed,'an owed order was replaced by a lost wave')
   reset()
   local wave=gathered(vanilla(5,0,5),0)
   row().clutch=nil
   s.bases[base.id]=nil
-  waves.dissolve(wave,'small')
+  wave_steps.dissolve(wave,'small')
   s.bases[base.id]=base
   assert(not row().owed)
   wave=gathered(vanilla(5,0,5),10)
   storage.fed_director=nil
-  waves.dissolve(wave,'small')
+  wave_steps.dissolve(wave,'small')
   assert(not row().owed,'a map without a bank owes a clutch')
   -- A wave that was sent ordered its clutch then.
   reset()
   wave=gathered(vanilla(5,0,5),0)
   row().clutch,wave.sent=nil,true
-  waves.dissolve(wave,'small')
+  wave_steps.dissolve(wave,'small')
   assert(not row().owed,'a wave that was sent left an order')
 end
 print('PASS a clutch that ends before it was sent leaves an order owed')
@@ -2232,7 +2234,7 @@ print('PASS an order is owed while the clutch is called')
 do
   reset()
   local a=gathered(vanilla(5,0,5),0)
-  waves.dissolve(a,'disabled')
+  wave_steps.dissolve(a,'disabled')
   base.book.cards,base.book.defenses={},{}
   local due=storage.fed_brood.assault_jobs[home.unit_number].due
   for tick=60,due+60,60 do minute(tick) end
@@ -2471,7 +2473,7 @@ do
   local wall=f.entity('wall','stone-wall',150,0,f.player)
   assert(cycle.strikes(bought,wall) and not cycle.strikes(buyer,wall),'the clutch strikes not, or its buyer does')
   arrive(clutch.group,game.tick+60)
-  assert(waves.state().records[b.id] and clutch.phase=='merged','the wave did not take the clutch in')
+  assert(wave_registry.state().records[b.id] and clutch.phase=='merged','the wave did not take the clutch in')
   assert(b.hold_from==b.adopted and b.slots==18,'the larger wave took the deadline of the small clutch')
   assert(cycle.strikes(bought,wall) and not cycle.strikes(native,wall),'a hit counts by the wave and not by the unit')
 end
@@ -2485,8 +2487,8 @@ do
   local w=gathered(wg,0)
   arrive(wg,100)
   local half
-  for _,id in ipairs(require('field.ordered').keys(waves.state().records)) do
-    local other=waves.state().records[id]
+  for _,id in ipairs(require('field.ordered').keys(wave_registry.state().records)) do
+    local other=wave_registry.state().records[id]
     if other~=w and not other.clutch then half=other end
   end
   assert(w.phase=='dispatched' and half and half.adopted==100,'the wave did not split in its dispatch')
@@ -2515,7 +2517,7 @@ do
   arrive(clutch.group,game.tick+60)
   minute(3600)
   assert(a.phase=='dispatched')
-  waves.dissolve(clutch,'disabled')
+  wave_steps.dissolve(clutch,'disabled')
   local counts=require('field.funnel').status()
   assert(counts.waves_adopted==2 and counts.waves_dispatched==1 and counts.waves_merged==1 and counts.waves_released==1
     and counts.clutches_bought==2 and counts.clutch_waves==1,
@@ -2630,16 +2632,16 @@ do
   u.valid=false
   waves.entity_died{entity=u,damage_type={name='bullet'},tick=10}
   waves.poll(15,{})
-  assert(not waves.state().records[wave.id] and waves.status().cycle.outcomes.destroyed==1,'a destroyed wave was not reported')
+  assert(not wave_registry.state().records[wave.id] and waves.status().cycle.outcomes.destroyed==1,'a destroyed wave was not reported')
   -- A released wave walks home and is back.
   local rg=vanilla(5,0,6)
   local reg=gathered(rg,100)
   arrive(rg,200)
   minute(3720)
   assert(reg.phase=='dispatched')
-  waves.release(reg,'stale')
+  wave_steps.release(reg,'stale')
   local tick=3900
-  while waves.state().records[reg.id] do
+  while wave_registry.state().records[reg.id] do
     tick=tick+100
     arrive(rg,tick)
   end
@@ -2678,7 +2680,7 @@ do
   end
   waves.poll(due+120,{})
   local e=evidence(front,due+120)
-  assert(not waves.state().records[cw.id] and e.samples==1 and e.failures.flood==1,'the destroyed wave recorded no failure')
+  assert(not wave_registry.state().records[cw.id] and e.samples==1 and e.failures.flood==1,'the destroyed wave recorded no failure')
   assert(evidence(other,due+120).samples==0,'the trial went to the wave\'s later target')
   cycle.on_outcome(s,cw,'destroyed',due+130)
   assert(evidence(front,due+130).samples==1,'a wave recorded its trial twice')
@@ -2787,7 +2789,7 @@ for _,case in ipairs{'minute','completion','joined','hard','nightmare'} do
   local most=case=='nightmare' and 7200 or 10800
   if case=='joined' then
     local other=vanilla(5,0,4)
-    assert(musters(other,5000) and not waves.state().records[wave.id],'the smaller wave did not join the larger one')
+    assert(musters(other,5000) and not wave_registry.state().records[wave.id],'the smaller wave did not join the larger one')
     g,wave=other,units_out()[1]
     assert(wave.gathers==100 and wave.slots==6 and #units_out()==1,'the wait began anew')
   end
@@ -2936,7 +2938,7 @@ do
     'two bases wait together')
   minute(60)
   assert(there.slots==3 and wave.slots==3)
-  waves.dissolve(there,'disabled')
+  wave_steps.dissolve(there,'disabled')
   remove()
   fresh()
   waits()
@@ -3088,9 +3090,9 @@ do
   assert(update()=='1 2 5 6','a base in the line is passed over')
   assert(update()=='3 4 5 6','the turns stop')
   rows[3].wave=90
-  waves.state().records[90]={clutch={}}
+  wave_registry.state().records[90]={clutch={}}
   for _=1,3 do assert(not (' '..update()..' '):find(' 3 '),'a base looks for a clutch while its own is called') end
-  waves.state().records[90]=nil
+  wave_registry.state().records[90]=nil
   bases.get,bases.members,brood.places=get,members,places
 end
 print('PASS bases that owe a clutch take turns')

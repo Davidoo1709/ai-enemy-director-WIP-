@@ -1,6 +1,7 @@
 local adoption = require("campaign.wave_adoption")
 local bases = require("field.bases")
 local waves = require("campaign.waves")
+local wave_registry = require("campaign.wave_registry")
 
 -- Two bases far apart, each with a nest and three radars it knows, so that a
 -- wave of each has somewhere to go and the two do not merge.
@@ -44,7 +45,7 @@ local function gather(x, tick)
   adoption.eligible = function() return true end
   waves.on_gathered{group=group,tick=tick}
   adoption.eligible = eligible
-  assert(waves.state().records[group.unique_id], "the product did not adopt the group")
+  assert(wave_registry.state().records[group.unique_id], "the product did not adopt the group")
 end
 
 local native_tick = script.get_event_handler(defines.events.on_tick)

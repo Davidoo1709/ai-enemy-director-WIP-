@@ -51,6 +51,9 @@ local live={}
 f.placed=function() return live end
 
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
+local wave_watch=require('campaign.wave_watch')
 -- The first event of the kind in the wave's row of the support report's log.
 local function happened(wave,what)
   for _,row in ipairs(require('campaign.wave_log').rows().waves) do
@@ -130,7 +133,7 @@ local function complete(g,tick,result,homeless)
 end
 -- A member's hit on the turret, which loses no health to it here.
 local function bite(g,id,amount,tick)
-  waves.hit{cause=g.members[1],entity=live[id],final_damage_amount=amount,final_health=live[id].health,tick=tick}
+  wave_watch.hit{cause=g.members[1],entity=live[id],final_damage_amount=amount,final_health=live[id].health,tick=tick}
 end
 local function arrive(g,tick)
   local c=g.command
@@ -152,7 +155,7 @@ local function book(cards,defenses)
   base.book.repair,base.book.fire=nil,nil
 end
 local function reset()
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   f.awaited(12)
   live={}
 end
@@ -301,7 +304,7 @@ do
   g.state=defines.group_state.attacking_target
   -- A wall stands before the turret: what the members hit is another entity.
   for tick=3715,4075,30 do
-    waves.hit{cause=g.members[1],entity={unit_number=999},final_damage_amount=9,final_health=1,tick=tick}
+    wave_watch.hit{cause=g.members[1],entity={unit_number=999},final_damage_amount=9,final_health=1,tick=tick}
     waves.poll(tick,{})
   end
   assert(wave.phase=='dispatched' and wave.focus,'the wave gave up on a turret it had not hit')
@@ -554,8 +557,8 @@ print('PASS the first wave at an unscouted outpost kills the turrets it meets on
 do
   local _,wave=open_outpost(160)
   local second
-  for _,id in ipairs(require('field.ordered').keys(waves.state().records)) do
-    if id~=wave.id then second=waves.state().records[id] end
+  for _,id in ipairs(require('field.ordered').keys(wave_registry.state().records)) do
+    if id~=wave.id then second=wave_registry.state().records[id] end
   end
   local shared=wave.corridor
   assert(second and second.corridor==shared,'the halves do not start from one corridor')
@@ -893,10 +896,10 @@ do
     arrive(g,3700)
     assert(wave.plan=='suppress' and wave.focus and wave.focus.id==30,'the wave is not in focus fire')
     local hg=vanilla(150,40,4)
-    local helper=waves.register(hg,base.id,3700)
+    local helper=wave_registry.register(hg,base.id,3700)
     helper.phase,helper.sent,helper.dispatch_slots='dispatched',true,4
     helper.steps,helper.step={{type='attack_area',destination={x=150,y=40},radius=16,distraction='by_enemy'}},1
-    waves.advance(helper,3700)
+    wave_steps.advance(helper,3700)
     return g,wave,helper
   end
   -- The entity still stands while its death is reported, as in the engine.
@@ -936,7 +939,7 @@ do
   -- So is one that gave up on a turret and went on to its objective.
   g,wave,helper=suppressing()
   while wave.steps[wave.step].type~='attack_area' do wave.step=wave.step+1 end
-  waves.advance(wave,3790)
+  wave_steps.advance(wave,3790)
   breach.state().queue[1]={id=3,position={x=170,y=20},tick=3790,type='wall',wave=helper.id,base=base.id,turrets={},near={},
     waves=0,assigned={}}
   waves.field(3800,rules)
@@ -1176,7 +1179,7 @@ do
   -- It counts as no turret: repair or a standstill does not abort it, and its wave is
   -- open to the call of a breach.
   for tick=915,1515,30 do
-    waves.hit{cause=g.members[1],entity=assembler,final_damage_amount=5,final_health=assembler.health,tick=tick}
+    wave_watch.hit{cause=g.members[1],entity=assembler,final_damage_amount=5,final_health=assembler.health,tick=tick}
     waves.poll(tick,{})
   end
   razes(g,wave,assembler,'the repaired objective')
@@ -1236,7 +1239,7 @@ do
   razes(g,wave,near,'the next target after one out of reach')
   g.state=defines.group_state.attacking_target
   for passed=0,17940,60 do
-    waves.hit{cause=g.members[1],entity=near,final_damage_amount=1,final_health=20000-passed,tick=wave.completed+passed}
+    wave_watch.hit{cause=g.members[1],entity=near,final_damage_amount=1,final_health=20000-passed,tick=wave.completed+passed}
     waves.poll(wave.completed+passed,{})
   end
   razes(g,wave,near,'a target in a long fight')
@@ -1302,7 +1305,7 @@ do
   reset()
   book({},{})
   g=vanilla(5,0,8)
-  wave=waves.register(g,nil,0)
+  wave=wave_registry.register(g,nil,0)
   local gun=turret(45,'gun-turret',100,0)
   notes.of(wave).defenses={gun}
   local gun_entity=place('ammo-turret','gun-turret',100,0,f.player)
@@ -1330,7 +1333,7 @@ local function sent(cards,defenses,count)
   local turrets=live
   reset()
   live=turrets
-  storage.fed_breaches,waves.state().looked=nil,nil
+  storage.fed_breaches,wave_registry.state().looked=nil,nil
   sights={}
   book(cards,defenses)
   local g=vanilla(5,0,count or 12)
@@ -1510,10 +1513,10 @@ do
   local seen_now=built(100,0,1)
   sights={second}
   g=vanilla(80,0,8)
-  wave=waves.register(g,nil,0)
+  wave=wave_registry.register(g,nil,0)
   wave.phase,wave.sent,wave.target='dispatched',true,{kind='trail',card=seen_now,sector='s',goal={x=100,y=0}}
   wave.steps,wave.step={orders.strike_at(wave,wave.target.goal)},1
-  waves.advance(wave,0)
+  wave_steps.advance(wave,0)
   given=play(g,wave,60)
   assert(given=='strike 100,0; kill 100,0; strike 130,0; kill 130,0','a wave without a base goes on with '..given)
   -- A group that lost its last member in this tick looks for nothing.
@@ -1532,7 +1535,7 @@ do
   pairs_of[1]={g=g,wave=wave}
   for i=2,4 do
     local other=vanilla(5,0,12)
-    pairs_of[i]={g=other,wave=waves.register(other,base.id,0)}
+    pairs_of[i]={g=other,wave=wave_registry.register(other,base.id,0)}
   end
   for i,row in ipairs(pairs_of) do
     move(row.g,{x=200,y=40*i})
@@ -1577,8 +1580,8 @@ do
     g,wave=sent{first,near}
     move(g,{x=200,y=0})
     wave.stale,wave.steps,wave.step=1,{},1
-    waves.state().looked=1500
-    waves.advance(wave,1500)
+    wave_registry.state().looked=1500
+    wave_steps.advance(wave,1500)
     assert(wave.turn==1501 and wave.stale==1)
     complete(g,1501)
     assert(wave.target.card and not wave.turn and wave.stale==1,'the stop of a turn ended the count of '..wave.stale)
@@ -1600,7 +1603,7 @@ do
       wave.steps,wave.step={},1
       local n,refresh=0,order.refresh
       order.refresh=function(...) n=n+1 return refresh(...) end
-      waves.advance(wave,900+count)
+      wave_steps.advance(wave,900+count)
       order.refresh=refresh
       assert(wave.target.card==near and (n>0)==(count==48) and (#wave.corridor.set>0)==(count==48),count..' turrets: '..ahead(wave))
       if count==49 then assert(ahead(wave)=='attack_area 230,0' and wave.corridor.estimate.band=='low') end
@@ -1777,7 +1780,7 @@ do
     local all={}
     for i=1,6 do
       local h=vanilla(100,10*i,2)
-      all[i]=waves.register(h,base.id,2000)
+      all[i]=wave_registry.register(h,base.id,2000)
       all[i].phase,all[i].steps='dispatched',{{type='stop',ticks=600,distraction='none'}}
     end
     waves.poll(2010,{})
@@ -1880,7 +1883,7 @@ do
     wave.corridor={kind='weak',staging={x=100,y=0},weak_point={position={x=170,y=0},radius=8},set={{id=97,name='gun-turret',position={x=230,y=8}}},
       estimate={focus={97}},path={{x=0,y=0},{x=100,y=0},{x=170,y=0},{x=230,y=0}}}
     wave.steps,wave.step=orders.focus_steps(wave,wave.corridor),1
-    waves.advance(wave,900)
+    wave_steps.advance(wave,900)
     assert(g.command.target==live[97])
     live[97].valid=false
     move(g,{x=x,y=0})
@@ -1893,7 +1896,7 @@ do
   -- and not before it is inside.
   g,wave=behind({goal})
   local function hit(kind,health)
-    waves.hit{cause=g.members[1],entity={valid=true,unit_number=1,type=kind,prototype={is_building=kind~='character'}},
+    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=1,type=kind,prototype={is_building=kind~='character'}},
       final_damage_amount=5,final_health=health,tick=1000}
   end
   move(g,{x=150,y=0})
@@ -1931,7 +1934,7 @@ print('PASS a wave that is inside goes on to the end')
 do
   local D=defines.group_state
   local function hit(g,id,health,tick)
-    waves.hit{cause=g.members[1],entity={valid=true,unit_number=id,type='wall',prototype={}},final_damage_amount=5,final_health=health,tick=tick}
+    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=id,type='wall',prototype={}},final_damage_amount=5,final_health=health,tick=tick}
   end
   -- The wave fights on in every slot from one tick to the other; each(tick) comes first.
   local function fights(g,from,to,each)
@@ -2203,7 +2206,7 @@ do
   local wave,g=on_the_way()
   move(g,{x=230,y=60})
   wave.steps,wave.step=orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}),1
-  waves.advance(wave,2000)
+  wave_steps.advance(wave,2000)
   local before=#g.log
   sightings[wave.id]={turret(7,'gun-turret',100,300)}
   waves.poll(2015,{})
@@ -2218,7 +2221,7 @@ do
   assert(row.cells>row.expanded and row.expanded>0 and row.length>=row.straight and row.entered==0,'the route of the corridor')
   -- A new plan whose first leg leads to the same corner leaves the order as it is.
   wave.steps,wave.step=orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}),1
-  waves.advance(wave,2400)
+  wave_steps.advance(wave,2400)
   before=#g.log
   local replan=orders.replan
   orders.replan=function() return orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}) end
@@ -2234,7 +2237,7 @@ local function under_way()
   local wave,g=on_the_way()
   move(g,{x=230,y=60})
   wave.steps,wave.step=orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}),1
-  waves.advance(wave,2000)
+  wave_steps.advance(wave,2000)
   return wave,g
 end
 local function targets_of(wave)
@@ -2303,7 +2306,7 @@ do
     else
       move(g,{x=262,y=0})
       wave.steps,wave.step=orders.plan_steps(wave,{kind='suppress',corridor=wave.corridor}),1
-      waves.advance(wave,2000)
+      wave_steps.advance(wave,2000)
     end
     assert(wave.phase=='dispatched' and not wave.steps[wave.step].through and wave.corridor.kind==(knows and 'around' or 'direct'),
       'the wave has a corner before it')
@@ -2354,7 +2357,7 @@ do
   assert(wave.corridor.kind=='weak','the gap is no way')
   move(g,{x=240,y=0})
   wave.steps,wave.step=orders.plan_steps(wave,{kind='breach',corridor=wave.corridor}),1
-  waves.advance(wave,2000)
+  wave_steps.advance(wave,2000)
   -- It has not been through the line yet, wherever this spec put it before.
   wave.inside,wave.track=nil,nil
   local post=turret(9,'gun-turret',345,0)
@@ -2403,7 +2406,7 @@ do
   while wave.phase=='staging' do arrive(g,game.tick+100) end
   move(g,{x=300,y=200})
   wave.steps,wave.step=orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}),1
-  waves.advance(wave,5000)
+  wave_steps.advance(wave,5000)
   wave.completed=5000
   assert(wave.corridor.kind=='around' and not wave.steps[1].to,'the first leg leads to a corner itself')
   sightings[wave.id]=new
@@ -2579,18 +2582,18 @@ do
     local wave=gathered(g,0)
     wave.phase,wave.sent,wave.arrival='dispatched',true,nil
     wave.steps,wave.step={orders.strike_at(wave,{x=200,y=0}),orders.strike_at(wave,{x=240,y=0})},1
-    waves.advance(wave,900)
+    wave_steps.advance(wave,900)
     wave.completed=900
     local health,id,fell,first=350,7000,0
     for tick=915,18000,15 do
       -- A fight that is called off goes on in a new group.
       wave.group.state=D.attacking_target
       health=health-by
-      waves.hit{cause=wave.group.members[1],entity={valid=true,unit_number=id,type=id%2==0 and 'wall' or 'gate',prototype={}},
+      wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=id,type=id%2==0 and 'wall' or 'gate',prototype={}},
         final_damage_amount=by,final_health=health,tick=tick}
       if health<=0 then health,id,fell=350,id+1,fell+1 end
       if kind and tick==3000 then
-        waves.hit{cause=wave.group.members[1],entity={valid=true,unit_number=6000,type=kind,prototype={}},final_damage_amount=10,final_health=50,tick=tick}
+        wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=6000,type=kind,prototype={}},final_damage_amount=10,final_health=50,tick=tick}
       end
       waves.poll(tick,{})
       if not first and wave.step>1 then first=tick end

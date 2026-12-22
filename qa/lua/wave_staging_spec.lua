@@ -36,6 +36,11 @@ f.map.find_non_colliding_position=function(_,p,radius)
 end
 
 local waves=require('campaign.waves')
+local budget=require('campaign.wave_budget')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
+local wave_dispatch=require('campaign.wave_dispatch')
+local wave_watch=require('campaign.wave_watch')
 local staging=require('campaign.wave_staging')
 local orders=require('campaign.wave_orders')
 local engagements=require('field.engagements')
@@ -122,7 +127,7 @@ local function book(cards,defenses)
 end
 local function difficulty(name) require('campaign.map_rules').change('fed-difficulty',name) end
 local function reset()
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   f.awaited(12)
   water=function() return false end
   difficulty('medium')
@@ -141,13 +146,13 @@ end
 -- engines.
 do
   local medium,nightmare={difficulty='medium'},{difficulty='nightmare'}
-  assert(waves.target_slots(medium,0)==12 and waves.target_slots(medium,1)==48)
+  assert(budget.target_slots(medium,0)==12 and budget.target_slots(medium,1)==48)
   game.map_settings.unit_group.max_unit_group_size=50
-  assert(waves.target_slots(nightmare,1)==50,'the target size ignored max_unit_group_size')
+  assert(budget.target_slots(nightmare,1)==50,'the target size ignored max_unit_group_size')
   game.map_settings.unit_group.max_unit_group_size=200
-  assert(waves.target_slots(nightmare,1)==112)
+  assert(budget.target_slots(nightmare,1)==112)
   for name,ticks in pairs{easy=1800,medium=3600,hard=5400,nightmare=7200} do
-    assert(waves.hold_deadline({difficulty=name},100)==100+ticks,name..' hold deadline')
+    assert(wave_dispatch.hold_deadline({difficulty=name},100)==100+ticks,name..' hold deadline')
   end
 end
 print('PASS target size and hold deadline by difficulty')
@@ -277,7 +282,7 @@ do
   for _,u in ipairs(small.members) do moved_units[#moved_units+1]=u.unit_number end
   local before=destroyed
   arrive(small,1200)
-  assert(not small.valid and destroyed==before+1 and not waves.state().records[donor.id] and donor.phase=='merged',
+  assert(not small.valid and destroyed==before+1 and not wave_registry.state().records[donor.id] and donor.phase=='merged',
     'the donor was not unlinked')
   assert(host.slots==8 and #big.members==8,'the host did not take the donor units')
   for i=1,3 do
@@ -304,8 +309,8 @@ do
   local wave=gathered(g,0)
   arrive(g,100)
   local second
-  for _,id in ipairs(require('field.ordered').keys(waves.state().records)) do
-    local w=waves.state().records[id]
+  for _,id in ipairs(require('field.ordered').keys(wave_registry.state().records)) do
+    local w=wave_registry.state().records[id]
     if w~=wave then second=w end
   end
   assert(wave.phase=='dispatched' and second and second.target==wave.target,'the 160-slot wave did not split')
@@ -331,7 +336,7 @@ do
     local g=vanilla(5,0,count,'fed-swarm-biter-1')
     local wave=gathered(g,0)
     arrive(g,100)
-    assert(wave.phase=='dispatched' and table_size(waves.state().records)==(split and 2 or 1),count..' units of half a slot')
+    assert(wave.phase=='dispatched' and table_size(wave_registry.state().records)==(split and 2 or 1),count..' units of half a slot')
     assert(#g.members==(split and 101 or 200),'the wave leaves with '..#g.members..' of '..count..' units')
   end
 end
@@ -507,14 +512,14 @@ do
   -- From then on it is as any wave: its attack done, or failed for good, it goes
   -- home.
   wave.step=#wave.steps
-  waves.advance(wave,3700)
+  wave_steps.advance(wave,3700)
   complete(g,4000)
   assert(wave.phase=='home','the wave did not go home after its attack: '..wave.phase)
   wave,g=moving()
   lost(g,128,200)
   complete(g,3600)
   wave.step=#wave.steps
-  waves.advance(wave,3700)
+  wave_steps.advance(wave,3700)
   lost(g,200,4000)
   assert(wave.phase=='home','the wave did not go home after its failed attack: '..wave.phase)
   -- A turret that reaches it there: it has no point to move to.
@@ -532,7 +537,7 @@ do
   -- The failed leg is not the last.
   wave,g=moving()
   table.insert(wave.steps,1,{type='go_to',destination={x=140,y=0},radius=8,distraction='none'})
-  waves.advance(wave,170)
+  wave_steps.advance(wave,170)
   lost(g,145,200)
   assert(wave.phase=='staging' and g.command.destination.x==wave.steps[2].destination.x,'the wave gave up on its way')
   -- Sent to the new point on the way; on the way to its own it goes home.
@@ -639,7 +644,7 @@ print('PASS a wave that was sent does not turn back whatever it loses')
 -- point by what the engine leaves out.
 do
   reset()
-  local wave=waves.register(vanilla(800,0,4),base.id,0)
+  local wave=wave_registry.register(vanilla(800,0,4),base.id,0)
   local steps=require('campaign.wave_orders').withdraw(wave,{x=100,y=0})
   assert(#steps==3 and math.abs(steps[3].destination.x-(100-8-1.4*2))<.01,'the last leg stops short of the point')
   for i,step in ipairs(steps) do
@@ -669,8 +674,8 @@ do
     if moves==3 then hg.valid=false end
   end
   arrive(dg,200)
-  assert(moves==3 and #dg.members==4 and donor.slots==4 and waves.state().records[donor.id],'the donor lost its other units')
-  assert(not waves.state().records[host.id],'the invalid host kept its record')
+  assert(moves==3 and #dg.members==4 and donor.slots==4 and wave_registry.state().records[donor.id],'the donor lost its other units')
+  assert(not wave_registry.state().records[host.id],'the invalid host kept its record')
   assert(dg.command.type==defines.command.stop and donor.phase=='holding','the donor got no next step')
   -- The donor turns invalid mid-merge.
   local bg=vanilla(5,0,9)
@@ -683,7 +688,7 @@ do
     if moves==2 then dg.valid=false end
   end
   arrive(bg,300)
-  assert(moves==2 and big.slots==11 and not waves.state().records[donor.id],'the host did not keep what it took')
+  assert(moves==2 and big.slots==11 and not wave_registry.state().records[donor.id],'the host did not keep what it took')
   assert(bg.command.type==defines.command.stop and big.phase=='holding')
   -- A member leaves: the slots are recounted.
   local leaver=table.remove(bg.members)
@@ -728,10 +733,10 @@ do
     assert(wave.phase=='holding' and wave.slots==5 and wave.hold_from==110 and lost.phase~='merged',
       'a wave merged with one whose group is gone')
     waves.decide(lost.hold_deadline,rules())
-    assert(waves.state().records[lost.id]==lost and lost.phase=='holding','the minute sent a wave whose group is gone')
+    assert(wave_registry.state().records[lost.id]==lost and lost.phase=='holding','the minute sent a wave whose group is gone')
     waves.poll(lost.hold_deadline+15,{})
     assert(lost.group~=lg and lost.group.valid and lost.slots==3 and lost.phase=='holding','the check did not form the group anew')
-    assert(lost.group.command.type==defines.command.stop and waves.state().records[wave.id]==wave)
+    assert(lost.group.command.type==defines.command.stop and wave_registry.state().records[wave.id]==wave)
   end
 end
 print('PASS no wave merges with one whose group is gone, and the minute gives that one no order')
@@ -745,7 +750,7 @@ do
   water=function(p) return p.x>40 end
   local g=vanilla(5,0,3)
   local wave=gathered(g,0)
-  assert(wave.phase=='home' and waves.state().released.no_staging==1,'the island goal was not released')
+  assert(wave.phase=='home' and wave_registry.state().released.no_staging==1,'the island goal was not released')
   never_on_water(g)
   water=function() return false end
 end
@@ -756,7 +761,7 @@ print('PASS an island goal releases the wave, never onto water')
 -- march, and at its deadline when its plan waits to merge.
 for _,case in ipairs{'staging','march','merging'} do
   reset()
-  waves.state().looked=nil
+  wave_registry.state().looked=nil
   book(case=='march' and {} or {card(37,200,0)})
   local trail=require('campaign.wave_trail')
   local begin,step=trail.begin,trail.step
@@ -782,7 +787,7 @@ for _,case in ipairs{'staging','march','merging'} do
   trail.begin,trail.step=begin,step
   -- Razed, it has no home to walk to.
   arrive(g,5000)
-  assert(not g.valid and waves.state().released.home_unreachable,case)
+  assert(not g.valid and wave_registry.state().released.home_unreachable,case)
   home.valid=true
   bases.migrate(s)
   base=bases.of(s,home)
@@ -792,12 +797,12 @@ do
   reset()
   book({card(37,200,0)})
   local decisions=require('campaign.wave_decisions')
-  local at_staging,released=decisions.at_staging,waves.state().released.no_staging or 0
+  local at_staging,released=decisions.at_staging,wave_registry.state().released.no_staging or 0
   decisions.at_staging=function() return {} end
   local g=vanilla(5,0,30)
   local wave=gathered(g,0)
   arrive(g,900)
-  assert(wave.phase=='home' and waves.state().released.no_staging==released+1,'a wave without a corridor attacks while its base stands')
+  assert(wave.phase=='home' and wave_registry.state().released.no_staging==released+1,'a wave without a corridor attacks while its base stands')
   decisions.at_staging=at_staging
 end
 print('PASS a wave whose base fell attacks its target')
@@ -846,7 +851,7 @@ do
   intel.wave_scan=function(...) scans=scans+1 return scan(...) end
   h.command=nil
   h.state=defines.group_state.finished
-  waves.state().cursor=0
+  wave_registry.state().cursor=0
   waves.poll(15,{})
   intel.wave_scan=scan
   assert(marcher.stale==1 and scans==1,'a stale marching wave scanned '..scans..' times')
@@ -883,9 +888,9 @@ do
   local g=vanilla(5,0,1,'fed-swarm-biter-1')
   local wave=gathered(g,0)
   notes.of(wave).cards={card(40,70,0,5)}
-  waves.state().marked[wave.id]=true
+  wave_registry.state().marked[wave.id]=true
   waves.poll(15,{})
-  assert(not g.valid and waves.state().released.small==1,'the wave under 1 slot did not dissolve')
+  assert(not g.valid and wave_registry.state().released.small==1,'the wave under 1 slot did not dissolve')
   local found=false
   for _,c in ipairs(base.book.cards) do found=found or c.id==40 end
   assert(found,'the dissolving wave did not deliver first')
@@ -916,9 +921,9 @@ do
   local larger=gathered(third,1300)
   larger.mix='nests'
   arrive(third,1400)
-  assert(waves.state().records[larger.id] and not waves.state().records[host.id] and larger.mix=='flood' and larger.mix_front=='front-a',
+  assert(wave_registry.state().records[larger.id] and not wave_registry.state().records[host.id] and larger.mix=='flood' and larger.mix_front=='front-a',
     'a wave that merged as a donor lost the front of its purchase')
-  waves.dead(larger,1500)
+  wave_steps.dead(larger,1500)
   assert(table.concat(trials,' ')=='front-a/flood/failure','the purchase did not record one trial: '..table.concat(trials,' '))
   -- Both carry a front: the host keeps its own, whichever of them is the
   -- clutch, and the donor's purchase ends without a trial.
@@ -933,9 +938,9 @@ do
     a.mix,a.mix_front,b.mix,b.mix_front='flood','front-a','siege','front-b'
     if bought=='host' then a.clutch={bought=0} elseif bought=='donor' then b.clutch={bought=0} end
     arrive(bg,1200)
-    assert(waves.state().records[a.id] and not waves.state().records[b.id] and a.mix=='flood' and a.mix_front=='front-a' and not a.clutch,
+    assert(wave_registry.state().records[a.id] and not wave_registry.state().records[b.id] and a.mix=='flood' and a.mix_front=='front-a' and not a.clutch,
       'the host did not keep its own front; the clutch: '..bought)
-    waves.dead(a,1300)
+    wave_steps.dead(a,1300)
     assert(table.concat(trials,' ')=='front-a/flood/failure','two fronts recorded: '..table.concat(trials,' '))
   end
   composition.record=record
@@ -946,8 +951,8 @@ do
   wave.mix,wave.mix_front='flood','front-b'
   arrive(g,100)
   local second
-  for _,id in ipairs(require('field.ordered').keys(waves.state().records)) do
-    if waves.state().records[id]~=wave then second=waves.state().records[id] end
+  for _,id in ipairs(require('field.ordered').keys(wave_registry.state().records)) do
+    if wave_registry.state().records[id]~=wave then second=wave_registry.state().records[id] end
   end
   assert(second and wave.mix_front=='front-b' and second.mix_front==nil,'a split does not keep the front on the wave alone')
   assert(wave.mix=='flood' and second.mix=='flood','a half of the split lost the mix')
@@ -965,13 +970,13 @@ do
   local before=outcomes()
   local g=vanilla(5,0,1,'fed-swarm-biter-1')
   local wave=gathered(g,0)
-  waves.state().marked[wave.id]=true
+  wave_registry.state().marked[wave.id]=true
   waves.poll(15,{})
   assert((outcomes().destroyed or 0)==(before.destroyed or 0)+1,'a wave dissolved under one slot reported no loss')
   before=outcomes()
   local h=vanilla(5,0,3)
   local lost=gathered(h,0)
-  waves.dissolve(lost,'home_unreachable')
+  wave_steps.dissolve(lost,'home_unreachable')
   assert((outcomes().done or 0)==(before.done or 0)+1,'a wave dissolved short of home reported no end')
   before=outcomes()
   local other=vanilla(5,0,1)
@@ -983,7 +988,7 @@ do
   local gone_wave=gathered(k,0)
   scattered(k)
   waves.poll(30,{})
-  assert(not waves.state().records[gone_wave.id] and (outcomes().done or 0)==(before.done or 0)+1,
+  assert(not wave_registry.state().records[gone_wave.id] and (outcomes().done or 0)==(before.done or 0)+1,
     'a wave whose units went to another group reported no end')
   -- The same when on_object_destroyed comes before a check visits the wave.
   before=outcomes()
@@ -992,11 +997,11 @@ do
   scattered(k)
   waves.on_destroyed{registration_number=gone_wave.registration}
   waves.poll(45,{})
-  assert(not waves.state().records[gone_wave.id] and (outcomes().done or 0)==(before.done or 0)+1,
+  assert(not wave_registry.state().records[gone_wave.id] and (outcomes().done or 0)==(before.done or 0)+1,
     'a wave reported gone before its check reported no end')
   before=outcomes()
   gathered(vanilla(5,0,3),0)
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   assert((outcomes().dissolved or 0)==(before.dissolved or 0)+1,'a switched-off wave reported no outcome')
 end
 print('PASS a wave that ends away from home reports its outcome to the cycle')
@@ -1039,9 +1044,9 @@ do
   water=function(p) return math.abs(p.x)>150 or math.abs(p.y)>150 end
   g=vanilla(5,0,3)
   searches=0
-  local released=waves.state().released.no_staging or 0
+  local released=wave_registry.state().released.no_staging or 0
   wave=gathered(g,0)
-  assert(wave.phase=='home' and waves.state().released.no_staging==released+1,'three unstageable candidates were not released')
+  assert(wave.phase=='home' and wave_registry.state().released.no_staging==released+1,'three unstageable candidates were not released')
   -- Three corridor searches, then the home tile of the walk home.
   assert(searches>0 and searches<=3*staging.searches+1,'adoption made '..searches..' position searches')
   never_on_water(g)
@@ -1108,15 +1113,15 @@ do
   local list={}
   for i=1,8 do
     local g=vanilla(5,0,3)
-    list[i]=waves.register(g,base.id,0)
+    list[i]=wave_registry.register(g,base.id,0)
     list[i].phase='dispatched'
     list[i].steps={{type='attack_area',destination={x=200,y=0},radius=16,distraction='by_enemy'}}
-    waves.advance(list[i],0)
+    wave_steps.advance(list[i],0)
   end
   for tick=15,7200,15 do
     for _,wave in ipairs(list) do
       wave.group.state=tick%30==0 and defines.group_state.moving or defines.group_state.attacking_target
-      waves.hit{cause=wave.group.members[1],entity={valid=true,unit_number=1,type='rocket-silo',prototype={}},final_damage_amount=1,
+      wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=1,type='rocket-silo',prototype={}},final_damage_amount=1,
         final_health=8000-tick,tick=tick}
     end
     game.tick=tick
@@ -1155,7 +1160,7 @@ do
   local other=gathered(og,400)
   other.staging={x=host.staging.x,y=host.staging.y+40}
   other.steps={{type='go_to',destination=other.staging,radius=8,distraction='by_damage'}}
-  waves.advance(other,400)
+  wave_steps.advance(other,400)
   arrive(og,500)
   assert(og.valid and other.phase=='holding' and host.slots==8,'holders 40 tiles apart merged')
 end
@@ -1191,7 +1196,7 @@ do
   end
   notes.of(host).cards,notes.of(donor).cards=mine,theirs
   arrive(dg,200)
-  assert(not dg.valid and waves.state().records[host.id] and not waves.state().records[donor.id],'the donor did not merge')
+  assert(not dg.valid and wave_registry.state().records[host.id] and not wave_registry.state().records[donor.id],'the donor did not merge')
   local marks={}
   for _,d in ipairs(notes.of(host).defenses) do marks[d.id]=d.destroyed or false end
   assert(marks[7]==600 and marks[8]==600,'the donor\'s destroyed mark was lost')
@@ -1221,7 +1226,7 @@ do
     if moves==3 then hg.valid=false end
   end
   arrive(dg,200)
-  assert(waves.state().records[donor.id] and not waves.state().records[host.id])
+  assert(wave_registry.state().records[donor.id] and not wave_registry.state().records[host.id])
   for _,c in ipairs(notes.of(donor).cards) do assert(c.id~=56,'the donor took the invalid host\'s notes') end
 end
 print('PASS a donor whose host turned invalid mid-merge takes none of the host\'s notes')
@@ -1420,7 +1425,7 @@ do
   local wave=gathered(g,0)
   to_staging(wave,g,300)
   local second
-  for _,w in pairs(waves.state().records) do if w~=wave then second=w end end
+  for _,w in pairs(wave_registry.state().records) do if w~=wave then second=w end end
   assert(second and wave.steps[wave.step].through and second.steps[2]==wave.steps[wave.step] and second.corridor==wave.corridor,
     'the halves do not go the same way')
   local shared=second.steps[2]
