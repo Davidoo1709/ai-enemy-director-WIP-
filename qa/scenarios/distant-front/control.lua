@@ -12,8 +12,7 @@ local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 
 -- The factory's plume: the three chunks in front of the front nest's chunk toward the
 -- radar, two chunk rows wide, the first next to that chunk. The fixture keeps each at
--- least at its reading. A light plume: no chunk reaches the 20 at which a colony feels
--- stressed, so no colony moves.
+-- least at its reading.
 local function plume(center,d)
   local cx,cy=math.floor(center.x/32),math.floor(center.y/32)
   local cells={}
