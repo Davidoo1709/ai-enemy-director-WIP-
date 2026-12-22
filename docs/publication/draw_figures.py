@@ -10,7 +10,7 @@ from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
 
-from figures import attack, charts, decisions, factory, maps, roles
+from figures import attack, bases, breakthrough, charts, decisions, maps, roles
 from figures.game import Game
 
 HERE = Path(__file__).resolve().parent
@@ -18,15 +18,16 @@ GALLERY = HERE / "gallery"
 # Each picture with its drawing and the recorded or measured data in it.
 PICTURES = {
     "attack": (attack.attack, None),
-    "breakthrough": (factory.breakthrough, GALLERY / "breakthrough.json"),
-    "round-the-end": (maps.round_the_end, GALLERY / "round-the-end.json"),
+    "breakthrough": (breakthrough.breakthrough, GALLERY / "breakthrough.json"),
+    "bases": (bases.nine_bases, GALLERY / "bases.json"),
     "versions": (charts.versions, GALLERY / "versions.json"),
+    "difficulties": (charts.difficulties, GALLERY / "difficulties.json"),
+    "round-the-end": (maps.round_the_end, GALLERY / "round-the-end.json"),
     "scouting-loop": (maps.scouting_loop, GALLERY / "scouting-loop.json"),
     "roles": (roles.role_units, None),
     "decision-roles": (decisions.who_decides, None),
     "performance": (charts.performance, GALLERY / "performance.json"),
     "scout-way-home": (maps.way_home, GALLERY / "scout-way-home.json"),
-    "comparison": (charts.comparison, HERE / "results.json"),
 }
 # Colours in steps of 3 of 255: no eye sees them, and the files are a third smaller.
 STEPS = [min(255, 3 * round(value / 3)) for value in range(256)] * 3

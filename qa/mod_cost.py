@@ -163,11 +163,13 @@ def main():
             return command, mods, save, server
 
         base, mod, script = prepare('base'), prepare('mod', package, settings), prepare('script', package, settings)
-        result = dict(engine=version, mod_sha256=digest(package), start_world_sha256=war_runs.world_digest(start_save),
-                      base=args.base, ticks=args.ticks, difficulty=args.difficulty)
+        result = dict(engine=version, mod=war_runs.edition(package), mod_sha256=digest(package),
+                      start_world_sha256=war_runs.world_digest(start_save), base=args.base, ticks=args.ticks, difficulty=args.difficulty)
         result['update'] = measure_updates(dict(base=(base[0], base[2]), mod=(mod[0], mod[2])), args.ticks, args.rounds, args.output)
         command, mods, save, server = script
-        result['script'] = measure_script(command, mods, save, server, series, args.ticks, args.output / 'script.log')
+        result['script'] = measure_script(command, mods, save, server, series, args.ticks, scratch / 'script.log')
+        # The log is read while the engine writes it, which a Windows folder does not always allow to WSL.
+        shutil.copyfile(scratch / 'script.log', args.output / 'script.log')
     write_json(args.output / 'result.json', result)
     update, own = result['update'], result['script']
     print(f"Whole update: {update['mean_ms']['base']} ms without the mod, {update['mean_ms']['mod']} ms with it")

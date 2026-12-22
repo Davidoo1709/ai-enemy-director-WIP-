@@ -36,8 +36,8 @@ Hosting or playing alone
    its version and starts the model host and Factorio through Steam.
 5. Enable "AI Enemy Director for new maps" in the mod settings before starting
    a Nauvis map with enemies. Leave "Combat test without models" off for AI
-   play. Load the map and open AI Enemy Director. Look for "Decision model
-   ready".
+   play. Load the map, open AI Enemy Director and choose the tab "Model and
+   help". Look for "The model is ready".
 
 Graphics memory
 
@@ -54,7 +54,7 @@ Joining another player's game
 
 Install AI Enemy Director from Factorio's Mods menu, or download the game
 mod ZIP from the host's matching GitHub release at
-https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases
+https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases
 and copy it unchanged to your mods folder. Enable the mod in Factorio. Windows
 normally uses %APPDATA%\Factorio\mods and Linux uses ~/.factorio/mods.
 Match the host's Factorio patch, active mods and startup settings. The host
@@ -130,7 +130,7 @@ changes. To read the text again, open Host-notice.txt or run
 Diagnostics saves a local JSON report and prints its location. It lists the
 newest errors with their reasons. When a start fails, the window shows the
 reason, and data\last-error.txt in the host folder keeps it.
-Use "Save support report" in the mod window for in-game status and counters.
+Use "Save support report" under "Model and help" in the mod window for in-game status and counters.
 Run "dotnet .\EnemyDirector.Setup.dll" for the advanced setup window.
 Its "Restore previous package" button reactivates a
 verified earlier host installation when one is available. The desktop shortcut

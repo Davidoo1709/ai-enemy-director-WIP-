@@ -1,4 +1,78 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.35.21
+Date: 2026-12-22
+  Features:
+    - A wave before a closed line tears down one way in, where that is fastest, and goes on to its
+      target. It takes any building in the line, not only walls. It stood under your guns before.
+    - A wave that meets your line on the way to its gathering place attacks from where it stands.
+    - A wave whose base knows turrets but no building keeps clear of them on its way. In the end it
+      attacks the one where the least fire falls on it.
+    - Messengers between bases go round the turrets their base knows and come home again. If the
+      report does not get through, their own base still hears what they saw.
+  Balancing:
+    - For a straight attack a wave gathers at least 40 tiles before its target, as its base rarely
+      knows every turret.
+    - A wave that failed at two ways in attacks what it can reach around its target. If that brings
+      nothing, it takes another target or goes home.
+    - A wave that tears down its own way in is not called away to a hole elsewhere.
+  Changes:
+    - The 2.1 edition needs Factorio 2.1.28 or later. The 2.0 edition still needs 2.0.77.
+    - Radar contacts are gone, with their alerts on the map, I'll take it and Need ammunition. The
+      Swarm sensor stays.
+  Bugfixes:
+    - The game could lead a scout round a wood into the reach of a turret it knew. The scout now
+      ends such a walk and takes another.
+    - A scout that fell behind its group could lose its whole report.
+    - Parties that found new nests walked into turrets their base knew. They go round them, or stay
+      at home for a while when there is no way.
+  Gui:
+    - New window with three tabs. The Overview says in words what the colonies do, how strong they
+      are and how the last four attacks went.
+    - Settings are buttons and checkboxes, each with a line on what it does. Walk round rocks and
+      walls is new there.
+    - Model and help shows the state of the model, the steps to add it and the support report.
+    - The toolbar button is the mod's symbol. The window remembers its tab.
+    - Settings in the Mod settings dialog have the names of the window.
+  Info:
+    - Tested with Factorio 2.0.77 and 2.1.28, from now on only with the last 2.0 and the newest 2.1.
+---------------------------------------------------------------------------------------------------
+Version: 0.35.20
+Date: 2026-12-22
+  Features:
+    - A wave before a closed line tears down one way in, where that is fastest, and goes on to its
+      target. It takes any building in the line, not only walls. It stood under your guns before.
+    - A wave that meets your line on the way to its gathering place attacks from where it stands.
+    - A wave whose base knows turrets but no building keeps clear of them on its way. In the end it
+      attacks the one where the least fire falls on it.
+    - Messengers between bases go round the turrets their base knows and come home again. If the
+      report does not get through, their own base still hears what they saw.
+  Balancing:
+    - For a straight attack a wave gathers at least 40 tiles before its target, as its base rarely
+      knows every turret.
+    - A wave that failed at two ways in attacks what it can reach around its target. If that brings
+      nothing, it takes another target or goes home.
+    - A wave that tears down its own way in is not called away to a hole elsewhere.
+  Changes:
+    - The 2.1 edition needs Factorio 2.1.28 or later. The 2.0 edition still needs 2.0.77.
+    - Radar contacts are gone, with their alerts on the map, I'll take it and Need ammunition. The
+      Swarm sensor stays.
+  Bugfixes:
+    - The game could lead a scout round a wood into the reach of a turret it knew. The scout now
+      ends such a walk and takes another.
+    - A scout that fell behind its group could lose its whole report.
+    - Parties that found new nests walked into turrets their base knew. They go round them, or stay
+      at home for a while when there is no way.
+  Gui:
+    - New window with three tabs. The Overview says in words what the colonies do, how strong they
+      are and how the last four attacks went.
+    - Settings are buttons and checkboxes, each with a line on what it does. Walk round rocks and
+      walls is new there.
+    - Model and help shows the state of the model, the steps to add it and the support report.
+    - The toolbar button is the mod's symbol. The window remembers its tab.
+    - Settings in the Mod settings dialog have the names of the window.
+  Info:
+    - Tested with Factorio 2.0.77 and 2.1.28, from now on only with the last 2.0 and the newest 2.1.
+---------------------------------------------------------------------------------------------------
 Version: 0.34.21
 Date: 2026-12-22
   Features:

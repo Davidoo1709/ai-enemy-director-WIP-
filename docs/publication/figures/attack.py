@@ -1,19 +1,18 @@
 """The picture of an attack from the first scout to the hole: a drawn scene, no recording."""
 import random
 
-from .factory import spots
-from .maps import column, covered, meadow, quiet
+from .maps import column, covered, meadow, quiet, spots
 from . import sheet as style
 from .sheet import INK, MARGIN, SIZE, WIDTH, Sheet
 from .world import World
 
-WALL, HOLE = 84, range(33, 38)
+WALL, HOLE = 84, range(34, 37)
 GUNS = [(88, y) for y in (4, 11, 18, 52, 59, 66)]
 NESTS = (("biter-spawner", 9, 33), ("spitter-spawner", 18, 29), ("biter-spawner", 21, 39), ("biter-spawner", 11, 44))
 SCOUT_OUT = [(23, 27), (34, 20), (50, 15), (60, 17), (62, 25), (62, 31.5)]
 SCOUT_HOME = [(62, 39.5), (59, 47), (46, 51), (33, 48.5), (27, 45)]
 WAVE = [(26, 37), (31, 35.4), (36.5, 35)]
-STRIKE = [(66.5, 35), (76, 35), (91, 35)]
+STRIKE = [(62, 35), (76, 35), (92, 35)]
 CALLED = [(46, 68), (56, 60), (66, 50), (77, 39)]
 
 
@@ -61,7 +60,7 @@ def attack(game):
     loose = random.Random(2)
     for index, (x, y, turn) in enumerate(column([(32, 36.4), (56, 36.4)], 20, wide=5, gap=4.9, apart=3.9)):
         world.unit("big-biter" if index < 14 else "big-spitter", x + loose.uniform(-.6, .6), y + loose.uniform(-.3, .3), turn)
-    for index, (x, y, turn) in enumerate(column([(70, 35), (88, 35)], 8, wide=2, gap=4.6, apart=3)):
+    for index, (x, y, turn) in enumerate(column([(66, 35), (81.5, 35)], 8, wide=2, gap=4.4, apart=3.4)):
         world.unit("big-biter", x, y, turn, pose="attack" if index < 2 else "run")
     for x, y, turn in column(CALLED[:3], 9, wide=3, gap=3.6, apart=3.6):
         world.unit("medium-biter", x, y, turn)
@@ -83,8 +82,9 @@ def attack(game):
             (3, MARGIN, 470, "left", "Bank", "saves for a wave"),
             (4, MARGIN, 1060, "left", "Clutch", "the nests hatch the wave"),
             (5, 905, 428, "left", "Form up", "outside known reach"),
-            (6, WIDTH - MARGIN, 484, "right", "Strike", "at one point of the line"),
-            (7, 1296, 1276, "left", "Call", "the hole brings more waves")):
+            (6, 1390, 540, "left", "Strike", "at one point of the line"),
+            (7, WIDTH - MARGIN, 484, "right", "Tear in", "a narrow way through the wall"),
+            (8, 1296, 1276, "left", "Call", "the hole brings more waves")):
         sheet.label(x, y, head, body, number=number, anchor=anchor)
     sheet.note("A drawn scene, not a recording.")
     return sheet.image

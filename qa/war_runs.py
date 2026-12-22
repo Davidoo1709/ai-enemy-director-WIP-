@@ -90,6 +90,11 @@ def scene_digest(base):
     return total.hexdigest()
 
 
+def edition(package):
+    """The version of a game ZIP without its last number, which only tells the edition for 2.0 from the one for 2.1."""
+    return '.'.join(package.stem.rpartition('_')[2].split('.')[:2])
+
+
 def windows_host(dotnet, host, runtime, weights, device):
     command = [windows_path(dotnet), windows_path(host), '--accept-project-notice', '--device', device,
                '--server', windows_path(runtime/'llama-server.exe'), '--weights', windows_path(weights)]
