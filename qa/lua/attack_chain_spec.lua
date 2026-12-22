@@ -1898,6 +1898,12 @@ do
   end
   wave,g=walking(175)
   assert(wave.phase=='staging' and wave.group==g,'it leaves where nothing holds it')
+  -- One that tears at a wall beside its way gets the same walk in a new group.
+  wave.torn=380
+  g.state=G.attacking_distraction
+  wave_dig.watch(wave,390)
+  assert(wave.group~=g and wave.phase=='staging' and at(wave.group.command,200),'it tears at a wall beside its way to the staging point')
+  wave,g=walking(175)
   notes.of(wave).defenses={turret(12,194,0,true)}
   for tick=390,450,15 do wave_dig.watch(wave,tick) end
   assert(wave.phase=='staging' and wave.group==g,'it leaves for a turret that does not reach it')
@@ -2077,6 +2083,7 @@ do
   wave_watch.lift(wave,400,'walls')
   assert(wave.stale==1 and wave.breakin.barred and wave.steps[wave.step]==after and wave.group.command.type==C.attack_area
     and at(wave.group.command,200),'after 3,600 ticks at walls it goes on as before')
+  assert(not wave.aside,'it gave up an attack on the area it was never given')
 
   -- What a barred wave gives up counts as stale, though it fights, and a wall that falls to it opens
   -- no new way.
