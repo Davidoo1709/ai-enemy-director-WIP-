@@ -332,8 +332,7 @@ if ($manifest.factorioSeries) {
     . (Join-Path $PSScriptRoot 'Steam-GameVersion.ps1')
     $installedGame = $GameVersion
     if (-not $installedGame) {
-        $steam = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Valve\Steam' -Name SteamPath -ErrorAction SilentlyContinue
-        $installedGame = Get-SteamFactorioVersion $steam
+        $installedGame = Get-SteamFactorioVersion (Get-SteamDirectory)
     }
     if ($HostOnly -and -not $GameVersion -and (-not $installedGame -or $installedGame.ToString(2) -ne $manifest.factorioSeries)) {
         $installedGame = [version]$manifest.minimumFactorio

@@ -447,6 +447,11 @@ static class Program
             await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 "+text+"\r\nETag: \"same\"\r\nConnection: close\r\n\r\n"+(resume ? "def" : "abc")),stop.Token);
             if(!resume) await Task.Delay(650,stop.Token);
         }
+        // A server that takes the request and never answers.
+        var silent=listener.AcceptTcpClientAsync(stop.Token);
+        try {await cache.EnsureAsync(a,null,false,null,stop.Token); throw new Exception("a silent server delivered a file");}
+        catch(TimeoutException e) {Check(e.Message.StartsWith("Download stalled for fixture"),"a server that never answers is named");}
+        (await silent).Dispose();
         var first=Feed(false);
         bool timeout=false;
         try {await cache.EnsureAsync(a,null,false,null,stop.Token);}

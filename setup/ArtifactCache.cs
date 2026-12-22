@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 
 namespace EnemyDirector.Setup;
 
-public sealed class ArtifactCache(string directory, HttpClient client, TimeSpan? bodyIdleTimeout = null)
+public sealed class ArtifactCache(string directory, HttpClient client, TimeSpan? idleTimeout = null)
 {
     public static async Task<string> HashAsync(string path, CancellationToken token)
     {
@@ -63,7 +63,17 @@ public sealed class ArtifactCache(string directory, HttpClient client, TimeSpan?
                 req.Headers.Range = new RangeHeaderValue(offset, null);
                 req.Headers.IfRange = new RangeConditionHeaderValue(EntityTagHeaderValue.Parse(saved!));
             }
-            using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token);
+            using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+            // The server has this long to answer, and later to send the next bytes.
+            async Task<T> InTime<T>(Func<CancellationToken, Task<T>> step)
+            {
+                idle.CancelAfter(idleTimeout ?? TimeSpan.FromSeconds(45));
+                try { return await step(idle.Token); }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested && idle.IsCancellationRequested)
+                { throw new TimeoutException("Download stalled for " + asset.Name + ". Run setup again to resume."); }
+                finally { idle.CancelAfter(Timeout.InfiniteTimeSpan); }
+            }
+            using var res = await InTime(limit => client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit));
             var returned = res.Headers.ETag;
             bool append = res.StatusCode == HttpStatusCode.PartialContent;
             var range = res.Content.Headers.ContentRange;
@@ -89,15 +99,9 @@ public sealed class ArtifactCache(string directory, HttpClient client, TimeSpan?
                 await using var input = await res.Content.ReadAsStreamAsync(token);
                 var buffer = new byte[128 * 1024];
                 long received = start, nextNotice = start;
-                using var readDeadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                 while (true)
                 {
-                    int read;
-                    readDeadline.CancelAfter(bodyIdleTimeout ?? TimeSpan.FromSeconds(45));
-                    try { read = await input.ReadAsync(buffer, readDeadline.Token); }
-                    catch (OperationCanceledException) when (!token.IsCancellationRequested && readDeadline.IsCancellationRequested)
-                    { throw new TimeoutException("Download stalled for " + asset.Name + ". Run setup again to resume."); }
-                    finally { readDeadline.CancelAfter(Timeout.InfiniteTimeSpan); }
+                    int read = await InTime(limit => input.ReadAsync(buffer, limit).AsTask());
                     if (read == 0) break;
                     received += read;
                     if (received > asset.Size) throw new InvalidDataException("Download exceeded the expected package size.");

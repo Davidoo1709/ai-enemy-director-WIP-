@@ -29,6 +29,10 @@ $installOptions=@(Get-InstallOptions 'C:\Director' '' '' '' $false)
 Check (($installOptions -join ' ') -ceq '--install --root C:\Director') 'Start.cmd passes an option that the player did not choose.'
 $installOptions=@(Get-InstallOptions 'C:\Director' 'cpu' 'cancel' 'D:\Models' $true)
 Check (($installOptions -join ' ') -ceq '--install --root C:\Director --backend cpu --cancel-event cancel --import D:\Models --offline') 'The launcher lost an option of the player.'
+. (Join-Path $PSScriptRoot '../packaging/Steam-GameVersion.ps1')
+foreach($key in @('HKCU:\Software',"HKCU:\Software\$([guid]::NewGuid())")) {
+    Check ($null -eq (Get-SteamDirectory $key)) 'A Steam entry without a path is an error of its own.'
+}
 $scratch=[IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) ("ai-director-archives-"+[guid]::NewGuid().ToString('N')))).FullName
 try {
     . (Join-Path $PSScriptRoot '../packaging/Release-Target.ps1')
