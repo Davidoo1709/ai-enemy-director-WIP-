@@ -18,11 +18,14 @@ local intel = {}
 local fresh_ticks, report_ticks, search_ticks, memory_ticks = 1800, bases.report_ticks, 3600, bases.memory_ticks
 -- Trip guards are technical bounds, never a reason to turn home. book_cards
 -- bounds the book's current cards and its older ones alike.
-local trip_cards, trip_defenses, book_cards, book_defenses, searches_per_base = 24, 64, 12, 128, 2
+local trip_cards, trip_defenses, book_cards, book_defenses, searches_per_base = 24, 64, 12, 256, 2
 -- A book and a trip hold their 16 newest breaches of walls and gates and their
--- 16 newest of turrets. A wall breach stands for its line 24 tiles around; a
--- turret within 3 tiles stands at its spot.
-local kept_breaches,breach_gap,breach_spot=16,24,3
+-- 16 newest of turrets. A wall breach stands for its line 24 tiles around.
+local kept_breaches,breach_gap=16,24
+-- A turret whose reach comes this near a walk is one a way round may meet.
+local way_margin=24
+-- A messenger tells of the turrets this near the building it reports.
+local guard_radius=48
 -- A book remembers the 32 cards it heard gone last.
 local kept_vanished=32
 -- A wave's notes keep the trip bounds when two waves merge.
@@ -79,6 +82,12 @@ local function get(list,id)
 end
 local function by_id(row) return row.id end
 
+local function clone(row)
+  local copy={}
+  for k,v in pairs(row) do copy[k]=v end
+  return copy
+end
+
 local function live(n)
   return contacts.is_nest(n) and n.active and not n.surface.peaceful_mode and not n.surface.no_enemies_mode
 end
@@ -108,14 +117,15 @@ end
 -- lures its base knows.
 function intel.rank_cards(cards,from,lures) return ranked(cards,from,nil,contacts.lured(cards,lures)) end
 
--- Drop the lowest-ranked cards beyond the limit, those held by id last. The
--- rest keep their order.
+-- Drop the lowest-ranked cards beyond the limit, last of all those held by id and the
+-- gun that shells a nest of the base (intel.shelled), which has one at most. The rest keep
+-- their order.
 local function keep_best(cards,from,limit,lured,held)
   while #cards>limit do
     local order=ranked(cards,from,nil,lured)
     local worst=order[#cards]
     for i=#order,1,-1 do
-      if not (held and held[order[i].id]) then worst=order[i] break end
+      if not (order[i].shelled or held and held[order[i].id]) then worst=order[i] break end
     end
     for i,card in ipairs(cards) do
       if card==worst then table.remove(cards,i) break end
@@ -281,23 +291,54 @@ function intel.defense_died(op,unit,e,tick)
     local t=notes.trail or notes.caution
     if t then trail.forget(t,e.unit_number) end
   end
-  local near={}
-  for _,x in ipairs(unit.surface.find_entities_filtered{position=p,radius=breach_spot,type=weapons.turrets}) do
-    if x~=e and x.valid and dist(x.position,unit.position)<=units.sight(unit)^2 then near[x.unit_number]=true end
-  end
-  table.insert(notes.breaches,1,{position=p,tick=tick,type=e.type,near=near})
+  table.insert(notes.breaches,1,{position=p,tick=tick,type=e.type,near=contacts.standing_at(e,unit)})
   notes.breaches=bound_breaches(notes.breaches)
   notes.bearer=op.scout.unit_number
 end
 
 -- The newer sighting of a turret replaces the older, but a mark set after it
--- was made stands.
+-- was made stands. A delivery bounds the book once all of its sightings are in it
+-- (bound_defenses).
 local function file_defense(book,sighting)
   local old=get(book.defenses,sighting.id)
-  if not record(book.defenses,sighting,kept.defenses) or not old then return end
+  if not record(book.defenses,sighting,math.huge) or not old then return end
   for _,mark in ipairs{'destroyed','unconfirmed'} do
     if old[mark] then intel.mark_gone(book,sighting.id,mark,math.max(old[mark],sighting[mark] or 0)) end
   end
+end
+
+-- Over its limit a book first lets the turrets go that no longer stand, then those whose
+-- reach stays more than 24 tiles off every straight walk to a card it holds, then the
+-- others, the oldest of each first: a guarded place does not look open because newer
+-- reports came in. A fallen turret ends the traps it covered before it goes.
+local function bound_defenses(book,anchor)
+  local list=book.defenses
+  local over=#list-kept.defenses
+  if over<=0 then return end
+  trail.open_traps(book)
+  local beside={}
+  for _,card in ipairs(book.cards) do
+    for _,d in ipairs(trail.near_walk(list,{anchor,card.position},way_margin)) do beside[d.id]=true end
+  end
+  local function drop(leaves)
+    for i=#list,1,-1 do
+      if over==0 then return end
+      if leaves(list[i]) then
+        table.remove(list,i)
+        over=over-1
+      end
+    end
+  end
+  drop(function(d) return not bases.standing(d) end)
+  drop(function(d) return not beside[d.id] end)
+  drop(function() return true end)
+end
+
+-- New sightings close the gaps they cover and carry on the lines they belong to.
+local function settle_defenses(book,anchor)
+  trail.close_gaps(book)
+  trail.close_ends(book)
+  bound_defenses(book,anchor)
 end
 
 -- The unit sees water: one tile in its view is enough (spec 5.5.1).
@@ -417,6 +458,30 @@ function intel.forget_cards(book,missing)
   for _,id in ipairs(ordered.keys(missing)) do
     book.vanished=bases.merge(book.vanished,{{id=id,seen=missing[id]}},kept_vanished,'seen',by_id)
   end
+end
+
+-- Confirm on sight (R87): a vanished building leaves a party's own cards at once. One
+-- the base still holds a card of is notes.missing={[card id]=tick}, until the base is told
+-- (intel.forget_cards). What the scan of this tick just showed stands; for the rest the
+-- spot itself is looked at, because a crowded scan does not show every building.
+function intel.confirm(notes,book,unit,tick)
+  local shown,missing={},{}
+  for _,card in ipairs(notes.cards) do shown[card.id]=card.seen==tick end
+  for i=#notes.cards,1,-1 do
+    local card=notes.cards[i]
+    if not shown[card.id] and contacts.vanished(unit,card) then table.remove(notes.cards,i) end
+  end
+  for _,card in ipairs(book and book.cards or {}) do
+    local known=notes.missing and notes.missing[card.id]
+    missing[card.id]=known or not shown[card.id] and contacts.vanished(unit,card) and tick or nil
+  end
+  notes.missing=next(missing) and missing
+end
+
+-- What a full scan of a trip shows of the buildings it knows, carried home by its scout.
+local function confirm_trip(notes,book,unit,tick)
+  intel.confirm(notes,book,unit,tick)
+  if notes.missing then notes.bearer=unit.unit_number end
 end
 
 local function file_card(book,card,from,tick,held)
@@ -591,6 +656,24 @@ local function probed(book,op)
   if op.spec.kind=='probe' then deaths.look(book,contacts.sector(op.spec.position),op.started) end
 end
 
+-- A messenger turned back or was lost: its base sends none to that base again while a
+-- report stays current. base.unheard={[base id]=tick}.
+local function unreached(s,base,op,tick)
+  local there=bases.of(s,op.spec.receiver)
+  if not there then return end
+  base.unheard=base.unheard or {}
+  base.unheard[there.id]=tick
+end
+
+local function unheard(base,tick)
+  local rows=base.unheard or {}
+  for id,failed in pairs(rows) do
+    if tick-failed>=report_ticks then rows[id]=nil end
+  end
+  base.unheard=next(rows) and rows
+  return rows
+end
+
 -- A reconnaissance trip whose carrier died, or whose deadline passed with the
 -- carrier away from home, leaves its base a lost route: the heading and
 -- sector the trip was sent toward and the tick. A trail was sent along its
@@ -608,6 +691,7 @@ function intel.record_loss(s,op,tick)
   local base=bases.get(s,op.base)
   local book=base and base.book
   if not book then return end
+  if v.kind=='relay' then unreached(s,base,op,tick) end
   local sent=t and t.sent
   local goal=sent and sent.position or v.position
   local heading=sent and sent.heading or math.deg(math.atan2(goal.y-op.origin.y,goal.x-op.origin.x))%360
@@ -669,10 +753,26 @@ local function gap_copy(w)
   return {id=w.id,position=point(w.position),span=w.span,seen=w.seen,far=w.far and point(w.far)}
 end
 
+-- Copies of the standing turrets the book holds within 48 tiles of the card, the 64
+-- nearest to it (ties: the lower unit number).
+local function guards(book,card)
+  local rows={}
+  for _,d in ipairs(book.defenses) do
+    local off=dist(d.position,card.position)
+    if bases.standing(d) and off<=guard_radius^2 then rows[#rows+1]={sighting=d,off=off} end
+  end
+  table.sort(rows,function(a,b) return a.off<b.off or (a.off==b.off and a.sighting.id<b.sighting.id) end)
+  local list={}
+  for i=1,math.min(trip_defenses,#rows) do list[i]=clone(rows[i].sighting) end
+  return list
+end
+
 -- Relays carry reports only between bases: one relay per report and receiving
 -- base, between the closest pair of living members, under the same identity
--- whichever member proposes it. A report tied to a gap of the book carries a
--- copy of the gap as it stands (ruling R6).
+-- whichever member proposes it. It goes to the nearest base that no messenger failed
+-- to reach lately. A report carries the turrets around its building, and one tied to
+-- a gap of the book a copy of the gap as it stands (ruling R6). The books are asked
+-- first: they answer most questions of a base whose neighbours know its reports.
 local function relay(s,base,book,tick,rules)
   local reports={}
   for _,card in ipairs(book.cards) do if tick-card.seen<=report_ticks and card.hops<2 and not card.shelled then reports[#reports+1]=card end end
@@ -680,17 +780,19 @@ local function relay(s,base,book,tick,rules)
     base.links=nil
     return
   end
-  local links=bases.links(s,base,rules.relay_radius,tick)
+  local failed,links=unheard(base,tick),{}
+  for _,link in ipairs(bases.links(s,base,rules.relay_radius,tick)) do
+    if not failed[link.base] then links[#links+1]=link end
+  end
   for _,report in ipairs(reports) do
     for _,link in ipairs(links) do
-      local to=link.to
-      local pursuit="relay:"..link.base..":"..report.id..":"..report.seen
-      if live(to) and not visited(report,to.unit_number) and not pursued(s,base,pursuit) then
-        local destination=bases.book(s,to)
-        local copy=get(destination.cards,report.id)
-        if not copy or copy.seen<report.seen then
+      local copy=get(bases.get(s,link.base).book.cards,report.id)
+      if not copy or copy.seen<report.seen then
+        local to=link.to
+        local pursuit="relay:"..link.base..":"..report.id..":"..report.seen
+        if live(to) and not visited(report,to.unit_number) and not pursued(s,base,pursuit) then
           local v=spec(link.from,"relay",to.position,to.unit_number..":"..report.id..":"..report.seen)
-          v.receiver,v.payload,v.pursuit=to,report,pursuit
+          v.receiver,v.payload,v.pursuit,v.guns=to,report,pursuit,guards(book,report)
           local gap=report.weak_point and trail.find_weak_point(book.weak_points or {},report.weak_point)
           if gap then v.gap=gap_copy(gap) end
           return v
@@ -706,9 +808,9 @@ end
 
 -- One draft asks for the same proposals many times: once per origin and again
 -- for every eligibility check. A draft memo, made for one draft and one rules
--- table, keeps each nest's proposals, its spare check and each base's links
+-- table, keeps each nest's proposals, its spare check and each base's relay
 -- for that draft. Nothing a proposal reads changes within one draft.
-function intel.draft_memo() return {proposals={},spare={}} end
+function intel.draft_memo() return {proposals={},spare={},relays={}} end
 
 local function spare_in(spare,n,rules)
   local id=n.unit_number
@@ -829,8 +931,11 @@ function intel.propose(s,n,tick,rules,memo)
       end
     end
   end
-  local runner=rules.reserve and relay(s,base,book,tick,rules)
-  if runner then result[#result+1]=runner end
+  if rules.reserve then
+    local relays=memo and memo.relays or {}
+    if relays[base.id]==nil then relays[base.id]=relay(s,base,book,tick,rules) or false end
+    if relays[base.id] then result[#result+1]=relays[base.id] end
+  end
   local prediction=learn and rules.alternate_route and survey.prediction(book,tick)
   local ore=prediction and shared('scout',prediction.position,'ore:'..prediction.pole)
   if ore then
@@ -943,8 +1048,7 @@ local function deliver_relay(s,op,tick,learn)
   if not source or not live(to) or tick-source.seen>report_ticks then return false end
   local book,base=bases.book(s,to)
   if not book then return false end
-  local copy={}
-  for k,val in pairs(source) do copy[k]=val end
+  local copy=clone(source)
   copy.trail={}
   for _,id in ipairs(source.trail) do copy.trail[#copy.trail+1]=id end
   copy.trail[#copy.trail+1]=to.unit_number
@@ -957,6 +1061,10 @@ local function deliver_relay(s,op,tick,learn)
     if trail.file_weak_point(book.weak_points,gap_copy(v.gap),kept.weak_points) then held={[copy.id]=true} end
   end
   if accept(book,copy,learn,base.anchor,tick,held) then registry.witness(s,to.unit_number,tick) end
+  -- Without the turrets around it the building would look unguarded there. Those of a
+  -- relay under way as the rules changed were seen with the old reaches.
+  for _,sighting in ipairs(not op.legacy_profile and v.guns or {}) do file_defense(book,sighting) end
+  settle_defenses(book,base.anchor)
   return true
 end
 
@@ -999,6 +1107,7 @@ local function deliver_field(s,op,book,cards,from,tick,learn,held)
   if notes.breaches then intel.file_breaches(book,notes.breaches) end
   intel.close_breaches(book,notes)
   trail.open_traps(book)
+  bound_defenses(book,from)
   intel.file_water(book,notes.water)
 end
 
@@ -1020,8 +1129,7 @@ end
 function intel.file_sightings(s,nest,cards,defenses,tick)
   local book,base=bases.book(s,nest)
   deliver_sightings(s,nest,book,cards,defenses,base.anchor,tick,learning(),'wave')
-  trail.close_gaps(book)
-  trail.close_ends(book)
+  settle_defenses(book,base.anchor)
 end
 
 local function deliver_home(s,book,anchor,notes,op,tick,learn)
@@ -1030,8 +1138,7 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
     if not op.legacy_profile then survey.deliver_shift(book,notes.shift) end
     if not op.legacy_profile then survey.deliver_landmark(book,notes.landmark,notes.landmark_tick or tick,op.spec.prediction) end
   end
-  -- A trip of a 0.20 save knows no tick of it: there the card it was sent with.
-  if notes.missing then intel.forget_cards(book,{[notes.missing]=notes.missing_seen or op.spec.seen}) end
+  intel.forget_cards(book,notes.missing)
   -- A trail ties the cards it saw beyond the line to the gaps it filed.
   trail.tie(notes)
   -- The base keeps the gaps a scout found, none at a trap: it looked open before.
@@ -1103,6 +1210,11 @@ function intel.migrate(s)
       local notes=op.field_notes
       if notes and not notes.cards then notes.cards,notes.card={notes.card},nil end
       if notes and not notes.defenses then notes.defenses={} end
+      -- 0.33 noted the one building a search found missing by its id, and 0.20 no tick of
+      -- it: there the card it was sent with.
+      if notes and notes.missing and type(notes.missing)~='table' then
+        notes.missing,notes.missing_seen={[notes.missing]=notes.missing_seen or op.spec.seen},nil
+      end
     end
   end
   bases.migrate(s)
@@ -1188,6 +1300,7 @@ local function follow_trail(s,op,unit,tick,arrived,rules)
       note_water(notes,unit,tick,cards)
       notes.bearer=unit.unit_number
     end
+    confirm_trip(notes,book,unit,tick)
     watch(notes,book,unit,defenses,tick,op.nest.position)
     -- A full turret scan leaves the caution list incomplete: no leg, step or
     -- weak point can be judged from it.
@@ -1215,6 +1328,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
     return {outcome="failure",reason="Scout or reporting nest lost"}
   end
   local lures=bases.lures(book,tick)
+  if v.kind=="relay" and notes.stage=="home" then unreached(s,base,op,tick) end
   if notes.bearer and notes.bearer~=unit.unit_number then return {outcome="failure",reason="Field report carrier lost"} end
   if kinds.follows_trail(v.kind) then
     if notes.stage~='home' then return follow_trail(s,op,unit,tick,arrived,rules) end
@@ -1235,6 +1349,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
       note_water(notes,unit,tick,cards)
       notes.bearer=unit.unit_number
     end
+    confirm_trip(notes,book,unit,tick)
     -- Only news can end the walk. A known, unchanged target was reported already.
     if #worthwhile(news(book,cards,tick),defenses)>0 then
       notes.stage="home"
@@ -1278,11 +1393,17 @@ function intel.step(s,op,unit,tick,arrived,rules)
   if not (arrival.reached(op,expected,home or v.kind=="relay")
       or not home and notes.standoff and arrival.reached(op,notes.next_position or v.position,v.kind=="relay")) then return end
   local learn=learning(rules)
-  if notes.stage=="home" then return deliver_home(s,book,base.anchor,notes,op,tick,learn) end
+  if notes.stage=="home" then
+    local delivered_home=deliver_home(s,book,base.anchor,notes,op,tick,learn)
+    -- A messenger that comes home did not get through, whatever it saw on its way.
+    return v.kind=="relay" and {outcome="failure",reason="Relay route failed"} or delivered_home
+  end
   if v.kind=="relay" then
     -- A relay stopped short of its receiver delivers nothing from afar.
     if notes.standoff and not arrival.reached(op,v.position,true) then
-      return {outcome="failure",reason="Relay route failed"}
+      unreached(s,base,op,tick)
+      notes.stage="home"
+      return {position=point(op.nest.position)}
     end
     if deliver_relay(s,op,tick,learn) then return {outcome="success",reason="Dated report delivered to neighboring nest"} end
     return {outcome="failure",reason="Receiver or dated report expired"}
@@ -1294,11 +1415,14 @@ function intel.step(s,op,unit,tick,arrived,rules)
   if shift then notes.shift=shift end
   notes.bearer=unit.unit_number
   if learn and v.kind=='scout' then notes.landmark,notes.landmark_tick=survey.landmark(unit),tick end
-  -- Only a goal in the observer's view can be found missing.
-  if v.contact_id and not card and contacts.vanished(unit,{id=v.contact_id,position=v.position}) then
-    notes.missing,notes.missing_seen=v.contact_id,tick
-  end
   carry(notes,cards,defenses,op.nest.position,goal,lures)
+  confirm_trip(notes,book,unit,tick)
+  -- Only a goal in the observer's view can be found missing. The base may hold no card of
+  -- it any more, and still must not take in an older sighting that comes later.
+  if v.contact_id and not card and contacts.vanished(unit,{id=v.contact_id,position=v.position}) then
+    notes.missing=notes.missing or {}
+    notes.missing[v.contact_id]=tick
+  end
   note_water(notes,unit,tick,cards)
   local pollution=unit.surface.get_pollution and unit.surface.get_pollution(here)
   notes.visits[#notes.visits+1]={id=key(here),position=point(here),seen=tick,pollution=pollution}

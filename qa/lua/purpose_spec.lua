@@ -17,6 +17,16 @@ local turret=machine(16,'sentry')
 local power=f.entity('solar-panel','solar-panel',27,0,f.player)
 local function rank(e) return purpose.observe(e,n) end
 assert(rank(power)>rank(ammo),'energy supply should lead')
+-- A fusion plant of Space Age supplies power as any other, and is a building scouts scan for.
+do
+  local weapons=require('compat.weapons')
+  local listed={}
+  for _,kind in ipairs(weapons.targets) do listed[kind]=true end
+  for _,kind in ipairs{'fusion-reactor','fusion-generator'} do
+    local value,evidence=rank(f.entity(kind,kind,30,0,f.player))
+    assert(value==rank(power) and evidence=='power supply' and listed[kind],'a '..kind..' is no power supply')
+  end
+end
 for _,e in ipairs{ammo,gun,turret} do
   local value,evidence=rank(e)
   assert(value>rank(plain) and evidence:find(e.get_recipe().products[1].name,1,true),'observed production output missing')
