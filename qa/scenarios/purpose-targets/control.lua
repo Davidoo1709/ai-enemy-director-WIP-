@@ -106,7 +106,14 @@ local function observe(s,e,tick)
   local note=trip.field_notes.shift
   trip.destination=arrival.home_point(n,u)
   assert(u.teleport(trip.destination))
-  assert(intel.step(s.state,trip,u,tick,true,rules).outcome=='success')
+  -- The way home may lead over points round the turrets the scout knows.
+  local walk
+  for _=1,8 do
+    walk=intel.step(s.state,trip,u,tick,true,rules)
+    if not (walk and walk.position) then break end
+    assert(u.teleport(walk.position))
+  end
+  assert(walk and walk.outcome=='success','the scout did not report')
   return note.state
 end
 local function window(map,s,tick)
