@@ -406,7 +406,7 @@ public sealed class Installation(string root)
         if (local!=null) foreach (var arg in new[]{"--legacy-rcon-port",LocalGameLink.Port.ToString(),"--legacy-rcon-password-file",local.KeyFile})
             info.ArgumentList.Add(arg);
         using var started = Process.Start(info) ?? throw new IOException("Could not start the model host.");
-        if (started.WaitForExit(700) && !EnemyDirector.Shared.HostControl.IsRunning(Data, entry))
+        if (!EnemyDirector.Shared.HostControl.WaitForStart(Data, entry, started))
             throw new IOException($"The model host exited with code {started.ExitCode}. See data/host.log for details.");
         Save(modeFile,mode);
         if (preferred!=mode) Save(PreferencePath,mode);

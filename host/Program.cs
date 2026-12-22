@@ -108,6 +108,7 @@ internal static class Program
                 socket.Client.IOControl(unchecked((int)0x9800000C), BitConverter.GetBytes(false), null);
             await using var bridge = new Bridge(config, socket, log, () => new DecisionModel(config, log), TimeProvider.System);
             log.Write($"listening loopback:{config.Port}; model idle");
+            lifetime.Ready();
             await bridge.RunAsync(stop.Token);
             return 0;
         }

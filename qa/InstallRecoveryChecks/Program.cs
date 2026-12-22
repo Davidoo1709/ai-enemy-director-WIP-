@@ -17,12 +17,17 @@ static class Program
         {
             string data=args[Array.IndexOf(args,"--data")+1];
             using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(45));
-            using var running=new EnemyDirector.Shared.HostControl(data,typeof(Program).Assembly.Location,stop);
             Directory.CreateDirectory(data);
+            string behaviour=Path.Combine(data,"fixture.behaviour"), kind=File.Exists(behaviour) ? File.ReadAllText(behaviour) : "";
+            if (kind=="before 0.34") { OldHost(data,stop.Token); return; }
+            using var running=new EnemyDirector.Shared.HostControl(data,typeof(Program).Assembly.Location,stop);
+            if (kind!="") await Task.Delay(2000);
+            if (kind=="fails late") Environment.Exit(5);
             string ready=Path.Combine(data,"fixture.pid");
             File.WriteAllLines(ready+".tmp",[Environment.ProcessId.ToString(),typeof(Program).Assembly.Location, args.Contains("--legacy-rcon-port") ? "rcon" : "udp",
                 args.Contains("--model-mode") ? args[Array.IndexOf(args,"--model-mode")+1] : "none"]);
             File.Move(ready+".tmp",ready,true);
+            running.Ready();
             try { await Task.Delay(Timeout.Infinite,stop.Token); } catch(OperationCanceledException) { }
             return;
         }
@@ -68,6 +73,37 @@ static class Program
             Console.WriteLine("PASS managed payload pins and repair, legacy slot migration and rollback, engine update with retired backend, updates from two models and from Laya alone, cleaning of old bundles and downloads, broken download, full disk, verified launch paths, portable setup copies, receipt recovery, device rebinding, stalled HTTP and resumed downloads.");
         }
         finally { Directory.Delete(scratch,true); }
+    }
+    // A host before 0.34 has these two events and never says that it is ready. Its names must stay as they are.
+    static void OldHost(string data,CancellationToken stop)
+    {
+        static string Key(string path) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())));
+        var scope=new NamedWaitHandleOptions { CurrentUserOnly=true, CurrentSessionOnly=true };
+        using var stopEvent=new EventWaitHandle(false,EventResetMode.ManualReset,"FactorioEnemyDirector-Stop-"+Key(data),scope);
+        using var running=new EventWaitHandle(false,EventResetMode.ManualReset,"FactorioEnemyDirector-Running-"+Key(data)+"-"+Key(typeof(Program).Assembly.Location),scope);
+        WaitHandle.WaitAny([stopEvent,stop.WaitHandle]);
+    }
+    // Setup reports a start only once the host listens, however long that takes, and a failure also when it comes late.
+    static void HostReadiness(Installation kit,int port)
+    {
+        string behaviour=Path.Combine(kit.Data,"fixture.behaviour"), pid=Path.Combine(kit.Data,"fixture.pid");
+        TimeSpan Start(string kind)
+        {
+            kit.StopHost();
+            File.Delete(pid);
+            File.WriteAllText(behaviour,kind);
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            kit.StartHost(hostPort:port);
+            return clock.Elapsed;
+        }
+        try
+        {
+            Start("slow");
+            Check(File.Exists(pid),"setup waits for a host that needs two seconds to listen");
+            Check(Refused(()=>Start("fails late"))?.Contains("exited with code 5")==true,"a host that fails after two seconds has not started");
+            Check(Start("before 0.34")<TimeSpan.FromSeconds(8),"a host before 0.34 is not waited for");
+        }
+        finally { kit.StopHost(); File.Delete(behaviour); File.Delete(pid); }
     }
     static int FreePort(bool tcp=false)
     {
@@ -131,6 +167,7 @@ static class Program
         if (nativeUdp) kit.RememberLaunch(false,port,"2.1",Path.Combine(temp,"fresh 2.1 mods"));
         using (new UdpClient(new IPEndPoint(IPAddress.Loopback,port)))
             Check(Refused(()=>kit.StartHost(hostPort:port))?.Contains("UDP port "+port)==true && !File.Exists(pid),"no host is started for a port that is taken");
+        if (nativeUdp) HostReadiness(kit,port);
         var first=kit.StartHost(hostPort:nativeUdp ? null : port);
         Check(SpinWait.SpinUntil(()=>File.Exists(pid),TimeSpan.FromSeconds(15)),"managed fixture started");
         var readiness=File.ReadAllLines(pid);

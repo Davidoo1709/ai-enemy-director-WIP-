@@ -119,7 +119,7 @@ internal static class BridgeChecks
         await Window();
         Console.WriteLine("Bridge window passed: host.log keeps as many decisions as it kept before a decision wrote its stage line.");
         await Start();
-        Console.WriteLine("Host start passed: host.log says that a port is taken.");
+        Console.WriteLine("Host start passed: host.log says that a port is taken, setup learns when the host listens.");
         return 0;
     }
 
@@ -136,6 +136,15 @@ internal static class BridgeChecks
             string log = File.ReadAllText(Path.Combine(data, "host.log")).TrimEnd();
             if (!Regex.IsMatch(log, $@"^\S+ host failed HostFault: UDP port {port} is not available \(\w+\)\.$"))
                 throw new Exception("host.log does not name the taken port: " + log);
+            // The same host on a free port says that it listens, and ends when setup asks it to.
+            taken.Dispose();
+            var running = EnemyDirector.Host.Program.Main(options);
+            using var self = System.Diagnostics.Process.GetCurrentProcess();
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            Expect.Equal(EnemyDirector.Shared.HostControl.WaitForStart(data, typeof(BridgeChecks).Assembly.Location, self), true, "the host is ready");
+            if (waited.Elapsed > TimeSpan.FromSeconds(10)) throw new Exception("The host never said that it is ready");
+            Expect.Equal(await Task.Run(() => EnemyDirector.Shared.HostControl.RequestStop(data)), true, "the host was asked to stop");
+            Expect.Equal(await running, 0, "exit code of a stopped host");
         }
         finally { Directory.Delete(data, true); }
     }
