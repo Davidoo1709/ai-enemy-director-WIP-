@@ -150,7 +150,7 @@ function targets.outpost(book,card,tick,seen) return outpost(book,card,tick,seen
 
 -- The order of the sectors: those out of reach last, before them the lured
 -- cards, those that stand alone after the others, then lower score, higher purpose rank, nearer goal,
--- lower card id. Rows carry unreachable, lured, alone, score (nil while unscored), rank,
+-- lower card id. Rows carry unreachable, lured, alone, score (0 while unscored), rank,
 -- distance, card.
 local function before(a,b)
   if a.unreachable~=b.unreachable then return b.unreachable end
@@ -302,12 +302,12 @@ function targets.candidates(s,base_id,tick,slots)
   return list
 end
 
--- The candidates of the wave's base for its slots, worked out now. A wave that was not sent
--- keeps them until the support report has its row (wave_log):
--- wave.weighed={tick, slots, list}.
+-- The candidates of the wave's base for its slots, worked out now. The wave keeps its last
+-- list, for the decisions of the same tick and the support report's row (wave_log), which
+-- drops it: wave.weighed={tick, slots, list}.
 function targets.weigh(s,wave,tick)
   local list=targets.candidates(s,wave.base,tick,wave.slots)
-  if not wave.sent then wave.weighed={tick=tick,slots=wave.slots,list=list} end
+  wave.weighed={tick=tick,slots=wave.slots,list=list}
   return list
 end
 
