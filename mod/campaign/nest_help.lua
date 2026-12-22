@@ -17,8 +17,9 @@
 -- * What it costs. No credit and no front: they are idle units, and they go home again. The
 --   pace of the attacks does not change by it.
 -- * No feeding. Nobody goes to a fight when the bases around have lately lost half as many as
---   would come in its sector or in one beside it (campaign.death_memory). What helpers lost
---   is filed in its sector when they leave the fight.
+--   would come in its sector or in one beside it, of those who came to help a nest there
+--   (campaign.death_memory): what an attack lost next door says nothing about a fight at home.
+--   What helpers lost is filed in its sector when they leave the fight.
 -- * The party. The units of one donor are a group of their own in s.helpers, by its
 --   unique_id, pledged to it while it stands. It goes all the way to the fight, though that
 --   may be over by then: whoever destroys one nest is often at the next one. There it attacks
@@ -117,14 +118,14 @@ local function call_of(fight,tick)
   return fight.call
 end
 
--- The most that died in one of the nine sectors around the fight as the bases around it know:
--- a fight that moves on by one nest has not left the killing ground.
+-- The most helpers that died in one of the nine sectors around the fight as the bases around
+-- it know: a fight that moves on by one nest has not left the killing ground.
 local function lost(s,around,at,tick)
   local most=0
   for dx=-32,32,32 do
     for dy=-32,32,32 do
       local sector=contacts.sector{x=at.x+dx,y=at.y+dy}
-      for _,base in ipairs(around) do most=math.max(most,deaths.count(s,base.id,sector,tick)) end
+      for _,base in ipairs(around) do most=math.max(most,deaths.count_help(s,base.id,sector,tick)) end
     end
   end
   return most
@@ -208,7 +209,9 @@ end
 
 -- The party has left the fight: the attacked base learns whom it cost.
 local function file_deaths(s,party,tick)
-  if party.phase=='help' and party.deaths>0 then deaths.record(s,party.base,party.sector,nil,party.deaths,tick) end
+  if party.phase~='help' or party.deaths<1 then return end
+  deaths.record(s,party.base,party.sector,nil,party.deaths,tick)
+  deaths.record_help(s,party.base,party.sector,party.deaths,tick)
 end
 
 local function finish(s,party,tick)

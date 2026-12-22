@@ -19,6 +19,7 @@
 --     deaths={[sector]={[damage_type]=slots}},  -- the base has not been told of:
 --                                 -- the sector the wave was sent to, else where
 --                                 -- they died
+--     help_deaths={[sector]=slots}|nil, -- those of them that died defending a nest
 --     repair={[class]={rate, tick}},            -- Task 20 writes it
 --     fire={[class]={damage, ticks, tick}}|nil, -- what seen turrets dealt the
 --                                 -- wave, over the ticks they fired (notes.hit)
@@ -59,7 +60,7 @@
 --   book.lures = {{position, seen}}       -- spots where a wave found only the
 --                                         -- building it was sent to and at most two more
 --                                         -- (bases.note_lure), the 16 newest
---   book.deaths                           -- death_memory.lua
+--   book.deaths, book.help_deaths         -- death_memory.lua
 --   book.traps, book.lost_ways            -- traps.lua
 -- Books are reached through bases.book (bases.get for a base id).
 local intel=require('field.intelligence')
@@ -101,7 +102,8 @@ end
 
 -- A tracked member died: its slots count for the sector the wave was sent to,
 -- whose guns reach into the ones beside it, else where it died, under the damage
--- type that killed it, the unit the death memory and the loss record use.
+-- type that killed it, the unit the death memory and the loss record use. What a wave
+-- loses at a nest it defends counts among the helpers' deaths too (nest_help).
 function notes.death(wave,unit,damage_type,slots)
   local sector=sent_to(wave) or contacts.sector(unit.position)
   local own=notes.of(wave)
@@ -109,6 +111,10 @@ function notes.death(wave,unit,damage_type,slots)
   own.deaths[sector]=row
   local kind=damage_type and damage_type.name or 'unknown'
   row[kind]=(row[kind] or 0)+slots
+  if wave.phase=='defending' then
+    own.help_deaths=own.help_deaths or {}
+    own.help_deaths[sector]=(own.help_deaths[sector] or 0)+slots
+  end
 end
 
 local function follow(own,id,tick,till)
@@ -316,6 +322,11 @@ local function pending(own,book)
     or #own.cards>0 or next(own.deaths)~=nil or #own.breaches>0 or next(own.repair)~=nil or #fired(own)>0
 end
 
+-- The base learns what the wave lost at the nests it defended.
+local function file_help(s,base_id,own,tick)
+  for _,sector in ipairs(ordered.keys(own.help_deaths)) do deaths.record_help(s,base_id,sector,own.help_deaths[sector],tick) end
+end
+
 -- The sectors one holder could not reach join another's.
 local function join_unreachable(into,from)
   for _,sector in ipairs(ordered.keys(from)) do bases.note_unreachable(into,sector,from[sector].seen) end
@@ -375,6 +386,7 @@ function notes.deliver(s,wave,tick,ending)
     local row=own.deaths[sector]
     for _,kind in ipairs(ordered.keys(row)) do deaths.record(s,base.id,sector,kind,row[kind],tick) end
   end
+  file_help(s,base.id,own,tick)
   book.repair=book.repair or {}
   for _,class in ipairs(ordered.keys(own.repair)) do
     file_rate(book.repair,class,own.repair[class].rate,own.repair[class].tick)
@@ -390,6 +402,7 @@ function notes.deliver(s,wave,tick,ending)
   registry.witness(s,nest.unit_number,tick)
   own.cards,own.breaches,own.deaths,own.repair={},{},{},{}
   own.sightings_changed,own.gone,own.missing,own.closed,own.water,own.unreachable,own.lures=nil,nil,nil,nil,nil,nil,nil
+  own.help_deaths=nil
   return true
 end
 
@@ -451,6 +464,10 @@ function notes.absorb(s,into,from)
     a.deaths[sector]=row
     for _,kind in ipairs(ordered.keys(b.deaths[sector])) do row[kind]=(row[kind] or 0)+b.deaths[sector][kind] end
   end
+  for _,sector in ipairs(ordered.keys(b.help_deaths)) do
+    a.help_deaths=a.help_deaths or {}
+    a.help_deaths[sector]=(a.help_deaths[sector] or 0)+b.help_deaths[sector]
+  end
   a.breaches=intel.merge_breaches(a.breaches,b.breaches)
   for _,place in ipairs(ordered.keys(b.closed)) do
     a.closed=a.closed or {}
@@ -474,8 +491,9 @@ end
 
 -- A wave that never came back, sent out or not, or that was dissolved on its way:
 -- the slots the base has not been told are dead count as deaths in the sector it was
--- sent to, and the base knows which way it sent it (ruling T37-12). Nothing else reaches
--- the base, not even how they died.
+-- sent to, those lost at a nest it defended also as helpers' deaths, and the base knows
+-- which way it sent it (ruling T37-12). Nothing else reaches the base, not even how they
+-- died.
 function notes.file_loss(s,wave,tick)
   local base,way=bases.get(s,wave.base),wave.way
   local came=way_in(wave)
@@ -483,11 +501,13 @@ function notes.file_loss(s,wave,tick)
     traps.lose(base.book,way.position,wave.half_of or wave.id,way.slots,tick)
   end
   local sector,slots=sent_to(wave),0
-  local rows=notes.of(wave).deaths
+  local own=notes.of(wave)
+  local rows=own.deaths
   for _,place in ipairs(ordered.keys(rows)) do
     for _,kind in ipairs(ordered.keys(rows[place])) do slots=slots+rows[place][kind] end
   end
   if sector and slots>0 then deaths.record(s,wave.base,sector,nil,slots,tick) end
+  file_help(s,wave.base,own,tick)
 end
 
 return notes
