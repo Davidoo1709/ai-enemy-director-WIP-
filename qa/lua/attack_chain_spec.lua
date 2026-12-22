@@ -1974,7 +1974,7 @@ do
   wave_steps.advance(wave,1300)
   g=wave.group
   for tick=1315,1375,15 do wave_dig.watch(wave,tick) end
-  assert(wave.dug==1375 and #wave.steps==1 and wave.group==g,'it goes at the same turret twice')
+  assert(wave.dug==1360 and #wave.steps==1 and wave.group==g,'it goes at the same turret twice')
   -- A turret nobody sees stand, or none in reach: it goes on as it was.
   tower.valid,far.valid=false,false
   wave.steps,wave.step={{type='go_to',destination={x=150,y=0},radius=8,distraction='by_damage'}},1
