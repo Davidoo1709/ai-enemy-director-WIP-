@@ -299,6 +299,88 @@ do
 end
 print("PASS a nest with scent beside it starts its trail toward the polluted chunk")
 
+-- Dead ends. The smoke that reaches the nest lies thickest 60 tiles east of it, and the factory stands 300 tiles
+-- west, behind woods that swallow what it gives off. Each trail climbed to that spot in the east, for ever. A base whose
+-- trail came to nothing sends the next one on another heading, on without a gain, until one finds the factory.
+do
+  local bases=require("field.bases")
+  local function swallowed(p)
+    return math.max(0,10-math.sqrt((p.x-60)^2+p.y^2)/8)+math.max(0,-p.x-150)
+  end
+  local s,u,op=fixture(swallowed)
+  building("assembling-machine","assembling-machine-1",-300,0)
+  local book,tick,trips=bases.book(s,n),0,{}
+  local function trip()
+    while op.field_notes.stage~='home' and tick<1e6 do tick=tick+60 reach(s,op,u,tick) end
+    tick=tick+60
+    local result=reach(s,op,u,tick)
+    assert(result.outcome=='success')
+    local t=op.field_notes.trail
+    trips[#trips+1]={heading=t.sent.heading,ended=t.ended,cards=#op.field_notes.cards,out=#t.legs}
+  end
+  local function leave(kind)
+    u.position=point(3)
+    op={id=op.id+1,nest=n,spec={source="intel",kind=kind or 'trail',nest=n,position=point(0),id="trail:40:scent",pursuit="trail:40",limit=1,heading=0},
+      origin=n.position,started=tick,cost=1,scout=u,group={valid=true,members={u}},deadline=tick+deadlines.at(trail.route,deadlines.group_pace(.3),0)}
+    observer=u
+    local start=intel.begin(s,op,tick)
+    observer=nil
+    op.destination=start.position
+    return op.field_notes.trail
+  end
+  trip()
+  assert(trips[1].heading==0 and trips[1].ended=='no_gain' and #book.dead_ends==1 and book.dead_ends[1].heading==0 and book.dead_ends[1].seen==tick,
+    'the first trail does not come to nothing')
+  repeat
+    leave()
+    trip()
+  until trips[#trips].cards>0 or #trips==12
+  assert(trips[#trips].cards==1 and #trips==2,'the factory is found after '..#trips..' trips, the second on '..trips[2].heading)
+  assert(#book.dead_ends==#trips-1,'a trip that saw the factory is a dead end')
+  for i=2,#trips do
+    for k=1,i-1 do assert(math.abs((trips[i].heading-trips[k].heading+180)%360-180)>45,'trip '..i..' leaves where trip '..k..' did') end
+    if i<#trips then assert(trips[i].out>=11 and trips[i].ended=='budget','trip '..i..' turned home after '..trips[i].out..' legs: '..trips[i].ended) end
+  end
+  -- When all headings have been tried it is the turn of the oldest one, and after 36,000 ticks none counts.
+  book.dead_ends={}
+  for i,heading in ipairs{0,90,180,270} do table.insert(book.dead_ends,1,{heading=heading,seen=tick-1000+i}) end
+  local function beside(heading) local h=leave().sent.heading return math.abs((h-heading+180)%360-180)==30 end
+  assert(beside(0),'not beside the heading tried longest ago')
+  book.dead_ends[4].seen=tick-10
+  assert(beside(90),'not beside the heading tried longest ago')
+  for _,row in ipairs(book.dead_ends) do row.seen=tick-36000 end
+  local t=leave()
+  assert(t.sent.heading==0 and not t.roam,'an old dead end still counts')
+  for _,row in ipairs(book.dead_ends) do row.seen=tick-35999 end
+  assert(leave().roam,'a dead end counts too short')
+  -- An escort keeps its heading, and a loss is worse than a dead end.
+  assert(not leave('escort').roam and op.field_notes.trail.sent.heading==0)
+  book.dead_ends={{heading=180,seen=tick}}
+  book.lost_routes={{heading=0,seen=tick,sector='nauvis/0,0'}}
+  local away=leave().sent.heading
+  assert(away==90 or away==270 or away==60 or away==300,'it left on '..away)
+  book.lost_routes=nil
+  -- Without any smoke at the probes the heading of the nest's air counts only for the first trail.
+  air=function(p) return p.x==-32 and p.y==-32 and 20 or 0 end
+  book.dead_ends={}
+  assert(leave().sent.heading==210)
+  book.dead_ends={{heading=210,seen=tick}}
+  local other=leave().sent.heading
+  assert(math.abs((other-210+180)%360-180)>45,'it follows the air of its nest again')
+  -- Eight are kept. One that saw a turret, or knew one on its way, is no dead end.
+  local dead_ends=require('field.dead_ends')
+  book.dead_ends=nil
+  local sent={sent={heading=30,position=point(1)},turrets={}}
+  for i=1,9 do dead_ends.file(book,{trail=sent,cards={},defenses={}},i) end
+  assert(#book.dead_ends==8 and book.dead_ends[1].seen==9 and book.dead_ends[8].seen==2)
+  dead_ends.file(book,{trail=sent,cards={},defenses={{id=1}}},10)
+  dead_ends.file(book,{trail=sent,cards={{id=1}},defenses={}},10)
+  dead_ends.file(book,{trail={sent=sent.sent,turrets={{id=1}}},cards={},defenses={}},10)
+  dead_ends.file(book,{cards={},defenses={}},10)
+  assert(book.dead_ends[1].seen==9,'a trip that saw something of the player is a dead end')
+end
+print("PASS a base whose trails come to nothing looks elsewhere and finds the factory")
+
 -- The best-reading probe lies in ground nobody can stand on: the best ground probe is chosen.
 do
   local s,u,op=fixture()

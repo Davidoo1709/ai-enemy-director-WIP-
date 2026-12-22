@@ -25,6 +25,7 @@ local trip_caution=require('field.trip_caution')
 local trail_legs=require('field.trail_legs')
 local deadlines=require('field.deadlines')
 local contacts=require('field.contact_map')
+local dead_ends=require('field.dead_ends')
 local ordered=require('field.ordered')
 local bases=require('field.bases')
 local units=require('campaign.brood_units')
@@ -40,17 +41,21 @@ local function at(position,card)
 end
 
 -- The end of the march: {target=} for the weakest turret the wave's members
--- saw, else for the weakest place of the line its base knows, else {home=true}.
+-- saw, else for the weakest place of the line its base knows, else {home=true}: its base minds that nothing
+-- lies on that heading.
 local function ending(s,wave,tick)
   local turret=order.weakest(s,wave,tick) or targets.weakest(s,wave.base,order.seen(s,wave),tick)
-  return turret and at(turret.position) or {home=true}
+  if turret then return at(turret.position) end
+  local base=bases.get(s,wave.base)
+  if base and wave.march then dead_ends.file(base.book,{trail=wave.march.trail},tick) end
+  return {home=true}
 end
 
 -- What the march knows of the base's book: its turrets, gaps and traps. The places where a
 -- scout stopped on its way along a line are the next scout's.
 local function told(base)
   local book=base and base.book
-  return book and {defenses=book.defenses,weak_points=book.weak_points,traps=book.traps}
+  return book and {defenses=book.defenses,weak_points=book.weak_points,traps=book.traps,dead_ends=book.dead_ends}
 end
 
 -- Starts the march and returns its first step: {position=} for the first leg,
@@ -76,7 +81,8 @@ end
 -- base's first candidate; the march's end when the trail ends; else {position=}
 -- of the next leg. A card that may be a decoy (contacts.lured) comes after
 -- the base's first candidate, unless that one may be a decoy or out of reach. A
--- wave its poll visit scanned in this tick is not scanned again.
+-- wave its poll visit scanned in this tick is not scanned again. A march of a base with dead ends goes on
+-- without a gain (field.trail).
 function wave_trail.step(s,wave,tick)
   local march=wave.march
   local own=notes.of(wave)

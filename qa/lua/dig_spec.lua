@@ -5,7 +5,7 @@ local f=dofile('qa/lua/front_fixture.lua')()
 local dig=require('field.dig')
 
 -- A map of the rows, a character for a tile: # a wall of the player, G a gate, H a hard wall, S a building of 3
--- by 3 tiles by its upper left one, F one of 2 by 2, X what nobody can hurt, ~ water, C a cliff, a the start
+-- by 3 tiles by its upper left one, F one of 2 by 2, X what nobody can hurt, ~ water, C a cliff, T a tree, a the start
 -- and b the goal. The first tile lies at (100, -40).
 local X,Y=100,-40
 local KINDS={['#']={'wall',1,40},G={'gate',1,40},H={'wall',1,120},S={'solar-panel',3,30},F={'furnace',2,20},X={'wall',1}}
@@ -13,7 +13,7 @@ local LAYERS,FORCES={player=true},{f.player}
 local NORMAL={name='normal'}
 local function whole() return 1 end
 local function surface_of(rows)
-  local built,water,cliffs,from,to={},{},{},nil,nil
+  local built,water,cliffs,trees,from,to={},{},{},{},nil,nil
   for j,line in ipairs(rows) do
     for i=1,#line do
       local c,p=line:sub(i,i),{x=X+i-.5,y=Y+j-.5}
@@ -25,6 +25,7 @@ local function surface_of(rows)
       elseif c=='~' then water[#water+1]={position={x=X+i-1,y=Y+j-1}}
       elseif c=='C' then
         cliffs[#cliffs+1]={bounding_box={left_top={x=p.x-.4,y=p.y-.4},right_bottom={x=p.x+.4,y=p.y+.4}}}
+      elseif c=='T' then trees[#trees+1]={position=p}
       elseif c=='a' then from=p elseif c=='b' then to=p end
     end
   end
@@ -42,6 +43,10 @@ local function surface_of(rows)
   end
   local surface={find_entities_filtered=function(q)
       if q.type=='cliff' then return within(cliffs,q.area) end
+      if q.type then
+        assert(q.type[1]=='tree' and q.type[2]=='simple-entity' and #q.type==2)
+        return within(trees,q.area)
+      end
       assert(q.collision_mask==LAYERS and q.force==FORCES and not q.type,'it asks for other things than what stands in the way')
       return within(built,q.area)
     end,
@@ -222,6 +227,23 @@ for _,cost in ipairs{10,30,60,200} do assert(field(3,cost),'no way through panel
 local found,tolls=field(1,200,true)
 assert(found==nil and tolls<1200,'the search takes '..tolls..' thousand steps')
 print('PASS a building costs what is left of it, and the search has an end')
+
+-- A wood before the line: between trees a group comes on slowly, so it goes to the glade, or to a gap farther off.
+-- Seven rows of trees cost 7 x (1 + 20 x 1/3), a way of 12 tiles to the side twice 12.
+local function wooded(glade)
+  local rows={}
+  for i=1,84 do rows[i]=math.abs(i-42-12)<=1 and glade and '.........#..' or i%2==0 and '.T..T..T.#..' or '...T..T..#..' end
+  rows[42]='a..T..T..#.b'
+  return rows
+end
+assert(way(wooded(false))=='10,42','without a glade it goes round trees: '..tostring(way(wooded(false))))
+local by_glade=way(wooded(true))
+assert(by_glade=='10,53' or by_glade=='10,54' or by_glade=='10,55','it takes no glade: '..tostring(by_glade))
+-- Trees are no steps of the way, and one alone is not gone round.
+local lone=tall{'.....','a.T.b','.....'}
+lone[20]='...#.'
+assert(way(lone)=='','a tree is torn down')
+print('PASS the way in leads through the glade of a wood')
 
 -- The goal is often a point on the way: in a building, that is not in the way, and on closed ground
 -- the way leads to an open tile near it.

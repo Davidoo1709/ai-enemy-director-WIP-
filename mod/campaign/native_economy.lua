@@ -1,3 +1,4 @@
+local woods = require('field.woods')
 local native = {}
 local factors = {easy=1.25, medium=1, hard=0.80, nightmare=0.60}
 
@@ -29,6 +30,13 @@ local prices = {
   ['2.0']={medium=100, hard=300, nightmare=1000},
   ['2.1']={medium=30, hard=100, nightmare=300}
 }
+-- To the pathfinder a tree is an entity like a wall, and it has one price for both. Units do not fell
+-- trees, they squeeze through at a small part of their pace, and that is worth a detour of some
+-- tiles, not of 300. With the prices above no way leads close enough past the trees: 30 medium biters
+-- before 40 tiles of wood (0.32 trees a tile, no way round, 2.1.28) set out after 550 ticks in place of 190, and
+-- in 3,500 ticks none came through in place of 26. So the map has its own price while a party of
+-- the Director walks through woods: from its order on for 3,600 ticks, longer than any leg.
+local woods_ticks, woods_again = 3600, 300
 
 local function scaled(key, base, factor)
   if key == penalty then return math.max(base, factor) end
@@ -120,11 +128,28 @@ local function route(options)
     local legacy = script.active_mods and script.active_mods.base:match('^2%.0%.')
     price = prices[legacy and '2.0' or '2.1'][options.difficulty]
   end
+  if storage.fed_native_woods and (not price or game.tick >= storage.fed_native_woods) then storage.fed_native_woods = nil end
+  if storage.fed_native_woods then price = nil end
   local state = storage.fed_native_pathing
   if not price and not state then return end
   state = state or {}
   sync_section(state, 'path_finder', price)
   storage.fed_native_pathing = options.native_pathing and next(state) and state or nil
+end
+
+-- A party gets the order to walk over the points now: where that leads through woods the price of the
+-- map holds for it. storage.fed_native_woods is the tick until which it does.
+function native.walk(points)
+  local till = storage.fed_native_woods
+  if not (till or storage.fed_native_pathing) then return end
+  local tick = game.tick
+  if till and till - tick > woods_ticks - woods_again then return end
+  if woods.on_walk(points) < woods.thick then return end
+  storage.fed_native_woods = tick + woods_ticks
+  local state = storage.fed_native_pathing
+  if not state then return end
+  sync_section(state, 'path_finder')
+  storage.fed_native_pathing = next(state) and state or nil
 end
 
 -- True while either setting is on or still holds a value of the map.

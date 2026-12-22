@@ -120,6 +120,7 @@ local ordered=require('field.ordered')
 local turret_cover=require('field.turret_cover')
 local line_notes=require('field.line_notes')
 local exposure=require('field.walk_exposure')
+local woods=require('field.woods')
 local seen_turret=require('field.seen_turret')
 local deadlines=require('field.deadlines')
 local route=require('field.route')
@@ -335,6 +336,16 @@ local function way_of(view,corridor,limit)
   for _,t in ipairs(seen) do way.covered[t.id]=covered(t,points) end
   view.ways[corridor.path]=way
   return way
+end
+
+-- How many times longer the group walks under fire on the corridor than on open ground: what the woods cost from
+-- the first reach it enters to the goal.
+local function slowness(way,path)
+  if not way.slow then
+    local rest=exposure.rest(way.seen,path)
+    way.slow=rest and woods.slowness(rest) or 1
+  end
+  return way.slow
 end
 
 -- The seen turret's kind: the damage per second the members deal to it after its
@@ -555,12 +566,13 @@ function order.estimate(s,wave,corridor,set,tick,unfocused,view)
   local exposed=exposure.length(shut,corridor.path)
   -- A member that cannot move (speed 0) never walks a corridor in reach.
   if exposed>0 and not (pace>0) then return hopeless end
-  local time_under_fire=walk(exposed,pace)+killing
+  local slow=slowness(way,corridor.path)
+  local time_under_fire=walk(exposed,pace)*slow+killing
   local incoming,taken_all,prior_known={},0,true
   for _,t in ipairs(way.seen) do
     local gun=gun_of(view,t)
     if gun.proto then
-      local ticks=walk(exposure.within(t,corridor.path),pace)+(dies[t.id] or (way.covered[t.id]>0 and killing or 0))
+      local ticks=walk(exposure.within(t,corridor.path),pace)*slow+(dies[t.id] or (way.covered[t.id]>0 and killing or 0))
       if ticks>0 and not gun.shot.known then prior_known=false end
       if gun.shot.per_second>0 and ticks>0 then
         local amount=gun.shot.per_second*ticks/60
@@ -702,8 +714,8 @@ local function cheaper(a,b)
 end
 
 -- Whether the one estimated corridor goes before the other: killable first, then by
--- what it costs, then the one on which the group comes near fewer turrets. Nil
--- when they are alike.
+-- what it costs, then the one on which the group comes near fewer turrets, then the one whose
+-- last leg leads over much barer ground. Nil when they are alike.
 function order.ahead(a,b)
   local ka,kb=a.estimate.killable,b.estimate.killable
   if ka~=kb then return ka end
@@ -711,6 +723,11 @@ function order.ahead(a,b)
   if ka then less=cheaper(a.estimate,b.estimate) end
   if less~=nil then return less end
   if #a.near~=#b.near then return #a.near<#b.near end
+  -- Direct ones and flanks tell what their last leg takes through the woods.
+  if a.slow and b.slow then
+    if staging.barer(a,b) then return true end
+    if staging.barer(b,a) then return false end
+  end
 end
 
 local function plan(s,wave,tick)
