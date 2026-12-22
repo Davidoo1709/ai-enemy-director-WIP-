@@ -1433,6 +1433,29 @@ do
 end
 print('PASS a support group whose leg ends short of a corner goes on')
 
+-- The way ends at a turret that stands between the support group and that end: it fires there in any case, and all the same the
+-- group does not cut the corners through its reach. In a wood it stood in it for 4,000 ticks and died.
+do
+  local wave,g,support=marching(true)
+  book({},{turret(10,230,0,true)})
+  wave.steps={}
+  for i,p in ipairs{{260,60},{200,60},{200,10}} do
+    wave.steps[i]={type='go_to',destination={x=p[1],y=p[2]},radius=8,distraction='by_damage',through=true}
+  end
+  wave.steps[4]={type='attack',target_id=10,name='gun-turret',position={x=230,y=0},surface='nauvis',distraction='none'}
+  wave.step=1
+  move(support,260)
+  move(g,260,30)
+  -- A slower group goes on before its front.
+  for _,u in ipairs(support.members) do u.prototype.speed=.1 end
+  g.state,support.state,wave.focus,wave.support.passed=G.moving,G.moving,nil,nil
+  wave.support.from,wave.support.step={x=260,y=0},nil
+  chain.follow(wave_registry.state(),wave,500)
+  local to=wave.support.step.to
+  assert(to and to.y==60,'the support group is sent through the reach to '..wave.support.step.destination.x..','..wave.support.step.destination.y)
+end
+print('PASS a support group cuts no corner through the reach its way ends in')
+
 -- The front came in through a hole and died behind the line; the support group never did.
 -- The wave is inside no more, and goes through that hole, in place of the order that leads
 -- straight across the wall. What its front did there stays known for the base. A support
@@ -2018,13 +2041,14 @@ do
   -- A way in that fails: nobody of the front hits what it was sent at for 200 ticks, or it makes no
   -- headway for 1,200. Then it goes in elsewhere, once, and after that it attacks the area.
   local function dug_at(wave) local e=digging(wave.group) return e and e.position.y end
-  local function gave_up(wave)
+  local function told(wave,what)
     local n=0
     for _,row in ipairs(require('campaign.wave_log').rows().waves) do
-      if row.id==wave.id then for _,event in ipairs(row.events or {}) do n=n+(event.what=='gave_up' and 1 or 0) end end
+      if row.id==wave.id then for _,event in ipairs(row.events or {}) do n=n+(event.what==what and 1 or 0) end end
     end
     return n
   end
+  local function gave_up(wave) return told(wave,'gave_up') end
   wave,g=before_walls(180)
   fights(wave,315,570)
   local place=dug_at(wave)
@@ -2041,6 +2065,7 @@ do
   fights(wave,1020,1320)
   assert(wave.breakin.barred and wave.group.command.type==C.attack_area and wave.group.command.destination.x==190
     and wave.steps[wave.step].strike and gave_up(wave)==2,'after two ways it does not turn on the area')
+  assert(told(wave,'barred')==1,'the wave log tells '..told(wave,'barred')..' times that it is barred')
   -- It looks for no third way, whatever it hits, until it has razed something behind the line.
   local settled=wave.group
   fights(wave,1335,2000,function(tick) hit(wave.group.members[1],at_wall.unit_number,'wall',tick) end)
@@ -2221,6 +2246,27 @@ do
   assert(hits('solar-panel',180) and hits('wall',195) and not hits('solar-panel',190) and not hits('ammo-turret',180),'what stands in the way of a strike')
   print('PASS it turns on what it can get at, and knows what stands in its way')
 
+  -- Inside a factory whose way is open the buildings it hits on its way are no line: its strike goes on, also
+  -- in the reach of a turret. A wall beside the open way ends it, and so does what closes the way.
+  local near_gun=f.entity('ammo-turret','gun-turret',160,10,f.player)
+  near_gun.prototype.is_building=true
+  local function through_factory(kind,to,...)
+    raise_walls(...)
+    wave_registry.state().dug=nil
+    wave,g=striking(150)
+    base.book.defenses={turret(near_gun.unit_number,160,10)}
+    fights(wave,915,to,function(tick)
+      wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=77,type=kind,position={x=165,y=0},prototype={}},
+        final_damage_amount=5,final_health=50,tick=tick-5}
+    end)
+    return wave.group~=g
+  end
+  assert(not through_factory('furnace',1515) and g.command.type==C.attack_area,'its strike ends at the first building it hits')
+  assert(through_factory('wall',915),'it tears at a wall beside its open way')
+  assert(through_factory('furnace',915,155) and digging(wave.group),'it does not dig through what closes its way')
+  near_gun.valid=false
+  print('PASS a strike inside a factory goes on')
+
   -- A wave at a breach that digs is not called to its own hole, and what falls on its way in does not
   -- clear the stale orders it has.
   wave,g=before_walls(180)
@@ -2399,8 +2445,13 @@ do
     wave_dig.watch(wave,tick)
   end
   assert(wave.group==g and not wave.breakin and cut>5,'it leaves a turret it clears its way to')
+  local logged
+  local log_event=require('campaign.wave_log').event
+  require('campaign.wave_log').event=function(w,what,...) logged=logged or w==wave and what return log_event(w,what,...) end
   for tick=1515,2200,15 do wave_dig.watch(wave,tick) end
+  require('campaign.wave_log').event=log_event
   assert(wave_dig.barred(wave) and wave.group.command.type==C.attack_area,'before trees that do not fall it stands')
+  assert(logged=='barred','the wave log does not tell that an open way barred it')
   gun.valid=false
   plant(0)
   -- Each turret has its own two looks.

@@ -27,6 +27,9 @@
 --   corner_stage  the same with biters alone, that meet the line before they are sent
 --   corner_march  the same with a wave on a trail march
 --   corner_panels, corner_solid  corner_stage with solar panels in the line, and as the line
+--   woods   a wave at a closed factory in a dense wood, one side of it cleared
+--   works   a wave in the open works around its target, and what it razes on its way
+--   works_walled, works_panels  the same with a closed ring of walls or solar panels in the works
 --   trap    a gap with hidden guns that kills two waves, and the waves after them
 --   far     a trap near the nest and the target far behind it
 --   hole    a wall a wave opens, the next wave, and the one after it is closed
@@ -1743,6 +1746,135 @@ local function of_panels(areas,x,y,down,along)
 end
 variants.corner_panels=of_panels({CORNER_OUTER},30.5,10.5,49.5,-0.5)
 variants.corner_solid=of_panels({CORNER_OUTER,CORNER_INNER},29.5,10.5,46.5,2.5)
+
+-- woods -----------------------------------------------------------------------
+
+-- A square factory of 61 tiles in a wood of 0.32 trees a tile, as that of the war map: a closed wall, eight loaded
+-- gun turrets behind it and a mine in the middle, and 14 cleared tiles before its south side. A wave of 60 small and
+-- medium biters and spitters comes from the east, and its base knows the mine but no turret. Units do
+-- not fell a wood, they squeeze through at an eighth of their pace: straight on, most of the wave dies between the
+-- trees before the guns. It goes for the cleared side.
+-- Before the woods counted in its plans 16 units were left on 2.1.28 and 6 on 2.0.77, now 41 and 25.
+local woods={limit=9000}
+variants.woods=woods
+local WOODS_HALF,WOODS_CLEARED,WOODS_TREES=30,14,{'tree-02','tree-03','tree-04','tree-08'}
+local WOODS_GUNS={{-26,-26},{0,-26},{26,-26},{-26,0},{26,0},{-26,26},{0,26},{26,26}}
+local WOODS_MINE={{-9.5,-9.5},{-4.5,-9.5},{.5,-9.5},{-9.5,.5},{-4.5,.5},{.5,.5}}
+local WOODS_LIVING=20
+
+function woods.setup(q)
+  q.o={x=4000,y=4000}
+  q.s=prepare(q.o,-96,-96,224,96)
+  local half,random=WOODS_HALF,game.create_random_generator(2007)
+  for i=-half,half do
+    for _,p in ipairs(math.abs(i)<half and {{i,-half},{i,half},{-half,i},{half,i}} or {{i,-half},{i,half}}) do
+      build(q.s,'stone-wall',at(q.o,p[1]+.5,p[2]+.5))
+    end
+  end
+  for x=-75,95 do
+    for y=-80,79 do
+      local inside=math.abs(x)<=half+1 and math.abs(y)<=half+1
+      local cleared=math.abs(x)<=half and y>half and y<=half+WOODS_CLEARED
+      if random()<.32 and not inside and not cleared then
+        q.s.create_entity{name=WOODS_TREES[random(4)],position=at(q.o,x+.5+(random()-.5)*.6,y+.5+(random()-.5)*.6),force='neutral'}
+      end
+    end
+  end
+  local nest=build(q.s,'biter-spawner',at(q.o,190,0),'enemy')
+  engagements.on_spawned{entity=nest,tick=game.tick}
+  local book=assert(bases.of(storage.fed_combat,nest),'the nest has no base').book
+  book.cards,book.defenses,q.guns,q.mine={},{},{},{}
+  for i,p in ipairs(WOODS_GUNS) do
+    q.guns[i]=build(q.s,'gun-turret',at(q.o,p[1],p[2]))
+    q.guns[i].insert{name='firearm-magazine',count=100}
+  end
+  for i,p in ipairs(WOODS_MINE) do
+    local drill=build(q.s,'electric-mining-drill',at(q.o,p[1],p[2]))
+    q.mine[i]=drill
+    book.cards[i]={id=drill.unit_number,name=drill.name,kind=drill.type,position={x=drill.position.x,y=drill.position.y},
+      seen=game.tick,purpose_rank=3,hops=0}
+  end
+  local list={}
+  for _,row in ipairs{{'small-biter',22},{'medium-biter',8},{'small-spitter',22},{'medium-spitter',8}} do
+    for _=1,row[2] do list[#list+1]=row[1] end
+  end
+  q.wave=adopt(q,group_at(q.s,at(q.o,165,0),list),game.tick)
+  q.units={}
+  for i,u in ipairs(q.wave.group.members) do q.units[i]=u end
+end
+
+function woods.update(q,tick)
+  if (tick-q.start)%30~=0 then return end
+  local m,mine,living,guns=q.m,0,0,0
+  for _,drill in ipairs(q.mine) do mine=mine+(drill.valid and 1 or 0) end
+  if mine>0 and wave_registry.state().records[q.wave.id] and tick-q.start<woods.limit-30 then return end
+  for _,u in ipairs(q.units) do living=living+(u.valid and 1 or 0) end
+  for _,gun in ipairs(q.guns) do guns=guns+(gun.valid and 1 or 0) end
+  m.ended,m.living,m.mine,m.guns,m.phase=tick-q.start,living,mine,guns,q.wave.phase
+  expect(q,mine==0,mine..' drills stand after '..m.ended..' ticks')
+  expect(q,living>=WOODS_LIVING,living..' of '..#q.units..' units are left')
+  finish(q)
+end
+
+-- works, works_walled, works_panels ---------------------------------------------
+
+-- A wave whose strike leads through open works, so that it hits furnaces and belts from its first step on, more
+-- than 16 tiles before its goal. It razes the works on its way: that is no line. Where a closed ring of
+-- walls or of solar panels stands in the works around the goal, that is one, and the wave goes in.
+-- On the state before this scene the furnaces ended the strike as a line does, and the wave went from
+-- building to building: 95 of them in 3,000 ticks in place of 167.
+local works={limit=12000,time=3000,least=125}
+variants.works=works
+variants.works_walled=setmetatable({ring={name='stone-wall',size=1}},{__index=works})
+variants.works_panels=setmetatable({ring={name='solar-panel',size=3}},{__index=works})
+local WORKS,RING=100,21
+
+function works.setup(q)
+  local ring=variants[q.variant].ring
+  q.o={x=4000,y=4000}
+  q.s=prepare(q.o,-64,-96,192,96)
+  q.base=base_with_card(q,WORKS)
+  q.target=q.s.find_entities_filtered{name='assembling-machine-1'}[1]
+  q.town={}
+  if ring then
+    for i=-RING,RING,ring.size do
+      for _,p in ipairs{{i,-RING},{i,RING},{-RING,i},{RING,i}} do
+        local place=at(q.o,WORKS+p[1]+.5,p[2]+.5)
+        if q.s.can_place_entity{name=ring.name,position=place,force='player'} then build(q.s,ring.name,place) end
+      end
+    end
+  end
+  for x=WORKS-74,WORKS-26,6 do
+    for y=-24,24 do q.town[#q.town+1]=build(q.s,'transport-belt',at(q.o,x+2.5,y+.5)) end
+    for y=-24,24,6 do q.town[#q.town+1]=build(q.s,'stone-furnace',at(q.o,x,y)) end
+  end
+  local wave=adopted(q,'medium-biter',40,game.tick)
+  local card=q.base.book.cards[1]
+  wave.target={kind='sector',card=card,sector=contacts.sector(card.position),goal=card.position}
+  wave.phase,wave.sent,wave.dispatch_slots='dispatched',game.tick,wave.slots
+  wave.steps,wave.step={orders.strike_at(wave,card.position)},1
+  wave_steps.leave(wave,game.tick)
+  q.wave=wave
+end
+
+function works.update(q,tick)
+  local wave,m=q.wave,q.m
+  local step=wave.steps[wave.step]
+  m.dug=m.dug or step~=nil and step.dig==true
+  local ring=variants[q.variant].ring
+  local over=not wave_registry.state().records[wave.id]
+  if ring then over=over or not q.target.valid
+  else over=over or tick-q.start>=works.time end
+  if not over and tick-q.start<works.limit-1 then return end
+  local razed=0
+  for _,e in ipairs(q.town) do razed=razed+(e.valid and 0 or 1) end
+  m.ended,m.razed,m.target,m.living=tick-q.start,razed,q.target.valid,table_size(wave.members)
+  if ring then
+    expect(q,not q.target.valid,'the target within the ring stands')
+    expect(q,m.dug,'the wave did not go in through the ring')
+  else expect(q,razed>=works.least,'the wave razed '..razed..' of '..#q.town..' in '..works.time..' ticks') end
+  finish(q)
+end
 
 -- trap ----------------------------------------------------------------------
 

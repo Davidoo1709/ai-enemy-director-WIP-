@@ -242,7 +242,8 @@ end
 
 -- The corner of the wave's way that the support group walks to first on its way to the
 -- place: the farthest before it to which the straight walk brings its units within 8 tiles of
--- the reach of no seen turret that the way over the corners keeps clear of. Nil when that is so for
+-- the reach of no seen turret that the way over the corners keeps clear of, and leaves them in no
+-- reach longer than that way does. Nil when that is so for
 -- the place itself.
 local function corner_before(wave,ranged,to)
   local points=way(wave)
@@ -262,8 +263,10 @@ local function corner_before(wave,ranged,to)
     local over,round={from},{}
     for i=1,n do over[i+1]=list[i] end
     for _,t in ipairs(turret_cover.near_walk(seen,over,margin)) do round[t.id]=true end
-    for _,t in ipairs(turret_cover.near_walk(seen,{from,list[n]},margin)) do
-      if not round[t.id] then return false end
+    local straight={from,list[n]}
+    for _,t in ipairs(turret_cover.near_walk(seen,straight,margin)) do
+      -- One that fires at the end of the way does not open the walk through its reach.
+      if not round[t.id] or exposure.within(t,straight)>exposure.within(t,over)+SLACK then return false end
     end
     return true
   end

@@ -32,13 +32,16 @@
 --   ground that the walk from the base comes to through no more reaches than to the direct
 --   staging point, and when its approach (anchor, flank, goal) is less exposed than the
 --   direct one: it enters fewer seen turrets' reach, or as many with fewer tiles in traps;
---   or when there is no direct staging point.
+--   or when there is no direct staging point. One that is more exposed stands beside the direct one where its
+--   ground is much barer: in a wood a group is under fire eight times as long. The plan weighs them
+--   (target_order).
 -- * Around: the least exposed way to the goal that field/route finds, round the end of a
 --   defended line, or through it at the weakest place it can come to within twice the
 --   straight line. It is looked for only where the direct approach is exposed, or leads a
 --   group of the wave's spread past a reach with less than 8 tiles to spare, and kept when it is
 --   less exposed
---   than that. It stages at its first corner, before the first turret it goes round: from
+--   than that. A way that takes longer than that length on open ground, or than twice the straight one through
+--   the woods there, is none: a group on it stands between trees for minutes. It stages at its first corner, before the first turret it goes round: from
 --   there on the wave is on its attack plan and plans again for what it sees on the way.
 -- * The way home (ruling T37-16) goes round by a flank of the same kind: the line from
 --   the base to where the wave stands, rotated around the wave, up to its whole length.
@@ -46,12 +49,14 @@
 -- * A corridor is {staging=, path=, exposure=, trapped=the tiles in traps, near=the ids of
 --   the seen turrets to whose reach a member of the group comes nearer than 8 tiles, limit=how
 --   long a way
---   round may be, route=what its search came to, for the support report}.
+--   round may be, route=what its search came to, for the support report, slow=how many times
+--   longer the last leg of a direct or flank corridor takes than on open ground (field.woods)}.
 local bases=require('field.bases')
 local turret_cover=require('field.turret_cover')
 local traps=require('field.traps')
 local exposure=require('field.walk_exposure')
 local route=require('field.route')
+local woods=require('field.woods')
 local roster=require('campaign.wave_roster')
 local staging={unseen=40,stand_off=12,search=8,flank=60,step_back=8,steps=16}
 staging.searches=1+staging.steps+2
@@ -59,6 +64,11 @@ staging.searches=1+staging.steps+2
 local UNSEEN,STAND_OFF,SEARCH,FLANK,STEP_BACK,STEPS=staging.unseen,staging.stand_off,staging.search,staging.flank,staging.step_back,staging.steps
 -- The stand-offs looked at for a flank on one side, at most.
 local STAND_OFFS=16
+-- How much the woods slow a group on barer ground at most, of what they do on the direct way.
+local BARER=3/4
+-- A direct way through a wood that slows a group so many times is worth flanks up to 24 tiles farther out than its
+-- own staging point: the corner of a square line leaves no room at the same distance.
+local WOODED,WIDER=1.5,24
 
 local function dist2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
@@ -233,6 +243,17 @@ function staging.round(base,from,goal,unit_name,seen,spread,limit)
   return way,found
 end
 
+-- How many times longer than on open ground the way from the staging point to the goal takes, where turrets are
+-- known on it from the first reach on.
+local function last_leg(seen,from,goal)
+  local leg={from,goal}
+  return woods.slowness(exposure.rest(seen,leg) or leg)
+end
+
+-- True when the woods slow a group on the last leg of the one direct or flank corridor at most three quarters as
+-- much as on that of the other.
+function staging.barer(a,b) return a.slow<=BARER*b.slow end
+
 -- The corridor round to the goal from the base's anchor, or from where the wave stands with
 -- what its way may still be long; nil when there is none, or no unit can stand at its first
 -- corner.
@@ -241,7 +262,8 @@ function staging.way_round(base,from,goal,unit_name,seen,spread,limit)
   local path,found=staging.round(base,{x=from.x,y=from.y},{x=goal.x,y=goal.y},unit_name,seen,spread,limit)
   -- A way that starts inside a reach has its first corners there.
   while path and path[4] and not clear(seen,path[2]) do table.remove(path,2) end
-  local first=path and standable(unit_name,path[2],seen)
+  if not path or woods.length(path)>math.max(limit,route.detour*woods.length{path[1],goal}) then return end
+  local first=standable(unit_name,path[2],seen)
   if not first then return end
   path[2]=first
   local c=staging.corridor(base,path,seen,spread)
@@ -259,15 +281,20 @@ function staging.corridors(s,base_id,goal,unit_name,seen,spread)
   spread=spread or 0
   local point,far,near=direct(base,goal,unit_name,seen)
   local function walked(p) return turret_cover.exposure(seen,{base.anchor,p}) end
-  if point then result.direct=staging.corridor(base,way(base,nil,point,goal),seen,spread) end
+  if point then
+    result.direct=staging.corridor(base,way(base,nil,point,goal),seen,spread)
+    result.direct.slow=last_leg(seen,point,goal)
+  end
   local holds=(base.book.traps or {})[1] and point
   local least=walked(point or goal)
+  local wide=far
+  if point and result.direct.slow>=WOODED then wide=math.max(far,math.min(far+WIDER,math.sqrt(dist2(base.anchor,goal)))) end
   for _,side in ipairs(far and {{'left',FLANK},{'right',-FLANK}} or {}) do
-    local q=standable(unit_name,beside(base,goal,side[2],near,far,seen,holds),seen)
+    local q=standable(unit_name,beside(base,goal,side[2],near,wide,seen,holds),seen)
     if q and walked(q)<=least then
       local c=staging.corridor(base,way(base,holds,q,goal),seen,spread)
-      c.staging=q
-      if not result.direct or staging.safer(c,result.direct) then result[side[1]]=c end
+      c.staging,c.slow=q,last_leg(seen,q,goal)
+      if not result.direct or staging.safer(c,result.direct) or staging.barer(c,result.direct) then result[side[1]]=c end
     end
   end
   local own=result.direct

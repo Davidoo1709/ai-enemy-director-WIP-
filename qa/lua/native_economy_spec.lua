@@ -266,4 +266,79 @@ pacing.hatching(spawners,'nightmare')
 assert(spawners['biter-spawner'].spawning_cooldown[1]==216 and spawners['biter-spawner'].spawning_cooldown[2]==72)
 assert(spawners['spitter-spawner'].spawning_cooldown[1]==288 and spawners['spitter-spawner'].spawning_cooldown[2]==60)
 assert(spawners['unrelated-spawner'].spawning_cooldown[1]==600)
+-- Woods. While a party of the Director walks through trees the map has its own price, for 3,600 ticks from
+-- its order on.
+local counted,trees={},{}
+nauvis.count_entities_filtered=function(q)
+  assert(q.type[1]=='tree' and q.type[2]=='simple-entity' and #q.type==2)
+  counted[#counted+1]=q.area
+  local n=0
+  for _,t in ipairs(trees) do
+    if t.x>=q.area[1][1] and t.x<q.area[2][1] and t.y>=q.area[1][2] and t.y<q.area[2][2] then n=n+t.n end
+  end
+  return n
+end
+storage={}
+fields.path_finder[penalty]=10
+game.tick=1000
+options.native_pathing=true
+apply('nightmare')
+priced(300)
+local line={{x=0,y=0},{x=100,y=0}}
+pacing.walk(line)
+priced(300)
+assert(#counted==4 and not storage.fed_native_woods,'an open walk changes the price')
+-- A wood on the last of four stretches, of 41 by 16 tiles, with a tree on less and on more than every tenth.
+trees={{x=95,y=5,n=65}}
+pacing.walk(line)
+priced(300)
+trees[1].n=66
+pacing.walk(line)
+priced(10)
+assert(storage.fed_native_woods==4600)
+for tick=1060,4540,60 do
+  game.tick=tick
+  pacing.sync(options)
+  priced(10)
+end
+game.tick=4600
+pacing.sync(options)
+priced(300)
+assert(not storage.fed_native_woods)
+-- Another order in the woods prolongs it, but the trees are counted once in 300 ticks.
+pacing.walk(line)
+counted={}
+game.tick=4899
+pacing.walk(line)
+assert(#counted==0 and storage.fed_native_woods==8200)
+game.tick=4900
+pacing.walk(line)
+assert(#counted==4 and storage.fed_native_woods==8500)
+-- A walk along both axes, and over several points; one without a length has its place looked at.
+counted={}
+game.tick=6000
+trees={}
+pacing.walk{{x=0,y=0},{x=0,y=-40},{x=0,y=-40}}
+assert(#counted==3 and counted[1][1][1]==-8 and counted[1][1][2]==-28 and counted[1][2][1]==8 and counted[1][2][2]==8,'the stretches of a walk')
+-- The setting goes off, or the difficulty is Easy: nothing is kept, and nothing counted.
+options.native_pathing=false
+pacing.sync(options)
+priced(10)
+assert(not storage.fed_native_woods and not storage.fed_native_pathing)
+counted,trees={},{{x=95,y=5,n=900}}
+pacing.walk(line)
+assert(#counted==0,'without the setting it counts trees')
+options.native_pathing=true
+apply('easy')
+pacing.walk(line)
+assert(#counted==0 and not storage.fed_native_woods)
+-- A price somebody else has set stays, in woods as well.
+apply('nightmare')
+fields.path_finder[penalty]=55
+pacing.walk(line)
+priced(55)
+game.tick=20000
+pacing.sync(options)
+priced(55)
+print('PASS in woods the path finder has the price of the map')
 print('PASS native settings preserve save baselines, external edits and prototype scope')
