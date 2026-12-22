@@ -742,7 +742,7 @@ function intel.record_loss(s,op,tick)
   local base=bases.get(s,op.base)
   local book=base and base.book
   if not book then return end
-  if v.kind=='relay' then unreached(s,base,op,tick) end
+  if v.kind=='relay' and not (op.field_notes and op.field_notes.delivered) then unreached(s,base,op,tick) end
   local sent=t and t.sent
   local goal=sent and sent.position or v.position
   local heading=sent and sent.heading or math.deg(math.atan2(goal.y-op.origin.y,goal.x-op.origin.x))%360
@@ -1070,7 +1070,8 @@ function intel.begin(s,op,tick)
     if book and kinds.is_recon(op.spec.kind) and scout and scout.valid then
       local caution=trip_caution.of_party(book.defenses,book.lost_routes,tick,scout,op.spec.position,look_around(book,scout,tick).standing)
       op.field_notes.caution=caution
-      local p=trip_caution.stand_off(caution,scout.position,op.spec.position)
+      local p=op.spec.kind=='relay' and way_home.passage(caution,scout,op.spec.position)
+        or trip_caution.stand_off(caution,scout.position,op.spec.position)
       if dist(p,op.spec.position)>0 then
         op.field_notes.standoff=p
         return {position=point(p)}
@@ -1389,6 +1390,14 @@ local function is_held(op,notes,unit,tick,arrived)
   return tick-spot.tick>=held_ticks
 end
 
+-- The party goes home. One without its caution, of a base without a book or an old save, walks
+-- straight.
+local function turn_home(s,op,unit)
+  if op.field_notes.caution then return way_home.go_home(s,op,unit) end
+  op.field_notes.stage='home'
+  return {position=point(op.nest.position)}
+end
+
 function intel.step(s,op,unit,tick,arrived,rules)
   local v,notes=op.spec,op.field_notes
   local book,base=bases.book(s,op.nest)
@@ -1396,16 +1405,19 @@ function intel.step(s,op,unit,tick,arrived,rules)
     return {outcome="failure",reason="Scout or reporting nest lost"}
   end
   local lures=bases.lures(book,tick)
-  if v.kind=="relay" and notes.stage=="home" then unreached(s,base,op,tick) end
+  if v.kind=="relay" and notes.stage~="out" and not notes.delivered then unreached(s,base,op,tick) end
+  local astray=notes.astray
+  notes.astray=nil
   if notes.bearer and notes.bearer~=unit.unit_number then return {outcome="failure",reason="Field report carrier lost"} end
   -- A held scout goes on as after a walk whose order failed for good: a relay turns home, a
   -- walk to the nest is given anew, and any other ends where the scout stands.
   if is_held(op,notes,unit,tick,arrived) then
     notes.spot=nil
-    if notes.stage=='home' or v.kind=='relay' then
-      notes.stage='home'
-      return {position=point(op.nest.position)}
-    end
+    local caution=notes.caution
+    if caution and (notes.stage~='out' or v.kind=='relay') then way_home.stray(op,unit) end
+    local onward=v.kind=='relay' and notes.stage=='out' and way_home.onward(op,unit,tick)
+    if onward then return onward end
+    if notes.stage=='home' or v.kind=='relay' or caution and notes.stage=='back' then return turn_home(s,op,unit) end
     notes.stop,arrived=point(unit.position),true
   end
   if kinds.follows_trail(v.kind) then
@@ -1416,6 +1428,18 @@ function intel.step(s,op,unit,tick,arrived,rules)
       local back=way_home.guard_home(s,op,unit)
       if back then return back end
     end
+  end
+  local caution=notes.caution
+  -- Every other scout judges its way home as it goes, by what it knows and what it sees now.
+  if caution and notes.stage~='out' and not (notes.stage=='home' and arrived) then
+    if tick%15==0 then
+      local defenses=turret_scan(unit,tick)
+      file_defenses(notes,defenses)
+      if #defenses>0 then notes.bearer=unit.unit_number end
+      trip_caution.sight(notes,defenses,op.nest.position)
+      confirm_defenses(notes,caution,book,unit,tick,defenses)
+    end
+    return way_home.guard(s,op,unit,arrived)
   end
   -- A scout can see useful ground before the engine finishes its group walk.
   -- Keep a real witness and require the same return trip as a waypoint sighting.
@@ -1429,10 +1453,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
     end
     confirm_trip(notes,book,unit,tick)
     -- Only news can end the walk. A known, unchanged target was reported already.
-    if #worthwhile(news(book,cards,tick),defenses)>0 then
-      notes.stage="home"
-      return {position=point(op.nest.position)}
-    end
+    if #worthwhile(news(book,cards,tick),defenses)>0 then return turn_home(s,op,unit) end
   end
   -- A cautious party reads the turrets in view every 15 ticks on its way
   -- out, as a trail does, and where it stands off from its goal; a turret
@@ -1440,8 +1461,8 @@ function intel.step(s,op,unit,tick,arrived,rules)
   -- its goal. One found gone that had stopped it lets it walk on (spec
   -- 5.7.2), unless it already sees its goal from its stand-off. Unlike a trail
   -- it goes around nothing, so a turret near home would stop it there for good:
-  -- it does not judge its way by those.
-  local caution=notes.caution
+  -- it does not judge its way by those. A messenger goes round, and judges its walk at every
+  -- update as a trail does.
   if caution and notes.stage=="out" and (arrived and notes.standoff or not arrived and tick%15==0) then
     local defenses=turret_scan(unit,tick,op.nest.position)
     if #defenses>0 then
@@ -1449,12 +1470,15 @@ function intel.step(s,op,unit,tick,arrived,rules)
       notes.bearer=unit.unit_number
     end
     local goal=notes.next_position or v.position
-    local blocked=trip_caution.party_sight(caution,defenses) and not arrived
-      and not trip_caution.way_clear(caution,unit.position,notes.standoff or goal)
+    local joined=trip_caution.party_sight(caution,defenses)
+    local blocked=(joined or v.kind=='relay') and not arrived
+      and not trip_caution.way_clear(caution,unit.position,notes.standoff or goal) or astray
     confirm_defenses(notes,caution,book,unit,tick,defenses)
     local reopened=caution.reopened and notes.standoff and not (arrived and dist(unit.position,goal)<=units.sight(unit)^2)
     caution.reopened=nil
     if blocked or reopened then
+      local onward=v.kind=='relay' and way_home.onward(op,unit,tick)
+      if onward then return onward end
       local p=trip_caution.stand_off(caution,unit.position,goal)
       notes.standoff=dist(p,goal)>0 and p or nil
       return {position=point(p)}
@@ -1472,17 +1496,25 @@ function intel.step(s,op,unit,tick,arrived,rules)
   local learn=learning(rules)
   if notes.stage=="home" then
     local delivered_home=deliver_home(s,book,base.anchor,notes,op,tick,learn)
-    -- A messenger that comes home did not get through, whatever it saw on its way.
-    return v.kind=="relay" and {outcome="failure",reason="Relay route failed"} or delivered_home
+    if v.kind~="relay" then return delivered_home end
+    -- A messenger that did not get through has failed, whatever it saw on its way.
+    if notes.delivered then return {outcome="success",reason="Dated report delivered to neighboring nest"} end
+    return {outcome="failure",reason="Relay route failed"}
   end
   if v.kind=="relay" then
-    -- A relay stopped short of its receiver delivers nothing from afar.
+    -- A relay short of its receiver goes on round what stands between them. Without a way it
+    -- delivers nothing from afar and turns home.
     if notes.standoff and not arrival.reached(op,v.position,true) then
+      local onward=way_home.onward(op,unit,tick)
+      if onward then return onward end
       unreached(s,base,op,tick)
-      notes.stage="home"
-      return {position=point(op.nest.position)}
+      return turn_home(s,op,unit)
     end
-    if deliver_relay(s,op,tick,learn) then return {outcome="success",reason="Dated report delivered to neighboring nest"} end
+    -- Its trip lasts until it is home: let go here it would walk back without a look.
+    if deliver_relay(s,op,tick,learn) then
+      notes.delivered=true
+      return turn_home(s,op,unit)
+    end
     return {outcome="failure",reason="Receiver or dated report expired"}
   end
   local goal=v.contact_id or v.shift_goal
@@ -1518,8 +1550,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
       return {position=point(notes.standoff or next_pos)}
     end
   end
-  notes.stage="home"
-  return {position=point(op.nest.position)}
+  return turn_home(s,op,unit)
 end
 
 function intel.observe(s,n,tick)

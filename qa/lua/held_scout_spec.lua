@@ -67,7 +67,8 @@ do
   _,tick=wait(f,op,1245,3000)
   equal(tick,1245+600,"the tick at which it is given once more")
 end
--- A search looks from where it is held and brings home what it saw. A messenger turns home.
+-- A search looks from where it is held and brings home what it saw. A messenger tries another
+-- way, as its order is no walk through a wall.
 do
   local f,op=out("search",60,{position={x=100,y=0},contact_id=99,seen=0})
   local result,tick=wait(f,op,15,3000)
@@ -78,6 +79,6 @@ do
   local receiver={valid=true,unit_number=41}
   local f,op=out("relay",60,{position={x=100,y=0},receiver=receiver,pursuit="relay:77:1:0"})
   local result,tick=wait(f,op,15,3000)
-  assert(tick==615 and op.field_notes.stage=='home' and f.dist2(result.position,f.nest.position)==0,"The messenger did not turn home")
+  assert(tick==615 and op.field_notes.stage=='out' and f.dist2(result.position,f.point(100))>8^2,"The messenger was sent into the wall again")
 end
 print("PASS a scout that a wall holds goes on after 600 ticks")

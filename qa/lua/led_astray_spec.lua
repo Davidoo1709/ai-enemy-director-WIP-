@@ -62,12 +62,15 @@ end
 -- The trip knows a gun turret at the place.
 local function knows(t,id,p) table.insert(t.turrets,1,{id=id,position=p,reach=18}) end
 
--- What counts as astray: within 4 tiles of a reach, and more than a tile nearer than the walk
+-- What counts as astray: within 4 tiles of a reach, 6 for a party that passes by, and more than a tile nearer than the walk
 -- starts and ends.
 do
   local t={margin=8,turrets={{id=1,position=point(100),reach=18}}}
   local function astray(place,from,to) return trip_caution.astray(t,{place},from or point(60),to or point(60,60)) end
   assert(astray(point(78.5)) and not astray(point(77.5)),'the walk is not over 4 tiles before the reach')
+  t.room=6
+  assert(astray(point(76.5)) and not astray(point(75.5)),'the walk of a party that passes by is not over 6 tiles before the reach')
+  t.room=nil
   assert(trip_caution.astray(t,{point(60),point(100,20)},point(60),point(60,60)),'only the first place counts')
   -- A scout that leaves from the edge of a reach may go along it, and not deeper.
   assert(not astray(point(81.5),point(81)) and astray(point(82.5),point(81)),'a walk out of a margin')

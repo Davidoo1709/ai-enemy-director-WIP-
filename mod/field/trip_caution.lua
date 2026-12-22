@@ -18,10 +18,13 @@ local margin,wide_margin,cluster=turret_cover.margin,turret_cover.wide_margin,tu
 -- What stands within 36 tiles of the nest is near home.
 trip_caution.near_home=36
 local turret_guard=64
--- A walk is over once the group's centre or the scout comes within 4 tiles of a reach. The
+-- A walk is over once the group's centre or the scout comes within 4 tiles of a reach, and for a
+-- party that only passes by within 6: both go up to 4.5 tiles from one update to the next. A
+-- trail follows a line for minutes, 8 tiles off, and 6 brought it nothing (2.1.28, 72 trails and
+-- escorts: none in a reach with either, home in time 67 with 4 tiles and 64 with 6). The
 -- same walk is one to within 8 tiles of the same place from within 8 tiles of the same spot.
 -- A trip remembers its 16 newest.
-local led_room,same_way,kept_strays=margin/2,8,16
+local led_room,passing_room,same_way,kept_strays=margin/2,6,8,16
 
 -- How often the way home has changed for want of progress (progress).
 function trip_caution.changes(t) return t.homing and t.homing.changes or 0 end
@@ -70,12 +73,12 @@ end
 
 -- The engine leads a group round trees, cliffs and water by a way that nobody judged: its
 -- centre goes ahead, and the scout runs after it. True when one of the places lies within 4
--- tiles of the reach of a turret the party knows, and more than a tile nearer to it than the
+-- tiles (t.room) of the reach of a turret the party knows, and more than a tile nearer to it than the
 -- start and the end of the walk.
 function trip_caution.astray(t,places,from,to)
   for _,turret in ipairs(t.turrets) do
     local p=turret.position
-    local limit=math.min((turret.actual or turret.reach)+led_room,math.sqrt(math.min(dist2(from,p),dist2(to,p)))-1)
+    local limit=math.min((turret.actual or turret.reach)+(t.room or led_room),math.sqrt(math.min(dist2(from,p),dist2(to,p)))-1)
     for _,place in ipairs(places) do
       if limit>0 and dist2(place,p)<limit^2 then return true end
     end
@@ -111,10 +114,10 @@ function trip_caution.inside(t,p)
   return false
 end
 
--- Within 4 tiles of the reach of a known turret, which the trip never walks along.
+-- Within 4 tiles (t.room) of the reach of a known turret, which the trip never walks along.
 function trip_caution.close_by(t,p)
   for _,turret in ipairs(t.turrets) do
-    local off=math.min((turret.actual or turret.reach)+led_room,trip_caution.kept(t,turret))
+    local off=math.min((turret.actual or turret.reach)+(t.room or led_room),trip_caution.kept(t,turret))
     if dist2(turret.position,p)<off^2-slack then return true end
   end
   return false
@@ -169,18 +172,24 @@ end
 
 -- A trip that stayed as far off a turret near its own nest as off any other would
 -- find no way out or back: within 36 tiles of the nest it keeps half the margin,
--- and from no turret more than the nest itself lies off. A wave on the march has
--- no nest to return to.
+-- and from no turret more than the nest itself lies off.
+local function near_nest(t,turret,home)
+  local off=math.sqrt(dist2(turret.position,home))
+  trip_caution.cut_reach(turret,math.min(off<=trip_caution.near_home and turret.reach-t.margin/2 or turret.reach,off-t.margin))
+end
+function trip_caution.goes_home(t,home)
+  for _,turret in ipairs(t.turrets) do
+    if not turret.actual then near_nest(t,turret,home) end
+  end
+end
+
+-- The party takes over the turrets in view. A wave on the march has no nest to return to.
 function trip_caution.sight(notes,defenses,home)
-  local t=notes.trail
+  local t=notes.trail or notes.caution
   trip_caution.note_turrets(t.turrets,defenses)
   if #defenses>0 then line_notes.drop_ends(notes.line_ends,t.turrets) end
   if not home then return end
-  for i=1,#defenses do
-    local turret=t.turrets[i]
-    local off=math.sqrt(dist2(turret.position,home))
-    trip_caution.cut_reach(turret,math.min(off<=trip_caution.near_home and turret.reach-t.margin/2 or turret.reach,off-t.margin))
-  end
+  for i=1,#defenses do near_nest(t,t.turrets[i],home) end
 end
 
 -- The turret is gone: it leaves the trip, which plans its way anew.
@@ -216,8 +225,16 @@ end
 function trip_caution.of_party(defenses,routes,tick,unit,to,standing)
   local recent,open=lost_routes.recent(routes,tick),false
   for i=0,11 do open=open or not lost_routes.avoids(recent,i*30) end
-  local t={margin=open and margin or wide_margin}
+  local t={margin=open and margin or wide_margin,room=passing_room}
   t.turrets=trip_caution.along(trip_caution.known(defenses,tick,unit,t.margin,standing),unit.position,to)
+  return t
+end
+-- The caution of a party without a base's scout: the turrets its base knows to stand.
+function trip_caution.of_base(book)
+  local t={margin=margin,room=passing_room,turrets={}}
+  for _,d in ipairs(book and book.defenses or {}) do
+    if bases.standing(d) then t.turrets[#t.turrets+1]=d end
+  end
   return t
 end
 function trip_caution.party_sight(t,defenses) return trip_caution.note_turrets(t.turrets,defenses) end

@@ -176,6 +176,13 @@ unit.position=a.position
 assert(intel.step(s,survey,unit,4200,true).outcome=='success')
 assert(not proposal(s,a,4201,'search'),'searched empty contact persisted')
 
+-- The messenger hands over its report where it stands and then goes home, where its trip ends.
+local function carried(s,op,tick)
+  assert(intel.step(s,op,unit,tick,true).position,'a messenger was let go at the other base')
+  unit.position=op.nest.position
+  op.destination=unit.position
+  return intel.step(s,op,unit,tick,true)
+end
 s=state()
 drill.valid=true
 report(s,a,drill,3000)
@@ -183,13 +190,13 @@ local packet=assert(proposal(s,a,3190,'relay'))
 local carrier=start(s,a,packet,3190)
 assert(not targeted(s,b,3191,drill.unit_number) and not targeted(s,d,3191,drill.unit_number))
 unit.position=b.position
-assert(intel.step(s,carrier,unit,3350,true).outcome=='success')
+assert(carried(s,carrier,3350).outcome=='success')
 assert(targeted(s,b,3351,drill.unit_number) and not targeted(s,d,3351,drill.unit_number))
 local chain=assert(proposal(s,b,3351,'relay'))
 assert(chain.position.x==c.position.x,'report echo sent back to origin')
 local second=start(s,b,chain,3351)
 unit.position=c.position
-assert(intel.step(s,second,unit,3500,true).outcome=='success')
+assert(carried(s,second,3500).outcome=='success')
 assert(not proposal(s,c,3501,'relay') and proposal(s,c,7101,'search'),'chain echoed the report or outlived its delivery window')
 assert(not proposal(s,d,3501,'search') and not targeted(s,d,3501,drill.unit_number))
 print('PASS scout custody, real homecoming, stale positions, local reacquisition and bounded relay')
@@ -211,7 +218,7 @@ do
   local carrier=start(s,a,packet,3190)
   book.weak_points={}
   unit.position=b.position
-  assert(intel.step(s,carrier,unit,3350,true).outcome=='success')
+  assert(carried(s,carrier,3350).outcome=='success')
   local there=bases.book(s,b)
   local filed=there.weak_points and there.weak_points[1]
   assert(filed and filed.id==gap.id and filed.span==30 and filed.seen==2990 and filed.far.x==1,

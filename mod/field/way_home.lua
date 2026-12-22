@@ -1,17 +1,22 @@
--- The way home of a trail scout: why its trail ended, which nest it goes to, and its walk back
--- along its own leg endpoints, round what it has seen. The state is the trip (field.trail).
+-- The way home of a scout. A trail scout: why its trail ended, which nest it goes to, and its
+-- walk back along its own leg endpoints, round what it has seen; the state is the trip
+-- (field.trail). Any other scout has no such points: it goes straight or round the turrets it
+-- knows (passage), and so does a messenger on its way to another nest. Its state is its
+-- caution (field.trip_caution), with home, the place it walks to now on its way back.
 local bases=require('field.bases')
 local funnel=require('field.funnel')
 local plane=require('field.plane')
 local footing=require('field.footing')
+local route=require('field.route')
 local turret_cover=require('field.turret_cover')
 local line_notes=require('field.line_notes')
 local trip_caution=require('field.trip_caution')
 local trail_legs=require('field.trail_legs')
 local wave_log=require('campaign.wave_log')
+local units=require('campaign.brood_units')
 local way_home={}
 
-local point,dist2,toward,slack=plane.point,plane.dist2,plane.toward,plane.slack
+local point,dist2,toward,bearing,slack=plane.point,plane.dist2,plane.toward,plane.bearing,plane.slack
 local leg,step,turns=trail_legs.leg,trail_legs.step,trail_legs.turns
 -- The scout stands at a trail point within 4 tiles of it.
 local passed=4
@@ -92,6 +97,50 @@ function way_home.progress(s,op,unit)
   if h.changes>=2 then way_home.answer(s,op,unit,true) end
 end
 
+-- A walk toward the place, turned as a trail leg turns, a leg long or, closer in, a perimeter
+-- step long; nil when none is clear. The side -1 tries the other turns first.
+local function round_walk(t,unit,goal,side)
+  local here=unit.position
+  local heading=bearing(here,goal)
+  for _,length in ipairs{leg,step} do
+    for _,turn in ipairs(turns) do
+      local p=toward(here,heading+side*turn,length)
+      if footing.ground(unit,p) and trip_caution.clear(t,here,p) then return p end
+    end
+  end
+end
+
+-- The next walk of a scout without a trail to the goal, a nest: straight there, or a leg along
+-- the way round the turrets it knows (field.route, at most twice the straight line), or where
+-- it cannot take that one a turned walk. The way is looked for anew at the end of each leg. Nil
+-- where no way leads round. With homeward it takes any clear walk then: it must get home.
+function way_home.passage(t,unit,goal,homeward)
+  local here=unit.position
+  local retreat=trip_caution.inside(t,here)
+  -- One that was led close to a reach goes a whole step away first, as along a line.
+  local away=trip_caution.close_by(t,here) and trail_legs.back_out(t,unit)
+  if away then return away end
+  if trip_caution.clear(t,here,goal,retreat,goal) then return point(goal) end
+  local found=route.find(here,goal,t.turrets,math.max(0,t.margin-route.margin))
+  local open=found and turret_cover.exposure(t.turrets,found.way)==0
+  if open then
+    -- The farthest corner in a clear line. No leg is shorter than a step: the engine calls a
+    -- walk of a few tiles done where the scout stands.
+    for i=#found.way-1,2,-1 do
+      local corner=found.way[i]
+      if trip_caution.clear(t,here,corner,retreat) then
+        local length=math.max(step,math.min(leg,units.sight(unit),math.sqrt(dist2(here,corner))))
+        local p=footing.at(unit,toward(here,bearing(here,corner),length),function(p)
+          return trip_caution.clear(t,here,p,retreat)
+        end)
+        if p then return point(p) end
+      end
+    end
+  elseif not homeward then return end
+  if retreat then return trail_legs.back_out(t,unit) end
+  return round_walk(t,unit,goal,1)
+end
+
 -- The next point on the way home: the newest trail point, then the nest,
 -- that the scout does not already stand at, that lies outside what the trip
 -- keeps from every seen turret (kept) and that a straight walk reaches without
@@ -126,15 +175,7 @@ function way_home.homeward(s,op,unit)
     for i=trip_caution.changes(t)>=2 and 0 or t.back-1,1,-1 do
       if dist2(here,t.legs[i])>passed^2 then next_point=t.legs[i] break end
     end
-    local side=trip_caution.changes(t)>=1 and -1 or 1
-    local heading=math.deg(math.atan2(next_point.y-here.y,next_point.x-here.x))
-    for _,length in ipairs{leg,step} do
-      for _,turn in ipairs(turns) do
-        local p=toward(here,heading+side*turn,length)
-        if footing.ground(unit,p) and trip_caution.clear(t,here,p) then way=p break end
-      end
-      if way then break end
-    end
+    way=round_walk(t,unit,next_point,trip_caution.changes(t)>=1 and -1 or 1)
   end
   -- Without another way it tries again those the engine led it astray on.
   if not way then t.strayed=nil end
@@ -200,6 +241,47 @@ function way_home.guard_home(s,op,unit)
   end
   notes.stage,t.back='back',1
   return way_home.homeward(s,op,unit)
+end
+
+-- The walk in flight led astray or nowhere: the party does not take it again. The last walk
+-- home leads to a tile beside the nest, and is judged by the nest.
+function way_home.stray(op,unit)
+  local notes=op.field_notes
+  trip_caution.stray(notes.trail or notes.caution,unit.position,notes.stage=='home' and op.nest.position or op.destination)
+end
+
+-- The next walk of a messenger to its receiver, or nil where no way leads round, or once half
+-- its time is over: the rest is for the way home. A wood can hold it for good.
+function way_home.onward(op,unit,tick)
+  local notes,goal=op.field_notes,op.spec.position
+  if not notes.caution or 2*tick>op.started+op.deadline then return end
+  local p=way_home.passage(notes.caution,unit,goal)
+  if not p then return end
+  notes.standoff=dist2(p,goal)>0 and p or nil
+  return {position=point(p)}
+end
+
+-- A scout without a trail goes home: to the nest when the way there is clear, else a walk
+-- nearer to it (stage back). Without any walk it stands where it is, and tries again those the
+-- engine led it astray on.
+function way_home.go_home(s,op,unit)
+  way_home.answer(s,op,unit)
+  local notes,home=op.field_notes,op.nest.position
+  local c=notes.caution
+  trip_caution.goes_home(c,home)
+  local p=way_home.passage(c,unit,home,true)
+  if not p then c.strayed=nil end
+  notes.stage=p and dist2(p,home)==0 and 'home' or 'back'
+  notes.standoff,c.home=nil,p or point(unit.position)
+  return {position=point(c.home)}
+end
+
+-- It keeps judging its walk from where it stands, as a trail does. ended: the walk is over.
+function way_home.guard(s,op,unit,ended)
+  local notes=op.field_notes
+  local last=notes.stage=='home' and op.nest.position
+  if not ended and way_home.home_clear(notes.caution,unit,last or notes.caution.home,last) then return end
+  return way_home.go_home(s,op,unit)
 end
 
 return way_home

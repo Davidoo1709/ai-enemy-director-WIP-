@@ -141,7 +141,10 @@ do
   local turret=w.f.entity('ammo-turret','gun-turret',198,6,w.f.player)
   turret.prototype={is_building=true,attack_parameters={range=18}}
   w.walk(op,900)
-  assert(op.field_notes.stage=='home' and w.probes(960)==nil and not deaths.open(w.book,{},960),'the probe did not turn home')
+  -- The turret it had not known of is close: it backs out first.
+  assert(op.field_notes.stage=='back' and w.probes(960)==nil and not deaths.open(w.book,{},960),'the probe did not turn home')
+  w.walk(op,1200)
+  assert(op.field_notes.stage=='home','the probe does not go home')
   equal(#w.book.defenses,1,'turrets known before the probe is back')
   w.walk(op,1500)
   assert(next(w.s.missions)==nil,'the probe is not back')
