@@ -139,6 +139,22 @@ try
     Check(sharedRoles.GetProperty("tactic").GetProperty("state").GetString()=="ready" &&
         sharedRoles.GetProperty("operation").GetProperty("state").GetString()=="ready" &&
         sharedRoles.GetProperty("operation").GetProperty("errors").GetInt32()==1,"both roles report the state of d1");
+    // The reasons why d1 or the host failed, the newest five, and nothing that is not one of the host's own fixed texts.
+    File.AppendAllLines(Path.Combine(install.Data,"host.log"), [
+        .. Enumerable.Range(2,4).Select(code=>$"2026-01-01T00:00:1{code}Z d1 error HostFault: Worker exited during startup ({code}).; retry in 3s"),
+        "2026-01-01T00:00:16Z d1 error Win32Exception: native=5; retry in 3s",
+        "2026-01-01T00:00:20Z d1 error HostFault: Worker exited (1).; retry in 6s",
+        "2026-01-01T00:00:21Z d1 error FileNotFoundException: missing d1-2B-Q4_K_M.gguf; retry in 12s",
+        "2026-01-01T00:00:22Z host failed HostFault: UDP port 61344 is not available (AddressAlreadyInUse).",
+        @"2026-01-01T00:00:23Z d1 error IOException: C:\Users\private\d1.gguf; retry in 5s",
+        "2026-01-01T00:00:24Z d1 error IOException: https://example.invalid/bearer-key; retry in 5s"]);
+    var failures=HostSupport.Export(install);
+    var lastErrors=System.Text.Json.JsonDocument.Parse(failures).RootElement.GetProperty("last_errors").EnumerateArray()
+        .Select(e=>(e.GetProperty("reason").GetString(),e.GetProperty("count").GetInt32(),e.GetProperty("last_utc").GetDateTimeOffset().Second)).ToArray();
+    Check(lastErrors.SequenceEqual([("HostFault: UDP port 61344 is not available (AddressAlreadyInUse).",1,22),("FileNotFoundException: missing d1-2B-Q4_K_M.gguf",1,21),
+        ("HostFault: Worker exited (1).",2,20),("Win32Exception: native=5",1,16),("HostFault: Worker exited during startup (5).",1,15)]),
+        "the newest reasons of the host: "+string.Join(" | ",lastErrors));
+    Check(!failures.Contains("private") && !failures.Contains("bearer-key"),"a reason with a path or an address stays out of the report");
     File.AppendAllLines(Path.Combine(install.Data,"host.log"), [
         "2026-01-01T00:01:00Z decision metric session=1 mode=dual backend=cuda role=tactic result=sent ms=2000",
         "2026-01-01T00:01:01Z decision metric session=2 backend=vulkan role=tactic result=sent ms=18",

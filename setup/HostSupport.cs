@@ -29,6 +29,8 @@ public static class HostSupport
     // d1 serves both kinds of question. The hosts before it named each model after its kind.
     private static readonly Regex Worker = new(@"^(operation|tactic|d1) (?:health=)?(ready|stopped|error)\b");
     private static readonly Regex Failure = new(@"^decision unavailable role=(operation|tactic)\b");
+    // Why d1 or the host itself failed. The host writes only fixed texts there, and none of them has a path or an address.
+    private static readonly Regex Reason = new(@"^(?:d1 error (?<reason>[A-Za-z0-9]+(?:: [A-Za-z0-9 .,()=_-]{1,160})?); retry in \d+s|host failed (?<reason>[A-Za-z0-9]+(?:: [A-Za-z0-9 .,()=_-]{1,160})?))\z");
 
     public static void Record(string data, string operation, string result, Exception? failure = null)
     {
@@ -66,10 +68,11 @@ public static class HostSupport
         var states = delays.Keys.ToDictionary(k=>k,_=>"unknown");
         var sessions = new Dictionary<(string Id,string Backend),Dictionary<string,RoleSample>>();
         var order = new Queue<(string Id,string Backend)>();
+        var reasons = new Dictionary<string,(DateTimeOffset Last,int Count)>();
         foreach (string line in Lines(install.Data,"host.log"))
         {
             int split=line.IndexOf(' ');
-            if (split<0 || !DateTimeOffset.TryParse(line[..split],out _)) continue;
+            if (split<0 || !DateTimeOffset.TryParse(line[..split],out var time)) continue;
             var message=line[(split+1)..];
             var m=Metric.Match(message);
             if (m.Success)
@@ -91,6 +94,12 @@ public static class HostSupport
             {
                 delays[m.Groups[1].Value].Add(int.Parse(m.Groups[2].Value));
                 continue;
+            }
+            m=Reason.Match(message);
+            if (m.Success)
+            {
+                string reason=m.Groups["reason"].Value;
+                reasons[reason]=(time,reasons.GetValueOrDefault(reason).Count+1);
             }
             m=Worker.Match(message);
             if (m.Success)
@@ -122,6 +131,7 @@ public static class HostSupport
         {
             schema=3, time_utc=DateTimeOffset.UtcNow, runtime=Catalog.Build, backend,
             roles=states.ToDictionary(k=>k.Key,k=>new { state=k.Value,errors=errors[k.Key] }),
+            last_errors=reasons.OrderByDescending(r=>r.Value.Last).Take(5).Select(r=>new { reason=r.Key,count=r.Value.Count,last_utc=r.Value.Last }),
             decisions, decision_sessions=order.Select(k=>new { backend=k.Backend,
                 roles=sessions[k].ToDictionary(r=>r.Key,r=>r.Value.Summary()) }), setup=Lines(install.Data,"setup.log").Where(line=>SetupEntry.IsMatch(line)).TakeLast(24)
         },new JsonSerializerOptions { WriteIndented=true });
