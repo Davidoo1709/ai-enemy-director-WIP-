@@ -27,7 +27,8 @@ local trail={}
 local leg,max_legs,passed=32,12,4
 -- A trip keeps its caution margin of reach + 8 tiles from every seen turret,
 -- reach + 16 when every heading has a recent loss; "reach + 8" below means
--- the trip's margin. A weak point stays clear of reach + 8 tiles in any case.
+-- the trip's margin. A weak point stays clear of reach + 8 tiles in any case, and from the
+-- first line it meets on so does every trip: from reach + 16 it would not see one of lasers.
 local margin,wide_margin,weak_margin=8,16,8
 -- A lost route is recent for 18,000 ticks; headings within 45 degrees of it
 -- are avoided. An escort takes up to four ordinary units.
@@ -1513,6 +1514,7 @@ end
 -- tick of the last. A trip of a 0.20 save holds the tick of its only one.
 function trail.perimeter_step(notes,unit,tick,over,extensions)
   local t=notes.trail
+  t.margin=math.min(t.margin,margin)
   prune(t)
   local probe=t.perimeter
   if not probe then

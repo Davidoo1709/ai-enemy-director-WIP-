@@ -1240,11 +1240,9 @@ do
 end
 print("PASS a side ends from what the lagging scout saw: past a gap it steps on to the far turret, a line that ends ends it")
 
--- Every heading has a recent loss, so the trip keeps reach + 16 tiles: the
--- stations along a flamethrower line stand 46 tiles out, beyond the scout's
--- 40 tiles of sight. Its views there saw none of the line and cover none of
--- it, so the side runs to its cap of 24 steps instead of ending once the
--- scout has walked 94 tiles past the last flamethrower.
+-- Every heading has a recent loss, so the trip keeps reach + 16 tiles until it meets the
+-- line. Along it reach + 8 will do: 46 tiles out from flamethrowers the scout would see
+-- none of them, walk each side to its cap of 24 steps and learn nothing.
 do
   local losses={}
   for heading=0,270,90 do losses[#losses+1]={heading=heading,seen=0} end
@@ -1253,21 +1251,12 @@ do
   equal(t.margin,16,"margin with every heading lost")
   line("flame",-200,0,8)
   meet(s,op,u,40)
-  local probe=t.perimeter
-  local ended
-  local plan=trail.perimeter_step
-  trail.perimeter_step=function(notes,unit,tick,...)
-    local before=probe.switched
-    local p,reason=plan(notes,unit,tick,...)
-    if not before and probe.switched and not ended then ended={steps=#probe.path-1} end
-    return p,reason
-  end
+  equal(t.margin,8,"margin along the line")
   lagging(s,op,u,6000)
-  trail.perimeter_step=plan
-  assert(ended,"The side of a line seen from beyond sight never ended")
-  equal(ended.steps,24,"steps of a side whose line the scout never saw")
+  local filed=op.field_notes.line_ends or {}
+  assert(#filed==1 and near(filed[1].position,point(line_x,0)),"The end of a line met with the wide margin was not found")
 end
-print("PASS views beyond sight of the line cover none of it: a wide-margin flamethrower side runs to its cap")
+print("PASS a trip with the wide margin walks along a line at reach + 8 and finds its end")
 
 -- R95: the engine walks a group off the straight way a check approved, and a
 -- unit off its group (2.1.25 megabase: 5 and 10 tiles, two trail scouts lost
