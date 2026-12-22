@@ -76,4 +76,26 @@ function exposure.entry(t,path)
   end
 end
 
+-- What is left of the path from where it first enters the reach of a turret; nil when it never does.
+function exposure.rest(turrets,path)
+  local first
+  for _,t in ipairs(turrets) do
+    local entry=exposure.entry(t,path)
+    if entry and (not first or entry<first) then first=entry end
+  end
+  if not first then return end
+  local rest,walked={},0
+  for i=1,#path-1 do
+    local a,b=path[i],path[i+1]
+    local length=dist(a,b)
+    if walked+length>first then
+      local f=math.max(0,first-walked)/length
+      rest[1]=rest[1] or {x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f}
+      rest[#rest+1]=b
+    end
+    walked=walked+length
+  end
+  return rest
+end
+
 return exposure

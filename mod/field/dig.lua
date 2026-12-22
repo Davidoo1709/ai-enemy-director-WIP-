@@ -15,6 +15,10 @@
 -- 200 tiles, 1,000 ticks and more, is closed, like water and cliffs. So the way is the fastest one: round the end of a
 -- line near by, and through it where it is weakest.
 --
+-- Trees and rocks stand in no way, but between them a group comes on slowly (field.woods). A tile costs as much
+-- more as trees stand on it and the eight around it, so the way leads over the cleared side, through a
+-- glade or to a gap near by, if that is faster. Where no building stands no wood is looked at.
+--
 -- The work of one search has an end: after 1,300 tiles where a building has to fall there is no way. A field of
 -- panels 28 tiles deep stays below that. What is lost is a way through ground built all over with small buildings of
 -- many kinds, or round a goal nobody can get at; there an attack on the area, where every unit finds something to
@@ -30,10 +34,13 @@
 -- way: that building stands in no way, and instead of closed ground the search goes to an open
 -- tile near it. Costs are whole numbers and equal ones are taken in the order of the tiles, so
 -- every peer finds the same way.
+local woods=require('field.woods')
 local dig={side=48,most=200,work=1300}
 
 local SIDE,MOST,WORK=dig.side,dig.most,dig.work
 local TILES=SIDE*SIDE
+-- A tree weighs on the nine tiles around it.
+local TREE=woods.toll/9
 
 -- The price in whole tiles, nil for more than 200: the search counts up to what a way costs, and a
 -- mod's wall may have any health.
@@ -114,6 +121,19 @@ function dig.way(surface,from,to,about)
       end
     end
   end
+  -- What the wood adds to the price of a tile, in whole tiles; nil where the box has none.
+  local slow
+  for _,e in ipairs(surface.find_entities_filtered{area=area,type=woods.kinds}) do
+    local p=e.position
+    local column,row=math.floor(p.x)-left,math.floor(p.y)-top
+    slow=slow or {}
+    for y=math.max(0,row-1),math.min(SIDE-1,row+1) do
+      for x=math.max(0,column-1),math.min(SIDE-1,column+1) do
+        local k=y*SIDE+x
+        slow[k]=(slow[k] or 0)+TREE
+      end
+    end
+  end
   goal=open_at(goal,closed)
   if not goal then return end
 
@@ -188,7 +208,7 @@ function dig.way(surface,from,to,about)
           if n>=0 and n<TILES and not (i==1 and column==SIDE-1 or i==2 and column==0) and not done[n] and not closed[n] then
             local fall=falls[n]
             if fall==nil then fall=what_falls(n) end
-            local c=spent+1+(fall and toll(fall,falls[k]) or 0)
+            local c=spent+1+(slow and math.floor(slow[n] or 0) or 0)+(fall and toll(fall,falls[k]) or 0)
             if not closed[n] and (not cost[n] or c<cost[n]) then
               cost[n],reached[n]=c,k
               local f=c+math.abs(n%SIDE-gx)+math.abs(math.floor(n/SIDE)-gy)

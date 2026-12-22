@@ -144,7 +144,7 @@ function native.walk(points)
   if not (till or storage.fed_native_pathing) then return end
   local tick = game.tick
   if till and till - tick > woods_ticks - woods_again then return end
-  if woods.on_walk(game.surfaces.nauvis, points) < woods.thick then return end
+  if woods.on_walk(points) < woods.thick then return end
   storage.fed_native_woods = tick + woods_ticks
   local state = storage.fed_native_pathing
   if not state then return end

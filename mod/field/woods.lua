@@ -1,29 +1,52 @@
--- Woods on a walk: how thick the trees and rocks stand on it.
+-- Woods on a walk: how thick the trees and rocks stand on it, and what that costs.
 --
--- Units do not fell a wood, they squeeze through between its trees. At a tree on every tenth tile they
--- come on at half their pace, at one on every third at an eighth of it and less. The larger
--- ones get stuck for good where the path finder keeps them off the trees (campaign.native_economy).
-local woods={kinds={'tree','simple-entity'},thick=.1}
+-- Units do not fell a wood, they squeeze through between its trees. 30 medium biters come on at 0.65 of
+-- their pace at 0.04 trees a tile, at 0.54 at 0.08, at a quarter at 0.16 to 0.24 and at an eighth at 0.32 (40 tiles of
+-- wood without a way round, 2.1.28, spitters and small biters much the same). So a tile of wood takes as long as
+-- 1 + 20 times its trees a tile. The larger ones get stuck for good where the path
+-- finder keeps them off the trees (campaign.native_economy).
+local woods={kinds={'tree','simple-entity'},thick=.1,toll=20}
 
-local KINDS=woods.kinds
+local KINDS,TOLL=woods.kinds,woods.toll
 -- The walk is looked at in stretches of 32 tiles, each in a box with at least 8 tiles on both sides.
 local STRETCH,BESIDE=32,8
 
--- The trees and rocks for each tile on the thickest stretch of the straight walk over the points.
-function woods.on_walk(surface,points)
-  local thickest=0
+-- Calls visit(length, trees and rocks for each tile) for each stretch of the straight walk over the points.
+local function each(points,visit)
+  local surface=game.surfaces.nauvis
   for i=1,#points-1 do
     local a,b=points[i],points[i+1]
     local dx,dy=b.x-a.x,b.y-a.y
-    local n=math.max(1,math.ceil(math.sqrt(dx*dx+dy*dy)/STRETCH))
+    local length=math.sqrt(dx*dx+dy*dy)
+    local n=math.max(1,math.ceil(length/STRETCH))
     for k=1,n do
       local x1,y1,x2,y2=a.x+dx*(k-1)/n,a.y+dy*(k-1)/n,a.x+dx*k/n,a.y+dy*k/n
       local left,top,right,bottom=math.min(x1,x2)-BESIDE,math.min(y1,y2)-BESIDE,math.max(x1,x2)+BESIDE,math.max(y1,y2)+BESIDE
       local count=surface.count_entities_filtered{area={{left,top},{right,bottom}},type=KINDS}
-      thickest=math.max(thickest,count/((right-left)*(bottom-top)))
+      visit(length/n,count/((right-left)*(bottom-top)))
     end
   end
+end
+
+-- The trees and rocks for each tile on the thickest stretch of the walk.
+function woods.on_walk(points)
+  local thickest=0
+  each(points,function(_,trees) thickest=math.max(thickest,trees) end)
   return thickest
+end
+
+-- The length of the walk in open tiles: what a group could walk on open ground in the same time.
+function woods.length(points)
+  local sum=0
+  each(points,function(length,trees) sum=sum+length*(1+TOLL*trees) end)
+  return sum
+end
+
+-- How many times longer the walk takes than on open ground.
+function woods.slowness(points)
+  local sum,open=0,0
+  each(points,function(length,trees) sum,open=sum+length*(1+TOLL*trees),open+length end)
+  return open>0 and sum/open or 1
 end
 
 return woods

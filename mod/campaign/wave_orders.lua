@@ -300,16 +300,17 @@ local function round_steps(wave,corridor,focus)
   return steps
 end
 
--- The corridor the wave stages on for its target: the direct one, or with none the least
--- exposed flank (ties to the left), or the way round where the group comes near fewer turrets
+-- The corridor the wave stages on for its target: the direct one, or with none, or one through a wood
+-- where a flank no more exposed is much barer, the least exposed flank (ties to the left), or the way round where the group comes near fewer turrets
 -- on it, so that it need not walk along the line from one to the other; nil when none exists.
 -- A turret that only the wave's own notes hold, seen on its march, counts as well.
 function orders.approach(s,wave,tick)
   local c=order.approaches(s,wave,order.seen(s,wave),tick)
   local corridor=c.direct
-  if not corridor then
-    corridor=c.left
-    if c.right and (not corridor or staging.safer(c.right,corridor)) then corridor=c.right end
+  for _,side in ipairs{'left','right'} do
+    local flank=c[side]
+    if flank and (not corridor or corridor~=c.direct and staging.safer(flank,corridor)
+        or staging.barer(flank,corridor) and not staging.safer(corridor,flank)) then corridor=flank end
   end
   if c.around and (not corridor or #c.around.near<#corridor.near) then corridor=c.around end
   return corridor
