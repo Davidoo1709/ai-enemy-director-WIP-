@@ -1,7 +1,7 @@
 """The pictures with measured figures: the mod against the base game on each test base and on each difficulty, and the
 cost per tick.
 
-qa/war_versions.py writes the first two, gallery/versions.json and gallery/difficulties.json. Each holds maps, the
+qa/war_comparison.py writes the first two, gallery/comparison.json and gallery/difficulties.json. Each holds maps, the
 measures of every series on each base: {"classic": {"base": {"value": ROW, ...}, ...}}. A ROW is
 {"value": mean of a run, "between": [low, high]} with the 95% interval, and value is all that fell but walls and gates, in
 raw resources. qa/cost_figures.py writes gallery/performance.json.
@@ -13,7 +13,7 @@ from .sheet import DARK, HEAD, HEIGHT, INK, LABEL, LEAD, MARGIN, NOTE, SIZE, SOF
 from .world import World
 
 # Told apart by every eye on the wells of the windows; the base game is the grey that the others are measured against.
-BASE, OLD, NEW = "#b8b2aa", "#a4551c", "#ec8410"
+BASE, MOD = "#b8b2aa", "#ec8410"
 TOP = 284  # Where the windows below the title begin.
 GAP = 28
 UNIT = "Destroyed per war, in thousands of raw resources. Walls not counted."
@@ -94,16 +94,15 @@ def bars(sheet, box, title, groups, widest=92, size=54, most=None):
     sheet.block((left, base, right, base + 3), "#6b6660")
 
 
-def versions(game, data):
-    """Two versions of the mod and the base game on every test base."""
-    old, new = data["versions"]
+def comparison(game, data):
+    """The mod and the base game on every test base."""
     sheet = backdrop(game, wall_scene)
-    sheet.title(f"Mod {new} on nine bases", f"{data['seeds']} test wars of {data['ticks'] / 3600:.0f} minutes for each bar.")
+    sheet.title(f"Mod {data['mod']} on nine bases", f"{data['seeds']} test wars of {data['ticks'] / 3600:.0f} minutes for each bar.")
     box = (MARGIN, TOP, WIDTH - MARGIN, HEIGHT - 96)
-    colors = {"base": BASE, "old": OLD, "new": NEW}
+    colors = {"base": BASE, "mod": MOD}
     bars(sheet, box, UNIT, [(name.capitalize(), [(color, series[key]["value"]) for key, color in colors.items()])
                             for name, series in data["maps"].items()])
-    legend(sheet, box[2] - 32, TOP + 60, [(BASE, "Base game"), (OLD, f"Mod {old}"), (NEW, f"Mod {new}")])
+    legend(sheet, box[2] - 32, TOP + 60, [(BASE, "Base game"), (MOD, f"Mod {data['mod']}")])
     sheet.note(f"Factorio {data['engine']}, {data['difficulty'].capitalize()}, same start saves. The bases differ in what there is to lose. "
                "Thin lines: 95% intervals.", x=WIDTH / 2, y=HEIGHT - 42, anchor="ms")
     return sheet.image
@@ -116,7 +115,7 @@ def difficulties(game, data):
     # One scale for all windows, so that a bar means the same in each.
     box = (MARGIN, TOP, WIDTH - MARGIN, HEIGHT - 96)
     names = {"base": "Base game", "easy": "Easy", "medium": "Medium", "hard": "Hard", "nightmare": "Nightmare"}
-    panels = [(f"{name.capitalize()}: destroyed, in thousands of raw resources", [(names[key], [(BASE if key == "base" else NEW, series[key]["value"])]) for key in names])
+    panels = [(f"{name.capitalize()}: destroyed, in thousands of raw resources", [(names[key], [(BASE if key == "base" else MOD, series[key]["value"])]) for key in names])
               for name, series in data["maps"].items()]
     most = max(columns[0][1]["between"][1] for _, groups in panels for _, columns in groups)
     wide = (box[2] - box[0] - GAP * (len(panels) - 1)) / len(panels)
@@ -147,7 +146,7 @@ def performance(game, data):
     sheet.text(left, TOP + 366, f"a tick on average, on Factorio {slower['engine']}", LEAD, color="#e8e4de")
     level = TOP + 430
     sheet.block((left, level, right, level + 44), "#171615", radius=8)
-    sheet.block((left, level, left + (right - left) * tick / budget, level + 44), NEW, radius=8)
+    sheet.block((left, level, left + (right - left) * tick / budget, level + 44), MOD, radius=8)
     sheet.text(right, level + 92, f"{budget:.1f} ms: the whole tick at 60 UPS", NOTE, color=SOFT, anchor="rs")
     stats = ((f"{slot['mean']:.0f} ms", "when it works, once every 15 ticks"), (f"{slot['p95']:.0f} ms", "or more in one of twenty of those"),
              (f"{slot['max']:.0f} ms", f"the longest step in {data['ticks']:,} ticks"))
@@ -160,7 +159,7 @@ def performance(game, data):
     box = (middle + GAP, TOP, WIDTH - MARGIN, foot)
     sheet.window(box)
     sheet.text(box[0] + 32, TOP + 60, "One whole update of the game", LABEL, weight="SemiBold", color=HEAD)
-    legend(sheet, box[2] - 32, TOP + 60, [(BASE, "without"), (NEW, "with the mod")])
+    legend(sheet, box[2] - 32, TOP + 60, [(BASE, "without"), (MOD, "with the mod")])
     well = (box[0] + 18, TOP + 92, box[2] - 18, foot - 18)
     sheet.well(well)
     zero, end, base = well[0] + 44, well[2] - 60, well[3] - 92
@@ -173,7 +172,7 @@ def performance(game, data):
     for index, engine in enumerate(engines):
         y = well[1] + 60 + space * index
         sheet.text(zero + 4, y + 66, f"Factorio {engine['engine']}", LABEL, weight="SemiBold")
-        for seat, (key, color) in enumerate((("base", BASE), ("mod", NEW))):
+        for seat, (key, color) in enumerate((("base", BASE), ("mod", MOD))):
             runs, level = engine["update_ms"][key], y + 98 + 106 * seat
             sheet.block((zero, level, at(mean(runs)), level + 84), color, radius=8, corners=(False, True, True, False))
             sheet.text(at(max(runs)) + 34, level + 58, f"{mean(runs):.1f} ms", 48, weight="Bold")

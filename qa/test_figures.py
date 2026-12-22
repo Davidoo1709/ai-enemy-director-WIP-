@@ -12,7 +12,7 @@ from unittest import mock
 
 import gallery_ground
 import war_figures
-import war_versions
+import war_comparison
 from test_publication import AWAITED
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,14 +97,14 @@ class DataTests(unittest.TestCase):
                     self.assertTrue(row['between'][0] <= row['value'] <= row['between'][1])
         return data
 
-    def test_the_comparison_of_versions_has_every_base(self):
-        data = self.rows('versions.json', ['base', 'old', 'new'])
-        self.assertEqual((list(data['maps']), len(data['versions'])), (list(gallery_ground.BASES), 2))
+    def test_the_comparison_with_the_base_game_has_every_base(self):
+        data = self.rows('comparison.json', ['base', 'mod'])
+        self.assertEqual(list(data['maps']), list(gallery_ground.BASES))
 
     @unittest.skipIf('difficulties.json' in AWAITED, 'the wars on the difficulties are not played yet')
     def test_the_comparison_of_difficulties_has_every_level(self):
-        data = self.rows('difficulties.json', ['base', *war_versions.DIFFICULTIES])
-        self.assertEqual(list(data['maps']), list(war_versions.MAPS))
+        data = self.rows('difficulties.json', ['base', *war_comparison.DIFFICULTIES])
+        self.assertEqual(list(data['maps']), list(war_comparison.MAPS))
 
 
 def war(seed, arm, version=None, level='medium', value=100, losses=(), **changes):
@@ -142,64 +142,66 @@ class WarFiles(unittest.TestCase):
         return str(self.root / name)
 
 
-class VersionsTests(WarFiles):
+class ComparisonTests(WarFiles):
     SEEDS = range(4)
 
     def setUp(self):
         super().setUp()
         self.grounds = ('classic', 'corner')
         self.base = self.series('base', 'base', *self.grounds)
-        self.old = self.series('old', 'alone', *self.grounds, version='0.34.21', level='nightmare', value=200)
-        self.new = self.series('new', 'alone', *self.grounds, version='0.35.21', level='nightmare', value=300)
+        self.mod = self.series('mod', 'alone', *self.grounds, version='0.35.21', level='nightmare', value=300)
 
-    def test_each_base_has_the_base_game_and_both_versions(self):
-        result = war_versions.by_base(self.base, self.old, self.new, self.SEEDS, self.grounds)
-        self.assertEqual({key: result[key] for key in ('engine', 'ticks', 'seeds', 'difficulty', 'versions')},
-                         dict(engine='2.1.28', ticks=600, seeds=4, difficulty='nightmare', versions=['0.34', '0.35']))
+    def test_each_base_has_the_base_game_and_the_mod(self):
+        result = war_comparison.by_base(self.base, self.mod, self.SEEDS, self.grounds)
+        self.assertEqual({key: result[key] for key in ('engine', 'ticks', 'seeds', 'difficulty', 'mod')},
+                         dict(engine='2.1.28', ticks=600, seeds=4, difficulty='nightmare', mod='0.35'))
         for ground in self.grounds:
             rows = result['maps'][ground]
-            self.assertEqual({name: row['value']['value'] for name, row in rows.items()}, dict(base=101.5, old=201.5, new=301.5), 'without the walls')
-            self.assertEqual((rows['new']['turrets']['value'], rows['new']['inside']['value']), (2, 50), 'the outposts count')
+            self.assertEqual({name: row['value']['value'] for name, row in rows.items()}, dict(base=101.5, mod=301.5), 'without the walls')
+            self.assertEqual((rows['mod']['turrets']['value'], rows['mod']['inside']['value']), (2, 50), 'the outposts count')
 
     def test_only_the_seeds_that_are_asked_for_are_taken(self):
-        result = war_versions.by_base(self.base, self.old, self.new, range(3), self.grounds)
+        result = war_comparison.by_base(self.base, self.mod, range(3), self.grounds)
         self.assertEqual((result['seeds'], result['maps']['corner']['base']['value']['value']), (3, 101))
         with self.assertRaisesRegex(ValueError, r'lacks the seeds \[4\]'):
-            war_versions.by_base(self.base, self.old, self.new, range(5), self.grounds)
+            war_comparison.by_base(self.base, self.mod, range(5), self.grounds)
         with self.assertRaisesRegex(ValueError, 'must hold runs of the arm base on woods'):
-            war_versions.by_base(self.base, self.old, self.new, self.SEEDS, ('woods',))
+            war_comparison.by_base(self.base, self.mod, self.SEEDS, ('woods',))
 
     def test_other_start_saves_are_refused(self):
         other = self.series('other', 'alone', *self.grounds, version='0.35.21', level='nightmare', start_world_sha256='other')
         with self.assertRaisesRegex(ValueError, 'differ on classic.*start_world_sha256'):
-            war_versions.by_base(self.base, self.old, other, self.SEEDS, self.grounds)
+            war_comparison.by_base(self.base, other, self.SEEDS, self.grounds)
 
-    def test_two_difficulties_are_no_comparison_of_versions(self):
-        easy = self.series('easy', 'alone', *self.grounds, version='0.35.21', level='easy')
-        with self.assertRaisesRegex(ValueError, 'several difficulties'):
-            war_versions.by_base(self.base, self.old, easy, self.SEEDS, self.grounds)
+    def test_two_difficulties_in_one_series_are_refused(self):
+        mixed = self.series('mixed', 'alone', 'classic', version='0.35.21', level='nightmare')
+        for seed in self.SEEDS:
+            row = war(seed, 'alone', version='0.35.21', level='easy') | dict(base='corner')
+            (self.root / 'mixed' / f'corner-{seed}.json').write_text(json.dumps(row))
+        with self.assertRaisesRegex(ValueError, 'several versions or difficulties in mod'):
+            war_comparison.by_base(self.base, mixed, self.SEEDS, self.grounds)
 
     def levels(self, **versions):
-        return {level: self.series(level, 'alone', *self.grounds, version=versions.get(level, '0.35.21'), level=level) for level in war_versions.DIFFICULTIES}
+        return {level: self.series(level, 'alone', *self.grounds, version=versions.get(level, '0.35.21'), level=level) for level in war_comparison.DIFFICULTIES}
 
     def test_the_difficulties_stand_beside_the_base_game(self):
-        result = war_versions.by_difficulty(self.base, self.levels(), self.SEEDS, self.grounds)
-        self.assertEqual((result['mod'], list(result['maps']['corner'])), ('0.35', ['base', *war_versions.DIFFICULTIES]))
+        result = war_comparison.by_difficulty(self.base, self.levels(), self.SEEDS, self.grounds)
+        self.assertEqual((result['mod'], list(result['maps']['corner'])), ('0.35', ['base', *war_comparison.DIFFICULTIES]))
 
     def test_a_folder_of_another_difficulty_or_version_is_refused(self):
         levels = self.levels(hard='0.34.21')
         with self.assertRaisesRegex(ValueError, 'several versions'):
-            war_versions.by_difficulty(self.base, levels, self.SEEDS, self.grounds)
+            war_comparison.by_difficulty(self.base, levels, self.SEEDS, self.grounds)
         with self.assertRaisesRegex(ValueError, 'on hard, not on easy'):
-            war_versions.by_difficulty(self.base, levels | dict(easy=levels['hard']), self.SEEDS, self.grounds)
+            war_comparison.by_difficulty(self.base, levels | dict(easy=levels['hard']), self.SEEDS, self.grounds)
 
     def test_the_command_writes_the_file(self):
         output = self.root / 'difficulties.json'
-        arguments = ['war_versions.py', 'difficulties', '--base', self.base, '--seeds', '0-3', '--map', 'corner', '--output', str(output)]
+        arguments = ['war_comparison.py', 'difficulties', '--base', self.base, '--seeds', '0-3', '--map', 'corner', '--output', str(output)]
         for level, folder in self.levels().items():
             arguments += [f'--{level}', folder]
         with mock.patch.object(sys, 'argv', arguments), contextlib.redirect_stdout(io.StringIO()):
-            war_versions.main()
+            war_comparison.main()
         self.assertEqual(list(json.loads(output.read_bytes())['maps']), ['corner'])
 
 

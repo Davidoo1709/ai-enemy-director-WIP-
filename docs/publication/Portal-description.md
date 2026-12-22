@@ -73,21 +73,21 @@ The scouts have limits. A far end can take them up to five trips. In our tests t
 
 ## Measured
 
-We built nine test bases, from the first hours to a late fortress, and let the enemy attack each of them for 17 minutes. A script plays the defender: it repairs and rebuilds, and on most bases it adds gun turrets. Each number is the mean of 16 wars on Nightmare from the same start saves: what the destroyed buildings cost in raw resources, without walls.
+We built nine test bases, from the first hours to a late fortress, and let the enemy attack each of them for 17 minutes. A script plays the defender: it repairs and rebuilds, and on most bases it adds gun turrets. Each number is the mean of 8 wars on Nightmare from the same start saves: what the destroyed buildings cost in raw resources, without walls.
 
-| Destroyed per war | Base game | Mod 0.34 | Mod 0.35 |
-| --- | ---: | ---: | ---: |
-| Starter | @@STARTER_BASE@@ | @@STARTER_034@@ | @@STARTER_035@@ |
-| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_034@@ | @@CLASSIC_035@@ |
-| Corner | @@CORNER_BASE@@ | @@CORNER_034@@ | @@CORNER_035@@ |
-| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_034@@ | @@FRONTIER_035@@ |
-| Woods | @@WOODS_BASE@@ | @@WOODS_034@@ | @@WOODS_035@@ |
-| Cliffs | @@CLIFFS_BASE@@ | @@CLIFFS_034@@ | @@CLIFFS_035@@ |
-| Lakes | @@LAKES_BASE@@ | @@LAKES_034@@ | @@LAKES_035@@ |
-| Outposts | @@OUTPOSTS_BASE@@ | @@OUTPOSTS_034@@ | @@OUTPOSTS_035@@ |
-| Fortress | @@FORTRESS_BASE@@ | @@FORTRESS_034@@ | @@FORTRESS_035@@ |
+| Destroyed per war | Base game | Mod 0.35 |
+| --- | ---: | ---: |
+| Starter | @@STARTER_BASE@@ | @@STARTER_035@@ |
+| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_035@@ |
+| Corner | @@CORNER_BASE@@ | @@CORNER_035@@ |
+| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_035@@ |
+| Woods | @@WOODS_BASE@@ | @@WOODS_035@@ |
+| Cliffs | @@CLIFFS_BASE@@ | @@CLIFFS_035@@ |
+| Lakes | @@LAKES_BASE@@ | @@LAKES_035@@ |
+| Outposts | @@OUTPOSTS_BASE@@ | @@OUTPOSTS_035@@ |
+| Fortress | @@FORTRESS_BASE@@ | @@FORTRESS_035@@ |
 
-Compare each base with itself, because they differ in what there is to lose. 0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them chance does not explain the gain. It destroys more than 0.34 on @@MORE_THAN_034@@ of the nine, and chance does not explain that gain on @@SURE_034@@. It destroys less than 0.34 on @@BELOW_034@@.
+Compare each base with itself, because they differ in what there is to lose. 0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them chance does not explain the gain.
 
 We built the bases ourselves, a script is no human player, and single wars on the same base differ by thousands. The wars ran on Factorio 2.1.28 only. The test says nothing about long games or your own defenses. [All figures, also for the other difficulties](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md)
 

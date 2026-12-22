@@ -10,15 +10,15 @@ This test is behind the figures in the README. It asks how much more an enemy wi
 
 **The game.** [`qa/scenarios/war-map`](../../qa/scenarios/war-map) builds a base with what a player would have there, and lets the enemy come. Pollution, evolution and attack groups are the game's own. A script plays the defender: some time after an attack it repairs and rebuilds, and on every base but Fortress it adds gun turrets. A war lasts 60,000 ticks, about 17 minutes.
 
-**A fair start.** For each seed, the base game alone makes the map and saves it. The base game, 0.34 and 0.35 all start from this one save.
+**A fair start.** For each seed, the base game alone makes the map and saves it. The base game and 0.35 both start from this one save.
 
 ### What is counted
 
 We count the destroyed buildings by the raw resources they cost: ore, coal, stone and wood. Turrets count.
 
-Walls and gates do not. We counted them until 0.34, and that was a mistake. Waves of 0.34 stood before a closed wall and chewed at it, and every piece that fell counted as damage, though the factory behind it was unhurt. A wave of 0.35 tears down one narrow way and goes in. With walls counted, the version that gets less done can look like the stronger one.
+Walls and gates do not. We counted them until 0.34, and that was a mistake: waves of 0.34 stood before a closed wall and chewed at it, and every piece that fell counted as damage, though the factory behind it was unhurt.
 
-We made this change after we had seen the first wars of 0.35, and it favors 0.35: in those wars it lay behind 0.34 with walls and ahead of it without them. With walls counted, 0.35 destroys more than 0.34 on @@WITH_WALLS_034@@ of the nine bases in the wars below. All versions here are counted anew without walls, so these figures cannot be compared with those we published for older versions.
+We made this change after we had seen the first wars of 0.35, and it favors 0.35, whose waves tear down only one narrow way. These figures cannot be compared with those we published for older versions.
 
 ### The bases
 
@@ -39,27 +39,27 @@ Each base is a file in [`qa/scenarios/war-map/bases`](../../qa/scenarios/war-map
 
 For each war the scene also records how long enemy units stood idle in the reach of a loaded turret, how many attacks hurt a building or came behind a line, and how the scouts fared. [`qa/compare_arms.py`](../../qa/compare_arms.py) reports each base by itself.
 
-### 0.35 against 0.34 and the base game
+### 0.35 against the base game
 
-Each number is the mean of 16 wars (seeds 17 to 32) on Nightmare and Factorio 2.1.28, without the model. The base game has no difficulty of this kind. The last two columns show how much more 0.35 destroys, and in brackets the 95% interval of a bootstrap over the seeds. When the interval holds zero, the test cannot tell the two apart.
+Each number is the mean of 8 wars (seeds 17 to 24) on Nightmare and Factorio 2.1.28, without the model. The base game has no difficulty of this kind. The last column shows how much more 0.35 destroys, and in brackets the 95% interval of a bootstrap over the seeds. When the interval holds zero, the test cannot tell the two apart.
 
-| Value destroyed | Base game | 0.34 | 0.35 | 0.35 against the base game | 0.35 against 0.34 |
-| --- | ---: | ---: | ---: | --- | --- |
-| Starter | @@STARTER_BASE@@ | @@STARTER_034@@ | @@STARTER_035@@ | @@STARTER_GAIN_BASE@@ | @@STARTER_GAIN_034@@ |
-| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_034@@ | @@CLASSIC_035@@ | @@CLASSIC_GAIN_BASE@@ | @@CLASSIC_GAIN_034@@ |
-| Corner | @@CORNER_BASE@@ | @@CORNER_034@@ | @@CORNER_035@@ | @@CORNER_GAIN_BASE@@ | @@CORNER_GAIN_034@@ |
-| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_034@@ | @@FRONTIER_035@@ | @@FRONTIER_GAIN_BASE@@ | @@FRONTIER_GAIN_034@@ |
-| Woods | @@WOODS_BASE@@ | @@WOODS_034@@ | @@WOODS_035@@ | @@WOODS_GAIN_BASE@@ | @@WOODS_GAIN_034@@ |
-| Cliffs | @@CLIFFS_BASE@@ | @@CLIFFS_034@@ | @@CLIFFS_035@@ | @@CLIFFS_GAIN_BASE@@ | @@CLIFFS_GAIN_034@@ |
-| Lakes | @@LAKES_BASE@@ | @@LAKES_034@@ | @@LAKES_035@@ | @@LAKES_GAIN_BASE@@ | @@LAKES_GAIN_034@@ |
-| Outposts | @@OUTPOSTS_BASE@@ | @@OUTPOSTS_034@@ | @@OUTPOSTS_035@@ | @@OUTPOSTS_GAIN_BASE@@ | @@OUTPOSTS_GAIN_034@@ |
-| Fortress | @@FORTRESS_BASE@@ | @@FORTRESS_034@@ | @@FORTRESS_035@@ | @@FORTRESS_GAIN_BASE@@ | @@FORTRESS_GAIN_034@@ |
+| Value destroyed | Base game | 0.35 | 0.35 against the base game |
+| --- | ---: | ---: | --- |
+| Starter | @@STARTER_BASE@@ | @@STARTER_035@@ | @@STARTER_GAIN_BASE@@ |
+| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_035@@ | @@CLASSIC_GAIN_BASE@@ |
+| Corner | @@CORNER_BASE@@ | @@CORNER_035@@ | @@CORNER_GAIN_BASE@@ |
+| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_035@@ | @@FRONTIER_GAIN_BASE@@ |
+| Woods | @@WOODS_BASE@@ | @@WOODS_035@@ | @@WOODS_GAIN_BASE@@ |
+| Cliffs | @@CLIFFS_BASE@@ | @@CLIFFS_035@@ | @@CLIFFS_GAIN_BASE@@ |
+| Lakes | @@LAKES_BASE@@ | @@LAKES_035@@ | @@LAKES_GAIN_BASE@@ |
+| Outposts | @@OUTPOSTS_BASE@@ | @@OUTPOSTS_035@@ | @@OUTPOSTS_GAIN_BASE@@ |
+| Fortress | @@FORTRESS_BASE@@ | @@FORTRESS_035@@ | @@FORTRESS_GAIN_BASE@@ |
 
-0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them the interval leaves out zero. It destroys more than 0.34 on @@MORE_THAN_034@@ of the nine, and on @@SURE_034@@ of them the interval leaves out zero. It destroys less than 0.34 on @@BELOW_034@@.
+0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them the interval leaves out zero.
 
 ![Nine test bases from above, from a few machines with lone guns to a fortress behind rows of walls, with their walls and turrets marked.](gallery/bases.png)
 
-![Bars for the base game, 0.34 and 0.35 on each of nine test bases: the value destroyed in a war, walls not counted.](gallery/versions.png)
+![Bars for the base game and 0.35 on each of nine test bases: the value destroyed in a war, walls not counted.](gallery/comparison.png)
 
 ### The difficulties
 
@@ -72,14 +72,15 @@ The same wars on Easy, Medium and Hard, on two of the bases. The columns for the
 
 ![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](gallery/difficulties.png)
 
-[`qa/war_versions.py`](../../qa/war_versions.py) writes the [data by base](gallery/versions.json) and the [data by difficulty](gallery/difficulties.json) from the wars, also the value inside the walls, the turrets and the units lost.
+[`qa/war_comparison.py`](../../qa/war_comparison.py) writes the [data by base](gallery/comparison.json) and the [data by difficulty](gallery/difficulties.json) from the wars, also the value inside the walls, the turrets and the units lost.
 
 ### What the test does not show
 
 - **We built the bases ourselves.** We tried to build them as players do, but they are nine bases and not yours.
-- **We used the bases while we built 0.35.** We tried changes on them with seeds 1 to 16 and kept those that did well. The figures here come from seeds 17 to 32, which we first played with the finished code. The bases themselves are the same, and that may still favor 0.35 a little.
+- **We used the bases while we built 0.35.** We tried changes on them with seeds 1 to 16 and kept those that did well. The figures here come from seeds 17 to 24, which we first played with the finished code. The bases themselves are the same, and that may still favor 0.35 a little.
 - **A script is no human player.** It does not hunt scouts, fight in person or change its plan.
-- **Single wars swing widely.** On the same base one war can end with almost nothing lost and the next with thousands. Only the mean of many wars says something, and 16 are still few.
+- **Single wars swing widely.** On the same base one war can end with almost nothing lost and the next with thousands. Only the mean of many wars says something, and 8 are few: a small difference stays hidden.
+- **No gain over 0.34 is proven.** We ended a comparison with 0.34 after 49 pairs of wars, with 5 or 6 on each base. Over all of them 0.35 destroyed 5% less, with an interval from 18% less to 10% more. It was ahead on Woods and Lakes, and behind on Fortress and Outposts.
 - **One version of the game.** The wars of 0.35 ran on Factorio 2.1.28 only. On 2.0.77 we ran the scenes below and measured the cost, but no wars.
 - **One stage at a time.** Each war starts with a finished base and lasts 17 minutes. The test says nothing about games of many hours, Space Age or very large factories.
 - **No model.** The model did not play in these wars. We last compared it with the rules in 0.30, and the enemy destroyed as much with it as without it.
@@ -88,7 +89,7 @@ The same wars on Easy, Medium and Hard, on two of the bases. The columns for the
 
 ![A test factory from above: walls, turrets and buildings that fell lie as wrecks on red ground, and orange lines show the recorded ways of the animals that came in.](gallery/breakthrough.png)
 
-Of the 16 wars of 0.35 on Corner, this is the one in which the mod destroyed the most inside the factory. It is no typical one. [`qa/record_ways.py`](../../qa/record_ways.py) played it once more from the same save and wrote down where every animal went; it takes the recording only when the same buildings fall in the same ticks.
+Of the 8 wars of 0.35 on Corner, this is the one in which the mod destroyed the most inside the factory. It is no typical one. [`qa/record_ways.py`](../../qa/record_ways.py) played it once more from the same save and wrote down where every animal went; it takes the recording only when the same buildings fall in the same ticks.
 
 <details>
 <summary>Run it yourself</summary>
@@ -96,9 +97,10 @@ Of the 16 wars of 0.35 on Corner, this is the one in which the mod destroyed the
 Use Python 3.12 or later on Linux or WSL, with the official headless archive of the engine and the built game ZIP:
 
 ```sh
-python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.35.21.zip --output out/war-map --base all --arm base --arm alone --difficulty nightmare --seeds 17-32
+python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.35.21.zip --output out/war-map --base all --arm base --arm alone --difficulty nightmare --seeds 17-24
 ```
 
+- Keep the output folder. [`qa/compare_arms.py`](../../qa/compare_arms.py) sets the next version against it, on the same bases and seeds, and no war of the older version is played again: `python3 qa/compare_arms.py old=out/war-map new=out/war-next --pair old/alone new/alone`.
 - `--base corner` plays one base. The option can be repeated, and `--base all` plays every one but `large`. Without it `classic` is played.
 - `--difficulty nightmare` sets the difficulty of the mod. Without it that is Medium.
 - `--nests 8` leaves 8 of the 24 nests of `classic`, spread over its four enemy bases: the war of a small colony.
@@ -110,7 +112,7 @@ python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package 
 python3 qa/war_bases.py --engine factorio-headless_linux_2.1.28.tar.xz --base all --seeds 1-8 --output out/war-bases
 ```
 
-[`qa/war_versions.py`](../../qa/war_versions.py) compares versions and difficulties for the pictures, and [`qa/compare_arms.py`](../../qa/compare_arms.py) gives the gains with their intervals. [`qa/war_figures.py`](../../qa/war_figures.py) compares the mod with and without the model. [`draw_figures.py`](draw_figures.py) draws the images. [Which script writes which data](gallery/Captions.md#drawing-them-again)
+[`qa/war_comparison.py`](../../qa/war_comparison.py) compares the mod and its difficulties with the base game for the pictures, and [`qa/compare_arms.py`](../../qa/compare_arms.py) gives the gains with their intervals. [`qa/war_figures.py`](../../qa/war_figures.py) compares the mod with and without the model. [`draw_figures.py`](draw_figures.py) draws the images. [Which script writes which data](gallery/Captions.md#drawing-them-again)
 
 </details>
 

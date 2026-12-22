@@ -1,13 +1,13 @@
 """Write the figures of the mod against the base game on the war map for the gallery.
 
-python -B qa/war_versions.py bases --base FOLDER --old FOLDER --new FOLDER --seeds 1-16
-python -B qa/war_versions.py difficulties --base FOLDER --easy FOLDER --medium FOLDER --hard FOLDER --nightmare FOLDER --seeds 1-16
+python -B qa/war_comparison.py bases --base FOLDER --mod FOLDER --seeds 17-24
+python -B qa/war_comparison.py difficulties --base FOLDER --easy FOLDER --medium FOLDER --hard FOLDER --nightmare FOLDER --seeds 17-24
 
 Each folder is an output of qa/war_runs.py and may hold other arms, bases and seeds too. --base takes the arm `base`,
 every other option the arm `alone`.
 
-`bases` compares two versions of the mod with the base game on each of the nine bases, on one difficulty, and writes
-versions.json. `difficulties` compares the difficulties of one version with the base game on the bases that --map names,
+`bases` compares the mod with the base game on each of the nine bases, on one difficulty, and writes
+comparison.json. `difficulties` compares the difficulties of one version with the base game on the bases that --map names,
 and writes difficulties.json. The difficulty is a setting of the mod, so the base game has one series for all.
 
 All series must hold every seed, played from the same start saves, with one engine, one scene and one length. Walls
@@ -84,10 +84,10 @@ def collect(base, folders, seeds, grounds):
                                                                 for name, rows in told.items()}, maps
 
 
-def by_base(base, old, new, seeds, grounds=BASES):
-    head, told, maps = collect(base, dict(old=old, new=new), seeds, grounds)
-    level = only([level for _, level in told.values()], 'difficulties')
-    return dict(head, difficulty=level, versions=[told['old'][0], told['new'][0]], maps=maps)
+def by_base(base, mod, seeds, grounds=BASES):
+    head, told, maps = collect(base, dict(mod=mod), seeds, grounds)
+    version, level = told['mod']
+    return dict(head, difficulty=level, mod=version, maps=maps)
 
 
 def by_difficulty(base, folders, seeds, grounds=MAPS):
@@ -101,17 +101,17 @@ def by_difficulty(base, folders, seeds, grounds=MAPS):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     pictures = parser.add_subparsers(dest='picture', required=True)
-    for name, options, file in (('bases', ('old', 'new'), 'versions.json'), ('difficulties', DIFFICULTIES, 'difficulties.json')):
+    for name, options, file in (('bases', ('mod',), 'comparison.json'), ('difficulties', DIFFICULTIES, 'difficulties.json')):
         picture = pictures.add_parser(name)
         for option in ('base', *options):
             picture.add_argument(f'--{option}', required=True, metavar='FOLDER')
-        picture.add_argument('--seeds', type=numbers, required=True, help='A range such as 1-16')
+        picture.add_argument('--seeds', type=numbers, required=True, help='A range such as 17-24')
         picture.add_argument('--output', type=Path, default=GALLERY / file)
     pictures.choices['difficulties'].add_argument('--map', action='append', choices=BASES, help=f"Repeat to select bases; {' and '.join(MAPS)} without it")
     args = parser.parse_args()
     try:
         if args.picture == 'bases':
-            result = by_base(args.base, args.old, args.new, args.seeds)
+            result = by_base(args.base, args.mod, args.seeds)
         else:
             result = by_difficulty(args.base, {level: getattr(args, level) for level in DIFFICULTIES}, args.seeds, args.map or MAPS)
     except ValueError as error:

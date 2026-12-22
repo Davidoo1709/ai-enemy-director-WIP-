@@ -20,7 +20,7 @@ PICTURES = {
     "attack": (attack.attack, None),
     "breakthrough": (breakthrough.breakthrough, GALLERY / "breakthrough.json"),
     "bases": (bases.nine_bases, GALLERY / "bases.json"),
-    "versions": (charts.versions, GALLERY / "versions.json"),
+    "comparison": (charts.comparison, GALLERY / "comparison.json"),
     "difficulties": (charts.difficulties, GALLERY / "difficulties.json"),
     "round-the-end": (maps.round_the_end, GALLERY / "round-the-end.json"),
     "scouting-loop": (maps.scouting_loop, GALLERY / "scouting-loop.json"),

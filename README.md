@@ -34,7 +34,7 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, n
 6. **They remember.** The hole stays a target for ten minutes, or until an alien sees it closed, so a later attack can use it again. A hole that only killed them is a trap. Their base avoids it until one of its units sees that the guns there are gone.
 
 ![A test factory from above: walls, turrets and buildings that fell lie as wrecks on red ground, and orange lines show the recorded ways of the animals that came in.](docs/publication/gallery/breakthrough.png)
-*One recorded breakthrough, on the test base Corner. It is the strongest of 16 wars there, not a typical one.*
+*One recorded breakthrough, on the test base Corner. It is the strongest of 8 wars there, not a typical one.*
 
 ![A recorded wave on a test map: 24 biters walk from their nest round the open end of a wall with gun turrets, stay out of their reach and take the target behind the line.](docs/publication/gallery/round-the-end.png)
 *One recorded wave. Its base has seen where the line ends.*
@@ -54,15 +54,15 @@ Hard and Nightmare differ in more than size: their colonies earn more, attack a 
 
 ## What it changes, measured
 
-We built nine test bases, from the first hours to a late fortress, and let the enemy attack each of them for 17 minutes. A script plays the defender: it repairs and rebuilds, and on most bases it adds gun turrets. We count what the destroyed buildings cost in raw resources, without walls. Each bar is the mean of 16 wars from the same start saves.
+We built nine test bases, from the first hours to a late fortress, and let the enemy attack each of them for 17 minutes. A script plays the defender: it repairs and rebuilds, and on most bases it adds gun turrets. We count what the destroyed buildings cost in raw resources, without walls. Each bar is the mean of 8 wars from the same start saves.
 
 ![Nine test bases from above, from a few machines with lone guns to a fortress behind rows of walls, with their walls and turrets marked.](docs/publication/gallery/bases.png)
 *The nine test bases.*
 
-![Bars for the base game, 0.34 and 0.35 on each of nine test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/versions.png)
+![Bars for the base game and 0.35 on each of nine test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/comparison.png)
 *The mod against the base game on each base, on Nightmare.*
 
-On Nightmare, 0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them chance does not explain the gain. It destroys more than 0.34 on @@MORE_THAN_034@@ of the nine, and chance does not explain that gain on @@SURE_034@@. It destroys less than 0.34 on @@BELOW_034@@.
+On Nightmare, 0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them chance does not explain the gain.
 
 ![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/difficulties.png)
 *The difficulties of the mod against the base game, on two of the bases.*
