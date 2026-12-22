@@ -41,7 +41,8 @@ Date: 2026-12-22
     - A full notebook forgot old turrets that still stood and took their line for open. It now
       holds 256 instead of 128 and drops fallen ones first.
     - A wave called to a hole on its walk no longer drops its order after a short time.
-    - A wave on a long way round no longer turns back before it reaches the place where it gathers.
+    - A wave on a long way round no longer turns back before it reaches its gathering place.
+    - A hole through which a wave came in stays known as open, also when turrets fell behind it.
     - A scout that a closed wall holds no longer stands there until its time runs out.
     - Colony jobs no longer take units that were bought for an attack.
     - A gun that shells a nest becomes a target also when the base knows many buildings.
@@ -104,7 +105,8 @@ Date: 2026-12-22
     - A full notebook forgot old turrets that still stood and took their line for open. It now
       holds 256 instead of 128 and drops fallen ones first.
     - A wave called to a hole on its walk no longer drops its order after a short time.
-    - A wave on a long way round no longer turns back before it reaches the place where it gathers.
+    - A wave on a long way round no longer turns back before it reaches its gathering place.
+    - A hole through which a wave came in stays known as open, also when turrets fell behind it.
     - A scout that a closed wall holds no longer stands there until its time runs out.
     - Colony jobs no longer take units that were bought for an attack.
     - A gun that shells a nest becomes a target also when the base knows many buildings.
