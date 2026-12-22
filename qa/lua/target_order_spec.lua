@@ -1,7 +1,6 @@
--- Target order estimates (spec 5.2.14 points 1-4): the protection value of
--- each seen turret, the suppression set of a corridor, the pay-off estimate
--- of suppressing it, and the candidate corridors ordered by suppression
--- cost, at most once per 120 ticks per wave.
+-- Target order estimates (spec 5.2.14 points 2-4): the suppression set of a
+-- corridor, the pay-off estimate of suppressing it, and the candidate
+-- corridors ordered by what they cost, at most once per 120 ticks per wave.
 package.path='mod/?.lua;'..package.path
 local f=dofile('qa/lua/front_fixture.lua')()
 settings={global={}}
@@ -134,36 +133,14 @@ local function reset(cards,defenses)
   visible={}
 end
 
--- Point 1: a seen turret is worth the purpose ranks of the witnessed
--- targets in its reach, the objective twice; once a corridor no seen turret
--- covers exists, every turret is worth 0.
-do
-  local a,b=gun(901,0,0),gun(902,40,0)
-  local cards={panel(1,5,0),panel(2,0,5),panel(3,-5,0),panel(4,0,-5),panel(5,10,0),panel(6,0,10),
-    panel(7,40,5),panel(8,35,0),panel(9,45,0),panel(10,40,-5),panel(11,0,-18.5)}
-  local covered={path={{x=-100,y=0},{x=-50,y=0},{x=0,y=0}}}
-  local values=order.protection({a,b},cards,{covered},cards[1])
-  assert(values[901]==35 and values[902]==20,'protection is not the panels in reach with the objective twice: '..
-    tostring(values[901])..' '..tostring(values[902]))
-  local open={path={{x=-100,y=100},{x=-50,y=100},{x=-40,y=100}}}
-  values=order.protection({a,b},cards,{covered,open},cards[1])
-  assert(values[901]==0 and values[902]==0,'an uncovered corridor left a turret a protection value')
-end
-print('PASS a seen turret is worth the targets in its reach, the objective twice, and nothing once a corridor is uncovered')
-
 -- Point 2: a wall line of six turrets; the corridor through its weaker
 -- section is covered by two of them, and only those two are the
--- suppression set. The greedy takes the turret covering the most samples
--- first, ties to the higher protection value, then the lower unit number.
+-- suppression set.
 do
   local line={}
   for i,y in ipairs{-50,-30,-10,10,30,50} do line[i]=gun(10+i,0,y) end
   local corridor={path={{x=-100,y=0},{x=-60,y=0},{x=60,y=0}}}
   assert(ids(order.suppression_set(line,corridor))=='13,14','the suppression set is not the two turrets covering the corridor')
-  corridor.protection={[14]=5}
-  assert(ids(order.suppression_set(line,corridor))=='14,13','a tie did not go to the higher protection value')
-  local off={path={{x=-100,y=2},{x=-60,y=2},{x=60,y=2}},protection={[13]=9}}
-  assert(ids(order.suppression_set(line,off))=='14,13','the turret covering more samples did not come first')
   -- A turret that covers only the edge of the objective area (radius 8).
   local edge=gun(17,60,30,23)
   assert(ids(order.suppression_set({edge},corridor))=='17','a turret covering the objective area is not in the set')
@@ -328,25 +305,25 @@ do
 end
 print('PASS win bands at 0.6 and 0.3, the prior replaced by the observed rate')
 
--- Focus order: shortest time to kill first, ties to the higher protection
--- value, then the lower unit number.
+-- Focus order: from the staging point the turret with the least walk and time to kill
+-- together, then on from there (more in focus_way_spec).
 do
-  local corridor={path={{x=-100,y=0},{x=-50,y=0},{x=0,y=0}},protection={[973]=4}}
+  local corridor={path={{x=-100,y=0},{x=-50,y=0},{x=0,y=0}}}
   local set={gun(971,0,0,7.5),gun(972,-30,0,7.5),gun(973,5,0,7.5),gun(974,-5,0,7.5)}
   reset(nil,set)
   visible[972]={unit_number=972,name='gun-turret',valid=true,health=240,position={x=-30,y=0}}
   local wave=wave_of(units(10,'small-biter',-40,0))
   local e=order.estimate(s,wave,corridor,set,0)
-  assert(table.concat(e.focus,',')=='972,973,971,974','the focus order is wrong: '..table.concat(e.focus,','))
+  assert(table.concat(e.focus,',')=='972,974,971,973','the focus order is wrong: '..table.concat(e.focus,','))
   -- Each fires while the walk is in its reach (60, 120, 20, 100 ticks) and
-  -- until it dies in focus order (600, 120, 360, 840): 2,220 ticks at 50
-  -- per second. A turret covering the corridor outside the set fires until
-  -- the set is dead.
-  assert(near(e.damage_taken,1850),'a set turret fired after its death: '..e.damage_taken)
+  -- until it dies in focus order (600, 120, 920, 360): 2,300 ticks at 50
+  -- per second. The last stands 5 tiles past the goal: 10 tiles more, 80 ticks. A
+  -- turret covering the corridor outside the set fires until the set is dead.
+  assert(near(e.damage_taken,2300*50/60),'a set turret fired after its death: '..e.damage_taken)
   e=order.estimate(s,wave,corridor,{set[1],set[2],set[3]},0)
-  assert(near(e.damage_taken,1650),'a covering turret outside the set stopped firing: '..e.damage_taken)
+  assert(near(e.damage_taken,2140*50/60),'a covering turret outside the set stopped firing: '..e.damage_taken)
 end
-print('PASS the focus order is the shortest time to kill, then protection, then unit number')
+print('PASS the focus order follows the way of the wave')
 
 -- Unknown attacker (Review Focus 4): a unit the role table does not know
 -- deals its prototype's attack damage per cooldown; one without an attack
@@ -391,14 +368,13 @@ do
   for i,c in ipairs(list) do
     kinds[#kinds+1]=c.kind
     assert(c.cost==c.estimate.time_under_fire,'the cost is not the time under fire')
-    if i>1 then assert(list[i-1].cost<=c.cost,'the corridors are not sorted by suppression cost') end
+    if i>1 then assert(list[i-1].estimate.damage_taken<=c.estimate.damage_taken,'the corridors are not sorted by what they cost') end
   end
   -- Nobody saw that the way round them is open: the breach keeps its rank before it.
   assert(table.concat(kinds,',')=='left,right,weak,direct','the corridors are '..table.concat(kinds,','))
   local direct,weak=list[4],list[3]
   assert(ids(list[1].set)=='991' and ids(list[2].set)=='991','the set of a way beside the line is not the one turret covering it')
   assert(#direct.set==2,'the direct set is not the two turrets covering it')
-  assert(direct.protection[991]==6 and direct.protection[992]==0,'the objective is not worth twice its rank')
   assert(weak.weak_point.position.x==130 and weak.weak_point.radius==10
     and weak.staging.x<=130-12*math.cos(math.atan2(20,130)) and weak.staging==weak.path[2] and weak.path[3].x==130,
     'the weak point corridor does not pass the breach from a place before it')
@@ -532,8 +508,9 @@ print('PASS a turret whose damage lies deeper than the walk reads has an unknown
 -- Fix round 1, M2: coverage has trail's boundary: a target just inside the
 -- reach by less than its slack is not covered.
 do
-  local edge=panel(1,math.sqrt(18*18-5e-7),0)
-  assert(order.protection({gun(1,0,0,18)},{edge},{},nil)[1]==0,'a target on the reach edge counted as covered')
+  local at=math.sqrt(18*18-5e-7)
+  local still={path={{x=at,y=0},{x=at,y=0},{x=at+60,y=0}}}
+  assert(#order.suppression_set({gun(1,0,0,18)},still)==0,'a walk from the reach edge counted as covered')
   -- A walk without a length is the place itself, a leg without one none of its own.
   local trail=require('field.trail')
   local p,q={x=0,y=0},{x=100,y=0}

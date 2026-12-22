@@ -266,11 +266,7 @@ end
 -- turret of the corridor's set fires on the way.
 local function corners(wave,corridor,focus)
   local places,path=places_to(wave,corridor.staging),corridor.path
-  local i=2
-  while i<#path-1 and not (focus and trail.exposure(corridor.set,{path[i],path[i+1]})>0) do
-    i=i+1
-    places[#places+1]=path[i]
-  end
+  for i=3,focus and order.last_corner(path,corridor.set) or #path-1 do places[#places+1]=path[i] end
   return places
 end
 
@@ -629,9 +625,11 @@ function orders.replan(s,wave,step,tick)
   -- keeps the turrets it chose there.
   local round=old.kind=='around' and step.through
   local rest=ahead(s,wave)
-  local corridor=order.refresh(s,wave,round and rest or old,tick)
-  wave.corridor=corridor
   local walks=round and not wave.inside
+  local back=(step.type=='compound' or step.type=='go_to' and not step.through) and not past_staging(wave,old)
+  local p=wave.group.position
+  local corridor=order.refresh(s,wave,round and rest or old,tick,nil,not (walks or back) and {x=p.x,y=p.y} or nil)
+  wave.corridor=corridor
   if (walks or not wave.inside and turns(s,wave,step)) and closer(old,rest) then
     corridor.near=rest.near
     local other=order.way_round(s,wave,tick,rest.limit)
@@ -644,7 +642,7 @@ function orders.replan(s,wave,step,tick)
   if walks then
     steps=legs_through(wave,corners(wave,corridor,true))
     for _,leg in ipairs(steps) do leg.plan=true end
-  elseif (step.type=='compound' or step.type=='go_to' and not step.through) and not past_staging(wave,corridor) then
+  elseif back then
     local last
     steps,last=to_staging(wave,corridor)
     steps[#steps+1]=last

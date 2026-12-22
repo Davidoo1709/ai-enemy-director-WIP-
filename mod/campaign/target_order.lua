@@ -12,16 +12,10 @@
 -- * Samples. A corridor is sampled every 4 tiles along its path from the
 --   staging point (path[2]) to the objective (the last point), and on the
 --   4-tile grid of the objective area (radius 8).
--- * Protection value (point 1). A seen turret is worth the purpose ranks of
---   the witnessed targets inside its reach, the objective twice. Once a
---   candidate corridor exists that no seen turret covers at any sample,
---   every turret is worth 0.
 -- * Suppression set (point 2). The seen turrets covering any sample of the
 --   corridor: killing them opens it, and no other turret matters (point 3:
 --   a coverage gap, not a wall gap), so the set is every one of them, not
---   a smaller cover (decision 40). It is ordered by time to kill, the focus
---   order below; the list itself comes most covered samples first, ties to
---   the higher protection value, then the lower unit number.
+--   a smaller cover (decision 40). The wave attacks them in the focus order below.
 -- * Wave damage (point 4). Each member, a chain's support group included
 --   (wave_roster), deals its prototype's attack per cooldown: the damage of
 --   its attack's instant effects and projectiles times the damage modifier.
@@ -40,13 +34,19 @@
 --   36,000 ticks. A turret whose repair reaches the DPS is unkillable: it has
 --   no time to kill, and the estimate says killable=false and holds no time
 --   under fire, damage taken or cost, so no infinite number ever reaches
---   storage. Focus order (the suppression set as it is attacked): shortest time to kill, higher
---   protection value, lower unit number; unkillable turrets last. A wave
+--   storage. A wave
 --   with a member that cannot move (speed 0) never walks a corridor that
---   enters seen reach: its estimate is killable=false as well; a walk
+--   enters seen reach, nor to a turret: its estimate is killable=false as well; a walk
 --   outside every reach takes no time.
+-- * Focus order (the suppression set as it is attacked): by the way of the wave. From where
+--   it turns on the set it takes the turret with the least walk and time to kill together,
+--   from there the next, ties to the lower unit number, unkillable turrets last. So it opens
+--   the front row before it goes at what stands behind it. It turns on the set at its
+--   staging point, on a way round at the last corner before a turret of the set fires on
+--   the way, and where it stands once the staging point lies behind it (corridor.from).
 -- * Time under fire: the corridor path's length inside seen reach at the
---   wave's group pace, plus the time to kill of the set.
+--   wave's group pace, plus the time to kill of the set and the walks between its turrets:
+--   what the way to each is longer than going on to the goal.
 -- * Damage taken: each seen turret fires at its class's observed rate
 --   (book.fire, damage per second before its victims' resistances, while the
 --   base has one of the last 36,000 ticks), else at the prior from its
@@ -71,6 +71,11 @@
 --   win chance. What fires there nobody may have seen.
 -- * Destroyed value: the witnessed targets in the objective area, the
 --   objective twice, once the band is medium or high; 0 when low.
+-- * What a way costs: of two estimates the one with the higher win chance is the cheaper,
+--   then the one with fewer slots lost in traps, then the one whose fire is known, then the
+--   one that takes less damage, at last the one with less time under fire. Overlapping
+--   reaches count once in the time, so six turrets on a short stretch take less of it than
+--   one on a longer stretch.
 -- * Corridors: the direct, left, right and around approaches (wave_staging) and one
 --   corridor per filed weak point leading to the target, each through its
 --   weak point from its own staging point: the direct one toward the weak point, at least
@@ -80,8 +85,7 @@
 --   that no seen turret covers (trail.covered), then every breach that
 --   still counts as a weak point within those 24 tiles; one per section
 --   (the position to a tile), at most 4. Killable corridors come first,
---   sorted by suppression cost: the time to kill of the set plus the walk
---   inside reach, which is the time under fire; ties to the one on which the group comes
+--   sorted by what they cost; ties to the one on which the group comes
 --   near the reach of fewer turrets, then to direct, left, right, around, then
 --   the weak points in that order. Beside a weak point a way round counts only where it is
 --   under less fire and leads over ground that a scout saw open, round the end of a line
@@ -95,21 +99,18 @@
 --   turrets at most once per 120 ticks (wave.planned); otherwise the plan
 --   stands. A merge or a split drops it, since it counts the wave's units.
 --   A wave already attacking keeps the corridor it chose: its re-plan
---   (point 6, order.refresh) works out only that corridor's protection, set
---   and estimate again.
+--   (point 6, order.refresh) works out only that corridor's set and estimate again.
 -- * The plan options (point 7, order.options) and the default: see there. Two
 --   readings shape the default. The destroyed value counts the targets at
 --   the objective, the same for every way to it, so among a target's
 --   options with a medium or high win chance it never differs, and the
---   default is the one with the best chance, and of those the one with the
---   least time under fire. The direct strike
---   has the same time under fire as the suppression on its approach: it
---   kills the same set in the same time, only unfocused, so it takes more
---   damage, and a tie goes to the suppression, the first option.
+--   default is the one that costs the least. The direct strike
+--   kills the same set as the suppression on its approach in the same time, only
+--   unfocused, so it takes more damage; a tie goes to the suppression, the first option.
 --
 -- A corridor is {kind="direct"|"left"|"right"|"around"|"weak"|"peripheral",
 -- staging=, path=, exposure=, near=, limit=, weak_point={position, radius}, section=,
--- objective=, protection=, set=, estimate=, cost=}; limit is how long a way round may be
+-- objective=, from=, set=, estimate=, cost=the time under fire}; limit is how long a way round may be
 -- (wave_staging); weak_point and section
 -- only through a weak point, objective (the card) only for a peripheral
 -- strike, whose path runs straight from where the wave stands.
@@ -141,6 +142,7 @@ local INF=math.huge
 local KINDS={direct=1,left=2,right=3,around=4,weak=5}
 
 local function dist2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
+local function dist(a,b) return math.sqrt(dist2(a,b)) end
 local function point(p) return {x=p.x,y=p.y} end
 local function section(p) return string.format('%d,%d',math.floor(p.x+.5),math.floor(p.y+.5)) end
 
@@ -217,66 +219,13 @@ local function covered(t,points)
   return n
 end
 
-local function open(turrets,corridor)
-  local list=samples(corridor)
-  for _,t in ipairs(turrets) do
-    if covered(t,list)>0 then return false end
-  end
-  return true
-end
-
--- The purpose ranks of the cards inside the turret's reach.
-local function worth(t,cards)
-  local x,y,limit,value=t.position.x,t.position.y,trail.reach2(t),0
-  for _,card in ipairs(cards) do
-    local p=card.position
-    if (p.x-x)^2+(p.y-y)^2<limit then value=value+(card.purpose_rank or 0) end
-  end
-  return value
-end
-
--- The card of the list that is the objective, as a list.
-local function among(list,objective)
-  for _,card in ipairs(list) do
-    if objective and card.id==objective.id then return {card} end
-  end
-  return {}
-end
-
--- Point 1: each turret's protection value for the targets, the objective
--- (a card, or nil) twice; 0 for all once one of the corridors is open.
-function order.protection(turrets,list,corridors,objective)
-  local values={}
-  for _,corridor in ipairs(corridors) do
-    if open(turrets,corridor) then
-      for _,t in ipairs(turrets) do values[t.id]=0 end
-      return values
-    end
-  end
-  local twice=among(list,objective)
-  for _,t in ipairs(turrets) do values[t.id]=worth(t,list)+worth(t,twice) end
-  return values
-end
-
--- Point 2: the seen turrets covering the corridor, which the wave attacks
--- ordered by time to kill (order.estimate's focus); listed most covered
--- samples first, ties by the corridor's protection values. counted holds the number of
--- samples by the turret's id where the caller has it (way_of).
+-- Point 2: the seen turrets covering the corridor, in the order given. counted holds the
+-- number of samples by the turret's id where the caller has it (way_of).
 function order.suppression_set(turrets,corridor,counted)
-  local list=not counted and samples(corridor)
-  local protection=corridor.protection or {}
-  local rows={}
+  local list,set=not counted and samples(corridor),{}
   for _,t in ipairs(turrets) do
-    local n=counted and counted[t.id] or covered(t,list)
-    if n>0 then rows[#rows+1]={turret=t,n=n,value=protection[t.id] or 0} end
+    if (counted and counted[t.id] or covered(t,list))>0 then set[#set+1]=t end
   end
-  table.sort(rows,function(a,b)
-    if a.n~=b.n then return a.n>b.n end
-    if a.value~=b.value then return a.value>b.value end
-    return a.turret.id<b.turret.id
-  end)
-  local set={}
-  for i,row in ipairs(rows) do set[i]=row.turret end
   return set
 end
 
@@ -311,7 +260,7 @@ end
 local function view_of(s,wave,tick)
   local base=bases.get(s,wave.base)
   local view={tick=tick,base=base,book=base and base.book or {},own=wave.notes or {},seen=order.seen(s,wave),
-    members=roster.units(wave),kinds={},slots=0,cards={},guns={},health={},ways={},worth={}}
+    members=roster.units(wave),kinds={},slots=0,cards={},guns={},health={},ways={}}
   view.pace=deadlines.pace(view.members)
   for _,card in ipairs(view.book.cards or {}) do
     if card.seen<=tick and tick-card.seen<=targets.card_ticks then view.cards[#view.cards+1]=card end
@@ -347,16 +296,6 @@ local function way_of(view,corridor,limit)
   for _,t in ipairs(seen) do way.covered[t.id]=covered(t,points) end
   view.ways[corridor.path]=way
   return way
-end
-
--- The protection values against the one corridor (order.protection).
-local function protection_of(view,way,objective)
-  local values,twice={},among(view.cards,objective)
-  for _,t in ipairs(way.seen) do
-    view.worth[t.id]=view.worth[t.id] or worth(t,view.cards)
-    values[t.id]=view.worth[t.id]+worth(t,twice)
-  end
-  return values
 end
 
 -- The seen turret's kind: the damage per second the members deal to it after its
@@ -497,21 +436,47 @@ local function times_to_kill(view,set)
   return ttk,killable
 end
 
--- The turrets in focus order (point 5): the shortest time to kill first, one
--- the wave cannot kill last, ties to the higher protection value, then the
--- lower unit number.
-local function in_focus_order(set,ttk,protection)
-  local focus={}
-  for i,t in ipairs(set) do focus[i]=t end
-  table.sort(focus,function(a,b)
-    local ka,kb=ttk[a.id],ttk[b.id]
-    if (ka==nil)~=(kb==nil) then return ka~=nil end
-    if ka~=kb then return ka<kb end
-    local pa,pb=protection[a.id] or 0,protection[b.id] or 0
-    if pa~=pb then return pa>pb end
-    return a.id<b.id
-  end)
+-- The ticks the group walks the tiles; none for a walk of no length, whatever the pace.
+local function walk(length,pace) return length>0 and length/pace or 0 end
+
+-- The turrets in focus order (point 5) for a wave that starts from the point: the one it
+-- has killed first, then on from there, those it cannot kill last, ties to the lower unit
+-- number. A group that cannot move goes by the time to kill alone.
+local function in_focus_order(set,ttk,from,pace)
+  local focus,rest={},{}
+  for i,t in ipairs(set) do rest[i]=t end
+  while rest[1] do
+    local best,least
+    for i,t in ipairs(rest) do
+      local kill=ttk[t.id]
+      local done=(pace>0 and walk(dist(from,t.position),pace) or 0)+(kill or 0)
+      local first=best and ttk[rest[best].id]
+      local sooner
+      if not best then sooner=true
+      elseif (kill==nil)~=(first==nil) then sooner=kill~=nil
+      elseif done~=least then sooner=done<least
+      else sooner=t.id<rest[best].id end
+      if sooner then best,least=i,done end
+    end
+    local t=table.remove(rest,best)
+    focus[#focus+1],from=t,t.position
+  end
   return focus
+end
+
+-- The last corner of a way round before a turret of the set fires on the way, as its place
+-- in the path.
+function order.last_corner(path,set)
+  local i=2
+  while i<#path-1 and trail.exposure(set,{path[i],path[i+1]})==0 do i=i+1 end
+  return i
+end
+
+-- Where the wave turns on the set of the corridor.
+local function turns_at(corridor,set)
+  if corridor.from then return corridor.from end
+  if corridor.kind=='around' then return corridor.path[order.last_corner(corridor.path,set)] end
+  return corridor.staging or corridor.path[2]
 end
 
 -- The slots lost in the traps of the wave's base that the walk along the path enters,
@@ -529,16 +494,19 @@ end
 function order.estimate(s,wave,corridor,set,tick,unfocused,view)
   view=view or view_of(s,wave,tick)
   local way,pace=way_of(view,corridor),view.pace
-  local protection=corridor.protection or {}
   local ttk,killable=times_to_kill(view,set)
+  local from,goal=turns_at(corridor,set),corridor.path[#corridor.path]
+  local row=in_focus_order(set,ttk,from,pace)
   local focus={}
-  for i,t in ipairs(in_focus_order(set,ttk,protection)) do focus[i]=t.id end
+  for i,t in ipairs(row) do focus[i]=t.id end
   local hopeless={ttk=ttk,focus=focus,killable=false,win=0,band='low',destroyed_value=0}
-  if not killable then return hopeless end
+  -- A group that cannot move comes to no turret.
+  if not killable or row[1] and not (pace>0) then return hopeless end
   local dies,killing={},0
-  for _,id in ipairs(focus) do
-    killing=killing+ttk[id]
-    dies[id]=killing
+  for _,t in ipairs(row) do
+    local p=t.position
+    killing=killing+walk(dist(from,p)+dist(p,goal)-dist(from,goal),pace)+ttk[t.id]
+    dies[t.id],from=killing,p
   end
   if unfocused then
     for _,id in ipairs(focus) do dies[id]=killing end
@@ -548,13 +516,12 @@ function order.estimate(s,wave,corridor,set,tick,unfocused,view)
   local exposed=exposure.length(shut,corridor.path)
   -- A member that cannot move (speed 0) never walks a corridor in reach.
   if exposed>0 and not (pace>0) then return hopeless end
-  local function walk(length) return length>0 and length/pace or 0 end
-  local time_under_fire=walk(exposed)+killing
+  local time_under_fire=walk(exposed,pace)+killing
   local incoming,taken_all,prior_known={},0,true
   for _,t in ipairs(way.seen) do
     local gun=gun_of(view,t)
     if gun.proto then
-      local ticks=walk(exposure.within(t,corridor.path))+(dies[t.id] or (way.covered[t.id]>0 and killing or 0))
+      local ticks=walk(exposure.within(t,corridor.path),pace)+(dies[t.id] or (way.covered[t.id]>0 and killing or 0))
       if ticks>0 and not gun.shot.known then prior_known=false end
       if gun.shot.per_second>0 and ticks>0 then
         local amount=gun.shot.per_second*ticks/60
@@ -566,7 +533,6 @@ function order.estimate(s,wave,corridor,set,tick,unfocused,view)
   local win=prior_known and math.max(0,survivors(view,incoming)-(lost>0 and lost/wave.slots or 0)) or 0
   local value=0
   if band(win)~='low' then
-    local goal=corridor.path[#corridor.path]
     local objective=corridor.objective or (wave.target and wave.target.card)
     for _,card in ipairs(view.cards) do
       if dist2(card.position,goal)<=AREA^2 then
@@ -574,7 +540,7 @@ function order.estimate(s,wave,corridor,set,tick,unfocused,view)
       end
     end
   end
-  return {ttk=ttk,focus=focus,killable=true,prior_known=prior_known,time_under_fire=time_under_fire,
+  return {ttk=ttk,focus=focus,killable=true,prior_known=prior_known,trapped=lost,time_under_fire=time_under_fire,
     damage_taken=taken_all,win=win,band=band(win),destroyed_value=value}
 end
 
@@ -672,7 +638,7 @@ local function through(s,list,base,p,goal,unit_name,seen,spread)
 end
 
 -- The weakest turret the wave's own members saw that it still counts as
--- standing: the first in focus order. nil without one.
+-- standing: the first in focus order from where the wave stands. nil without one.
 function order.weakest(s,wave,tick)
   local own,set={},{}
   for _,d in ipairs(wave.notes and wave.notes.defenses or {}) do own[d.id]=true end
@@ -681,16 +647,30 @@ function order.weakest(s,wave,tick)
   end
   if not set[1] then return end
   local view=view_of(s,wave,tick)
-  return in_focus_order(set,(times_to_kill(view,set)),order.protection(set,view.cards,{}))[1]
+  return in_focus_order(set,(times_to_kill(view,set)),wave.group.position,view.pace)[1]
+end
+
+-- Whether the one estimate of a set the wave can kill costs it less than the other: see
+-- the head of the module. nil when they are alike.
+local function cheaper(a,b)
+  if a.win~=b.win then return a.win>b.win end
+  -- The plan of a save of 0.33 does not say what its traps cost.
+  local lost,other=a.trapped or 0,b.trapped or 0
+  if lost~=other then return lost<other end
+  if a.prior_known~=b.prior_known then return a.prior_known end
+  if a.prior_known and a.damage_taken~=b.damage_taken then return a.damage_taken<b.damage_taken end
+  if a.time_under_fire~=b.time_under_fire then return a.time_under_fire<b.time_under_fire end
 end
 
 -- Whether the one estimated corridor goes before the other: killable first, then by
--- suppression cost, then the one on which the group comes near fewer turrets. Nil
+-- what it costs, then the one on which the group comes near fewer turrets. Nil
 -- when they are alike.
 function order.ahead(a,b)
   local ka,kb=a.estimate.killable,b.estimate.killable
   if ka~=kb then return ka end
-  if ka and a.cost~=b.cost then return a.cost<b.cost end
+  local less
+  if ka then less=cheaper(a.estimate,b.estimate) end
+  if less~=nil then return less end
   if #a.near~=#b.near then return #a.near<#b.near end
 end
 
@@ -722,10 +702,8 @@ local function plan(s,wave,tick)
   end
   if here then list={here} end
   for _,c in ipairs(weak) do list[#list+1]=c end
-  local protection=order.protection(seen,view.cards,list,target.card)
   local rows={}
   for i,c in ipairs(list) do
-    c.protection=protection
     local way=way_of(view,c)
     c.set=order.suppression_set(way.seen,c,way.covered)
     c.estimate=order.estimate(s,wave,c,c.set,tick,false,view)
@@ -763,7 +741,7 @@ local function repairs(wave)
 end
 
 -- The wave's candidate corridors to its target, killable first by
--- suppression cost: worked out again at once for another target or other
+-- what they cost: worked out again at once for another target or other
 -- repair rates in its notes, and for a changed set of seen turrets once 120
 -- ticks have passed.
 function order.corridors(s,wave,tick)
@@ -786,16 +764,16 @@ function order.renew(s,wave)
 end
 
 -- Point 6: the corridor worked out again for the turrets the wave counts
--- as standing now: protection values against that corridor alone, its
--- suppression set and estimate. Returns a new corridor on the same way; the
--- given one, which the plan cache and the other half of a split may share,
--- stays as it is.
-function order.refresh(s,wave,corridor,tick,view)
+-- as standing now: its suppression set and estimate. Returns a new corridor on the
+-- same way; the given one, which the plan cache and the other half of a split may
+-- share, stays as it is. from is where the wave turns on the set when its staging
+-- point lies behind it.
+function order.refresh(s,wave,corridor,tick,view,from)
   view=view or view_of(s,wave,tick)
   local way=way_of(view,corridor)
   local fresh={}
   for k,v in pairs(corridor) do fresh[k]=v end
-  fresh.protection=protection_of(view,way,corridor.objective or (wave.target and wave.target.card))
+  fresh.from=from
   fresh.set=order.suppression_set(way.seen,fresh,way.covered)
   fresh.estimate=order.estimate(s,wave,fresh,fresh.set,tick,false,view)
   fresh.cost=fresh.estimate.time_under_fire
@@ -868,7 +846,7 @@ function order.further(s,wave,rows,tick)
   local function plan(row)
     local way=straight(wave,row.target)
     if way_of(view,way,CROWD) then way=order.refresh(s,wave,way,tick,view)
-    else way.protection,way.set,way.estimate={},{},{ttk={},focus={},killable=false,win=0,band='low',destroyed_value=0} end
+    else way.set,way.estimate={},{ttk={},focus={},killable=false,win=0,band='low',destroyed_value=0} end
     return {target=row.target,held=row.held,corridor=way}
   end
   -- The turret that covers one way often covers the next, and one whose reach holds the
@@ -921,11 +899,10 @@ local function option(kind,corridor,e)
 end
 
 -- Of two options with a medium or high win chance the one with the higher expected
--- destroyed value, then the high chance, then less time under fire.
+-- destroyed value, then the one that costs less.
 local function better(a,b)
   if a.destroyed_value~=b.destroyed_value then return a.destroyed_value>b.destroyed_value end
-  if a.band~=b.band then return BANDS[a.band]<BANDS[b.band] end
-  return a.time_under_fire<b.time_under_fire
+  return cheaper(a.estimate,b.estimate)
 end
 
 -- The default (point 7): the best of the options with a medium or high win
@@ -945,7 +922,7 @@ end
 -- Point 7: the plan options of a wave at its staging point with a fixed
 -- target, at most four, and the default, the plan it takes:
 -- * suppress: kill the suppression set of the best approach (direct, left or
---   right, by suppression cost) one by one, then the objective; only while
+--   right, by what it costs) one by one, then the objective; only while
 --   that set holds a turret;
 -- * direct: strike the objective along that approach without focus (the
 --   unfocused estimate);
