@@ -17,6 +17,7 @@
 local bases=require('field.bases')
 local deadlines=require('field.deadlines')
 local traps=require('field.traps')
+local exposure=require('field.walk_exposure')
 local funnel=require('field.funnel')
 local wave_log=require('campaign.wave_log')
 local units=require('campaign.brood_units')
@@ -49,7 +50,6 @@ local same_end=8
 -- Three walks home in a row that bring the scout less than 4 tiles nearer than
 -- it has been change how it goes on (spec 5.8).
 local home_walks,home_gain=3,4
-local scout_speed=0.30 -- movement speed of every fed-scout-biter tier (roles.lua)
 local reserve,return_slack,return_margin=600,1.25,300
 -- A clear look walk through a filed gap that the budget would end gets more
 -- ticks, on the budget and the mission deadline alike: so many times per trip,
@@ -183,14 +183,6 @@ function trail.halfway(t,arrived,position)
   return t.out-(underway and 1 or 0)>=max_legs/2
 end
 
--- Squared distance from q to the segment a-b.
-local function segment_gap2(a,b,q)
-  local dx,dy=b.x-a.x,b.y-a.y
-  local length=dx*dx+dy*dy
-  local f=length>0 and math.max(0,math.min(1,((q.x-a.x)*dx+(q.y-a.y)*dy)/length)) or 0
-  return (a.x+f*dx-q.x)^2+(a.y+f*dy-q.y)^2
-end
-
 -- How often the way home has changed for want of progress (progress).
 local function changes(t) return t.homing and t.homing.changes or 0 end
 
@@ -219,7 +211,7 @@ end
 local function closes(t,turret,from,to,retreat,home)
   local limit=kept(t,turret,home)^2
   if retreat or t.leaving then limit=math.min(limit,dist2(from,turret.position)) end
-  return segment_gap2(from,to,turret.position)<limit-slack
+  return exposure.dist2(turret.position,from,to)<limit-slack
 end
 local function clear(t,from,to,retreat,home)
   for _,turret in ipairs(t.turrets) do
@@ -292,11 +284,11 @@ end
 -- the party does not see standing as it leaves counts only while its reach +
 -- the margin lies below the carrier's sight: kept off farther than it sees,
 -- the party could never find it gone.
-local function known(defenses,tick,unit,margin,standing)
+local function known(defenses,tick,unit,margin,in_view)
   local list,sight={},units.sight(unit)
   for _,d in ipairs(defenses or {}) do
     if bases.standing(d) and d.seen<=tick and tick-d.seen<=bases.memory_ticks
-        and (standing[d.id] or d.reach+margin<sight) then
+        and (in_view[d.id] or d.reach+margin<sight) then
       list[#list+1]={id=d.id,position=point(d.position),reach=d.reach,seeded=true}
     end
   end
@@ -307,7 +299,7 @@ end
 -- lower unit number), so new sightings push out the farthest.
 local function along(turrets,from,to)
   local off={}
-  for _,turret in ipairs(turrets) do off[turret.id]=segment_gap2(from,to,turret.position) end
+  for _,turret in ipairs(turrets) do off[turret.id]=exposure.dist2(turret.position,from,to) end
   table.sort(turrets,function(a,b)
     if off[a.id]~=off[b.id] then return off[a.id]<off[b.id] end
     return a.id<b.id
@@ -356,7 +348,7 @@ function trail.exposure(turrets,path)
   local count=0
   for _,turret in ipairs(turrets) do
     for i=1,#path-1 do
-      if segment_gap2(path[i],path[i+1],turret.position)<turret.reach^2-slack then
+      if exposure.dist2(turret.position,path[i],path[i+1])<turret.reach^2-slack then
         count=count+1
         break
       end
@@ -580,9 +572,9 @@ function trail.begin(op,routes,tick,length,book,seen)
     if op.nest and op.nest.valid then source,air=contacts.air_source(op.nest) end
     if not (air and air>0) then return {outcome='no_gain',reason='No pollution around the nest to follow a trail'} end
     if not escort then
-      local toward,nearest=bearing(unit.position,source)
+      local source_heading,nearest=bearing(unit.position,source)
       for _,row in ipairs(headings) do
-        local off=gap(row.heading,toward)
+        local off=gap(row.heading,source_heading)
         if not (open and lost(recent,row.heading)) and (not nearest or off<nearest) then best,nearest=row,off end
       end
     end
@@ -591,8 +583,8 @@ function trail.begin(op,routes,tick,length,book,seen)
   local home=op.nest and op.nest.position or here
   local t={legs={},flat=0,out=1,walk={kind='leg',flat=0},mean={x=0,y=0},margin=open and margin or wide_margin,
     roam=roam and {from=point(here),tiles=op.spec.tiles} or nil}
-  local standing=seen and seen.standing or {}
-  t.turrets=known(book and book.defenses,tick,unit,t.margin,standing)
+  local in_view=seen and seen.standing or {}
+  t.turrets=known(book and book.defenses,tick,unit,t.margin,in_view)
   local told={}
   for _,turret in ipairs(t.turrets) do told[turret.id]=true end
   for _,d in ipairs(seen or {}) do
@@ -615,7 +607,7 @@ function trail.begin(op,routes,tick,length,book,seen)
   else p,heading=turned(t,unit,best.heading,length,allowed,retreat) end
   if not p then
     for _,turret in ipairs(t.turrets) do
-      if standing[turret.id] and covers({turret},here,0) then
+      if in_view[turret.id] and covers({turret},here,0) then
         return {outcome='failure',reason='Standing turrets leave no way out of the nest'}
       end
     end
@@ -858,7 +850,7 @@ end
 -- The straight way from one point to the other meets the water that ended the
 -- trail.
 function trail.meets_water(t,from,to)
-  return segment_gap2(from,to,t.water.position)<=shore_width^2
+  return exposure.dist2(t.water.position,from,to)<=shore_width^2
 end
 
 -- A leg to a place the trail is led to: where an earlier walk along a line stopped, or
@@ -1121,13 +1113,13 @@ end
 -- A filed line end goes once a turret seen after it, that no unit saw gone since, carries
 -- the line on.
 function trail.close_ends(book)
-  local list,standing=book.line_ends or {},{}
+  local list,carriers=book.line_ends or {},{}
   if #list==0 then return end
   for _,d in ipairs(book.defenses) do
-    if bases.standing(d) then standing[#standing+1]=d end
+    if bases.standing(d) then carriers[#carriers+1]=d end
   end
   for i=#list,1,-1 do
-    if goes_on(standing,list[i],list[i].seen) then table.remove(list,i) end
+    if goes_on(carriers,list[i],list[i].seen) then table.remove(list,i) end
   end
 end
 function trail.close_gaps(book)
@@ -1271,7 +1263,7 @@ end
 -- The line has turned 90 degrees or more from where the probe began: from
 -- the line's direction at the first step, reversed for the other side than
 -- the one that took it.
-local function turned(probe,axis)
+local function line_turned(probe,axis)
   if not probe.start_dir then return false end
   local sense=probe.side==probe.start_side and 1 or -1
   return dot(axis,probe.start_dir)*sense<=slack
@@ -1282,7 +1274,7 @@ end
 -- less than 90 degrees from where the side began, so the scout never walks
 -- round to the far side.
 local function near_side(t,probe,p)
-  return not turned(probe,local_frame(t,probe,p).axis)
+  return not line_turned(probe,local_frame(t,probe,p).axis)
 end
 
 -- A group walk leaves a lone scout 9 to 14 tiles short of its point. The
@@ -1304,10 +1296,10 @@ end
 -- station cuts too near, and trees, rocks, cliffs or a pond can cover it: the station moves
 -- out from the line a tile at a time until there is footing and the walk keeps reach + 8.
 -- With outside the place itself lies out of every margin too.
-local function moved_out(t,from,unit,station,normal,outside)
+local function moved_out(t,from,unit,goal,normal,outside)
   local function fits(p) return walkable(t,from,unit,p) and not (outside and inside(t,p)) end
   for out=0,bends do
-    local p=footing(unit,{x=station.x+out*normal.x,y=station.y+out*normal.y},fits)
+    local p=footing(unit,{x=goal.x+out*normal.x,y=goal.y+out*normal.y},fits)
     if p then return p end
   end
 end
@@ -1545,7 +1537,7 @@ end
 -- The straight way from a to b keeps reach + 8 tiles from every seen turret.
 local function open_way(turrets,a,b)
   for _,turret in ipairs(turrets) do
-    if segment_gap2(a,b,turret.position)<cover_radius(turret,weak_margin)^2-slack then return false end
+    if exposure.dist2(turret.position,a,b)<cover_radius(turret,weak_margin)^2-slack then return false end
   end
   return true
 end
