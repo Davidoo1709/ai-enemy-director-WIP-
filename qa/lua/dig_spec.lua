@@ -122,6 +122,11 @@ local function line(rows,n) local list={} for i=1,n do list[i]=rows[(i-1)%#rows+
 local solid=line({'.S...','.....','.....'},84)
 solid[41]='aS..b' solid[42]='.....'
 assert(way(solid)=='2,40' or way(solid)=='2,43' or way(solid)=='2,41','a line of panels: '..tostring(way(solid)))
+-- Once for a group as well: 30 for the panel, not 30 for each of its tiles, against a walk of 40.
+local ends_near={}
+for i=1,84 do ends_near[i]=i<=60 and i%3==1 and '.S...' or '.....' end
+ends_near[41]='a...b'
+assert(select(2,way(ends_near,true):gsub(',',''))==1,'a group walks round a line of panels: '..way(ends_near,true))
 local mixed_line=line({'.H.'},84)
 mixed_line[42],mixed_line[45]='aHb','.#.'
 assert(way(mixed_line)=='2,45','a group goes through hard walls beside a weak one: '..way(mixed_line))
@@ -181,11 +186,11 @@ for _,tile in ipairs{'~','C'} do
 end
 local flood={}
 for i=1,90 do flood[i]=('~'):rep(60) end
-flood[42]=('~'):rep(20)..'#'..('~'):rep(39)
+flood[42]=('~'):rep(28)..'#'..('~'):rep(31)
 local surface=surface_of(flood)
-assert(dig.way(surface,{x=X+10.5,y=Y+41.5},{x=X+30.5,y=Y+41.5},{layers=LAYERS,forces=FORCES,price=price})==nil,'a way in a box of water')
-flood[42]=('~'):rep(20)..'X'..('~'):rep(39)
-assert(dig.way((surface_of(flood)),{x=X+10.5,y=Y+41.5},{x=X+30.5,y=Y+41.5},{layers=LAYERS,forces=FORCES,price=price})==nil,'a way where no tile is open')
+assert(dig.way(surface,{x=X+22.5,y=Y+41.5},{x=X+36.5,y=Y+41.5},{layers=LAYERS,forces=FORCES,price=price})==nil,'a way in a box of water')
+flood[42]=('~'):rep(28)..'X'..('~'):rep(31)
+assert(dig.way((surface_of(flood)),{x=X+22.5,y=Y+41.5},{x=X+36.5,y=Y+41.5},{layers=LAYERS,forces=FORCES,price=price})==nil,'a way where no tile is open')
 -- The search ends where nothing stands in the box, and takes any two places 28 tiles apart.
 local empty,_,_,asked=surface_of{'a'}
 assert(#dig.way(empty,{x=100,y=0},{x=128,y=0},{layers=LAYERS,forces=FORCES,price=price})==0 and asked()==1,'without a building it looks for no water')

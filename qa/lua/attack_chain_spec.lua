@@ -1765,6 +1765,13 @@ do
     assert((wave.group~=razing)==row[3],'a wall hit at '..row[1]..(row[2] and ', the building at 1000' or ''))
     assert(#wave.steps==1 and wave.group.command.target==mill,'it does not raze on')
   end
+  -- The first hit on what it razes says nothing of the kind, however late it comes.
+  raise_walls()
+  wave,g=striking(180)
+  hit(g.members[1],77,'wall',910)
+  fights(wave,915,915)
+  hit(wave.group.members[1],mill.unit_number,'assembling-machine',1300)
+  assert(wave.torn==910,'it tears at what it came for')
   -- Far from its goal it goes on with the strike, in a new group; there, with nothing
   -- standing, it is done.
   mill.valid=false
@@ -2063,6 +2070,18 @@ do
   wave_watch.lift(wave,400,'walls')
   assert(wave.stale==1 and wave.breakin.barred and wave.steps[wave.step]==after and wave.group.command.type==C.attack_area
     and at(wave.group.command,200),'after 3,600 ticks at walls it goes on as before')
+
+  -- What a barred wave gives up counts as stale, though it fights.
+  wave,g=striking(180)
+  wave.breakin={shut={},failed=2,open=0,barred=true}
+  table.insert(wave.steps,orders.strike_at(wave,{x=260,y=0}))
+  fights(wave,915,2115,function(tick)
+    wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=77,type='wall',position={x=185,y=0},prototype={}},
+      final_damage_amount=5,final_health=90,tick=tick}
+  end)
+  assert(wave.stale==0)
+  fights(wave,2130,2160)
+  assert(wave.stale==1 and at(wave.group.command,260) and wave.group~=g,'a barred wave fights on at '..tostring(wave.group.command.destination.x)..' stale '..wave.stale)
 
   -- The clocks run on over the walls: no headway at the first way for 1,200 ticks, none at the second,
   -- then none at the area, which counts as stale. What falls or gets weaker is headway.

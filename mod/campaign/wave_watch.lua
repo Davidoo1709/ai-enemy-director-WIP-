@@ -114,7 +114,6 @@ function wave_watch.lift(wave,tick,why)
   end
   wave_log.event(wave,'gave_up',wave.group.position,nil,tick)
   local fights=why=='held' and not (wave.breakin and wave.breakin.barred)
-  wave.siege=nil
   if fights then return wave_watch.stale(wave,tick,true) end
   wave_groups.pull_out(wave,function() wave_watch.stale(wave,tick,false) end)
 end
