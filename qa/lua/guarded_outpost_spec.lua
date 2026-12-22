@@ -56,3 +56,18 @@ do
   assert(targets.outpost(book,inner,1),'a card that knows of no guns is guarded')
 end
 print('PASS an outpost behind a line of turrets does not go before the other targets')
+
+-- Cheap buildings set down again where a wave found no more than those come last; four of them
+-- are a place to go to.
+do
+  local guns={gun(900,0,290)}
+  local chests={}
+  for i=1,4 do chests[i]=card(10+i,-200-2*i,0,0) end
+  book.defenses,book.lures=guns,{{position={x=-203,y=0},seen=1}}
+  book.cards={plant,chests[1],chests[2]}
+  assert(order():find('^2:1 '),'two chests near a lure go before a guarded power plant: '..order())
+  book.cards={plant,chests[1],chests[2],chests[3],chests[4]}
+  assert(order():find(' 2:1$'),'four chests near a lure count as decoys: '..order())
+  book.lures=nil
+end
+print('PASS a few new buildings near a lure come after every other target')

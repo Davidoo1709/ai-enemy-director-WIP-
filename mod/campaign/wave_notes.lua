@@ -83,8 +83,6 @@ local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
 -- class has a rate from 300 ticks of fire on, all its turrets together. The
 -- notes follow at most 64 turrets at once.
 local FIRE_PAUSE,FIRE_TICKS,FIRING=60,300,64
--- So many other buildings beside the one a wave was sent to may still be decoys.
-local DECOYS=2
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
@@ -202,7 +200,7 @@ local function judge(wave,own,unit,cards,defenses,tick)
       spot.others[e.id]=true
     end
   end
-  spot.company=spot.company or table_size(spot.others or {})>DECOYS
+  spot.company=spot.company or table_size(spot.others or {})>contacts.decoys
   for _,d in ipairs(defenses) do spot.company=spot.company or contacts.together(d.position,spot.position) end
   if spot.found and not defenses.crowded
       and distance(unit.position,spot.position)<=(units.sight(unit)/2)^2 then spot.single=tick end

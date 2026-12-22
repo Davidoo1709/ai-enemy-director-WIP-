@@ -484,8 +484,9 @@ do
   equal(order({card(1,100,32),plain,hit},lure),'2 3 1',"order with a lure 32 tiles off")
   equal(order({card(1,100,32.5),plain,hit},lure),'1 2 3',"order with a lure farther off")
   equal(order({card(1,100,0,{guns=1}),plain,hit},lure),'1 2 3',"order of a guarded card")
-  equal(order({card(1,100,0),card(4,100,24),plain},lure),'1 4 2',"order of two cards that stand together")
-  equal(order({card(1,100,0),card(4,100,24.5),plain},lure),'2 1 4',"order of two lone cards")
+  equal(order({card(1,100,0),card(4,100,2),card(5,100,24),plain},lure),'2 1 4 5',"order of three cards that stand together")
+  equal(order({card(1,100,0),card(4,100,2),card(5,100,4),card(6,100,24),plain},lure),'1 4 5 6 2',"order of four cards that stand together")
+  equal(order({card(1,100,0),card(4,100,2),card(5,100,4),card(6,100,24.5),plain},lure),'4 5 2 1 6',"order with the fourth card farther off")
   equal(order({card(1,100,0),card(4,100,30),plain,hit},{lure[1],{position=point(900),seen=1}}),'2 3 1 4',"order with two lures")
 end
 -- The notebook drops it first and offers its search last; a trip keeps it last.
