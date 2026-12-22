@@ -1,5 +1,4 @@
 local sites=require("campaign.colony_sites")
-local technology=require("campaign.brood_technology")
 local worms=require("campaign.brood_units").fortifications
 local groups=require("field.recruitment")
 local bridge=require("inference.map_session")
@@ -140,12 +139,11 @@ local function next_clearing(e,tick,previous)
   return fallback
 end
 
-local function fair_worm(n)
-  local allowed=technology.allowed(n.force,true)
+-- The strongest worm the base game's expansions may build at the evolution.
+local function worm_of(n)
   local evolution=n.force.get_evolution_factor(n.surface)
   for i=#worms,1,-1 do
-    local worm=worms[i]
-    if evolution>=worm.evolution and allowed[worm.name] then return worm.name end
+    if evolution>=worms[i].evolution then return worms[i].name end
   end
 end
 
@@ -183,11 +181,7 @@ function colonies.propose(s,n,tick,rules)
       if b then add(list,e,"supply",b.nest.position,2,1,b) end
       local t=e.threat
       if not rules.defense_only and t and t.count>=3 and tick-t.tick<=3600 and not (e.worm and e.worm.valid) and tick>=(e.build_ready or 0) then
-        local worm=fair_worm(n)
-        if worm then
-          add(list,e,"fortify",{x=p.x+t.x*12,y=p.y+t.y*12},3,2)
-          list[#list].worm=worm
-        end
+        add(list,e,"fortify",{x=p.x+t.x*12,y=p.y+t.y*12},3,2)
       end
       if not rules.defense_only and tick>=(st.settle_ready or 0) then
         local target=next_clearing(e,tick)
@@ -212,7 +206,7 @@ function colonies.valid(spec,tick,rules)
       and spare(spec.nest,math.min(spec.limit,rules.recruit_limit))>=spec.min_count
   end
   for _,current in ipairs(colonies.propose(nil,spec.nest,tick,rules)) do
-    if current.id==spec.id and current.worm==spec.worm then
+    if current.id==spec.id then
       return spare(spec.nest,math.min(spec.limit,rules.recruit_limit))>=spec.min_count
     end
   end
@@ -342,8 +336,7 @@ local function place(m,e,at,tick)
   local st=sites.state()
   local surface,n=e.nest.surface,e.nest
   local clearing=m.spec.job=="settle"
-  local name=clearing and n.name or fair_worm(n)
-  if not name or (m.spec.worm and name~=m.spec.worm) then return false end
+  local name=clearing and n.name or worm_of(n)
   if clearing then
     local nearby=surface.find_entities_filtered{type={"mining-drill","unit-spawner"},position=m.p,radius=16,limit=1}
     if #nearby>0 then return false end

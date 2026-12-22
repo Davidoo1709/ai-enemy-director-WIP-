@@ -9,10 +9,9 @@ package.loaded["inference.map_session"]={
   assign=function() end,
   finished=function(...) reports[#reports+1]={...} end
 }
-local fair_worms={["small-worm-turret"]=true}
-package.loaded["campaign.brood_technology"]={allowed=function() return fair_worms end}
+local evolution=0.1
 local colonies = require("campaign.colonies")
-local force = {get_evolution_factor=function() return 0.1 end}
+local force = {get_evolution_factor=function() return evolution end}
 local player = {}
 force.get_friend=function(other) return other==force end
 force.get_cease_fire=function() return false end
@@ -49,7 +48,7 @@ local function world()
   w.can_place_entity=function(q) return not w.block and #w.find_entities_filtered{type={"unit-spawner","turret","mining-drill"},position=q.position,radius=4}==0 end
   w.create_entity=function(q)
     if not w.can_place_entity(q) then return end
-    return w.entity(q.name,q.name=="small-worm-turret" and "turret" or "unit-spawner",q.position.x,q.position.y,q.force)
+    return w.entity(q.name,q.name:find("worm") and "turret" or "unit-spawner",q.position.x,q.position.y,q.force)
   end
   function w.create_unit_group(q)
     w.serial=w.serial+1
@@ -188,10 +187,7 @@ do
   local w=world();local n=w.nest(0,0);w.units(n,12)
   local attacker=w.entity("car","car",-8,0,player)
   for _,t in ipairs{5,80,160} do colonies.on_damage{entity=n,cause=attacker,tick=t,final_damage_amount=10} end
-  fair_worms["small-worm-turret"]=nil
-  assert(not job(n,240,"fortify"),"threat alone cannot authorize a worm")
-  fair_worms["small-worm-turret"]=true
-  local s=assert(job(n,240,"fortify"));assert(s.destination.x<0 and s.worm=="small-worm-turret")
+  local s=assert(job(n,240,"fortify"));assert(s.destination.x<0)
   assert(colonies.launch(s,rules,240));local g=colonies.active_groups()[1]
   move(g,s.destination);colonies.update(255,rules)
   assert(#w.find_entities_filtered{type="turret"}==0,"construction takes time")
@@ -341,13 +337,17 @@ do
   move(g,{x=30,y=0});colonies.update(1215,rules)
   assert(g.command==way,"a wounded party that withdraws turned back")
 end
-do
+-- The worm is the one of the evolution at which it is built, whatever the player can build
+-- against it (ECON-7).
+for _,case in ipairs{{0.1,"small"},{0.29,"small"},{0.3,"medium"},{0.4,"medium"},{0.6,"big"},{0.95,"behemoth"}} do
+  evolution=0.1
   local w=world();local a=w.nest(0,0);w.units(a,12);local u=w.entity("car","car",12,0,player)
   for _,t in ipairs{5,90,165} do colonies.on_damage{entity=a,cause=u,tick=t,final_damage_amount=3} end
   local s=assert(job(a,300,"fortify"));assert(s.destination.x>0)
   colonies.launch(s,rules,300);local g=colonies.active_groups()[1];move(g,s.destination)
-  colonies.update(315,rules);colonies.update(915,rules)
-  assert(#w.find_entities_filtered{type="turret",name="small-worm-turret"}==1)
+  colonies.update(315,rules);evolution=case[1];colonies.update(915,rules)
+  local built=w.find_entities_filtered{type="turret"}
+  assert(#built==1 and built[1].name==case[2].."-worm-turret","the worm at evolution "..case[1])
   assert(not g.members[1].valid and not g.members[2].valid,"builders paid the cost")
 end
 do
