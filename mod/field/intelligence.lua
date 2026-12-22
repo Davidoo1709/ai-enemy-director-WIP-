@@ -25,6 +25,8 @@ local trip_cards, trip_defenses, book_cards, book_defenses, searches_per_base = 
 local kept_breaches,breach_gap,breach_spot=16,24,3
 -- A turret whose reach comes this near a walk is one a way round may meet.
 local way_margin=24
+-- A messenger tells of the turrets this near the building it reports.
+local guard_radius=48
 -- A book remembers the 32 cards it heard gone last.
 local kept_vanished=32
 -- A wave's notes keep the trip bounds when two waves merge.
@@ -80,6 +82,12 @@ local function get(list,id)
   for _,item in ipairs(list) do if item.id==id then return item end end
 end
 local function by_id(row) return row.id end
+
+local function clone(row)
+  local copy={}
+  for k,v in pairs(row) do copy[k]=v end
+  return copy
+end
 
 local function live(n)
   return contacts.is_nest(n) and n.active and not n.surface.peaceful_mode and not n.surface.no_enemies_mode
@@ -328,6 +336,13 @@ local function bound_defenses(book,anchor)
   drop(function(d) return not bases.standing(d) end)
   drop(function(d) return not beside[d.id] end)
   drop(function() return true end)
+end
+
+-- New sightings close the gaps they cover and carry on the lines they belong to.
+local function settle_defenses(book,anchor)
+  trail.close_gaps(book)
+  trail.close_ends(book)
+  bound_defenses(book,anchor)
 end
 
 -- The unit sees water: one tile in its view is enough (spec 5.5.1).
@@ -621,6 +636,24 @@ local function probed(book,op)
   if op.spec.kind=='probe' then deaths.look(book,contacts.sector(op.spec.position),op.started) end
 end
 
+-- A messenger turned back or was lost: its base sends none to that base again while a
+-- report stays current. base.unheard={[base id]=tick}.
+local function unreached(s,base,op,tick)
+  local there=bases.of(s,op.spec.receiver)
+  if not there then return end
+  base.unheard=base.unheard or {}
+  base.unheard[there.id]=tick
+end
+
+local function unheard(base,tick)
+  local rows=base.unheard or {}
+  for id,failed in pairs(rows) do
+    if tick-failed>=report_ticks then rows[id]=nil end
+  end
+  base.unheard=next(rows) and rows
+  return rows
+end
+
 -- A reconnaissance trip whose carrier died, or whose deadline passed with the
 -- carrier away from home, leaves its base a lost route: the heading and
 -- sector the trip was sent toward and the tick. A trail was sent along its
@@ -638,6 +671,7 @@ function intel.record_loss(s,op,tick)
   local base=bases.get(s,op.base)
   local book=base and base.book
   if not book then return end
+  if v.kind=='relay' then unreached(s,base,op,tick) end
   local sent=t and t.sent
   local goal=sent and sent.position or v.position
   local heading=sent and sent.heading or math.deg(math.atan2(goal.y-op.origin.y,goal.x-op.origin.x))%360
@@ -699,10 +733,26 @@ local function gap_copy(w)
   return {id=w.id,position=point(w.position),span=w.span,seen=w.seen,far=w.far and point(w.far)}
 end
 
+-- Copies of the standing turrets the book holds within 48 tiles of the card, the 64
+-- nearest to it (ties: the lower unit number).
+local function guards(book,card)
+  local rows={}
+  for _,d in ipairs(book.defenses) do
+    local off=dist(d.position,card.position)
+    if bases.standing(d) and off<=guard_radius^2 then rows[#rows+1]={sighting=d,off=off} end
+  end
+  table.sort(rows,function(a,b) return a.off<b.off or (a.off==b.off and a.sighting.id<b.sighting.id) end)
+  local list={}
+  for i=1,math.min(trip_defenses,#rows) do list[i]=clone(rows[i].sighting) end
+  return list
+end
+
 -- Relays carry reports only between bases: one relay per report and receiving
 -- base, between the closest pair of living members, under the same identity
--- whichever member proposes it. A report tied to a gap of the book carries a
--- copy of the gap as it stands (ruling R6).
+-- whichever member proposes it. It goes to the nearest base that no messenger failed
+-- to reach lately. A report carries the turrets around its building, and one tied to
+-- a gap of the book a copy of the gap as it stands (ruling R6). The books are asked
+-- first: they answer most questions of a base whose neighbours know its reports.
 local function relay(s,base,book,tick,rules)
   local reports={}
   for _,card in ipairs(book.cards) do if tick-card.seen<=report_ticks and card.hops<2 and not card.shelled then reports[#reports+1]=card end end
@@ -710,17 +760,19 @@ local function relay(s,base,book,tick,rules)
     base.links=nil
     return
   end
-  local links=bases.links(s,base,rules.relay_radius,tick)
+  local failed,links=unheard(base,tick),{}
+  for _,link in ipairs(bases.links(s,base,rules.relay_radius,tick)) do
+    if not failed[link.base] then links[#links+1]=link end
+  end
   for _,report in ipairs(reports) do
     for _,link in ipairs(links) do
-      local to=link.to
-      local pursuit="relay:"..link.base..":"..report.id..":"..report.seen
-      if live(to) and not visited(report,to.unit_number) and not pursued(s,base,pursuit) then
-        local destination=bases.book(s,to)
-        local copy=get(destination.cards,report.id)
-        if not copy or copy.seen<report.seen then
+      local copy=get(bases.get(s,link.base).book.cards,report.id)
+      if not copy or copy.seen<report.seen then
+        local to=link.to
+        local pursuit="relay:"..link.base..":"..report.id..":"..report.seen
+        if live(to) and not visited(report,to.unit_number) and not pursued(s,base,pursuit) then
           local v=spec(link.from,"relay",to.position,to.unit_number..":"..report.id..":"..report.seen)
-          v.receiver,v.payload,v.pursuit=to,report,pursuit
+          v.receiver,v.payload,v.pursuit,v.guns=to,report,pursuit,guards(book,report)
           local gap=report.weak_point and trail.find_weak_point(book.weak_points or {},report.weak_point)
           if gap then v.gap=gap_copy(gap) end
           return v
@@ -736,9 +788,9 @@ end
 
 -- One draft asks for the same proposals many times: once per origin and again
 -- for every eligibility check. A draft memo, made for one draft and one rules
--- table, keeps each nest's proposals, its spare check and each base's links
+-- table, keeps each nest's proposals, its spare check and each base's relay
 -- for that draft. Nothing a proposal reads changes within one draft.
-function intel.draft_memo() return {proposals={},spare={}} end
+function intel.draft_memo() return {proposals={},spare={},relays={}} end
 
 local function spare_in(spare,n,rules)
   local id=n.unit_number
@@ -859,8 +911,11 @@ function intel.propose(s,n,tick,rules,memo)
       end
     end
   end
-  local runner=rules.reserve and relay(s,base,book,tick,rules)
-  if runner then result[#result+1]=runner end
+  if rules.reserve then
+    local relays=memo and memo.relays or {}
+    if relays[base.id]==nil then relays[base.id]=relay(s,base,book,tick,rules) or false end
+    if relays[base.id] then result[#result+1]=relays[base.id] end
+  end
   local prediction=learn and rules.alternate_route and survey.prediction(book,tick)
   local ore=prediction and shared('scout',prediction.position,'ore:'..prediction.pole)
   if ore then
@@ -973,8 +1028,7 @@ local function deliver_relay(s,op,tick,learn)
   if not source or not live(to) or tick-source.seen>report_ticks then return false end
   local book,base=bases.book(s,to)
   if not book then return false end
-  local copy={}
-  for k,val in pairs(source) do copy[k]=val end
+  local copy=clone(source)
   copy.trail={}
   for _,id in ipairs(source.trail) do copy.trail[#copy.trail+1]=id end
   copy.trail[#copy.trail+1]=to.unit_number
@@ -987,6 +1041,10 @@ local function deliver_relay(s,op,tick,learn)
     if trail.file_weak_point(book.weak_points,gap_copy(v.gap),kept.weak_points) then held={[copy.id]=true} end
   end
   if accept(book,copy,learn,base.anchor,tick,held) then registry.witness(s,to.unit_number,tick) end
+  -- Without the turrets around it the building would look unguarded there. Those of a
+  -- relay under way as the rules changed were seen with the old reaches.
+  for _,sighting in ipairs(not op.legacy_profile and v.guns or {}) do file_defense(book,sighting) end
+  settle_defenses(book,base.anchor)
   return true
 end
 
@@ -1051,9 +1109,7 @@ end
 function intel.file_sightings(s,nest,cards,defenses,tick)
   local book,base=bases.book(s,nest)
   deliver_sightings(s,nest,book,cards,defenses,base.anchor,tick,learning(),'wave')
-  trail.close_gaps(book)
-  trail.close_ends(book)
-  bound_defenses(book,base.anchor)
+  settle_defenses(book,base.anchor)
 end
 
 local function deliver_home(s,book,anchor,notes,op,tick,learn)
@@ -1247,6 +1303,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
     return {outcome="failure",reason="Scout or reporting nest lost"}
   end
   local lures=bases.lures(book,tick)
+  if v.kind=="relay" and notes.stage=="home" then unreached(s,base,op,tick) end
   if notes.bearer and notes.bearer~=unit.unit_number then return {outcome="failure",reason="Field report carrier lost"} end
   if kinds.follows_trail(v.kind) then
     if notes.stage~='home' then return follow_trail(s,op,unit,tick,arrived,rules) end
@@ -1310,11 +1367,17 @@ function intel.step(s,op,unit,tick,arrived,rules)
   if not (arrival.reached(op,expected,home or v.kind=="relay")
       or not home and notes.standoff and arrival.reached(op,notes.next_position or v.position,v.kind=="relay")) then return end
   local learn=learning(rules)
-  if notes.stage=="home" then return deliver_home(s,book,base.anchor,notes,op,tick,learn) end
+  if notes.stage=="home" then
+    local delivered_home=deliver_home(s,book,base.anchor,notes,op,tick,learn)
+    -- A messenger that comes home did not get through, whatever it saw on its way.
+    return v.kind=="relay" and {outcome="failure",reason="Relay route failed"} or delivered_home
+  end
   if v.kind=="relay" then
     -- A relay stopped short of its receiver delivers nothing from afar.
     if notes.standoff and not arrival.reached(op,v.position,true) then
-      return {outcome="failure",reason="Relay route failed"}
+      unreached(s,base,op,tick)
+      notes.stage="home"
+      return {position=point(op.nest.position)}
     end
     if deliver_relay(s,op,tick,learn) then return {outcome="success",reason="Dated report delivered to neighboring nest"} end
     return {outcome="failure",reason="Receiver or dated report expired"}
