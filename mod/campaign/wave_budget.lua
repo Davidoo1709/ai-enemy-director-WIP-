@@ -28,7 +28,8 @@ local difficulty = {
 --   map waves of less than 40 slots destroyed little for their price and those of more than
 --   100 the most, so a rich colony saves for a large one.
 -- aimed: a base buys only while it knows a target. Clutches of bases that know none stand at
---   their nests and hold the stock against the base that could attack.
+--   their nests and hold the stock against the base that could attack. Where such bases buy
+--   too, they leave the stock room for a whole wave of another (wave_cycle).
 -- alone: the ticks a ready clutch waits for a native group before it goes alone.
 -- own_cycle: a base that knows a target buys its first clutch without a native group. With
 --   roaming scouts this is an attack on a factory whose smoke reaches no nest.

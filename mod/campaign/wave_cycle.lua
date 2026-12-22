@@ -245,7 +245,9 @@ end
 -- bank holds too little or another base has waited longer for it. The room and the
 -- fighters that stand at the nests must come to half the target size, or to all the
 -- nests can have while nobody of the base is out. Where those fighters leave no room
--- they are the clutch. A clutch is the slot gap between the last wave's slots and
+-- they are the clutch. A base of Easy or Medium that knows no target leaves the stock room for
+-- a whole wave of one that does, and buys nothing while the rest is less than its least
+-- clutch. A clutch is the slot gap between the last wave's slots and
 -- the target size, at least the share of it the rules ask for, as far as the bank pays. Its
 -- composition is chosen once, when it can be bought. One that cannot hatch, as where
 -- the whole bank is less than the price of a unit, gives way to the nests' mix, and
@@ -296,6 +298,13 @@ local function proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
     row.owed,row.waits=nil,nil
     return
   end
+  local least=least_slots(rules,target)
+  -- A unit takes a slot or more, so a wave never needs more places than slots.
+  local most_slots=targets.known(s,base_id,tick) and target or brood.vacant(rules)-target
+  if most_slots<least then
+    purchase.chosen,row.waits=nil,nil
+    return
+  end
   row.waits=row.waits or tick
   -- Another base that could buy with it may not have had its look yet.
   if rules.joint_strikes>1 and row.waits==tick and not paid then return end
@@ -310,7 +319,7 @@ local function proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
     return proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
   end
   row.waits=nil
-  local gap=math.max(target-purchase.last,least_slots(rules,target))
+  local gap=math.min(most_slots,math.max(target-purchase.last,least))
   local credits=other and math.floor(director.credits/2) or director.credits
   local preset,front=purchase.chosen,purchase.front
   local bought=buy(base_id,nests,gap,mix,nursery,by,tick,rules,credits)

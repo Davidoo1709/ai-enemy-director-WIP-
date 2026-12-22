@@ -1021,6 +1021,68 @@ do
 end
 print('PASS a base of Hard and Nightmare buys only while it knows a target')
 
+-- On Easy and Medium a base without a target buys too, for the next native group, but leaves
+-- the stock room for a wave of one that knows a target. The bank is always full here, and one
+-- base learns of its target when the clutches of the others have hatched and wait.
+do
+  local function crowd(level,count,now)
+    reset{difficulty=level,evolution=now}
+    f.awaited()
+    local undo={}
+    for i=1,5*count-1 do undo[i]=select(2,another_nest(-200*math.floor(i/5),6*(i%5))) end
+    local homes,rows={},{}
+    for i=1,#s.nests,5 do homes[#homes+1]=bases.of(s,s.nests[i].nest) end
+    storage.fed_cycle={bases=rows,bought=0,alone=0,ended={},outcomes={}}
+    for _,b in ipairs(homes) do
+      b.book.cards,b.book.defenses={},{}
+      rows[b.id]={owed={from={x=b.anchor.x,y=b.anchor.y},last=0,tick=0}}
+    end
+    local aimed,first,size=homes[count],nil,0
+    rows[aimed.id]=nil
+    for tick=60,9000,60 do
+      aimed.book.cards=tick>6000 and {card(60,200,0,tick)} or {}
+      storage.fed_director.credits=budget.cap(storage.fed_director,rules())
+      minute(tick)
+      if tick==6000 then rows[aimed.id]={owed={from={x=aimed.anchor.x,y=aimed.anchor.y},last=0,tick=tick}} end
+      if tick>6000 and not first and rows[aimed.id].clutch then
+        first=tick
+        for _,job in pairs(storage.fed_brood.assault_jobs) do
+          for _,name in ipairs(job.assault==aimed.id and job.units or {}) do size=size+waves.slots_of(name) end
+        end
+      end
+    end
+    local reserves=0
+    for _,b in ipairs(homes) do
+      if b~=aimed and rows[b.id].clutch then reserves=reserves+1 end
+    end
+    waves.dissolve_all('disabled')
+    for i=#undo,1,-1 do undo[i]() end
+    return first,reserves,size/waves.target_slots(rules(),now)
+  end
+  for _,case in ipairs{{'medium',7,.3},{'medium',7,.6},{'medium',7,1},{'easy',8,.3}} do
+    local first,reserves,part=crowd(table.unpack(case))
+    local label=case[1]..' at '..case[3]..': '
+    assert(first,label..'clutches of bases without a target keep the one that knows a target from buying')
+    assert(part>=.9,label..'the base that knows a target gets '..part..' of a wave')
+    assert(reserves>0,label..'no base without a target has a clutch in reserve')
+  end
+  -- A wave has 19 slots here and the least clutch 10. Of 33 places two are the scouts' and 19
+  -- another base's, so 12 are left; of 30 only 9 are.
+  local _,remove=another_nest(20,0)
+  for places,want in pairs{[33]=12,[30]=0} do
+    reset{evolution=.2,credits=100,cards={}}
+    settings.global['fed-wave-active'].value=places
+    map_rules.accept_change('fed-wave-active')
+    storage.fed_cycle={bases={[base.id]={owed={from=base.anchor,last=0,tick=0}}},bought=0,alone=0,ended={},outcomes={}}
+    for tick=60,180,60 do minute(tick) end
+    assert(eggs()==want,places..' places: a base without a target lays '..eggs()..' eggs')
+  end
+  settings.global['fed-wave-active'].value=180
+  map_rules.accept_change('fed-wave-active')
+  remove()
+end
+print('PASS bases without a target leave the stock room for one that knows a target')
+
 -- A base looks for a target again and again without weighing the defence of its cards.
 do
   reset{difficulty='nightmare',evolution=.2,credits=100}
