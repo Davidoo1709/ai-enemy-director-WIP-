@@ -44,4 +44,15 @@ assert(order()=='1:0 2:1','an outpost with an open way round the line does not g
 book.defenses=line(-420,420)
 for _,d in ipairs(book.defenses) do if d.id~=900 then d.destroyed=1 end end
 assert(order()=='1:0 2:1','a destroyed line still guards the outpost: '..order())
+-- A card that came without its turrets still says how many guns cover the building; one such
+-- building guards the whole outpost.
+do
+  local side=card(3,330,0,1)
+  book.cards,book.defenses={inner,side,plant},{gun(900,0,290)}
+  assert(order():find('^1:0'),'the case needs an outpost of two buildings: '..order())
+  side.guns=8
+  assert(not targets.outpost(book,inner,1) and not targets.outpost(book,side,1),'a building seen under guns is an outpost')
+  side.guns=nil
+  assert(targets.outpost(book,inner,1),'a card that knows of no guns is guarded')
+end
 print('PASS an outpost behind a line of turrets does not go before the other targets')

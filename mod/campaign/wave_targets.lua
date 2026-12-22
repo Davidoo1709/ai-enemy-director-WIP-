@@ -8,8 +8,10 @@
 --    old cards included. It is flagged when every one of its cards lies
 --    more than 64 tiles from every card outside it and every defense
 --    sighting the book holds (destroyed turrets are still knowledge), and
---    none lies inside a seen turret's reach. The flag is computed on read
---    (targets.outpost), so a turret seen there later clears it. A sector
+--    none lies inside a seen turret's reach or was seen with guns over it
+--    (card.guns: the book may not know the turrets themselves). The flag is
+--    computed on read (targets.outpost), so a turret seen there later clears
+--    it. A sector
 --    holding a card of a flagged outpost holds only cards of that outpost,
 --    so its card carries the flag. An outpost goes first while no seen turret
 --    fires on the walk to it that step 3 counts, for one behind a line is
@@ -126,15 +128,15 @@ local function outpost(book,card,tick,turrets)
     end
   end
   for _,c in ipairs(list) do
-    if trail.in_reach(turrets,c.position) then return false end
+    if (c.guns or 0)>0 or trail.in_reach(turrets,c.position) then return false end
   end
   return true
 end
 
 -- A new weaker outpost (5.2.8): the card is current, every card of its
 -- outpost lies more than 64 tiles from every card outside the outpost and
--- every defense sighting of the book, and no seen turret covers any of them.
--- Whether turrets fire on the way there is for the caller to ask (seen_turrets).
+-- every defense sighting of the book, no seen turret covers any of them, and none
+-- was seen with guns over it. Whether turrets fire on the way there is for the caller to ask (seen_turrets).
 -- The seen turrets are the book's, or for a wave those it counts as standing.
 function targets.outpost(book,card,tick,seen) return outpost(book,card,tick,seen or standing(book)) end
 
