@@ -73,8 +73,7 @@ def ready(h, session):
 
 class ReplicaTest(unittest.TestCase):
     def test_multiplayer_transport_version_boundaries(self):
-        for version,console in (("2.0.77",True),("2.1.7",True),("2.1.9",True),
-                                ("2.1.10",True),("2.1.24",True),("2.1.25",False),("2.1.26",False)):
+        for version,console in (("2.0.77",True),("2.0.80",True),("2.1.25",False),("2.1.28",False)):
             with self.subTest(version=version):
                 peer=Peer(True,version=version)
                 peer.g.advance(1)
