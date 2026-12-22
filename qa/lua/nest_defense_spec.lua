@@ -166,7 +166,7 @@ print('PASS on Easy nobody is sent')
 
 -- What else hangs on the reserve of a difficulty stays as it was on Medium.
 do
-  local medium,hard=budget.rules{difficulty='medium'},budget.rules{difficulty='hard'}
+  local medium,hard=budget.rules{difficulty='medium',economy={}},budget.rules{difficulty='hard',economy={}}
   assert(medium.reserve==false and hard.reserve==true and medium.front_limit==1 and medium.help and hard.help)
   local state=budget.new(0,medium)
   assert(budget.offer(state,medium,600,0,false).building_open,'the only front of Medium closed to building')

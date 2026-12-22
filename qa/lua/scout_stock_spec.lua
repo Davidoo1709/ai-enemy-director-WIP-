@@ -62,7 +62,7 @@ end
 
 do
   for _,row in ipairs{{'easy',1},{'medium',2},{'hard',2},{'nightmare',3}} do
-    equal(budget.rules{difficulty=row[1]}.scout_minimum,row[2],row[1]..' scout minimum')
+    equal(budget.rules{difficulty=row[1],economy={}}.scout_minimum,row[2],row[1]..' scout minimum')
   end
 end
 print('PASS scout minimum per difficulty')

@@ -99,11 +99,11 @@ print('PASS the planner starts no raid, lead, joint or mass operation; a deliver
 do
   reset()
   scan={drill}
-  assert(planner.try_operation(budget.offer(storage.fed_director,budget.rules{difficulty='medium'},600,0,false),600)==nil)
+  assert(planner.try_operation(budget.offer(storage.fed_director,budget.rules{difficulty='medium',economy={}},600,0,false),600)==nil)
   -- Hard keeps the reserve that defends; without an alarm it sends nothing.
-  assert(planner.try_operation(budget.offer(storage.fed_director,budget.rules{difficulty='hard'},660,0,false),660)==nil)
+  assert(planner.try_operation(budget.offer(storage.fed_director,budget.rules{difficulty='hard',economy={}},660,0,false),660)==nil)
   assert(formed==0 and not next(combat.state().operations),'idle units were recruited for an attack')
-  assert(planner.launch(budget.offer(storage.fed_director,budget.rules{difficulty='hard'},690,0,false),690)==nil and formed==0,'the planner recruited idle units for an attack')
+  assert(planner.launch(budget.offer(storage.fed_director,budget.rules{difficulty='hard',economy={}},690,0,false),690)==nil and formed==0,'the planner recruited idle units for an attack')
   assert(combat.launch==nil and combat.adopt==nil,'the attack launch or the lead hand-over is still there')
   for _,name in ipairs{'campaign.front_recruits','campaign.coordinated_operation','campaign.mobilization'} do
     assert(not pcall(require,name),name..' still loads')
@@ -133,7 +133,7 @@ do
   end
   -- The engine emptied the group and gave it a command of its own.
   g.members,g.command={},{type=defines.command.wander}
-  combat.update(1920,budget.rules{difficulty='hard'})
+  combat.update(1920,budget.rules{difficulty='hard',economy={}})
   assert(not s.operations[op.id],'the lost defense stayed')
   local last=records[#records]
   assert(last and last.outcome=='failure' and last.note:find('End: lost.',1,true),

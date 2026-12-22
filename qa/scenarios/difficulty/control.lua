@@ -1,7 +1,7 @@
 local director = require("__factorio-enemy-director__/campaign/wave_budget")
 
 local function options(level, pauses)
-  return {difficulty = level, dynamic_pauses = pauses}
+  return {difficulty = level, dynamic_pauses = pauses, economy = {}}
 end
 
 script.on_event(defines.events.on_tick, function(event)
@@ -17,7 +17,7 @@ script.on_event(defines.events.on_tick, function(event)
   local hard = director.rules(options("hard", true))
   local easy = director.rules(options("easy", true))
   local nightmare = director.rules(options("nightmare", true))
-  local state = director.new(0)
+  local state = director.new(0, hard)
   assert(not director.offer(state, hard, 0, 0, false), "wave during initial grace")
   local defense = director.offer(state, hard, 60, 0, true)
   assert(defense and defense.defense_only, "nest alarm should offer defense only")
@@ -37,7 +37,7 @@ script.on_event(defines.events.on_tick, function(event)
   assert(not director.offer(state, hard, 1500, 0, false), "no new offensive while recovering")
   assert(director.offer(state, director.rules(options("hard", false)), 1500, 0, false),
          "disabling dynamic pauses should allow normal planning")
-  local cap = director.new(0)
+  local cap = director.new(0, hard)
   cap.credits = 2
   local budgeted = director.offer(cap, hard, 600, 0, false)
   assert(budgeted.recruit_limit == 2, "candidate can exceed stock of credits")

@@ -3,7 +3,7 @@
 -- simulated; the director status the report reads is stubbed.
 local gui=dofile('qa/lua/gui_fixture.lua')
 
-local snapshot={enabled=true,reference=false,difficulty='medium',recruitment='free-units',surface_scope='nauvis'}
+local snapshot={enabled=true,reference=false,difficulty='medium',recruitment='free-units',surface_scope='nauvis',economy={}}
 settings={global={}}
 for _,key in ipairs{'fed-map-enabled','fed-map-recruitment','fed-map-surface','fed-difficulty',
     'fed-native-map-pacing','fed-dynamic-pauses','fed-experience','fed-reference-mode'} do

@@ -254,7 +254,7 @@ do
   local _,s,spawn=world()
   local registry=require('field.nest_registry')
   local budget=require('campaign.wave_budget')
-  local rules=budget.rules{difficulty='medium'}
+  local rules=budget.rules{difficulty='medium',economy={}}
   local bank=budget.new(0,rules)
   local nests={}
   for i=1,LIMIT do nests[i]=spawn(i) end
@@ -282,7 +282,7 @@ end
 do
   local _,s,spawn=world()
   local budget=require('campaign.wave_budget')
-  storage.fed_director=budget.new(0,budget.rules{difficulty='medium'})
+  storage.fed_director=budget.new(0,budget.rules{difficulty='medium',economy={}})
   local polluted=spawn(1)
   for i=2,LIMIT do spawn(i) end
   storage.fed_director.scent={{id=polluted.unit_number,value=50,tick=0}}

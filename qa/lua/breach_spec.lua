@@ -474,7 +474,7 @@ do
     storage.fed_cycle={bases={[base.id]={wave=clutch.id}},bought=0,alone=0,ended={},outcomes={}}
     local entry=kill(turret(5,0),0,witness.group.members[1])
     if o.gone then g.valid=false end
-    waves.field(60,budget.rules{difficulty='medium'})
+    waves.field(60,budget.rules{difficulty='medium',economy={}})
     assert(w.phase=='breach' and w.breach.entry==entry.id,'the wave was not called')
     return clutch,g,entry
   end

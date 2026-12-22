@@ -108,16 +108,11 @@ function director.rules(options)
     own_cycle = wealth.own_cycle and explore.attack
   }
   for _,option in ipairs(wave_settings) do
-    local value=options.economy and options.economy[option.key] or option.default
+    local value=options.economy[option.key] or option.default
     rules[option.key]=math.min(option.max,math.max(option.min,math.floor(value)))
   end
-  if options.economy then
-    for key,factor in pairs(scaled) do rules[key]=math.floor(rules[key]*wealth[factor]) end
-    rules.brood_stock=math.max(least_stock,math.min(rules.brood_stock,rules.active_limit))
-  else
-    -- Keep the original pure-Lua rules for callers that supply no map economy.
-    rules.credit_cap,rules.recruit_max,rules.active_limit=12,opening_size,18
-  end
+  for key,factor in pairs(scaled) do rules[key]=math.floor(rules[key]*wealth[factor]) end
+  rules.brood_stock=math.max(least_stock,math.min(rules.brood_stock,rules.active_limit))
   rules.front_limit=options.difficulty=='nightmare' and rules.max_fronts or math.min(tier.fronts,rules.max_fronts)
   rules.joint_strikes=wealth.joint and rules.max_fronts or 1
   rules.joint_rest=wealth.joint and wealth.joint.rest*60 or rules.recovery_ticks
