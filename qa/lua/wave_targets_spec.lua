@@ -226,7 +226,7 @@ print('PASS a lured card is the target of a wave only when nothing else is left'
 
 -- Adopted with a witnessed target: the first order, in the adoption tick, is
 -- the walk to the target's staging point (go_to, radius 8, by_damage); with
--- no seen turret that is the card's own position.
+-- no seen turret that is 40 tiles before the card.
 do
   local target=card(31,0,100,90)
   reset_book({target})
@@ -234,7 +234,7 @@ do
   local wave=gathered(g,100)
   local c=g.command
   assert(wave and wave.phase=='staging' and wave.target.card==target,'the wave did not stage for its target')
-  assert(c.type==defines.command.go_to_location and c.destination.x==0 and c.destination.y==100 and c.radius==8
+  assert(c.type==defines.command.go_to_location and c.destination.x==0 and c.destination.y==60 and c.radius==8
     and c.distraction==defines.distraction.by_damage,'the first order is not the walk to the staging point')
   -- With another wave on its way to it the wave holds there.
   f.awaited(12)

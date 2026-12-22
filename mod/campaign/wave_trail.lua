@@ -10,7 +10,8 @@
 -- Where a leg would end in water the march follows the shore, as the scout
 -- does, for at most four detour legs (trail_legs.plan_leg). The march ends when the
 -- trail stops gaining, when no leg leads on past water, ungenerated chunks or a
--- defended line, after twelve legs, or at the mission deadline. Then the wave
+-- defended line, after twelve legs, at the mission deadline, or where the wave
+-- stands in the reach of a turret (wave_dig). Then the wave
 -- attacks the weakest turret its members saw that still stands (ruling N-1):
 -- behind a line of turrets lies the factory. Without one it goes at the weakest place of the
 -- line its base knows (wave_targets.weakest), and turns home only when nobody knows a turret. It

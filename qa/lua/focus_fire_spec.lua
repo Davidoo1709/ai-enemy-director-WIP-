@@ -621,7 +621,8 @@ do
   assert(wave.plan=='breach' and g.command.type==defines.command.compound)
   sightings[wave.id]={turret(40,'light-turret',205,10,240)}
   waves.poll(3615,{})
-  assert(g.command.type==defines.command.attack and ahead(wave)=='attack 40; attack_area 180,60; attack_area 200,0',
+  -- It stands 40 tiles before its target and not yet at the gap.
+  assert(g.command.type==defines.command.go_to_location and ahead(wave)=='go_to 169,56; attack 40; attack_area 180,60; attack_area 200,0',
     'the re-planned breach is '..ahead(wave))
 end
 print('PASS a newly seen turret re-plans a breach whose corridor had no set')
@@ -1024,20 +1025,20 @@ do
     return tick,fails
   end
   local function beyond(x) return function(to) return to.x>x end end
-  -- The walk to the staging point fails, which lies at the target, or the strike
-  -- alone: a turret beside each card, so many tiles off, moves the staging point
-  -- away. The wave kills the nearer one first, and strikes past the other at once.
-  for off,plan in pairs{[0]='none',[25]='suppress',[27]='direct'} do
+  -- The strike fails, or the walk to the staging point 40 tiles before the target
+  -- (none). A turret beside each card, so many tiles off, moves that point
+  -- on. The wave kills the nearer one first, and strikes past the other at once.
+  for off,plan in pairs{[-1]='none',[0]='direct',[25]='suppress',[27]='direct'} do
     local guarded=off>0
     reset()
     book({far,reachable},guarded and {turret(41,'gun-turret',200,off),turret(42,'gun-turret',off,300)} or nil)
     base.book.unreachable=nil
     local g=vanilla(5,0,10)
     local wave=gathered(g,0)
-    local line=beyond(190)
-    assert(wave.target.card==far and line(wave.staging)~=guarded,'the island is not the best target, or the wave stages at '..wave.staging.x)
+    local line=beyond(plan=='none' and 150 or 190)
+    assert(wave.target.card==far and line(wave.staging)==(plan=='none'),'the island is not the best target, or the wave stages at '..wave.staging.x)
     local tick,fails=play(g,wave,0,line,true)
-    assert(wave.plan==(guarded and plan or nil),'the wave went by '..tostring(wave.plan))
+    assert(wave.plan==(plan~='none' and plan or nil),'the wave went by '..tostring(wave.plan))
     assert(fails==3 and base.book.unreachable[island],'the base does not know the sector its wave could not walk to')
     local learned=base.book.unreachable[island].seen
     assert(learned<tick)
@@ -1283,6 +1284,10 @@ do
   assert(wave.phase=='breach' and g.command.radius==breach.widen_radius,'the wave was not called')
   wave.notes.defenses[1].destroyed=1000
   arrive(g,1000)
+  -- It goes in through the hole first.
+  for tick=1010,1050,10 do
+    if g.command.type==defines.command.go_to_location then arrive(g,tick) end
+  end
   assert(g.command.type==defines.command.attack_area and g.command.radius==16 and g.command.destination.x==200,
     'the widening was followed by '..ahead(wave))
   arrive(g,1100)
@@ -1934,7 +1939,7 @@ print('PASS a wave that is inside goes on to the end')
 do
   local D=defines.group_state
   local function hit(g,id,health,tick,kind)
-    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=id,type=kind or 'wall',prototype={}},final_damage_amount=5,final_health=health,tick=tick}
+    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=id,type=kind or 'container',prototype={}},final_damage_amount=5,final_health=health,tick=tick}
   end
   -- The wave fights on in every slot from one tick to the other; each(tick) comes first.
   local function fights(g,from,to,each)
@@ -2022,10 +2027,10 @@ do
   arrive(g,3700)
   local target=wave.target.sector
   assert(wave.focus and wave.focus.id==30)
-  fights(g,3715,4930,function(tick) hit(g,77,100,tick) end)
+  fights(g,3715,4930,function(tick) hit(g,77,100,tick,'wall') end)
   assert(wave.focus and wave.focus.id==20 and notes.of(wave).unreachable[target],'the wall won and the wave fights on: '..ahead(wave))
   assert(happened(wave,'gave_up'),'the wave log does not know that the wave gave an attack up')
-  fights(g,4945,6160,function(tick) hit(g,77,100,tick) end)
+  fights(g,4945,6160,function(tick) hit(g,77,100,tick,'wall') end)
   assert(wave.phase=='dispatched' and wave.focus.id==10,'the wave did not go on to the next: '..ahead(wave))
 
   -- Each target without headway is out, and once none is left the wave attacks what it
@@ -2049,7 +2054,7 @@ do
     'the wave attacks '..given)
   -- Nor after 18,000 ticks in which it got no order done, however much falls.
   local standing=wave.steps[wave.step]
-  fights(g,tick+15,tick+40000,function(now) hit(g,now,0,now,'container') end)
+  fights(g,tick+15,tick+40000,function(now) hit(g,now,0,now) end)
   assert(wave.phase=='dispatched' and wave.steps[wave.step]~=standing,'the ceiling sent a fighting wave home')
   -- What it only knows it does not go back for.
   sights={}

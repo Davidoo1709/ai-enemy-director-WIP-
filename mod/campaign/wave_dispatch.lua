@@ -158,9 +158,13 @@ end
 -- of its base already uses for that sector, else its own; a target without one
 -- gives way to the next candidate. With no standable staging point for any of
 -- three targets the wave is released. Its hold counts from the first time it sets out
--- for one.
+-- for one. A wave that stands in the reach of a turret does not walk out of it to come back: it
+-- goes from there.
 local function stage(wave,target,tick,rules)
   wave.target,wave.aim,wave.march,wave.restaged=target,nil,nil,nil
+  if turret_cover.in_reach(order.seen(storage.fed_combat,wave),wave.group.position) then
+    return wave_dispatch.strike(wave,tick,rules)
+  end
   local other=wave_meeting.fellow(wave,STAYING)
   if other then wave.target,wave.staging=wave_meeting.stages_for(other),other.staging
   else wave.staging=own_staging(wave,target,tick) end
@@ -317,6 +321,15 @@ function wave_dispatch.decide_here(wave,tick,rules)
   if wave.clutch then return wave_meeting.follow(wave,tick,true) end
   wave_dispatch.refresh(wave,rules)
   at_staging(wave,tick,rules)
+end
+
+-- The wave meets a line on its walk to the staging point, and stands under its fire or before its
+-- walls: it leaves for its target from where it stands, a called clutch as a wave of its own.
+function wave_dispatch.strike(wave,tick,rules)
+  wave.clutch,wave.arrival,wave.way=nil,nil,nil
+  wave.aim=wave.target
+  orders.hold(wave,orders.plan_here(storage.fed_combat,wave,tick))
+  wave_dispatch.go(wave,tick,rules,true)
 end
 
 -- Arrived at the staging point. A wave of the base holding there for the same

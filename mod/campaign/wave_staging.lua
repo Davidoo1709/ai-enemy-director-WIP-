@@ -5,7 +5,9 @@
 -- * Direct: on the straight line from the base anchor to the goal, the point
 --   nearest the goal that lies outside every seen reach + 12 (to a tile) and that the walk
 --   from the base comes to through as few reaches as to any such point: none, unless one
---   reaches the anchor. A goal far behind a defended line is such a point itself, but a wave
+--   reaches the anchor; and at least 40 tiles from the goal, or as far as the base allows. Not
+--   every turret and no wall is known: that is what those behind the wall of a factory reach, so the wave
+--   comes to such a line on its attack and not on its walk there, and sees it first. A goal far behind a defended line is such a point itself, but a wave
 --   sent there to stage would walk through the line. It is
 --   moved onto ground the wave's largest unit can stand on
 --   (find_non_colliding_position, radius 8) in a generated chunk and still
@@ -51,10 +53,10 @@ local traps=require('field.traps')
 local exposure=require('field.walk_exposure')
 local route=require('field.route')
 local roster=require('campaign.wave_roster')
-local staging={stand_off=12,search=8,flank=60,step_back=8,steps=16}
+local staging={unseen=40,stand_off=12,search=8,flank=60,step_back=8,steps=16}
 staging.searches=1+staging.steps+2
 
-local STAND_OFF,SEARCH,FLANK,STEP_BACK,STEPS=staging.stand_off,staging.search,staging.flank,staging.step_back,staging.steps
+local UNSEEN,STAND_OFF,SEARCH,FLANK,STEP_BACK,STEPS=staging.unseen,staging.stand_off,staging.search,staging.flank,staging.step_back,staging.steps
 -- The stand-offs looked at for a flank on one side, at most.
 local STAND_OFFS=16
 
@@ -118,7 +120,7 @@ end
 -- The direct staging point (or nil) and the distances from the goal of the line's clear
 -- point, before every trap and every reach, and of its point outside every seen reach + 12
 -- alone, both checked a tile apart. From the clear point it steps back toward the base until
--- a search finds ground. With off the point lies at least that far before the goal.
+-- a search finds ground. The point lies at least 40 tiles before the goal, or as far as given.
 local function direct(base,goal,unit_name,seen,off)
   local anchor,shut=base.anchor,ahead(base)
   local length,at=line(anchor,goal)
@@ -127,8 +129,8 @@ local function direct(base,goal,unit_name,seen,off)
     if clear(seen,at(d)) then far=d break end
   end
   if not far then return end
-  local open,near=math.max(before(seen,anchor,goal,length,far),math.min(off or 0,far))
-  for d=0,far do
+  local open,near=before(seen,anchor,goal,length,far)
+  for d=math.min(off or UNSEEN,far),far do
     local p=at(d)
     if clear(seen,p) then
       near=near or d
@@ -206,7 +208,7 @@ function staging.clearer(a,b)
   return staging.safer(a,b) or not staging.safer(b,a) and #a.near<#b.near
 end
 
--- The direct staging point toward the goal, or nil; with off at least that far before it.
+-- The direct staging point toward the goal, or nil; with off at least that far before it, not 40.
 function staging.point(s,base_id,goal,unit_name,seen,off)
   local base=bases.get(s,base_id)
   return base and (direct(base,goal,unit_name,seen,off))

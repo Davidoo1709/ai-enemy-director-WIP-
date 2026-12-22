@@ -282,7 +282,7 @@ end
 print('PASS a breach in reach beats an outpost')
 
 -- An adopted wave takes the outpost as its target and walks to its staging
--- point in the adoption tick; with no seen turret that is the card itself.
+-- point in the adoption tick; with no seen turret that is 40 tiles before the card.
 -- An outpost is a sector target taken from the book: when its card leaves
 -- the book, the wave turns like any sector target (R90).
 do
@@ -294,7 +294,8 @@ do
   local c=g.command
   assert(wave and wave.phase=='staging' and wave.target.kind=='sector' and wave.target.card==out,
     'the adopted wave did not stage for the outpost')
-  assert(c.type==defines.command.go_to_location and c.destination.x==100 and c.destination.y==-70,
+  local before=1-40/math.sqrt(100^2+70^2)
+  assert(c.type==defines.command.go_to_location and math.abs(c.destination.x-100*before)<1e-6 and math.abs(c.destination.y+70*before)<1e-6,
     'the first order is not the walk to the outpost\'s staging point')
   book.cards={a,b}
   assert(cycle.retarget(s,wave,30)=='turned' and wave.target.card==a,'a wave kept an outpost its card left')
@@ -358,7 +359,7 @@ do
     local other=card(4,200,-100)
     reset({a,b,island,other},{t})
     deaths.record(s,base.id,contacts.sector(other.position),'physical',case.dead,700)
-    water=function(p) return p.y<-150 end
+    water=function(p) return p.y<-100 end
     local wave=gathered(vanilla(5,0,3),700)
     assert(wave.phase=='staging' and wave.target.card.id==case.card,
       'the wave did not stage for the next candidate in its default order ('..case.dead..' deaths)')

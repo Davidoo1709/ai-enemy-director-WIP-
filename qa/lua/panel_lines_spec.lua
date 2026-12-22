@@ -167,7 +167,7 @@ do
   storage.fed_combat=nil
   storage.fed_waves={records={[7]=wave},released={}}
   for _,row in ipairs{{'adopted','A wave gathers at its nest'},{'gathering','A wave gathers at its nest'},{'holding','A wave waits near your defenses'},
-      {'staging','A wave is on its way'},{'dispatched','Your factory is under attack'},{'breach','Your factory is under attack'}} do
+      {'staging','Your factory is under attack'},{'dispatched','Your factory is under attack'},{'breach','Your factory is under attack'}} do
     wave.phase=row[1]
     is(situation(),row[2],row[1])
   end
@@ -175,6 +175,17 @@ do
   is(situation(),'A wave heads for a breach')
   wave.phase='dispatched'
   is(situation(),'A wave is on its way')
+  -- So does a wave under fire that looks for a way to the turret: walking.
+  for _,phase in ipairs{'dispatched','staging'} do
+    wave.phase,wave.hurt=phase,game.tick-200
+    is(situation(),'Your factory is under attack',phase)
+    wave.hurt=game.tick-201
+    is(situation(),'A wave is on its way',phase)
+  end
+  wave.phase='home'
+  wave.hurt=game.tick
+  assert(situation()~='Your factory is under attack','a wave that walks home under fire attacks')
+  wave.phase,wave.hurt='dispatched',nil
   -- A fight reads otherwise for some ticks, and a support group fights for its wave.
   wave.fought=game.tick-200
   is(situation(),'Your factory is under attack')

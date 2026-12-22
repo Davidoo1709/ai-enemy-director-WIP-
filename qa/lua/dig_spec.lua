@@ -46,9 +46,9 @@ local function surface_of(rows)
   return surface,from,to,function() return asked end
 end
 -- The tiles of the walls on the way, column and row of the map; nil without a way.
-local function way(rows)
+local function way(rows,wide)
   local surface,from,to=surface_of(rows)
-  local walls=dig.walls(surface,from,to)
+  local walls=dig.walls(surface,from,to,wide)
   if not walls then return end
   local names={}
   for i,e in ipairs(walls) do names[i]=math.floor(e.position.x-X)+1 ..','..math.floor(e.position.y-Y)+1 end
@@ -93,6 +93,18 @@ end
 assert(way(ending(15))=='','a wall that ends 15 tiles off is torn down')
 assert(way(ending(25))=='2,42','a wall that ends 25 tiles off is walked round')
 print('PASS it goes in where the line is thinnest, and round an end that is near')
+
+-- A group that walks needs three tiles: it takes the walls beside its way as well, in each
+-- line, and only as many as are missing.
+assert(way(tall{'.#.#..','a#.#.b','.#.#..'},true)=='2,42 2,41 2,43 4,42 4,41 4,43','the way of a group: '..way(tall{'.#.#..','a#.#.b','.#.#..'},true))
+assert(way(tall{'.#.','a.b','.#.'},true)=='2,41 2,43','a hole of one tile')
+assert(way(tall{'.#.','a.b','...','.#.'},true)=='2,41' and way(tall{'.#.','...','a.b','.#.'},true)=='2,44','a hole of two tiles')
+assert(way(tall{'.#.','...','a.b','...','.#.'},true)=='','a hole of three tiles')
+-- Beside water one wall is missing at most, and what cannot fall does not count.
+assert(way(tall({'.#.','a.b','.~.'},'.~.'),true)=='2,41','a hole beside water')
+-- It walks round an end for three walls where it would not for one, and along a wall beside it.
+assert(way(ending(25),true)=='','a group tears down three walls instead of a walk of 50 tiles')
+print('PASS a group that walks goes in through three tiles')
 
 -- Water and cliffs are closed.
 for _,tile in ipairs{'~','C'} do

@@ -814,6 +814,10 @@ local function straight(wave,target)
   return {kind='peripheral',staging=from,path={from,from,point(target.goal)},objective=target.card}
 end
 
+-- The straight way to the wave's own target from where it stands, worked out like a corridor
+-- of its plan: that of a wave that is at the line already.
+function order.from_here(s,wave,tick) return order.refresh(s,wave,straight(wave,wave.target),tick) end
+
 -- The peripheral strike (point 4): of the base's next candidates for the
 -- wave's slots besides its own target (at most 3), the first whose straight way from
 -- where the wave stands and whose surroundings no seen turret covers and whose way enters
