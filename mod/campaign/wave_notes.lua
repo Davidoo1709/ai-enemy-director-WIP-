@@ -21,8 +21,9 @@
 --                                 -- they died
 --     help_deaths={[sector]=slots}|nil, -- those of them that died defending a nest
 --     repair={[class]={rate, tick}},            -- Task 20 writes it
---     fire={[class]={damage, ticks, tick}}|nil, -- what seen turrets dealt the
---                                 -- wave, over the ticks they fired (notes.hit)
+--     fire={[class]={damage, ticks, hits, tick}}|nil, -- what seen turrets dealt the
+--                                 -- wave, over the ticks they fired and in how many
+--                                 -- hits (notes.hit); no hits in a note of a 0.33 save
 --     water={[sector]={seen=tick}}|nil, -- as in the book, below
 --     unreachable={[sector]={seen=tick}}|nil, -- as in the book, below
 --     firing={[turret id]={from, last, till}}|nil, -- the turrets firing on it now
@@ -42,10 +43,12 @@
 --   book.repair = {[class]={rate, tick}}  -- health per second regained by
 --                                         -- attacked defenses; Task 19 reads
 --                                         -- it, 0 when absent
---   book.fire = {[class]={rate, tick}}    -- damage per second, before the
+--   book.fire = {[class]={rate, hit, tick}} -- damage per second, before the
 --                                         -- victims' resistances, that one
 --                                         -- turret of the class deals while it
---                                         -- fires; target_order reads it
+--                                         -- fires, and the mean damage of one of
+--                                         -- its hits (nil in a row of a 0.33
+--                                         -- save); target_order reads it
 --   book.water = {[sector]={seen=tick}}   -- keyed by the target sector whose
 --                                         -- approach witnesses saw cross water
 --                                         -- (bases.note_water), the 32 newest;
@@ -140,9 +143,10 @@ function notes.hit(event)
   if not bout or bout.till<tick then return follow(own,id,tick,till) end
   if tick==bout.from then return end
   own.fire=own.fire or {}
-  local row=own.fire[profile.class] or {damage=0,ticks=0}
+  local row=own.fire[profile.class] or {damage=0,ticks=0,hits=0}
   own.fire[profile.class]=row
   row.damage,row.ticks,row.tick=row.damage+event.original_damage_amount,row.ticks+tick-bout.last,tick
+  row.hits=row.hits and row.hits+1
   bout.last,bout.till=tick,till
 end
 
@@ -307,10 +311,10 @@ local function fired(own)
   return classes
 end
 
--- The newer rate of a class replaces the older.
-local function file_rate(rates,class,rate,tick)
+-- The newer rate of a class replaces the older, with the mean hit of a fire rate.
+local function file_rate(rates,class,rate,tick,hit)
   local old=rates[class]
-  if not old or old.tick<=tick then rates[class]={rate=rate,tick=tick} end
+  if not old or old.tick<=tick then rates[class]={rate=rate,hit=hit,tick=tick} end
 end
 
 -- Something the base has not been told yet. Water its book knows is no news.
@@ -394,7 +398,7 @@ function notes.deliver(s,wave,tick,ending)
   book.fire=book.fire or {}
   for _,class in ipairs(fired(own)) do
     local row=own.fire[class]
-    file_rate(book.fire,class,row.damage*60/row.ticks,row.tick)
+    file_rate(book.fire,class,row.damage*60/row.ticks,row.tick,row.hits and row.damage/row.hits)
     own.fire[class]=nil
   end
   keep_lure(own)
@@ -485,7 +489,8 @@ function notes.absorb(s,into,from)
   for _,class in ipairs(ordered.keys(b.fire)) do
     a.fire=a.fire or {}
     local row,more=a.fire[class],b.fire[class]
-    a.fire[class]=row and {damage=row.damage+more.damage,ticks=row.ticks+more.ticks,tick=math.max(row.tick,more.tick)} or more
+    a.fire[class]=row and {damage=row.damage+more.damage,ticks=row.ticks+more.ticks,
+      hits=row.hits and more.hits and row.hits+more.hits,tick=math.max(row.tick,more.tick)} or more
   end
 end
 
