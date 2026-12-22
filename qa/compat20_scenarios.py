@@ -278,7 +278,12 @@ def run_phases(root, work, retained, package, player_save, case, config, previou
     mod_list(mods, qa=qa_name, active=not config.get('createWithoutMod'), dlc=space_age)
     initial = world/'saves'/'initial.zip'
     player_case = case in PLAYER_CASES
-    if player_case:
+    # A migration variant with savedPlayer starts from the save with a player, so that its
+    # checkpoint holds one with his windows. That save is paused, and the console wants a script
+    # command twice before it runs it.
+    saved_player = config.get('savedPlayer')
+    unpause = '\n'.join(['/c game.tick_paused=false']*2) if saved_player else None
+    if player_case or saved_player:
         shutil.copyfile(player_save,initial)
     else:
         control.write_text(PRELUDE.replace('PHASE', json.dumps(variant))+source)
@@ -295,17 +300,21 @@ def run_phases(root, work, retained, package, player_save, case, config, previou
                 '--benchmark-runs','1'], log_file)
         else:
             content = native_server(command, initial, server, log_file, 'COMPAT-2.0.77-FINISHED ',
-                seconds=config.get('seconds', 180))
+                console_on_start=unpause if index == 0 else None, seconds=config.get('seconds', 180))
         result.append({'phase':phase, 'tick':completion(content,case)})
         if index+1<len(phases):
             next_save = world/'saves'/('qa-'+phase+'.zip')
             initial = world/'saves'/'initial-checkpoint.zip'
-            mod_list(mods, qa=qa_name, active=not config.get('createWithoutMod'), dlc=space_age)
-            logged([*command,'--create',initial,'--map-gen-seed','104729'], retained/'create-checkpoint.log')
-            mod_list(mods, qa=qa_name, dlc=space_age)
+            if saved_player:
+                shutil.copyfile(player_save,initial)
+            else:
+                mod_list(mods, qa=qa_name, active=not config.get('createWithoutMod'), dlc=space_age)
+                logged([*command,'--create',initial,'--map-gen-seed','104729'], retained/'create-checkpoint.log')
+                mod_list(mods, qa=qa_name, dlc=space_age)
             check_module.write_text('return '+json.dumps(phase)+'\n')
-            native_server(command, initial, server, retained/('checkpoint-'+phase+'.log'), 'Saving finished', next_save)
-            # This checkpoint has no player, so use the scenario's own headless
+            native_server(command, initial, server, retained/('checkpoint-'+phase+'.log'), 'Saving finished', next_save,
+                console_on_start=unpause)
+            # Nobody plays on this checkpoint, so use the scenario's own headless
             # phase gate. Its reload assertions compare against the persisted state.
             if migrating and index+2 == len(phases):
                 shutil.rmtree(mod)
@@ -364,11 +373,13 @@ def main():
     args = parser.parse_args()
     if args.case and 'unpinned' in args.case and not args.next_package:
         parser.error('--case unpinned requires --next-package')
+    needs_player = not args.case or bool(PLAYER_CASES.intersection(args.case))
     for directory in sorted((ROOT/'qa/scenarios').iterdir()):
         config=directory/'run.json'
         if (args.case and directory.name not in args.case) or not config.is_file():
             continue
         for variant in json.loads(config.read_bytes()):
+            needs_player = needs_player or bool(variant.get('savedPlayer'))
             if variant.get('previousPackage') and not previous_zip(variant, args.previous_package):
                 parser.error(f"{directory.name}/{variant['name']} requires --previous-package: {variant['previousPackage']}")
     evidence = args.output.resolve()/uuid4().hex
@@ -398,7 +409,7 @@ def main():
             archive.extractall(scratch, filter='data')
         root=scratch/'factorio'
         player_save = args.player_save or player_template(root)
-        if (not args.case or PLAYER_CASES.intersection(args.case)) and not (player_save and player_save.is_file()):
+        if needs_player and not (player_save and player_save.is_file()):
             parser.error('Pass --player-save from your Factorio installation to run scenarios that require a player')
         snapshot['player_fixture'] = player_save.name if player_save else None
         snapshot['engine']=subprocess.check_output([root/'bin/x64/factorio','--version'],text=True).splitlines()[0]
