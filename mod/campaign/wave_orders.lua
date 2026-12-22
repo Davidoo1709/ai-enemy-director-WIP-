@@ -24,7 +24,7 @@
 -- at the last place of such a way along the wall, or through it.
 local deadlines=require('field.deadlines')
 local bases=require('field.bases')
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
 local route=require('field.route')
 local exposure=require('field.walk_exposure')
 local notes=require('campaign.wave_notes')
@@ -132,10 +132,10 @@ local function places_to(wave,to)
   local s,from,spread=storage.fed_combat,wave.group.position,roster.spread(wave)
   local margin=spread+route.edge
   local seen=order.seen(s,wave)
-  local straight=#trail.near_walk(seen,{from,to},margin)
+  local straight=#turret_cover.near_walk(seen,{from,to},margin)
   local name=straight>0 and deadlines.pace(wave.group.members)>0 and roster.largest(wave)
   local way=name and staging.round(bases.get(s,wave.base),{x=from.x,y=from.y},{x=to.x,y=to.y},name,seen,spread)
-  if not way or #trail.near_walk(seen,way,margin)>=straight then return {to} end
+  if not way or #turret_cover.near_walk(seen,way,margin)>=straight then return {to} end
   table.remove(way,1)
   return way
 end
@@ -161,7 +161,7 @@ function orders.met(s,wave)
   for _,t in ipairs(order.seen(s,wave)) do
     if not held[t.id] then found[#found+1]=t end
   end
-  if not path[2] or trail.exposure(found,path)==0 then return false end
+  if not path[2] or turret_cover.exposure(found,path)==0 then return false end
   for _,t in ipairs(found) do
     for _,k in ipairs(line) do
       if dist(t.position,k.position)<=t.reach+k.reach then return true end
@@ -593,7 +593,7 @@ end
 local function turns(s,wave,step)
   local kind=wave.corridor.kind
   return step.type~='attack' and kind~='weak' and kind~='peripheral' and wave.target.kind~='further'
-    and not trail.in_reach(order.seen(s,wave),wave.group.position)
+    and not turret_cover.in_reach(order.seen(s,wave),wave.group.position)
 end
 
 -- The group comes near a turret on its way that it did not on the old one.

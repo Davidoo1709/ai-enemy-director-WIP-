@@ -63,7 +63,7 @@ local session=require('inference.map_session')
 local words=require('inference.number_words')
 local bases=require('field.bases')
 local traps=require('field.traps')
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
 local ordered=require('field.ordered')
 local decisions={}
 
@@ -196,7 +196,7 @@ end
 local function danger(s,base,target,loss,seen,tick)
   local picture=composition.approach(s,base,target,seen,tick)
   local lost=math.max(loss or 0,picture.deaths,(traps.exposure(base.book,{base.anchor,target.goal})))
-  local guns=trail.near_walk(seen,target.way or {base.anchor,target.goal},0)
+  local guns=turret_cover.near_walk(seen,target.way or {base.anchor,target.goal},0)
   return targets.firepower(base.book,tick)(guns)+targets.death_weight*lost
 end
 

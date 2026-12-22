@@ -55,7 +55,7 @@
 -- order last failed, or nil, passed=the last corner of the way it came to}. A step of the wave
 -- with head=true is a stop
 -- of the head start.
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
 local route=require('field.route')
 local roster=require('campaign.wave_roster')
 local orders=require('campaign.wave_orders')
@@ -256,8 +256,8 @@ local function corner_before(wave,ranged,to)
   local function free(n)
     local over,round={from},{}
     for i=1,n do over[i+1]=list[i] end
-    for _,t in ipairs(trail.near_walk(seen,over,margin)) do round[t.id]=true end
-    for _,t in ipairs(trail.near_walk(seen,{from,list[n]},margin)) do
+    for _,t in ipairs(turret_cover.near_walk(seen,over,margin)) do round[t.id]=true end
+    for _,t in ipairs(turret_cover.near_walk(seen,{from,list[n]},margin)) do
       if not round[t.id] then return false end
     end
     return true

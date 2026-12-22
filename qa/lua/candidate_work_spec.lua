@@ -1,6 +1,6 @@
 -- The candidates of a base with a full book (update 0.34): the list counts the turrets that
 -- fire on a walk in one pass over them, and comes to the same rows in the same order as with
--- the count of trail.exposure.
+-- the count of turret_cover.exposure.
 package.path='mod/?.lua;'..package.path
 local f=dofile('qa/lua/front_fixture.lua')()
 settings={global={}}
@@ -13,7 +13,7 @@ table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
 
 local targets=require('campaign.wave_targets')
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
 local engagements=require('field.engagements')
 local bases=require('field.bases')
 local s=engagements.state()
@@ -53,21 +53,21 @@ local function described(list)
 end
 
 do
-  local near,layouts,round=trail.near_walk,0,0
+  local near,layouts,round=turret_cover.near_walk,0,0
   for _,count in ipairs{8,40,128,256} do
     for _=1,25 do
       base.book.cards,base.book.defenses=factory(count,4+draw(4))
       local list=targets.candidates(s,base.id,0,100)
-      trail.near_walk=function(turrets,path,margin)
+      turret_cover.near_walk=function(turrets,path,margin)
         assert(margin==0,'a turret counts that does not reach the walk')
         local fired={}
         for _,t in ipairs(turrets) do
-          if trail.exposure({t},path)==1 then fired[#fired+1]=t end
+          if turret_cover.exposure({t},path)==1 then fired[#fired+1]=t end
         end
         return fired
       end
       local slow=targets.candidates(s,base.id,0,100)
-      trail.near_walk=near
+      turret_cover.near_walk=near
       assert(described(list)==described(slow),count..' turrets: '..described(list)..' instead of '..described(slow))
       for _,c in ipairs(list) do
         layouts=layouts+(c.seen_turrets>0 and 1 or 0)

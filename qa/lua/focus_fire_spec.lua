@@ -71,6 +71,7 @@ local orders=require('campaign.wave_orders')
 local deadlines=require('field.deadlines')
 local work=require('campaign.work_phases')
 local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
 local s=engagements.state()
 
 local home=f.entity('unit-spawner','biter-spawner',0,0,f.enemy)
@@ -2321,7 +2322,7 @@ do
   for _,knows in ipairs{true,false} do
     local wave,line=met(knows)
     assert(wave.corridor.kind=='around' and corners(wave.steps)[1],'the wave attacks the line it met: '..ahead(wave))
-    assert(trail.exposure(line,wave.corridor.path)==0,'the way leads into the line')
+    assert(turret_cover.exposure(line,wave.corridor.path)==0,'the way leads into the line')
     for _,id in ipairs(targets_of(wave)) do assert(id==9,'it attacks a turret of the line') end
     assert(wave.corridor.limit<=(knows and 1120 or 800) and deadlines.length(wave.corridor.path)<=wave.corridor.limit,'the wave walks farther than it may')
     for _,case in ipairs{'under fire','inside'} do
@@ -2461,7 +2462,7 @@ do
   waves.poll(1135,{})
   assert(wave.phase=='staging' and wave.restaged==1 and #g.log==before+1 and wave.staging.y>=72+18+12,
     'the wave walks on to the old staging point: '..wave.staging.y)
-  assert(trail.exposure(rest,walk(wave))==0,'its new walk leads into the line')
+  assert(turret_cover.exposure(rest,walk(wave))==0,'its new walk leads into the line')
   -- Moved twice already, and a called clutch: a new walk to the same point.
   for _,case in ipairs{'moved twice','clutch'} do
     wave,g=walking(wall(-600,0))

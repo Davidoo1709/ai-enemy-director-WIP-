@@ -82,7 +82,7 @@
 --   12 tiles before it. The weak points are the one
 --   the target card was seen through, then every scout-filed weak point of
 --   the book (5.7.3) within 24 tiles of the walk from the anchor to the goal
---   that no seen turret covers (trail.covered), then every breach that
+--   that no seen turret covers (turret_cover.covered), then every breach that
 --   still counts as a weak point within those 24 tiles; one per section
 --   (the position to a tile), at most 4. Killable corridors come first,
 --   sorted by what they cost; ties to the one on which the group comes
@@ -117,7 +117,8 @@
 -- wave that went on from a target it reached past a line (order.avoided).
 local bases=require('field.bases')
 local ordered=require('field.ordered')
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
+local line_notes=require('field.line_notes')
 local exposure=require('field.walk_exposure')
 local seen_turret=require('field.seen_turret')
 local deadlines=require('field.deadlines')
@@ -184,7 +185,7 @@ end
 function order.strike_radius(s,wave,goal,card)
   if not order.avoided(wave) then return ATTACK_RADIUS end
   local seen=order.seen(s,wave)
-  if trail.in_reach(seen,goal) then return ATTACK_RADIUS end
+  if turret_cover.in_reach(seen,goal) then return ATTACK_RADIUS end
   local nearest
   for _,unit in ipairs(roster.units(wave)) do
     local range=unit.prototype.attack_parameters.range
@@ -221,7 +222,7 @@ end
 
 -- How many of the points the turret covers.
 local function covered(t,points)
-  local x,y,limit,n=t.position.x,t.position.y,trail.reach2(t),0
+  local x,y,limit,n=t.position.x,t.position.y,turret_cover.reach2(t),0
   for _,p in ipairs(points) do
     if (p.x-x)^2+(p.y-y)^2<limit then n=n+1 end
   end
@@ -298,7 +299,7 @@ end
 local function way_of(view,corridor,limit)
   local way=view.ways[corridor.path]
   if way then return way end
-  local seen=trail.near_walk(view.seen,corridor.path,AREA,limit)
+  local seen=turret_cover.near_walk(view.seen,corridor.path,AREA,limit)
   if not seen then return end
   way={seen=seen,covered={}}
   local points=samples(corridor)
@@ -477,7 +478,7 @@ end
 -- in the path.
 function order.last_corner(path,set)
   local i=2
-  while i<#path-1 and trail.exposure(set,{path[i],path[i+1]})==0 do i=i+1 end
+  while i<#path-1 and turret_cover.exposure(set,{path[i],path[i+1]})==0 do i=i+1 end
   return i
 end
 
@@ -567,10 +568,10 @@ function order.weak_points(base,wave,target,seen,tick)
     end
   end
   local book,card=base.book,target.card
-  local w=card and card.weak_point and trail.find_weak_point(book.weak_points or {},card.weak_point)
+  local w=card and card.weak_point and line_notes.find_weak_point(book.weak_points or {},card.weak_point)
   if w then add(w.position) end
   for _,row in ipairs(book.weak_points or {}) do
-    if breach.near_walk(row.position,base.anchor,target.goal) and not trail.covered(seen,row.position) then
+    if breach.near_walk(row.position,base.anchor,target.goal) and not turret_cover.covered(seen,row.position) then
       add(row.position)
     end
   end
@@ -865,8 +866,8 @@ function order.further(s,wave,rows,tick)
     local way=straight(wave,row.target)
     if trapped(view.base,wave,way.path)>0 then return false end
     local list=samples(way)
-    if last and covered(last,list)>0 or trail.in_reach(view.seen,row.target.goal) then return false end
-    for _,t in ipairs(trail.near_walk(view.seen,way.path,AREA)) do
+    if last and covered(last,list)>0 or turret_cover.in_reach(view.seen,row.target.goal) then return false end
+    for _,t in ipairs(turret_cover.near_walk(view.seen,way.path,AREA)) do
       if covered(t,list)>0 then
         last=t
         return false

@@ -23,7 +23,7 @@
 --    ticks, every 32-tile sector (contacts.sector) is represented by its card
 --    of the highest purpose rank, then nearest the base anchor, then the lowest
 --    id. Its score is the fire of the seen turrets whose reach the walk from the anchor to
---    that card enters (trail.near_walk over the book's defense sightings not
+--    that card enters (turret_cover.near_walk over the book's defense sightings not
 --    marked destroyed), each by its damage a second in gun turrets, from 0.5 to 4
 --    (turret_fire.weight), + 0.5 x the sector's recent deaths (death memory), or the
 --    slots lost in the traps the walk enters when those are more. The dead of another sector
@@ -58,7 +58,8 @@
 -- keeps or turns both alike.
 -- Arguments named base are base ids.
 local bases=require('field.bases')
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
+local line_notes=require('field.line_notes')
 local contacts=require('field.contact_map')
 local deaths=require('campaign.death_memory')
 local breach=require('field.breach')
@@ -135,7 +136,7 @@ local function outpost(book,card,tick,turrets)
     end
   end
   for _,c in ipairs(list) do
-    if (c.guns or 0)>0 or trail.in_reach(turrets,c.position) then return false end
+    if (c.guns or 0)>0 or turret_cover.in_reach(turrets,c.position) then return false end
   end
   return true
 end
@@ -222,7 +223,7 @@ end
 
 -- The turrets that fire on the walk. The list asks it for every card and turret of the
 -- base, so it takes the reading that works the distance out in place.
-local function firing(turrets,walk) return trail.near_walk(turrets,walk,0) end
+local function firing(turrets,walk) return turret_cover.near_walk(turrets,walk,0) end
 
 -- The fire of the turrets of a list in gun turrets as the book knows it at the tick, as a function
 -- that reads each kind of turret once.
@@ -247,7 +248,7 @@ local function survey(s,base,row,turrets,tick,way,power)
   local round=guns[1] and way(card)
   local fewer=round and firing(turrets,round)
   if fewer and power(fewer)<power(guns) then row.way,guns,lost=round,fewer,math.max(lost,(traps.exposure(book,round))) end
-  local gap=card.weak_point and trail.find_weak_point(book.weak_points or {},card.weak_point)
+  local gap=card.weak_point and line_notes.find_weak_point(book.weak_points or {},card.weak_point)
   row.weak=gap and not traps.at(book,gap.position) or breach.weak_points(book,base.anchor,card.position,tick)[1]
   row.power=power(guns)
   row.guns,row.lost,row.dead=guns,lost,deaths.count(s,base.id,row.sector,tick)

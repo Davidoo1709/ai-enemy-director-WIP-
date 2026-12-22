@@ -2,7 +2,7 @@
 -- caution, exposure and weak-point tests ignore its 224-tile reach. It stays a
 -- dated defense sighting with its type and name.
 local intel=require("field.intelligence")
-local trail=require("field.trail")
+local turret_cover=require("field.turret_cover")
 local contacts=require("field.contact_map")
 local weapons=require("compat.weapons")
 local observer,units
@@ -100,10 +100,10 @@ do
   assert(g and g.type=="ammo-turret" and g.name=="gun-turret" and g.reach==18,"The gun turret lost its reach")
   local seen=op.field_notes.defenses
   -- The path passes 100 tiles from the artillery, inside its 224-tile range.
-  assert(trail.exposure(seen,{point(0,-100),point(200,-100)})==0,"A walk through artillery range counted as exposed")
-  assert(trail.exposure(seen,{point(0,10),point(200,10)})==1,"A walk through the gun's reach is exposed")
-  assert(not trail.covered(seen,point(60,-20)),"A weak point 20 tiles from the artillery counted as covered")
-  assert(trail.covered(seen,point(60,30)),"A weak point 20 tiles from the gun is covered")
+  assert(turret_cover.exposure(seen,{point(0,-100),point(200,-100)})==0,"A walk through artillery range counted as exposed")
+  assert(turret_cover.exposure(seen,{point(0,10),point(200,10)})==1,"A walk through the gun's reach is exposed")
+  assert(not turret_cover.covered(seen,point(60,-20)),"A weak point 20 tiles from the artillery counted as covered")
+  assert(turret_cover.covered(seen,point(60,30)),"A weak point 20 tiles from the gun is covered")
 end
 print("PASS artillery is a defense sighting with reach 0; exposure and weak points ignore it; a gun still counts")
 

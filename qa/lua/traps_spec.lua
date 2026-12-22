@@ -30,6 +30,8 @@ local targets=require('campaign.wave_targets')
 local notes=require('campaign.wave_notes')
 local traps=require('field.traps')
 local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
+local line_notes=require('field.line_notes')
 local breach=require('field.breach')
 local bases=require('field.bases')
 local contacts=require('field.contact_map')
@@ -663,7 +665,7 @@ do
     book.traps=nil
     traps.file(book,{x=300,y=0},5,1000)
     book.defenses=defenses
-    trail.open_traps(book)
+    line_notes.open_traps(book)
     return #book.traps==1
   end
   assert(left{} and left{gun(1,400,0,{destroyed=2000})},'a trap ended without its turrets')
@@ -775,7 +777,7 @@ do
   -- 48 tiles of the walk lie in the trap, at a group pace of .125 per tick; 5 of 8 slots may die.
   local e=by.direct.estimate
   assert(math.abs(e.time_under_fire-384)<1e-6 and e.win==3/8 and e.band=='medium','the walk through the trap: '..e.time_under_fire..' '..e.win)
-  assert(trail.exposure({},by.direct.path)==0)
+  assert(turret_cover.exposure({},by.direct.path)==0)
   -- The flank's path leads by where the wave holds: a group that takes over on the way to
   -- the flank goes there first, one past it does not.
   assert(wave.steps[2].type=='compound' and #wave.steps[2].commands==2 and wave.corridor.path[2].x==staging)
@@ -1003,7 +1005,7 @@ do
       assert(step.type=='go_to' and step.distraction=='none')
       path[#path+1]=step.destination
     end
-    return traps.exposure(book,path)+trail.exposure(order.seen(s,wave),path)
+    return traps.exposure(book,path)+turret_cover.exposure(order.seen(s,wave),path)
   end
   local function trap() traps.file(book,{x=120,y=0},6,0) end
   local function fails(g,tick)

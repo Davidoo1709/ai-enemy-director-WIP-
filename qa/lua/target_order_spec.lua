@@ -512,14 +512,14 @@ do
   local still={path={{x=at,y=0},{x=at,y=0},{x=at+60,y=0}}}
   assert(#order.suppression_set({gun(1,0,0,18)},still)==0,'a walk from the reach edge counted as covered')
   -- A walk without a length is the place itself, a leg without one none of its own.
-  local trail=require('field.trail')
+  local turret_cover=require('field.turret_cover')
   local p,q={x=0,y=0},{x=100,y=0}
   for x,reached in pairs{[17]=true,[19]=false} do
-    assert((#trail.near_walk({gun(1,-x,0,18)},{p,p},0)==1)==reached and (#trail.near_walk({gun(1,-x,0,18)},{p,p,q},0)==1)==reached,
+    assert((#turret_cover.near_walk({gun(1,-x,0,18)},{p,p},0)==1)==reached and (#turret_cover.near_walk({gun(1,-x,0,18)},{p,p,q},0)==1)==reached,
       'a gun '..x..' tiles from where the walk stands')
   end
 end
-print('PASS coverage keeps the boundary of trail.in_reach')
+print('PASS coverage keeps the boundary of turret_cover.in_reach')
 
 -- Ruling T19-priors: a laser turret's damage comes from the data-stage
 -- prior table, known, times the strongest hostile force's turret and ammo

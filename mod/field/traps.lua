@@ -13,7 +13,7 @@
 -- * It ends with a wave that comes back alive from behind it after destroying
 --   something there (traps.clear), once a unit saw its turrets gone, or, where the base
 --   knows of none, once a unit saw the whole circle with no turret on it
---   (trail.open_traps).
+--   (line_notes.open_traps).
 local exposure=require('field.walk_exposure')
 local traps={radius=24,limit=32}
 

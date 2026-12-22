@@ -37,7 +37,7 @@ local recruitment=require('field.recruitment')
 local contacts=require('field.contact_map')
 local bases=require('field.bases')
 local arrival=require('field.arrival')
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
 local deadlines=require('field.deadlines')
 local retry=require('field.command_retry')
 local ordered=require('field.ordered')
@@ -151,7 +151,7 @@ local function guns(around,at)
   end
   local list={}
   for _,row in ipairs(rows) do
-    if bases.standing(row.turret) and distance(row.turret.position,at)>=trail.reach2(row.turret) then list[#list+1]=row.turret end
+    if bases.standing(row.turret) and distance(row.turret.position,at)>=turret_cover.reach2(row.turret) then list[#list+1]=row.turret end
   end
   return list
 end
@@ -184,7 +184,7 @@ local function answer(s,base,fight,looks,tick,rules,commanding)
     local nest=row.entry.nest
     row.entry.asked=tick
     -- Its way to another fight may be free: only its turn in this call is over.
-    if trail.exposure(known,{nest.position,fight.at})==0 then
+    if turret_cover.exposure(known,{nest.position,fight.at})==0 then
       local garrison=rules.reserve and 3 or 2
       local units=recruitment.capacity(nest,open-spare,garrison,nil,true)
       row.entry.helps_from=tick+EMPTY_TICKS

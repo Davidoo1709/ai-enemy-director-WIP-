@@ -4,6 +4,8 @@
 local fixture=dofile('qa/lua/front_fixture.lua')
 local intel=require('field.intelligence')
 local trail=require('field.trail')
+local lost_routes=require('field.lost_routes')
+local trail_legs=require('field.trail_legs')
 local combat=require('field.engagements')
 local budget=require('campaign.wave_budget')
 local missions=require('field.missions')
@@ -130,7 +132,7 @@ do
     -- + 8, inside reach + 16.
     u.position=point(35)
     t.turrets={{id=900,position=point(51,31),reach=18}}
-    local p=trail.plan_leg(op.field_notes,u)
+    local p=trail_legs.plan_leg(op.field_notes,u)
     return t,math.deg(math.atan2(p.y-u.position.y,p.x-u.position.x))%360
   end
   local t,heading=first_leg({})
@@ -400,7 +402,7 @@ do
   lose('relay',120,400)
   assert(book.lost_routes[3].escorted and book.lost_routes[2].escorted,'a loss near an escorted route lost the mark')
   assert(not book.lost_routes[1].escorted,'a loss far from the escorted route inherited the mark')
-  assert(not trail.lost_pair(book.lost_routes,400),'losses near an escorted route called for another escort')
+  assert(not lost_routes.pair(book.lost_routes,400),'losses near an escorted route called for another escort')
 end
 print('PASS losses near an escorted route inherit its mark')
 

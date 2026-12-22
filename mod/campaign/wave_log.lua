@@ -213,7 +213,7 @@ local function out_of(probe)
   return {left=seen.left==true,right=seen.right==true}
 end
 
--- A trail trip that ends (trail.finish): the nest it left, the legs it walked and where it
+-- A trail trip that ends (way_home.finish): the nest it left, the legs it walked and where it
 -- turned, with the reason, and what its probe found. A trip that went round the end of a
 -- line shows the probe that led it there, unless it probes another line.
 function log.trail(op,reason,tick)

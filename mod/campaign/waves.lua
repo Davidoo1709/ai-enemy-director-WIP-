@@ -74,7 +74,7 @@ local limits=require('field.command_limits')
 local ordered=require('field.ordered')
 local bases=require('field.bases')
 local arrival=require('field.arrival')
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
 local orders=require('campaign.wave_orders')
 local deadlines=require('field.deadlines')
 local map_rules=require('campaign.map_rules')
@@ -798,7 +798,7 @@ end
 -- target, and after that it goes. With renew its stop is given again.
 local function stay(wave,tick,rules,renew)
   local seen=order.seen(storage.fed_combat,wave)
-  if trail.in_reach(seen,wave.staging) or trail.in_reach(seen,wave.group.position) then
+  if turret_cover.in_reach(seen,wave.staging) or turret_cover.in_reach(seen,wave.group.position) then
     if (wave.restaged or 0)<RESTAGES and restage(wave,tick) then return end
     decisions.leave(wave)
     return go(wave,tick,rules)
