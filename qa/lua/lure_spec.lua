@@ -1,6 +1,6 @@
 -- The look extension by difficulty (spec 5.7.5) and the decoy lure (5.7.6): a
 -- trail scout does not turn home for a building that may be a decoy, a wave
--- that finds only that building marks its spot, and the base ranks a lone
+-- that finds only that building and at most two others marks its spot, and the base ranks a lone
 -- unguarded card near such a spot below every other card.
 local intel=require("field.intelligence")
 local trail=require("field.trail")
@@ -9,6 +9,7 @@ local bases=require("field.bases")
 local contacts=require("field.contact_map")
 local funnel=require("field.funnel")
 local notes=require("campaign.wave_notes")
+function table_size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local function point(x,y) return {x=x,y=y or 0} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function near(a,b) return dist(a,b)<1e-6 end
@@ -331,8 +332,8 @@ do
   report(wave,110)
   equal(book.lures and #book.lures,1,"lures where a decoy was built again")
 end
--- Anything else within 24 tiles of it, seen at any time on the way, makes it
--- none; so do an empty spot, a crowded view, another phase and a wave
+-- A turret or three other buildings within 24 tiles of it, seen at any time on the way, make
+-- it none; so do an empty spot, a crowded view, another phase and a wave
 -- without a card.
 do
   local function marks(build,phase,far)
@@ -351,10 +352,11 @@ do
     return book.lures and #book.lures or 0
   end
   equal(marks(function() end),1,"lures at a lone building")
-  equal(marks(function() pole(300,24) end),0,"lures with a pole 24 tiles off")
-  equal(marks(function() pole(300,24.5) end),1,"lures with a pole farther off")
+  equal(marks(function() pole(300,2) pole(300,24) end),1,"lures at three buildings")
+  equal(marks(function() pole(300,2) pole(302,0) pole(300,24) end),0,"lures at four buildings")
+  equal(marks(function() pole(300,2) pole(302,0) pole(300,24.5) end),1,"lures with the fourth building farther off")
   equal(marks(function() gun(310,0) end),0,"lures with a gun beside it")
-  equal(marks(function() pole(280,0) end,nil,'razed'),0,"lures where the wave razed the rest")
+  equal(marks(function() for y=-1,1 do pole(280,y) end end,nil,'razed'),0,"lures where the wave razed the rest")
   equal(marks(function() gun(280,0) end,nil,'razed'),0,"lures where the wave razed the gun")
   equal(marks(function() gun(280,0) gun(266,0) end,nil,'one'),0,"lures where the wave razed the near gun")
   equal(marks(function() for i=1,64 do gun(265,i/16) end end),0,"lures in a view too full of guns")
@@ -372,10 +374,10 @@ do
   book.cards={card_of(e),card_of(other)}
   local wave,u=wave_at(290,0,book.cards[1])
   look(wave,u,290,0,100)
-  pole(310,0)
+  for y=-1,1 do pole(310,y) end
   look(wave,u,295,0,110)
   report(wave,120)
-  assert(not book.lures,"A building with another beside it was marked")
+  assert(not book.lures,"A building with three others beside it was marked")
   wave.target={kind='sector',card=card_of(other),sector='x'}
   look(wave,u,290,200,130)
   report(wave,140)
@@ -444,7 +446,7 @@ do
   equal(#wave.notes.cards,24,"cards of the merged notes")
   for _,c in ipairs(wave.notes.cards) do assert(c.position.x>300,"The merged notes kept the decoy for a better card") end
 end
-print("PASS a wave that finds only the building it was sent to marks a lure")
+print("PASS a wave that finds a few unguarded buildings where it was sent marks a lure")
 
 -- The book holds the 16 newest lures, one per spot, for 36,000 ticks.
 do
@@ -482,8 +484,9 @@ do
   equal(order({card(1,100,32),plain,hit},lure),'2 3 1',"order with a lure 32 tiles off")
   equal(order({card(1,100,32.5),plain,hit},lure),'1 2 3',"order with a lure farther off")
   equal(order({card(1,100,0,{guns=1}),plain,hit},lure),'1 2 3',"order of a guarded card")
-  equal(order({card(1,100,0),card(4,100,24),plain},lure),'1 4 2',"order of two cards that stand together")
-  equal(order({card(1,100,0),card(4,100,24.5),plain},lure),'2 1 4',"order of two lone cards")
+  equal(order({card(1,100,0),card(4,100,2),card(5,100,24),plain},lure),'2 1 4 5',"order of three cards that stand together")
+  equal(order({card(1,100,0),card(4,100,2),card(5,100,4),card(6,100,24),plain},lure),'1 4 5 6 2',"order of four cards that stand together")
+  equal(order({card(1,100,0),card(4,100,2),card(5,100,4),card(6,100,24.5),plain},lure),'4 5 2 1 6',"order with the fourth card farther off")
   equal(order({card(1,100,0),card(4,100,30),plain,hit},{lure[1],{position=point(900),seen=1}}),'2 3 1 4',"order with two lures")
 end
 -- The notebook drops it first and offers its search last; a trip keeps it last.

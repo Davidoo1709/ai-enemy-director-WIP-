@@ -306,7 +306,7 @@ function bases.merge(into,from,limit,date,identity)
   return result
 end
 
--- The spots where a wave found only the single building it was sent to (spec
+-- The spots where a wave found the building it was sent to and at most two more (spec
 -- 5.7.6): book.lures={{position, seen}}, newest first, one row per spot and 16
 -- in all. Each is a lure for 36,000 ticks.
 function bases.note_lure(book,position,seen)

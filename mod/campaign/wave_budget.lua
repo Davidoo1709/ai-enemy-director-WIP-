@@ -62,6 +62,9 @@ local census_lifetime = 6 * income_period
 local scent_rows = 8
 local min_wave_spacing = 300
 local opening_size = 6
+-- A colony with so many spare animals at its nests is fully grown (maturity 100): the most of
+-- its bank and its base income follow them. The setting fed-wave-size only bounds a party.
+local grown_strength = 60
 -- Below this evolution, at which the first medium biters hatch, a colony is young.
 local young_below = .2
 -- Whatever the limit of active animals, so many places stay for scouts and a small clutch.
@@ -284,7 +287,7 @@ local function observed_surplus(registry,rules,tick)
     if sample and (not current(sample,tick) or not usable(n)) then
       entry.census=nil
     elseif sample and colonies.raid_allowed(n,tick,rules) then
-      local surplus=-(rules.reserve and 3 or 2)-colonies.garrison(n)
+      local surplus=-(rules.reserve and 3 or 2)
       local p=n.position
       for _,u in ipairs(sample.units) do
         if u.valid and u.surface==n.surface and not seen[u.unit_number] and recruitment.eligible(u,n) then
@@ -296,7 +299,7 @@ local function observed_surplus(registry,rules,tick)
         end
       end
       strength=strength+math.max(0,surplus)
-      if strength>=rules.recruit_max then break end
+      if strength>=grown_strength then break end
     end
   end
   return strength
@@ -324,7 +327,7 @@ function director.advance(state,rules,tick,registry)
     end
     state.income_tick=state.income_tick+periods*income_period
     local strength=observed_surplus(registry,rules,tick)+director.active_units(state)
-    local target=math.min(100,math.max(0,math.floor(100*(strength-opening_size)/math.max(1,rules.recruit_max-opening_size))))
+    local target=math.min(100,math.max(0,math.floor(100*(strength-opening_size)/(grown_strength-opening_size))))
     maturity=approach(maturity,target,5)
     pollution=approach(pollution,reading,25)
     state.maturity=maturity

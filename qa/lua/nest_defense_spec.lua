@@ -357,7 +357,7 @@ do
   equal(total((w.help(750))),2,'the two donors of Medium')
   for _=1,8 do w.f.guard(w.nests[4],'small-biter') end
   w.fight(795,1095)
-  deaths.record(combat.state(),1,'nauvis/0,0',nil,5,1100)
+  deaths.record_help(combat.state(),1,'nauvis/0,0',5,1100)
   equal(total((w.help(1110))),2,'a third donor answered the same call')
   equal(funnel('help_refused'),0,'a call that has its donors counts as refused')
 end
@@ -428,20 +428,20 @@ do
 end
 print('PASS only a fight that lasts calls for help')
 
--- No feeding: nobody goes where half as many as would come have died lately, as any base
--- around knows.
+-- No feeding: nobody goes where half as many helpers as would come have died lately, as any
+-- base around knows.
 do
   for dead,expected in pairs{[3]=0,[2.9]=6} do
     local w=scene{{0,1},{40,9}}
     local s=combat.state()
-    deaths.record(s,bases.of(s,w.nests[2]).id,'nauvis/0,0',nil,dead,735)
+    deaths.record_help(s,bases.of(s,w.nests[2]).id,'nauvis/0,0',dead,735)
     w.fight(615,735)
     equal(total((w.help(735))),expected,dead..' dead before six came')
     equal(funnel('help_refused'),expected==0 and 1 or 0,'refused calls after '..dead..' dead')
   end
   local w=scene{{0,1},{40,9}}
   local s=combat.state()
-  deaths.record(s,1,'nauvis/0,0',nil,8,735)
+  deaths.record_help(s,1,'nauvis/0,0',8,735)
   w.fight(615,735)
   local scan=recruitment.capacity
   recruitment.capacity=function() error('a nest was looked at for a call that is refused anyway') end
@@ -452,7 +452,7 @@ do
   for place,expected in pairs{['nauvis/0,0']=0,['nauvis/2,-1']=0,['nauvis/0,-1']=0,['nauvis/2,1']=0,['nauvis/3,0']=8,['nauvis/1,2']=8} do
     w=scene({{28,1},{36,1},{50,12}},'medium')
     local by_side=w.f.entity('character','character',40,10,w.f.player)
-    deaths.record(combat.state(),1,place,nil,30,700)
+    deaths.record_help(combat.state(),1,place,30,700)
     for tick=615,735,60 do w.hit(tick,w.nests[2],by_side) end
     equal(total((w.help(750))),expected,'30 dead in '..place..', the fight in nauvis/1,0')
   end

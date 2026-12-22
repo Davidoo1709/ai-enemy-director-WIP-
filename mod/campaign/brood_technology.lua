@@ -10,7 +10,7 @@ function tech.invalidate()
   storage.fed_counter_supply=nil
 end
 
--- What one force can field against the swarm: per role branch and worm, a
+-- What one force can field against the swarm: per role branch, a
 -- turret that outranges it by 2 tiles. A melee unit closes in, so a turret's minimum range cannot
 -- shield it; a ranged unit fires from its own range, which must lie at or
 -- beyond the turret's minimum range.
@@ -31,10 +31,6 @@ local function counter_reach(force,refresh)
   local reach={}
   for _,unit in ipairs(units.fighting()) do
     reach[unit.name]={key=unit.key,distance=unit.row.range,melee=unit.row.chassis=="biter"}
-  end
-  for _,worm in ipairs(units.fortifications) do
-    local e=prototypes.entity[worm.name]
-    if e and e.attack_parameters then reach[worm.name]={key=worm.name,distance=e.attack_parameters.range} end
   end
   local known=supply.known(graph,force,surface)
   local result,targets={},{}
@@ -59,7 +55,6 @@ end
 -- counter and have no branch. Without a hostile force nothing is fielded.
 local function fielded(enemy,refresh,evolution)
   local stages={}
-  for _,worm in ipairs(units.fortifications) do stages[worm.name]=true end
   local nightmare=settings.global["fed-difficulty"].value=="nightmare"
   for _,unit in ipairs(units.fighting()) do
     stages[unit.key]=evolution>=unit.row.evolution and (nightmare or not unit.row.nightmare)

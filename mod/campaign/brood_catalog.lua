@@ -97,7 +97,7 @@ local function prune(graph)
 end
 -- Derive each projectile, turret mask and range from the species that must
 -- actually be hittable. A magazine restricted to one artillery spitter tier
--- proves nothing about another role or a worm standing at the same distance.
+-- proves nothing about another role standing at the same distance.
 local function compile_counters(raw,target,prototype,graph,add,building)
   local resist,ground={},{}
   for _,r in ipairs(prototype.resistances or {}) do resist[r.type]=r.percent or 0 end
@@ -233,17 +233,13 @@ function catalog.build(raw)
   -- Every unit that fights in a Director clutch needs a human counter, the normal
   -- spitter's vanilla tiers too. Scouts deal no damage, and the vanilla biter is in
   -- no clutch but the nests' mix, which hatches as in the base game.
-  local units,roles=require('campaign.brood_units'),require('campaign.roles')
+  local roles=require('campaign.roles')
   for _,role in ipairs(roles.ROLES) do
     for tier=1,5 do
       local name=role~='scout' and role~='biter' and roles.name(role,tier)
       local target=name and (raw.unit or {})[name]
       if target then compile_counters(raw,name,target,graph,add,building) end
     end
-  end
-  for _,worm in ipairs(units.fortifications) do
-    local target=(raw.turret or {})[worm.name]
-    if target then compile_counters(raw,worm.name,target,graph,add,building) end
   end
   prune(graph)
   return graph

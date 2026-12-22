@@ -80,7 +80,7 @@ local function complete(g,result,tick)
 end
 
 local function fresh()
-  storage.fed_waves=nil
+  storage.fed_waves,game.tick=nil,0
   storage.fed_funnel=nil
   nest.active=true
   surface.peaceful_mode=false
@@ -292,7 +292,7 @@ do
 end
 print('PASS a slot scans at most 4 waves however many are marked')
 
--- Stale: finished without a command, or 3,600 ticks without a completed
+-- Stale: finished without a command, or 3,600 ticks (the time of a longer walk) without a completed
 -- order; only a completion resets the count, so a stuck wave polled in every
 -- 15-tick slot is released at its second verdict. A stale walk home ends in
 -- place as home_unreachable.
@@ -318,7 +318,7 @@ do
     if not s.records[30] then break end
   end
   local trace=table.concat(seen,' ')
-  assert(trace=='3630:dispatched:4 7230:home:1 10830:released:1',trace)
+  assert(trace=='3630:dispatched:4 7590:home:1 11190:released:1',trace)
   assert(s.released.stale==1 and s.released.home_unreachable==1 and not g.valid and g.destroyed==1,
     'a stuck wave was not released as stale and dissolved after its stale walk home')
   s=fresh()

@@ -123,7 +123,16 @@ outpost()
 local g=vanilla(5,0,12)
 local wave=f.sets_out(waves,g,0)
 equal(#log.rows().waves,0,'a wave that has not left is logged')
+-- The report shows what the wave weighed: nothing is worked out for it.
+local targets=require('campaign.wave_targets')
+local candidates,calls=targets.candidates,0
+targets.candidates=function(...)
+  calls=calls+1
+  return candidates(...)
+end
 arrive(g,300)
+equal(calls,0,'candidates worked out as the wave leaves on its default')
+equal(wave.weighed,nil,'the logged wave keeps its candidates')
 assert(wave.phase=='dispatched' and wave.plan=='suppress','the wave did not go on its default: '..wave.phase..' '..tostring(wave.plan))
 local rows=log.rows().waves
 equal(#rows,1,'rows')
@@ -159,6 +168,29 @@ equal(row.outcome.what,'done','outcome')
 equal(row.outcome.tick,game.tick,'outcome tick')
 equal(row.outcome.slots_left,12,'slots left')
 print('PASS a wave is logged as it leaves, with its target, candidates, corridors and plan, and again as it ends')
+
+-- A target without a staging point gives way to the next of the same list.
+reset()
+base.book.cards,base.book.defenses,base.book.weak_points={card(70,0,-300,5),card(71,200,0,3)},{},nil
+local collides,find=f.map.entity_prototype_collides,f.map.find_non_colliding_position
+f.map.entity_prototype_collides=function(_,p) return p.y<-150 end
+f.map.find_non_colliding_position=function(_,p) if p.y>=-150 then return {x=p.x,y=p.y} end end
+calls=0
+g=vanilla(5,0,12)
+wave=f.sets_out(waves,g,600)
+equal(wave.target.card.id,71,'the target with a staging point')
+equal(calls,1,'candidates worked out for one choice of a target')
+f.map.entity_prototype_collides,f.map.find_non_colliding_position=collides,find
+-- Its card left the book: the log shows what it chose from then.
+base.book.cards={card(72,0,200,3)}
+arrive(g,900)
+equal(wave.target.card.id,72,'the wave did not turn')
+arrive(g,1200)
+row=log.rows().waves[1]
+equal(#row.candidates,1,'the candidates of a wave that turned')
+equal(row.candidates[1].chosen,true,'the candidate a turned wave took is marked')
+targets.candidates=candidates
+print('PASS a choice of a target works out the candidates once, and the log shows the last choice')
 
 -- A wave dissolved under one slot ends as destroyed.
 reset()

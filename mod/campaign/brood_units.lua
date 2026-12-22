@@ -1,6 +1,7 @@
 -- Unit recognition is shared with native recruitment, including during a
 -- wave-budget census. It has no dependency on the production or funding code.
 local units={}
+-- The worms a colony builds, each from the evolution at which the base game's expansions may.
 units.fortifications={
   {name="small-worm-turret",evolution=0},
   {name="medium-worm-turret",evolution=.3},
