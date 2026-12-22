@@ -74,11 +74,11 @@
 --   a target it may attack waits only the ticks of the difficulty (rules.alone_ticks), so
 --   that a full bank becomes an attack without any pollution. A young colony waits longer
 --   (YOUNG).
--- * Joint strikes (rules.joint_strikes, Nightmare): while two bases wait for the bank it saves
---   the deposits of both and they buy together. The clutch that is ready first waits for the
---   other, then the ready clutches of all bases that know a target leave together, the one
---   with the longest walk first, so that they strike at about the same time, each from its
---   own side. The hits of such a blow start a longer pause (wave_budget.blow).
+-- * Joint strikes (rules.joint_strikes, Nightmare): while two bases wait for a bank that can
+--   hold the deposits of both it saves them and they buy together. The clutch that is ready
+--   first waits for the other, then the ready clutches of all bases that know a target leave
+--   together, the one with the longest walk first, so that they strike at about the same time,
+--   each from its own side. The hits of such a blow start a longer pause (wave_budget.blow).
 -- * Kept from the 0.20 assaults: the sector retarget (R90) and the pause.
 --   Their start rule, card filter, card-window arithmetic, march estimate,
 --   gathering timers and cooldown are gone.
@@ -123,8 +123,8 @@ local OWN_AFTER=24000
 -- A ready clutch waits so long for one that another base hatches, and at most so long for
 -- those with a longer walk.
 local PARTNER_TICKS,JOINT_TICKS=3600,1800
--- The bank saves for two whole waves no longer than this. After it two bases share what is
--- there, or one buys alone: a small colony would save for ten minutes.
+-- The bank saves for two whole waves no longer than this. After it one base buys alone: a small
+-- colony would save for ten minutes.
 local SAVE_TICKS=5400
 
 local services
@@ -181,11 +181,9 @@ local function least_slots(rules,target)
   return math.ceil(target*(.5+(rules.clutch_share-.5)*budget.grown(evolution())))
 end
 
--- Whether the bank holds enough for so many clutches (rulings N-11 and N-12): the deposit for
--- each slot of the target size, at most what the bank can hold.
-local function holds(director,rules,clutches,deposit)
-  return director.credits>=math.min(clutches*math.ceil(target_slots(rules)*deposit),budget.cap(director,rules))
-end
+-- What the bank must hold for a clutch (rulings N-11 and N-12): the deposit for each slot of
+-- the target size.
+local function deposit(rules) return math.ceil(target_slots(rules)*rules.clutch_deposit) end
 
 -- No other base has waited longer for the bank (ties to the lowest id). row.waits is
 -- the tick since when a base with room waits for it, whatever it orders meanwhile.
@@ -211,14 +209,15 @@ local function partner(base_id,rules)
 end
 
 -- Whether the base may buy now, after so many ticks in the line, and whether it shares the bank
--- with the other base that waits.
+-- with the other base that waits. A bank that has no room for the deposits of both saves for one
+-- whole wave, not for two halves, and one that has no room for that either is enough when full.
 local function ripe(director,rules,other,waited)
-  if other then
-    if holds(director,rules,2,rules.joint_deposit) then return true,true end
+  local one,room=deposit(rules),budget.cap(director,rules)
+  if other and 2*one<=room then
+    if director.credits>=2*one then return true,true end
     if waited<SAVE_TICKS then return false end
-    if holds(director,rules,2,rules.clutch_deposit) then return true,true end
   end
-  return holds(director,rules,1,rules.clutch_deposit),false
+  return director.credits>=math.min(one,room),false
 end
 
 -- The base buys the mix at its nests, nearest the buying wave's staging point first,

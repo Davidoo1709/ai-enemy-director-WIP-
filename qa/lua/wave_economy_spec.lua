@@ -40,11 +40,11 @@ do
   assert(of('easy',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 false 36000 false 1',of('easy',given()))
   assert(of('medium',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 false 36000 false 1',of('medium',given()))
   assert(of('hard',given())=='3 18 270 8 12 180 60 144 12 0.75 1.25 true 3600 true 1',of('hard',given()))
-  assert(of('nightmare',given())=='8 36 360 8 12 180 60 180 16 1 1 true 1200 true 3',of('nightmare',given()))
+  assert(of('nightmare',given())=='8 36 360 8 12 180 60 180 16 1 1.6 true 1200 true 3',of('nightmare',given()))
   local own={income=5,pollution_income=0,credit_cap=101,active_limit=40,max_fronts=2}
   assert(of('medium',given(own))=='5 0 101 8 12 40 60 40 8 0.5 0.5 false 36000 false 1',of('medium',given(own)))
   assert(of('hard',given(own))=='7 0 151 8 12 40 60 40 12 0.75 1.25 true 3600 true 1',of('hard',given(own)))
-  assert(of('nightmare',given(own))=='20 0 202 8 12 40 60 40 16 1 1 true 1200 true 2',of('nightmare',given(own)))
+  assert(of('nightmare',given(own))=='20 0 202 8 12 40 60 40 16 1 1.6 true 1200 true 2',of('nightmare',given(own)))
   assert(budget.rules{difficulty='nightmare',economy=given{active_limit=300}}.brood_stock==300,'the limit of active animals does not raise the brood')
   -- Scouts and a small clutch keep their places whatever the limit.
   for _,level in ipairs{'medium','nightmare'} do
