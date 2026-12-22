@@ -18,11 +18,13 @@ local intel = {}
 local fresh_ticks, report_ticks, search_ticks, memory_ticks = 1800, bases.report_ticks, 3600, bases.memory_ticks
 -- Trip guards are technical bounds, never a reason to turn home. book_cards
 -- bounds the book's current cards and its older ones alike.
-local trip_cards, trip_defenses, book_cards, book_defenses, searches_per_base = 24, 64, 12, 128, 2
+local trip_cards, trip_defenses, book_cards, book_defenses, searches_per_base = 24, 64, 12, 256, 2
 -- A book and a trip hold their 16 newest breaches of walls and gates and their
 -- 16 newest of turrets. A wall breach stands for its line 24 tiles around; a
 -- turret within 3 tiles stands at its spot.
 local kept_breaches,breach_gap,breach_spot=16,24,3
+-- A turret whose reach comes this near a walk is one a way round may meet.
+local way_margin=24
 -- A book remembers the 32 cards it heard gone last.
 local kept_vanished=32
 -- A wave's notes keep the trip bounds when two waves merge.
@@ -291,13 +293,41 @@ function intel.defense_died(op,unit,e,tick)
 end
 
 -- The newer sighting of a turret replaces the older, but a mark set after it
--- was made stands.
+-- was made stands. A delivery bounds the book once all of its sightings are in it
+-- (bound_defenses).
 local function file_defense(book,sighting)
   local old=get(book.defenses,sighting.id)
-  if not record(book.defenses,sighting,kept.defenses) or not old then return end
+  if not record(book.defenses,sighting,math.huge) or not old then return end
   for _,mark in ipairs{'destroyed','unconfirmed'} do
     if old[mark] then intel.mark_gone(book,sighting.id,mark,math.max(old[mark],sighting[mark] or 0)) end
   end
+end
+
+-- Over its limit a book first lets the turrets go that no longer stand, then those whose
+-- reach stays more than 24 tiles off every straight walk to a card it holds, then the
+-- others, the oldest of each first: a guarded place does not look open because newer
+-- reports came in. A fallen turret ends the traps it covered before it goes.
+local function bound_defenses(book,anchor)
+  local list=book.defenses
+  local over=#list-kept.defenses
+  if over<=0 then return end
+  trail.open_traps(book)
+  local beside={}
+  for _,card in ipairs(book.cards) do
+    for _,d in ipairs(trail.near_walk(list,{anchor,card.position},way_margin)) do beside[d.id]=true end
+  end
+  local function drop(leaves)
+    for i=#list,1,-1 do
+      if over==0 then return end
+      if leaves(list[i]) then
+        table.remove(list,i)
+        over=over-1
+      end
+    end
+  end
+  drop(function(d) return not bases.standing(d) end)
+  drop(function(d) return not beside[d.id] end)
+  drop(function() return true end)
 end
 
 -- The unit sees water: one tile in its view is enough (spec 5.5.1).
@@ -999,6 +1029,7 @@ local function deliver_field(s,op,book,cards,from,tick,learn,held)
   if notes.breaches then intel.file_breaches(book,notes.breaches) end
   intel.close_breaches(book,notes)
   trail.open_traps(book)
+  bound_defenses(book,from)
   intel.file_water(book,notes.water)
 end
 
@@ -1022,6 +1053,7 @@ function intel.file_sightings(s,nest,cards,defenses,tick)
   deliver_sightings(s,nest,book,cards,defenses,base.anchor,tick,learning(),'wave')
   trail.close_gaps(book)
   trail.close_ends(book)
+  bound_defenses(book,base.anchor)
 end
 
 local function deliver_home(s,book,anchor,notes,op,tick,learn)
