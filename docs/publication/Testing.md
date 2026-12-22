@@ -41,7 +41,7 @@ For each war the scene also records how long enemy units stood idle in the reach
 
 ### 0.35 against 0.34 and the base game
 
-Each number is the mean of 16 wars (seeds 1 to 16) on Nightmare and Factorio 2.1.28, without the model. The base game has no difficulty of this kind. The last two columns show how much more 0.35 destroys, and in brackets the 95% interval of a bootstrap over the seeds. When the interval holds zero, the test cannot tell the two apart.
+Each number is the mean of 16 wars (seeds 17 to 32) on Nightmare and Factorio 2.1.28, without the model. The base game has no difficulty of this kind. The last two columns show how much more 0.35 destroys, and in brackets the 95% interval of a bootstrap over the seeds. When the interval holds zero, the test cannot tell the two apart.
 
 | Value destroyed | Base game | 0.34 | 0.35 | 0.35 against the base game | 0.35 against 0.34 |
 | --- | ---: | ---: | ---: | --- | --- |
@@ -77,7 +77,7 @@ The same wars on Easy, Medium and Hard, on two of the bases. The columns for the
 ### What the test does not show
 
 - **We built the bases ourselves.** We tried to build them as players do, but they are nine bases and not yours.
-- **We used them while we built 0.35.** We tried changes on these bases with many of the same seeds, and kept those that did well. That may favor 0.35 a little.
+- **We used the bases while we built 0.35.** We tried changes on them with seeds 1 to 16 and kept those that did well. The figures here come from seeds 17 to 32, which we first played with the finished code. The bases themselves are the same, and that may still favor 0.35 a little.
 - **A script is no human player.** It does not hunt scouts, fight in person or change its plan.
 - **Single wars swing widely.** On the same base one war can end with almost nothing lost and the next with thousands. Only the mean of many wars says something, and 16 are still few.
 - **One version of the game.** The wars of 0.35 ran on Factorio 2.1.28 only. On 2.0.77 we ran the scenes below and measured the cost, but no wars.
@@ -96,7 +96,7 @@ Of the 16 wars of 0.35 on Corner, this is the one in which the mod destroyed the
 Use Python 3.12 or later on Linux or WSL, with the official headless archive of the engine and the built game ZIP:
 
 ```sh
-python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.35.21.zip --output out/war-map --base all --arm base --arm alone --difficulty nightmare --seeds 1-16
+python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.35.21.zip --output out/war-map --base all --arm base --arm alone --difficulty nightmare --seeds 17-32
 ```
 
 - `--base corner` plays one base. The option can be repeated, and `--base all` plays every one but `large`. Without it `classic` is played.
