@@ -26,19 +26,20 @@ The aliens on Nauvis attack together. Scouts follow your pollution and search yo
 ## A breakthrough
 
 1. **They gather at home.** Your pollution raises attack groups, as in the base game. A small group now waits at its base until it has the size of a real wave.
-2. **They strike one point.** A wave goes where its base saw the weakest defense, walks round the end of a line it has seen, takes down the turrets that cover its way and does not turn back.
+2. **They strike one point.** A wave goes where its base saw the weakest defense, walks round the end of a line it has seen and takes down the turrets that cover its way. Where a closed line stops it, it tears down one way in.
 3. **They recognize the hole.** When a turret or a wall falls in sight of a wave, the colony knows that spot as a way in.
 4. **Reinforcements come.** Waves nearby, also those that still wait at home, are called to the hole.
 5. **Inside, they destroy what keeps you running.** Buildings without turret cover come first, and among them power and running production.
 6. **They remember.** A later attack can use the hole again for ten minutes, or until an alien sees it closed. A hole that only killed them is a trap, and their base avoids it until one of its units sees that the guns there are gone.
 
-## What is new in 0.34
+## What is new in 0.35
 
-- **The enemy fights with more sense.** A wave breaks the front row of your line before it goes for what stands behind. It weighs your turrets by the damage they do, not by their number. A line that beat a wave stays a bad place to attack, also a few tiles further along.
-- **Hard and Nightmare stay hard with few nests.** A small colony can always save for one whole wave, and on Nightmare a clutch that attacks alone has about the size of one.
-- **Scouts get past trees, rocks and cliffs.** Before, a single tree beside your wall could end the search. They also report what is gone.
-- **The bases keep their knowledge** over updates of Factorio and of other mods, unless turrets, enemy units or walls really changed.
-- **Colonies build stronger worms** on Hard and Nightmare, by evolution as in the base game.
+- **Waves tear down their own way in.** A wave that stands before a closed line picks the fastest way through, tears it down and goes in. Before, it could stand under your guns for a long time. A row of solar panels or machines in the line is torn down like a wall.
+- **Attacks have an end.** A wave whose second way in fails as well attacks what it can reach around its target. If that brings nothing, it takes another target or goes home.
+- **Scouts stay out of reach.** The game could walk a scout round a wood and under your turrets. The scout now breaks such a walk off. Messengers between bases and parties that found new nests go round the turrets their base knows, too.
+- **Turrets are enough to go by.** A base that knows your line but no building behind it now uses that for its next wave.
+- **A new window** with three tabs. **Overview** says in words what the colonies do and how the last four attacks went. The radar contacts are gone.
+- **The 2.1 edition needs Factorio 2.1.28.**
 
 [Full changelog](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/mod/changelog.txt)
 
@@ -63,6 +64,7 @@ On Medium and above, a pale and harmless scout can follow your pollution to the 
 - **Close the gaps and the end of a line.** A gap is a stretch of at least 24 tiles that stays 8 tiles outside every turret's reach: gun turrets more than about 76 tiles apart. A line that stops in the open is a way round for every wave whose base has seen the end.
 - **Hunt the scouts** with robots, vehicles, spidertrons or your own gun. A dead scout reports nothing.
 - **Strengthen your weakest side first**, cover your outposts and put turrets behind the wall too.
+- **Cover every part of the wall with turrets.** A closed wall alone only costs a wave time: it tears down a way through where that is fastest.
 - **Repair a hole at once.** Every wave nearby is on its way to it.
 
 The scouts have limits. A far end can take them up to five trips. In our tests they found the ends of lines up to about 200 tiles from a nest, but none behind a lake. A wave whose base knows nothing of a line attacks it head-on.
@@ -83,21 +85,23 @@ It is one kind of factory at one stage of the game, and a script is no human pla
 
 ## Settings worth knowing
 
+Admins find the map settings below on the tab **Settings** of the mod's window, and in Factorio's Mod settings.
+
 - **Difficulty** (map setting): Medium by default.
 - **Exploring beyond your pollution** (map setting): where no nest smells your smoke, scouts walk out in every direction to find your factory, on Medium after 60 minutes of the map, on Hard after 30 and on Nightmare after 15. On Hard and Nightmare the colony then attacks it. Set it to **Scouts** for scouting without those attacks, or to **Off**.
-- **Let enemies walk round rocks and walls** (map setting, on by default): the game's pathfinder pays more to go through a building or a rock, so units walk round the end of a short wall. A closed ring of walls is still attacked. It applies to every enemy unit of every mod and stays in the map if you remove the Director while it is on. Switch it off first, and the saved price comes back.
+- **Walk round rocks and walls** (map setting, on by default): the game's pathfinder pays more to go through a building or a rock, so units walk round the end of a short wall. A closed ring of walls is still attacked. It applies to every enemy unit of every mod and stays in the map if you remove the Director while it is on. Switch it off first, and the saved price comes back.
 - **Role units** (startup setting, off by default): tanks, runners, swarm biters, artillery spitters and biters that resist lasers or fire. In our tests they made the attacks no more dangerous. They bring variety. None is immune to a turret, and none outranges a laser turret.
 
 ## Start playing
 
-**Without the model, or joining a game:** back up your save and install **AI Enemy Director** from Factorio's Mods menu. The panel then says **Running on its own rules (no model connected)**. That is how it should be.
+**Without the model, or joining a game:** back up your save and install **AI Enemy Director** from Factorio's Mods menu. The tab **Model and help** of its window then says **No model connected**. That is how it should be.
 
-**With the model, solo or as host on Windows x64:** back up your save, close Factorio, extract the matching host ZIP and run `Start.cmd`. It installs the mod, downloads the model (1.1 GB) with its runtime and starts Factorio through Steam. Wait for **Decision model ready** in the panel.
+**With the model, solo or as host on Windows x64:** back up your save, close Factorio, extract the matching host ZIP and run `Start.cmd`. It installs the mod, downloads the model (1.1 GB) with its runtime and starts Factorio through Steam. Wait for **The model is ready** on the tab **Model and help**.
 
 - **Factorio 2.0.77** · [Game and Windows host 0.34.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/tag/v0.34.20)
 - **Factorio 2.1.28 and later 2.1 patches** · [Game and Windows host 0.34.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/tag/v0.34.21)
 
-**Updating?** Back up your save. It goes on in 0.34, but it cannot go back to an older version. If you use the host, take the new host ZIP, too.
+**Updating?** Back up your save. It goes on in 0.35, but it cannot go back to an older version. If you use the host, take the new host ZIP, too.
 
 [How the Director works](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md) · [FAQ: setup, difficulty, data](https://mods.factorio.com/mod/factorio-enemy-director/faq)
 
