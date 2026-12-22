@@ -2221,6 +2221,27 @@ do
   assert(hits('solar-panel',180) and hits('wall',195) and not hits('solar-panel',190) and not hits('ammo-turret',180),'what stands in the way of a strike')
   print('PASS it turns on what it can get at, and knows what stands in its way')
 
+  -- Inside a factory whose way is open the buildings it hits on its way are no line: its strike goes on, also
+  -- in the reach of a turret. A wall beside the open way ends it, and so does what closes the way.
+  local near_gun=f.entity('ammo-turret','gun-turret',160,10,f.player)
+  near_gun.prototype.is_building=true
+  local function through_factory(kind,to,...)
+    raise_walls(...)
+    wave_registry.state().dug=nil
+    wave,g=striking(150)
+    base.book.defenses={turret(near_gun.unit_number,160,10)}
+    fights(wave,915,to,function(tick)
+      wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=77,type=kind,position={x=165,y=0},prototype={}},
+        final_damage_amount=5,final_health=50,tick=tick-5}
+    end)
+    return wave.group~=g
+  end
+  assert(not through_factory('furnace',1515) and g.command.type==C.attack_area,'its strike ends at the first building it hits')
+  assert(through_factory('wall',915),'it tears at a wall beside its open way')
+  assert(through_factory('furnace',915,155) and digging(wave.group),'it does not dig through what closes its way')
+  near_gun.valid=false
+  print('PASS a strike inside a factory goes on')
+
   -- A wave at a breach that digs is not called to its own hole, and what falls on its way in does not
   -- clear the stale orders it has.
   wave,g=before_walls(180)
