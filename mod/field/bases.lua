@@ -208,12 +208,16 @@ function bases.assign(s,entry)
   return chosen
 end
 
--- A base without members dissolves with everything its notebook held.
+-- A nest that died or that the registry forgets leaves its base. The registry uses its
+-- entry again first (s.cleared, nest_registry). A base without members dissolves with
+-- everything its notebook held.
 function bases.remove(s,unit_number)
   local e=s and s.index and s.nests[s.index[unit_number] or 0]
   local base=e and bases.get(s,e.base)
   if not base then return end
   e.base=nil
+  s.cleared=s.cleared or {}
+  s.cleared[#s.cleared+1]=unit_number
   for i,id in ipairs(base.members) do
     if id==unit_number then table.remove(base.members,i) break end
   end
