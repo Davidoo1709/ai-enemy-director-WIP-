@@ -464,6 +464,30 @@ function intel.forget_cards(book,missing)
   end
 end
 
+-- Confirm on sight (R87): a vanished building leaves a party's own cards at once. One
+-- the base still holds a card of is notes.missing={[card id]=tick}, until the base is told
+-- (intel.forget_cards). What the scan of this tick just showed stands; for the rest the
+-- spot itself is looked at, because a crowded scan does not show every building.
+function intel.confirm(notes,book,unit,tick)
+  local shown,missing={},{}
+  for _,card in ipairs(notes.cards) do shown[card.id]=card.seen==tick end
+  for i=#notes.cards,1,-1 do
+    local card=notes.cards[i]
+    if not shown[card.id] and contacts.vanished(unit,card) then table.remove(notes.cards,i) end
+  end
+  for _,card in ipairs(book and book.cards or {}) do
+    local known=notes.missing and notes.missing[card.id]
+    missing[card.id]=known or not shown[card.id] and contacts.vanished(unit,card) and tick or nil
+  end
+  notes.missing=next(missing) and missing
+end
+
+-- What a full scan of a trip shows of the buildings it knows, carried home by its scout.
+local function confirm_trip(notes,book,unit,tick)
+  intel.confirm(notes,book,unit,tick)
+  if notes.missing then notes.bearer=unit.unit_number end
+end
+
 local function file_card(book,card,from,tick,held)
   local gone=get(book.vanished or {},card.id)
   if gone and card.seen<=gone.seen then return false end
@@ -1118,8 +1142,7 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
     if not op.legacy_profile then survey.deliver_shift(book,notes.shift) end
     if not op.legacy_profile then survey.deliver_landmark(book,notes.landmark,notes.landmark_tick or tick,op.spec.prediction) end
   end
-  -- A trip of a 0.20 save knows no tick of it: there the card it was sent with.
-  if notes.missing then intel.forget_cards(book,{[notes.missing]=notes.missing_seen or op.spec.seen}) end
+  intel.forget_cards(book,notes.missing)
   -- A trail ties the cards it saw beyond the line to the gaps it filed.
   trail.tie(notes)
   -- The base keeps the gaps a scout found, none at a trap: it looked open before.
@@ -1191,6 +1214,11 @@ function intel.migrate(s)
       local notes=op.field_notes
       if notes and not notes.cards then notes.cards,notes.card={notes.card},nil end
       if notes and not notes.defenses then notes.defenses={} end
+      -- 0.33 noted the one building a search found missing by its id, and 0.20 no tick of
+      -- it: there the card it was sent with.
+      if notes and notes.missing and type(notes.missing)~='table' then
+        notes.missing,notes.missing_seen={[notes.missing]=notes.missing_seen or op.spec.seen},nil
+      end
     end
   end
   bases.migrate(s)
@@ -1276,6 +1304,7 @@ local function follow_trail(s,op,unit,tick,arrived,rules)
       note_water(notes,unit,tick,cards)
       notes.bearer=unit.unit_number
     end
+    confirm_trip(notes,book,unit,tick)
     watch(notes,book,unit,defenses,tick,op.nest.position)
     -- A full turret scan leaves the caution list incomplete: no leg, step or
     -- weak point can be judged from it.
@@ -1324,6 +1353,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
       note_water(notes,unit,tick,cards)
       notes.bearer=unit.unit_number
     end
+    confirm_trip(notes,book,unit,tick)
     -- Only news can end the walk. A known, unchanged target was reported already.
     if #worthwhile(news(book,cards,tick),defenses)>0 then
       notes.stage="home"
@@ -1389,11 +1419,14 @@ function intel.step(s,op,unit,tick,arrived,rules)
   if shift then notes.shift=shift end
   notes.bearer=unit.unit_number
   if learn and v.kind=='scout' then notes.landmark,notes.landmark_tick=survey.landmark(unit),tick end
-  -- Only a goal in the observer's view can be found missing.
-  if v.contact_id and not card and contacts.vanished(unit,{id=v.contact_id,position=v.position}) then
-    notes.missing,notes.missing_seen=v.contact_id,tick
-  end
   carry(notes,cards,defenses,op.nest.position,goal,lures)
+  confirm_trip(notes,book,unit,tick)
+  -- Only a goal in the observer's view can be found missing. The base may hold no card of
+  -- it any more, and still must not take in an older sighting that comes later.
+  if v.contact_id and not card and contacts.vanished(unit,{id=v.contact_id,position=v.position}) then
+    notes.missing=notes.missing or {}
+    notes.missing[v.contact_id]=tick
+  end
   note_water(notes,unit,tick,cards)
   local pollution=unit.surface.get_pollution and unit.surface.get_pollution(here)
   notes.visits[#notes.visits+1]={id=key(here),position=point(here),seen=tick,pollution=pollution}
