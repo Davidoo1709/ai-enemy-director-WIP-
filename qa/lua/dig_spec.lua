@@ -182,7 +182,7 @@ assert(second=='2,33' or second=='2,51','the second way in lies at '..tostring(s
 print('PASS every building in the way counts for what it takes to tear it down')
 
 -- The goal is often a point on the way: in a building, that is not in the way, and on closed ground
--- the way leads to the open tile nearest to it.
+-- the way leads to an open tile near it.
 assert(way(tall{'.#...','a#.Sb','.#...'})=='2,42','the case')
 local inside=tall{'.#...','a#.S.','.#...'}
 do

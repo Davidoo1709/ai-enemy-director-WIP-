@@ -22,8 +22,8 @@
 -- and ground that is closed.
 --
 -- The place to go to may lie in a building or on closed ground, since it is often only a point on the
--- way: that building stands in no way, and from closed ground the search goes to the nearest
--- open tile. Costs are whole numbers and equal ones are taken in the order of the tiles, so
+-- way: that building stands in no way, and instead of closed ground the search goes to an open
+-- tile near it. Costs are whole numbers and equal ones are taken in the order of the tiles, so
 -- every peer finds the same way.
 local dig={side=48,most=1000}
 
@@ -34,22 +34,15 @@ local TILES=SIDE*SIDE
 -- mod's wall may have any health.
 local function in_tiles(price) return price and price<=MOST and math.max(1,math.ceil(price)) or nil end
 
--- The open tile nearest to the one, itself if it is one: by the rings around it.
+-- An open tile near the one, itself if it is one: the first in the rings around it.
 local function open_at(k,closed)
   local cx,cy=k%SIDE,math.floor(k/SIDE)
   for r=0,SIDE-1 do
-    local best,nearest
     for y=math.max(0,cy-r),math.min(SIDE-1,cy+r) do
-      local step=math.abs(y-cy)==r and 1 or 2*r
-      for x=cx-r,cx+r,step do
-        local n=y*SIDE+x
-        if x>=0 and x<SIDE and not closed[n] then
-          local d=(x-cx)^2+(y-cy)^2
-          if not best or d<nearest then best,nearest=n,d end
-        end
+      for x=cx-r,cx+r,math.abs(y-cy)==r and 1 or 2*r do
+        if x>=0 and x<SIDE and not closed[y*SIDE+x] then return y*SIDE+x end
       end
     end
-    if best then return best end
   end
 end
 
