@@ -9,15 +9,20 @@ internal static class Program
     internal static string Payload => Path.Combine(AppContext.BaseDirectory,"EnemyDirector.Host.dll");
 
     [STAThread]
-    public static int Main(string[] args)
+    public static int Main(string[] args) =>
+        Run(args,message=>MessageBox.Show(message,"AI Enemy Director",MessageBoxButtons.OK,MessageBoxIcon.Error));
+
+    // Without a console the player only sees a message box. That is the case for the setup window and for a shortcut.
+    internal static int Run(string[] args, Action<string> showBox)
     {
-        bool gui = args.Length == 0;
+        bool gui = args.Length == 0, boxed = gui || args.Contains("--window");
         string? journal = null, action = null;
+        Installation? install = null;
         try
         {
+            if (boxed) ApplicationConfiguration.Initialize();
             if (gui)
             {
-                ApplicationConfiguration.Initialize();
                 var installation=new Installation(DefaultRoot);
                 if (!ProjectNoticeForm.Review(installation.Data)) return 2;
                 Application.Run(new SetupForm(installation));
@@ -35,9 +40,10 @@ internal static class Program
                                  --backend auto|cpu|vulkan|cuda-13.5|cuda-12.4
                                  Setup keeps the backend until another one or auto is named.
                     --start-host Start only the local host. Options: --factorio-series 2.0|2.1,
-                                 --port PORT, --legacy-rcon, --mod-directory PATH
+                                 --port PORT, --mod-directory PATH
                     --play       Start the host and Factorio through Steam. Options:
-                                 --mod-directory PATH, --factorio-series 2.0|2.1, --legacy-rcon
+                                 --mod-directory PATH, --factorio-series 2.0|2.1
+                                 With --window, --start-host and --play show a failure in a message box.
                     --stop-host  Stop this installation's host and its workers.
                     --support    Save host diagnostics. Requires --output FILE.
                     --rollback   Restore the previous verified host installation.
@@ -52,7 +58,7 @@ internal static class Program
             }
             var verb = args[0];
             bool accept=false, decline=false;
-            string? series=null; bool legacyOverride=false; int? hostPort=null;
+            string? series=null; int? hostPort=null;
             string root=DefaultRoot; string? backend=null, import=null, output=null, modDirectory=null; bool offline=false;
             string? cancelEvent=null;
             for (int i=1;i<args.Length;i++)
@@ -63,6 +69,7 @@ internal static class Program
                     case "--accept-project-notice" when verb=="--check-project-notice": accept=true; break;
                     case "--decline-project-notice" when verb=="--check-project-notice": decline=true; break;
                     case "--mod-directory" when (verb is "--play" or "--start-host" or "--remember-launch") && i+1<args.Length: modDirectory=Path.GetFullPath(args[++i]); break;
+                    case "--window" when verb is "--play" or "--start-host": break;
                     case "--backend" when i+1<args.Length: backend=args[++i]; break;
                     case "--model-mode":
                         Console.Error.WriteLine("Setup ignores --model-mode. The host runs d1-2B for every decision, so there is only one mode.");
@@ -75,14 +82,13 @@ internal static class Program
                     case "--offline": offline=true; break;
                     case "--factorio-series" when (verb is "--play" or "--start-host" or "--remember-launch") && i+1<args.Length:
                         series=args[++i]; if(series is not ("2.0" or "2.1")) throw new ArgumentException("Unknown Factorio release series."); break;
-                    case "--legacy-rcon" when verb is "--play" or "--start-host" or "--remember-launch": legacyOverride=true; break;
                     case "--port" when (verb is "--start-host" or "--remember-launch") && i+1<args.Length:
                         if (!int.TryParse(args[++i],out var port) || port is <1 or >65535) throw new ArgumentException("Invalid UDP port.");
                         hostPort=port; break;
                     default: throw new ArgumentException("Unknown or incomplete option.");
                 }
             }
-            var install = new Installation(root);
+            install = new Installation(root);
             if (accept && decline) throw new ArgumentException("Choose either acceptance or decline.");
             if (decline) { Console.Error.WriteLine("Setup stopped at the user's request."); return 2; }
             if (verb is "--review-project-notice" or "--check-project-notice" or "--install" or "--rollback" or "--start-host" or "--play" or "--remember-launch" or "--support")
@@ -90,13 +96,19 @@ internal static class Program
                 if (accept) ProjectNotice.Acknowledge(install.Data);
                 if (!ProjectNotice.Acknowledged(install.Data))
                 {
-                    if (verb != "--review-project-notice") { Console.Error.WriteLine(ProjectNotice.Required); return 2; }
+                    if (verb != "--review-project-notice")
+                    {
+                        if (boxed) showBox(ProjectNotice.Required);
+                        Console.Error.WriteLine(ProjectNotice.Required);
+                        return 2;
+                    }
                     ApplicationConfiguration.Initialize();
                     if (!ProjectNoticeForm.Review(install.Data)) return 2;
                 }
                 if (verb is "--review-project-notice" or "--check-project-notice") return 0;
             }
-            bool? legacy = legacyOverride ? true : series==null ? null : series=="2.0";
+            // Only 2.0 gets its replies over the local console.
+            bool? legacy = series==null ? null : series=="2.0";
             if (verb is "--install" or "--rollback" or "--start-host" or "--play" ||
                 (verb == "--stop-host" && ProjectNotice.Acknowledged(install.Data))) {
                 journal=install.Data;
@@ -113,12 +125,14 @@ internal static class Program
                 case "--check-rollback": return install.VerifiedRollbackAsync(default).GetAwaiter().GetResult() ? 0 : 3;
                 case "--remember-launch":
                     if (series==null || modDirectory==null) throw new ArgumentException("Select the game series and mod directory.");
-                    install.RememberLaunch(legacy!.Value,hostPort ?? 61344,series,modDirectory);
+                    install.RememberLaunch(legacy!.Value,hostPort ?? LocalPorts.Host,modDirectory);
                     return Success();
-                case "--start-host": install.StartHost(legacy,hostPort,series,modDirectory); return Success();
+                case "--start-host": install.StartHost(legacy,hostPort,modDirectory); return Success();
                 case "--stop-host": Console.WriteLine(install.StopHost() ? "Stopped the model host." : "The model host is already stopped."); return Success();
                 case "--play":
-                    var game=install.StartHost(legacy,series==null ? null : 61344,series,modDirectory);
+                    var game=install.StartHost(legacy,series==null ? null : LocalPorts.Host,modDirectory);
+                    // A game that runs already holds its ports itself.
+                    if (System.Diagnostics.Process.GetProcessesByName("factorio").Length==0) LocalPorts.RequireGame(game.Config!=null);
                     Installation.LaunchSteam(game.ModDirectory,game.Config); return Success();
                 case "--probe":
                 case "--install":
@@ -154,8 +168,8 @@ internal static class Program
         catch (Exception error)
         {
             if(journal!=null) HostSupport.Record(journal,action!,"failed",error);
-            if (gui)
-                MessageBox.Show(error.Message,"AI Enemy Director",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            if (install!=null) HostSupport.KeepError(install.Data,error.Message);
+            if (boxed) showBox(error.Message);
             Console.Error.WriteLine(error.Message);
             return 1;
         }

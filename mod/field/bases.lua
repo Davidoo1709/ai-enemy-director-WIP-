@@ -93,7 +93,7 @@ local function places(s,base)
   for _,e in ipairs(bases.members(s,base)) do
     if living(e.nest) then
       local p=e.nest.position
-      list[#list+1]={nest=e.nest,x=p.x,y=p.y}
+      list[#list+1]={nest=e.nest,id=e.id,x=p.x,y=p.y}
     end
   end
   return list
@@ -111,7 +111,9 @@ local function link(s,base,radius)
       for _,from in ipairs(own) do
         for _,to in ipairs(there) do
           local d=distance(from,to)
-          if d<nearest or (d==nearest and not best) then best,nearest={base=other.id,from=from.nest,to=to.nest,d=d},d end
+          if d<nearest or (d==nearest and not best) then
+            best,nearest={base=other.id,from=from.nest,to=to.nest,d=d,sender=from.id,receiver=to.id},d
+          end
         end
       end
       links[#links+1]=best
@@ -119,23 +121,30 @@ local function link(s,base,radius)
   end
   table.sort(links,function(a,b)
     if a.d~=b.d then return a.d<b.d end
-    if a.from~=b.from then return a.from.unit_number<b.from.unit_number end
-    return a.to.unit_number<b.to.unit_number
+    if a.sender~=b.sender then return a.sender<b.sender end
+    return a.receiver<b.receiver
   end)
   return links
 end
 
--- The links of the base to others, each {base= an id, from=, to=, d=}. A base keeps them for
--- 1,800 ticks and anew once one of their nests is dead or has left its base, as a nest does
--- that a full registry forgets: nests do not move, and one that was founded since can wait
--- that long for a messenger.
+-- The registry still names the nest with the number as a member of the base, and it lives.
+local function belongs(s,id,base_id)
+  local e=s.nests[s.index[id] or 0]
+  return e and e.base==base_id and living(e.nest)
+end
+
+-- The links of the base to others, each {base= an id, from=, to=, d=, sender= and receiver=
+-- the unit numbers of the two nests}. A base keeps them for 1,800 ticks and anew once one
+-- of their nests is dead or has left its base, as a nest does that a full registry
+-- forgets: nests do not move, and one that was founded since can wait that long for a
+-- messenger. Many links start at the same nest, which is looked at once.
 function bases.links(s,base,radius,tick)
   local kept=base.links
   if kept and kept.radius==radius and tick-kept.tick<LINKS_KEPT then
-    local whole=true
+    local whole,senders=true,{}
     for _,row in ipairs(kept.list) do
-      local there=bases.of(s,row.to)
-      whole=whole and living(row.from) and living(row.to) and bases.of(s,row.from)==base and there~=nil and there.id==row.base
+      if senders[row.sender]==nil then senders[row.sender]=belongs(s,row.sender,base.id) or false end
+      whole=whole and senders[row.sender] and belongs(s,row.receiver,row.base)
     end
     if whole then return kept.list end
   end
@@ -208,12 +217,16 @@ function bases.assign(s,entry)
   return chosen
 end
 
--- A base without members dissolves with everything its notebook held.
+-- A nest that died or that the registry forgets leaves its base. The registry uses its
+-- entry again first (s.cleared, nest_registry). A base without members dissolves with
+-- everything its notebook held.
 function bases.remove(s,unit_number)
   local e=s and s.index and s.nests[s.index[unit_number] or 0]
   local base=e and bases.get(s,e.base)
   if not base then return end
   e.base=nil
+  s.cleared=s.cleared or {}
+  s.cleared[#s.cleared+1]=unit_number
   for i,id in ipairs(base.members) do
     if id==unit_number then table.remove(base.members,i) break end
   end
@@ -227,7 +240,8 @@ function bases.remove(s,unit_number)
   if #list==0 then s.base_cells[key]=nil end
 end
 
--- Registered nests without a base join one in unit-number order.
+-- Registered nests without a base join one in unit-number order. The links between the
+-- bases are worked out anew: those of 0.33 do not name their nests by number.
 function bases.migrate(s)
   local entries={}
   for _,e in ipairs(s and s.nests or {}) do
@@ -235,6 +249,7 @@ function bases.migrate(s)
   end
   table.sort(entries,function(a,b) return a.id<b.id end)
   for _,e in ipairs(entries) do bases.assign(s,e) end
+  for _,base in pairs(s and s.bases or {}) do base.links=nil end
   for _,op in pairs(s and s.missions or {}) do
     if not op.base then
       local base=bases.of(s,op.nest)
@@ -291,11 +306,11 @@ function bases.merge(into,from,limit,date,identity)
   return result
 end
 
--- The spots where a wave found only the single building it was sent to (spec
--- 5.7.6): book.lures={{position, seen}}, newest first, one row per spot and 16
--- in all. Each is a lure for 36,000 ticks.
-function bases.note_lure(book,position,seen)
-  book.lures=bases.merge(book.lures,{{position={x=position.x,y=position.y},seen=seen}},bases.lure_spots,'seen',spot)
+-- The spots where a wave found the building it was sent to and at most two more (spec
+-- 5.7.6): book.lures={{position, seen, company}}, newest first, one row per spot and 16
+-- in all, company=true where others stood beside it. Each is a lure for 36,000 ticks.
+function bases.note_lure(book,position,seen,company)
+  book.lures=bases.merge(book.lures,{{position={x=position.x,y=position.y},seen=seen,company=company}},bases.lure_spots,'seen',spot)
 end
 function bases.lures(book,tick)
   local list={}

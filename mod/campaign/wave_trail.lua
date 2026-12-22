@@ -6,7 +6,7 @@
 -- heading; every leg keeps reach + 8 from every turret the wave's members have
 -- seen. The first player building a member sees becomes the wave's target.
 -- Where a leg would end in water the march follows the shore, as the scout
--- does, for at most four detour legs (trail.plan_leg). The march ends when the
+-- does, for at most four detour legs (trail_legs.plan_leg). The march ends when the
 -- trail stops gaining, when no leg leads on past water, ungenerated chunks or a
 -- defended line, after twelve legs, or at the mission deadline. Then the wave
 -- attacks the weakest turret its members saw that still stands (ruling N-1):
@@ -17,6 +17,8 @@
 -- wave.march = {trail=t, deadline=tick}: the trail scout's notes shape, so
 -- the trail planner reads it unchanged.
 local trail=require('field.trail')
+local trip_caution=require('field.trip_caution')
+local trail_legs=require('field.trail_legs')
 local deadlines=require('field.deadlines')
 local contacts=require('field.contact_map')
 local bases=require('field.bases')
@@ -81,8 +83,8 @@ function wave_trail.step(s,wave,tick)
   for _,d in ipairs(own.defenses) do
     if not d.destroyed then seen[#seen+1]=d end
   end
-  trail.sight(march,seen)
-  local p=trail.plan_leg(march,unit,length(unit))
+  trip_caution.sight(march,seen)
+  local p=trail_legs.plan_leg(march,unit,length(unit))
   if not p then return ending(s,wave,tick) end
   return {position=p}
 end

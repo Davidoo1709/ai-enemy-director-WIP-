@@ -5,6 +5,11 @@
 -- again through a filed gap near its heading.
 local intel=require("field.intelligence")
 local trail=require("field.trail")
+local turret_cover=require("field.turret_cover")
+local line_notes=require("field.line_notes")
+local trip_caution=require("field.trip_caution")
+local trail_legs=require("field.trail_legs")
+local perimeter=require("field.perimeter")
 local deadlines=require("field.deadlines")
 local bases=require("field.bases")
 local function point(x,y) return {x=x,y=y or 0} end
@@ -498,15 +503,15 @@ for _,row in ipairs{{6,8},{5,16}} do
   local t=op.field_notes.trail
   equal(t.margin,margin,"the trip's margin")
   equal(t.turrets[1].reach,off-margin,"the cut reach")
-  assert(not trail.in_reach(t.turrets,point(-off)) and not trail.in_reach(t.turrets,point(-off+1)),
+  assert(not turret_cover.in_reach(t.turrets,point(-off)) and not turret_cover.in_reach(t.turrets,point(-off+1)),
     "A reach below zero covers the ground around its turret")
-  equal(trail.covered(t.turrets,point(-off)),off-margin+8>0,"the cover of a weak point beside a turret "..off.." tiles from the nest")
+  equal(turret_cover.covered(t.turrets,point(-off)),off-margin+8>0,"the cover of a weak point beside a turret "..off.." tiles from the nest")
   -- A card beside the turret, seen beyond a filed gap, keeps its open way.
   local gap={id='g',position=point(-off+40),span=30,seen=NOW}
   t.filed={g={ground=true,far=point(-1)}}
   op.field_notes.weak_points={gap}
   op.field_notes.cards={{id=1,position=point(-off-1)}}
-  trail.tie(op.field_notes)
+  line_notes.tie(op.field_notes)
   equal(op.field_notes.cards[1].weak_point~=nil,off-margin+8<=0,"a card tied past a turret "..off.." tiles from the nest")
   op.field_notes.cards,op.field_notes.weak_points,t.filed={},nil,nil
   for i=1,3 do reach(op,u,NOW+i) end
@@ -702,7 +707,7 @@ for _,spent in ipairs{false,true} do
   u.position=point(55)
   step(op,u,NOW+20-(NOW+20)%60+90,false)
   assert(t.perimeter,"The scene needs a probe")
-  for _,e in ipairs(units) do trail.forget(t,e.unit_number) e.valid=false end
+  for _,e in ipairs(units) do trip_caution.forget(t,e.unit_number) e.valid=false end
   if spent then op.deadline=NOW end
   local result=reach(op,u,NOW+200)
   if spent then equal(t.ended,'budget',"a spent probe without turrets")
@@ -722,7 +727,7 @@ for _,case in ipairs{'open','spent','narrow'} do
   step(op,u,NOW+90,false)
   assert(t.perimeter,"The scene needs a probe")
   for _,e in ipairs(units) do
-    if math.abs(e.position.y)<=(case=='narrow' and 0 or 20) then trail.forget(t,e.unit_number) e.valid=false end
+    if math.abs(e.position.y)<=(case=='narrow' and 0 or 20) then trip_caution.forget(t,e.unit_number) e.valid=false end
   end
   assert(t.reopened)
   if case=='spent' then op.deadline=NOW end
@@ -880,7 +885,7 @@ for _,x in ipairs{206,232} do
   for _,card in ipairs(book.cards) do tied[card.id]=card.weak_point and card.weak_point.id or 'none' end
   equal(tied[machine.unit_number],w.id,"the machine beyond the gap")
   equal(tied[own.unit_number],'none',"the machine on the scout's side")
-  assert(trail.find_weak_point(book.weak_points,w),"The gap left the book")
+  assert(line_notes.find_weak_point(book.weak_points,w),"The gap left the book")
 end
 -- A turret built at the gap closes it: the trail leaves it alone, keeps its
 -- margin and goes on, and the base forgets the gap when the scout is back.
@@ -894,7 +899,7 @@ do
   end)
   assert(not t.revisit,"The trail still heads for the closed gap")
   equal(home(op,u,tick).outcome,'success',"the trip to the closed gap")
-  assert(not trail.find_weak_point(book.weak_points,w),"The base still holds the closed gap")
+  assert(not line_notes.find_weak_point(book.weak_points,w),"The base still holds the closed gap")
 end
 print("PASS a trail first looks again through a filed gap near its heading, refreshes or closes it, and goes on")
 
@@ -976,7 +981,7 @@ do
     reach(op,u,NOW+i)
   end
   observer=u
-  trail.perimeter_step(notes,u,NOW+100,false)
+  perimeter.step(notes,u,NOW+100,false)
   observer=nil
   assert(notes.trail.perimeter and notes.trail.walk.kind~='look',"The probe looks through the gap again")
 end
@@ -989,7 +994,7 @@ do
   for _,y in ipairs{20,-20} do table.insert(t.turrets,{id=9000+y,position=point(70,y),reach=18}) end
   u.position=point(35)
   observer=u
-  local p=trail.plan_leg(op.field_notes,u)
+  local p=trail_legs.plan_leg(op.field_notes,u)
   observer=nil
   assert(p and p.x<36 and not t.revisit,"The trail still heads for a gap it cannot near")
 end
@@ -1049,7 +1054,7 @@ for _,dies in ipairs{true,false} do
   op.field_notes.hit=true
   equal(home(op,u,tick+1).outcome,'success',"the trip to the gap")
   equal(filed(book,built.unit_number).destroyed,dies and tick+1 or nil,"the mark of the gun at the gap")
-  equal(trail.find_weak_point(book.weak_points,w)~=nil,dies,"the gap in the book")
+  equal(line_notes.find_weak_point(book.weak_points,w)~=nil,dies,"the gap in the book")
 end
 print("PASS a filed gap stays 36,000 ticks or until a unit saw it covered")
 

@@ -19,7 +19,7 @@ local function world(kind,spec)
   local w={f=fixture()}
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,
     entity={['small-biter']={collision_mask={layers={player=true}}},['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
-  storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
+  storage.fed_compatibility=require('compat.rules').describe({})
   w.f.map.get_pollution=function(p) return math.max(0,p.x+50) end
   w.nest=w.f.entity('unit-spawner','biter-spawner',0,0,w.f.enemy)
   combat.on_spawned{spawner=w.nest}
@@ -71,7 +71,8 @@ end
 do
   local w=world('trail')
   local gun,beside=w.gun(100,30),w.gun(102,30)
-  w.book.defenses={{id=gun.unit_number,name='gun-turret',type='ammo-turret',position=point(100,30),reach=18,seen=100}}
+  local dead=gun.unit_number
+  w.book.defenses={{id=dead,name='gun-turret',type='ammo-turret',position=point(100,30),reach=18,seen=100}}
   local op=w.leave(600)
   w.move(80,0)
   missions.update(w.s,615,w.rules)
@@ -85,9 +86,9 @@ do
   local b=w.book.breaches[1]
   assert(#w.book.breaches==1 and b.type=='ammo-turret' and b.tick==620 and b.position.x==100 and b.position.y==30,
     'the breach did not reach the base')
-  assert(b.near[beside.unit_number] and not b.near[gun.unit_number],'the breach does not name the turret left beside it')
+  assert(b.near[beside.unit_number] and not b.near[dead],'the breach does not name the turret left beside it')
   for _,d in ipairs(w.book.defenses) do
-    equal(d.destroyed,d.id==gun.unit_number and 620 or nil,'the mark of turret '..d.id)
+    equal(d.destroyed,d.id==dead and 620 or nil,'the mark of turret '..d.id)
   end
 end
 print('PASS a trail files a turret it saw die as a breach and as destroyed when it is back')
@@ -144,16 +145,16 @@ do
   held(w.book.breaches)
   missions.defense_died(nil,{entity=w.gun(0,10),tick=910})
 end
--- The notes of turrets lost hold 64, and a dead carrier takes none.
+-- The notes of turrets lost hold 256, as the book does, and a dead carrier takes none.
 do
   local w=world('trail')
   local op=w.leave(600)
-  for i=1,70 do w.die(w.gun(20,10),600+i) end
-  assert(#op.field_notes.gone==64 and op.field_notes.gone[1].tick==670 and op.field_notes.gone[64].tick==607,'the notes lost the newest losses')
+  for i=1,262 do w.die(w.gun(20,10),600+i) end
+  assert(#op.field_notes.gone==256 and op.field_notes.gone[1].tick==862 and op.field_notes.gone[256].tick==607,'the notes lost the newest losses')
   op.group.add_member(w.f.guard(w.nest,'small-biter'))
   w.scout.valid=false
-  w.die(w.gun(20,10),700)
-  equal(op.field_notes.gone[1].tick,670,'the newest loss once the carrier is dead')
+  w.die(w.gun(20,10),900)
+  equal(op.field_notes.gone[1].tick,862,'the newest loss once the carrier is dead')
 end
 -- The member nearest the spot is the witness, of two equally near the one
 -- with the lower unit number; it names only what it sees there itself.
@@ -168,9 +169,10 @@ do
     guard.position=point(gx)
     local gun,left,right=w.gun(x,0),w.gun(x-2,0),w.gun(x+2,0)
     w.die(gun,610)
-    left.valid,right.valid=false,false
     local b=op.field_notes.breaches[1].near
-    return (b[left.unit_number] and 'left ' or '')..(b[right.unit_number] and 'right' or '')
+    local seen=(b[left.unit_number] and 'left ' or '')..(b[right.unit_number] and 'right' or '')
+    left.valid,right.valid=false,false
+    return seen
   end
   equal(near(119,20),'left ','what the scout 39 tiles off sees')
   equal(near(119,130),'left right','what a guard 11 tiles off sees')

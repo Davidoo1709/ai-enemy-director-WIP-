@@ -337,7 +337,7 @@ def combined_zip_test(root, scratch, evidence, package, next_package, dlc, mode)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--engine',type=Path,default=ROOT/'out/factorio-headless_linux_2.0.77.tar.xz')
+    parser.add_argument('--engine',type=Path,default=ROOT/f'out/engines/factorio-headless_linux_{VERSION}.tar.xz')
     parser.add_argument('--package',type=Path,default=client_package('2.0'))
     parser.add_argument('--previous-package',type=Path,action='append',default=[],
                         help='A previous 2.0 game ZIP that writes the checkpoints of migration variants; repeat for each series they name')

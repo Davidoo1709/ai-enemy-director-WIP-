@@ -23,7 +23,8 @@ surface.find_entities_filtered=function(q)
   for _,k in ipairs(type(q.type)=="table" and q.type or {q.type}) do kinds[k]=true end
   local result={}
   for _,e in ipairs(units) do
-    if e.valid and kinds[e.type] and dist(e.position,q.position)<=q.radius^2 then result[#result+1]=e end
+    local shown=not q.type or kinds[e.type] and not e.hidden
+    if e.valid and shown and dist(e.position,q.position)<=q.radius^2 then result[#result+1]=e end
   end
   return result
 end
@@ -51,7 +52,7 @@ local function fixture()
   assert(spec and spec.position.x==48 and spec.position.y==0,"Expected an outbound scout waypoint at x=48")
   -- Intelligence reads the mission's destination on the home leg only. This
   -- surface is free everywhere, so the walked home tile is the nest position.
-  local op={id=1,nest=n,spec=spec,origin=n.position,started=0,cost=1,scout=u,destination=n.position}
+  local op={id=1,nest=n,spec=spec,origin=n.position,started=0,cost=1,scout=u,group={valid=true},destination=n.position}
   intel.begin(s,op,0)
   return s,u,op
 end
@@ -146,8 +147,8 @@ do
 end
 print("PASS the trip's goal card is carried first")
 
--- A relay held at a stand-off short of its receiver ends as a failed route
--- and delivers nothing from afar (review M2).
+-- A relay held at a stand-off short of its receiver delivers nothing from afar
+-- (review M2): it walks home and ends there as a failed route.
 do
   local s,u,op=fixture()
   op.spec={source="intel",nest=n,kind="relay",position=point(200),id="relay:40:far",label="relay",limit=1,
@@ -157,7 +158,10 @@ do
   op.destination=point(100)
   u.position=point(100)
   local r=step(s,op,u,60,true)
-  assert(r and r.outcome=="failure" and r.reason=="Relay route failed","a relay delivered from its stand-off")
+  assert(r and r.position and not r.outcome and op.field_notes.stage=="home","a relay delivered from its stand-off")
+  u.position,op.destination=point(0),point(0)
+  r=step(s,op,u,120,true)
+  assert(r and r.outcome=="failure" and r.reason=="Relay route failed","a relay that turned back came home as a success")
 end
 print("PASS a relay stopped short of its receiver delivers nothing")
 
@@ -300,7 +304,8 @@ do
 end
 -- Cards too old to report stay a direction for waves (spec 5.2.3), 12 at most,
 -- up to 36,000 ticks after they were seen. They take no current card's place,
--- so a fresh card always gets in, and scouts search only current ones.
+-- so a fresh card always gets in, and scouts search only current ones. The old
+-- buildings here still stand: a search of their spots finds them, a full scan does not.
 do
   local s,u,op=fixture()
   local targets=require("campaign.wave_targets")
@@ -315,7 +320,7 @@ do
   u.position=point(48)
   step(s,op,u,60,true)
   assert(#home(s,op,u,120).cards==12)
-  for _,e in ipairs(old) do e.valid=false end
+  for _,e in ipairs(old) do e.hidden=true end
   local fresh=building("assembling-machine",66,0,2)
   intel.begin(s,op,20000)
   u.position=point(48)
@@ -328,14 +333,14 @@ do
   assert(by[contacts.sector(point(48))] and by[contacts.sector(point(66))],"A wave lost the direction of an old card")
 
   -- The older set keeps its best 12: the second dozen outranks the first.
-  fresh.valid=false
+  fresh.hidden=true
   local next_dozen={}
   for i=0,11 do next_dozen[i+1]=building("assembling-machine",38+i,0,1) end
   intel.begin(s,op,20200)
   u.position=point(48)
   step(s,op,u,20260,true)
   assert(#home(s,op,u,20300).cards==24,"Expected 12 current and 12 older cards")
-  for _,e in ipairs(next_dozen) do e.valid=false end
+  for _,e in ipairs(next_dozen) do e.hidden=true end
   local last=building("assembling-machine",60,8,2)
   intel.begin(s,op,30000)
   u.position=point(48)
@@ -347,7 +352,7 @@ do
   for _,e in ipairs(next_dozen) do assert(ids_now[e.unit_number],"The older set dropped a better card") end
 
   -- 36,000 ticks after the sighting a card is gone.
-  last.valid=false
+  last.hidden=true
   local newest=building("assembling-machine",60,-8,2)
   intel.begin(s,op,56300)
   u.position=point(48)

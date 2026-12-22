@@ -10,8 +10,8 @@ local colonies=require('campaign.colonies')
 intel.propose=function() return {} end
 function table_size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 
--- Plays 36,360 ticks with polluted nests that stand far apart. Every 3,000 ticks one is
--- hit; a defense fights for 600 ticks. Returns how many attacks were answered before
+-- Plays 36,360 ticks with nests that stand far apart, each with a daughter to supply, a walk
+-- of 900 ticks away. Every 3,000 ticks one is hit; a defense fights for 600 ticks. Returns how many attacks were answered before
 -- their alarm had passed, how many jobs started and the most that were out at once.
 local function play(difficulty,count,economy)
   local f=fixture()
@@ -21,7 +21,7 @@ local function play(difficulty,count,economy)
   game.map_settings.enemy_expansion={enabled=true,max_expansion_distance=7,min_expansion_cooldown=14400}
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,
     entity={['small-biter']={collision_mask={layers={player=true}}},['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
-  storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
+  storage.fed_compatibility=require('compat.rules').describe({})
   economy=economy or {}
   economy.start_credits,economy.credit_cap,economy.recruit_max=40,40,30
   local options={difficulty=difficulty,experience=false,economy=economy}
@@ -29,13 +29,21 @@ local function play(difficulty,count,economy)
   rules.model_missions=true
   local state=budget.new(0,rules)
   storage.fed_director=state
-  local nests={}
+  local nests,homes={},{}
   for i=1,count do
     local n=f.entity('unit-spawner','biter-spawner',200*i,0,f.enemy)
     n.health=350
     combat.on_spawned{spawner=n}
-    for _=1,12 do f.guard(n,'small-biter') end
+    for _=1,12 do
+      local u=f.guard(n,'small-biter')
+      u.get_health_ratio=function() return 1 end
+      homes[u]=u.position
+    end
     nests[i]=n
+    local settler=f.guard(n,'small-biter')
+    settler.position={x=n.position.x+45,y=0}
+    colonies.on_build_arrived{unit=settler,tick=0}
+    colonies.on_built{entity=f.entity('unit-spawner','biter-spawner',settler.position.x,0,f.enemy),tick=5}
   end
   local s=combat.state()
   local answered,attacks,jobs,most=0,0,0,0
@@ -44,9 +52,10 @@ local function play(difficulty,count,economy)
     game.tick=tick
     state.credits=40
     for _,n in ipairs(nests) do colonies.sample(n,tick) end
-    for _,g in ipairs(colonies.active_groups()) do
-      if g.command.destination then for _,u in ipairs(g.members) do u.position=g.command.destination end end
+    for _,m in pairs(storage.fed_colonies.missions) do
+      if tick-m.started>=900 then for _,u in ipairs(m.group.members) do u.position=m.p end end
     end
+    for u,home in pairs(homes) do if not u.commandable.parent_group then u.position=home end end
     local live=colonies.update(tick,rules)
     most=math.max(most,table_size(live))
     for id,until_tick in pairs(fighting) do

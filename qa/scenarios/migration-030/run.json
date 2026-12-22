@@ -1,4 +1,8 @@
 [
   {"name":"save-020","inMod":true,"phases":["old","new"],"previousPackage":"0.20","ticks":30000,"seconds":600,
+    "runtimeGlobalSettings":{"fed-difficulty":"nightmare","fed-dynamic-pauses":false}},
+  {"name":"save-032","inMod":true,"phases":["past","present"],"previousPackage":"0.32","ticks":30000,"seconds":600,
+    "runtimeGlobalSettings":{"fed-difficulty":"nightmare","fed-dynamic-pauses":false}},
+  {"name":"save-033","inMod":true,"phases":["past","present"],"previousPackage":"0.33","ticks":30000,"seconds":600,
     "runtimeGlobalSettings":{"fed-difficulty":"nightmare","fed-dynamic-pauses":false}}
 ]

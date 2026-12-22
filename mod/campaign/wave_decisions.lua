@@ -63,6 +63,7 @@ local session=require('inference.map_session')
 local words=require('inference.number_words')
 local bases=require('field.bases')
 local traps=require('field.traps')
+local turret_cover=require('field.turret_cover')
 local ordered=require('field.ordered')
 local decisions={}
 
@@ -189,11 +190,20 @@ local function attack(s,wave,base,noun,target,seen,tick)
     way(base,wave,target,seen,tick),wave.slots)
 end
 
--- What the base knows against the way to the target: the seen turrets that cover it and the
--- losses there, weighed as in the order of the candidates.
-local function danger(s,base,target,seen,tick)
+-- What the base knows against the way to the target: the fire of the seen turrets there and the
+-- losses there, weighed as in the order of the candidates: those of other sectors behind the
+-- same turrets are in the loss that the candidates give its sector.
+local function danger(s,base,target,loss,seen,tick)
   local picture=composition.approach(s,base,target,seen,tick)
-  return picture.exposure+targets.death_weight*math.max(picture.deaths,(traps.exposure(base.book,{base.anchor,target.goal})))
+  local lost=math.max(loss or 0,picture.deaths,(traps.exposure(base.book,{base.anchor,target.goal})))
+  local guns=turret_cover.near_walk(seen,target.way or {base.anchor,target.goal},0)
+  return targets.firepower(base.book,tick)(guns)+targets.death_weight*lost
+end
+
+-- The target is an outpost and no turret fires on the way there, as one that goes before the
+-- sectors (wave_targets). A card the wave turned to within its sector has no count of them.
+local function open_outpost(base,target,seen,tick)
+  return (target.seen_turrets or 0)==0 and targets.outpost(base.book,target.card,tick,seen)
 end
 
 -- The wave's menu and its default option's id. A menu without a choice
@@ -205,17 +215,18 @@ local function wave_options(s,wave,tick)
   local options={{id=key..'go:'..own.sector}}
   if base then
     local seen=order.seen(s,wave)
-    local other,outpost
-    for _,c in ipairs(targets.candidates(s,wave.base,tick,wave.slots)) do
-      if c.sector~=own.sector and not c.last then
-        if targets.outpost(base.book,c.card,tick,seen) then outpost=outpost or c
+    local loss,other,outpost=own.loss
+    for _,c in ipairs(targets.weighed(s,wave,tick)) do
+      if c.sector==own.sector then loss=c.loss
+      elseif not c.last then
+        if open_outpost(base,c,seen,tick) then outpost=outpost or c
         else other=other or c end
       end
     end
     -- No answer sends the wave into a stronger defence than the rule does (ruling MV-8).
-    local limit=danger(s,base,own,seen,tick)
-    if other and danger(s,base,other,seen,tick)<=limit then options[#options+1]={id=key..'go:'..other.sector,label=attack(s,wave,base,'sector',other,seen,tick)} end
-    if outpost and danger(s,base,outpost,seen,tick)<=limit then
+    local limit=danger(s,base,own,loss,seen,tick)
+    if other and danger(s,base,other,other.loss,seen,tick)<=limit then options[#options+1]={id=key..'go:'..other.sector,label=attack(s,wave,base,'sector',other,seen,tick)} end
+    if outpost and danger(s,base,outpost,outpost.loss,seen,tick)<=limit then
       options[#options+1]={id=key..'outpost:'..outpost.card.id,label=attack(s,wave,base,'outpost',outpost,seen,tick)}
     end
     if order.coming(wave) then
@@ -224,7 +235,7 @@ local function wave_options(s,wave,tick)
         label=string.format('Hold for the wave of this base on its way here: %d s left (%s)',left,words.seconds(left))}
     end
     if #options>1 then
-      local open=own.card and targets.outpost(base.book,own.card,tick,seen)
+      local open=own.card and open_outpost(base,own,seen,tick)
       options[1].label=attack(s,wave,base,open and 'outpost' or 'sector',own,seen,tick)
     end
   end
@@ -327,9 +338,9 @@ local function follow(s,wave,q,tick)
   local sector,card=chosen(choice)
   local base=bases.get(s,wave.base)
   if not base then return end
-  for _,c in ipairs(targets.candidates(s,wave.base,tick,wave.slots)) do
+  for _,c in ipairs(targets.weigh(s,wave,tick)) do
     if not c.last and (sector and c.sector==sector
-        or card and tostring(c.card.id)==card and targets.outpost(base.book,c.card,tick,order.seen(s,wave))) then
+        or card and tostring(c.card.id)==card and open_outpost(base,c,order.seen(s,wave),tick)) then
       q.turn=c
       return false
     end

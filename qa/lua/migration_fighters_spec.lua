@@ -70,7 +70,7 @@ local function kill(u)
   for i,other in ipairs(party and party.members or {}) do
     if other==u then table.remove(party.members,i) break end
   end
-  f.bury(u)
+  u.valid=false
 end
 -- The wave falls, and with it all scouts: the nursery breeds new ones.
 local function breeds_after(wave)
@@ -96,7 +96,7 @@ require('campaign.brood').release(save.resting,game.tick)
 assert(save.stock[save.marchers[1].unit_number].homing,'the fighters of base 2 are home')
 assert(not brought(adopt()),'a wave took a part of the first clutch')
 save.step(save.tick+60)
-f.bury(save.east)
+save.east.valid=false
 play(15)
 local first=together(all)
 assert(save.stock[save.resting.unit_number].homing and save.stock[save.marchers[1].unit_number].homing,'the walkers are home')
@@ -108,7 +108,7 @@ print('PASS the fighters of a nest that falls after the load join the first clut
 start()
 runners=crowd()
 all={save.tanks[1],save.tanks[2],save.raider,save.held,table.unpack(runners)}
-f.bury(save.east)
+save.east.valid=false
 save.load()
 play(15)
 breeds_after(go_with(all))
@@ -121,7 +121,7 @@ start()
 runners=crowd()
 for _,u in ipairs{save.tanks[1],save.tanks[2],save.raider} do kill(u) end
 storage.fed_brood.assault_jobs={}
-f.bury(save.east)
+save.east.valid=false
 save.load()
 assert(not brought(adopt()),'a wave took fighters that are not home')
 table.remove(runners).force=f.player
@@ -168,7 +168,7 @@ local old=go_with{save.tanks[1],save.tanks[2],save.raider,save.held}
 equal(wave_of(siege[1]),nil,'the wave of a fighter whose tier is locked')
 assert(not brought(adopt()),'a wave took a fighter whose tier is locked')
 save.fielded['tank-4']=true
-f.bury(save.east)
+save.east.valid=false
 assert(not brought(adopt()),'a wave took a fighter whose nest just fell')
 play(2)
 siege[2].commandable.distraction_command={type=defines.command.attack}
@@ -266,6 +266,7 @@ for _,party in ipairs{'wave','trip','defense'} do
   save.load()
   local record=save.stock[fighter.unit_number]
   local waves,engagements=require('campaign.waves'),require('field.engagements')
+  local wave_steps=require('campaign.wave_steps')
   if party=='trip' then
     play(1)
     equal(fighter.commandable.parent_group,save.broken_trip.group,'the group of the fighter')
@@ -274,7 +275,7 @@ for _,party in ipairs{'wave','trip','defense'} do
     play(15)
     local wave=go_with{save.tanks[1],fighter}
     fighter.position=save.at(90,40)
-    waves.dissolve(wave,'disabled')
+    wave_steps.dissolve(wave,'disabled')
     if party=='defense' then
       -- It is home again and its nest calls it.
       fighter.position=save.at(12,6)
@@ -287,7 +288,7 @@ for _,party in ipairs{'wave','trip','defense'} do
       local id=engagements.defend(storage.fed_combat,rules,game.tick,save.east,attacker,false)
       local op=assert(id and storage.fed_combat.operations[id],'the nest does not defend itself')
       assert(op.recruits[fighter.unit_number],'the fighter does not defend its nest')
-      f.bury(attacker)
+      attacker.valid=false
     end
   end
   equal(record.inherited,nil,'the mark of a fighter in a '..party)
@@ -342,7 +343,7 @@ wander(waiting)
 save.standing(waiting)
 storage.fed_combat.missions[77]={id=77,recruits={[pledged.unit_number]=true}}
 save.stock[homeless.unit_number].home=nil
-f.bury(save.far)
+save.far.valid=false
 require('campaign.brood').update(game.tick,{model_missions=true,difficulty='medium',scout_minimum=0},nil)
 for what,u in pairs{pledged=pledged,waiting=waiting,scout=save.resting,homeless=homeless,lone=lone} do
   local record=save.stock[u.unit_number]

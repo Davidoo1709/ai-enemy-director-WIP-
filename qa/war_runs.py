@@ -9,7 +9,8 @@ not played again, so a stopped call can be started once more. A run of other inp
 
 The published figures are of the default difficulty (medium). --difficulty plays the arms with the mod on another
 one, and --quiet plays the war of a clean factory: a thin haze at the nests, no attack group of the engine, and a
-bank of 180 credits at the start. Runs of another difficulty or of the quiet war need an output folder of their own.
+bank of 180 credits at the start. --nests N leaves N of the map's 24 nests, for a small colony. Runs of another
+difficulty or of the quiet war need an output folder of their own.
 
 The arm `model` is the mod with its real host and model on Windows, one host for each game as a player has it. It
 runs only in WSL and needs --host, --runtime, --weights and --dotnet. Its JSON also tells what the model was asked
@@ -38,7 +39,10 @@ from model_link import ModelLink, windows_path
 
 SCENE = ROOT / 'qa/scenarios/war-map'
 MOD = 'war-map'
-ENGINES = {engine.ARCHIVE_SHA256: engine.VERSION for engine in (engine20, engine21)}
+# The mod that leaves only some nests of the map (--nests), and how many the map has.
+FEW_NESTS, FEW_NESTS_SCRIPT = 'war-map-nests', ROOT / 'qa/war-map-nests.lua'
+ALL_NESTS = 24
+ENGINES = {engine20.ARCHIVE_SHA256: engine20.VERSION} | {sha256: version for version, sha256 in engine21.ENGINES.items()}
 TICKS = 60000
 DIFFICULTIES = ('easy', 'medium', 'hard', 'nightmare')
 # The quiet war starts with the bank of the default economy full.
@@ -105,7 +109,7 @@ def play_settings(arm, difficulty, quiet):
     return arm.settings | ({} if difficulty == 'medium' else {'fed-difficulty': difficulty}) | (FULL_BANK if quiet else {})
 
 
-def install(mods, series, ticks, speed, package=None, settings=None, version=None, quiet=False):
+def install(mods, series, ticks, speed, package=None, settings=None, version=None, quiet=False, nests=None):
     """The scene as a mod, and the Director only where a package is given. Nothing else but the base game loads."""
     scene = mods / f'{MOD}_1.0.0'
     shutil.copytree(SCENE, scene, ignore=shutil.ignore_patterns('run.json'))
@@ -113,6 +117,15 @@ def install(mods, series, ticks, speed, package=None, settings=None, version=Non
         factorio_version=series, dependencies=['base', '? ' + PRODUCT]))
     (scene / 'config.lua').write_text(f"return {{ticks={ticks},speed={speed}{',quiet=true' if quiet else ''}}}\n")
     names = {'base': True, MOD: True, 'space-age': False, 'quality': False, 'elevated-rails': False, 'recycler': False}
+    if nests:
+        few = mods / f'{FEW_NESTS}_1.0.0'
+        few.mkdir()
+        # It runs after the map, which builds all nests.
+        write_json(few / 'info.json', dict(name=FEW_NESTS, version='1.0.0', title='War map with fewer nests', author='QA',
+            factorio_version=series, dependencies=['base', MOD]))
+        (few / 'config.lua').write_text(f'return {{nests={nests}}}\n')
+        shutil.copyfile(FEW_NESTS_SCRIPT, few / 'control.lua')
+        names[FEW_NESTS] = True
     if package:
         shutil.copyfile(package, mods / package.name)
         names[PRODUCT] = True
@@ -121,9 +134,9 @@ def install(mods, series, ticks, speed, package=None, settings=None, version=Non
     write_json(mods / 'mod-list.json', dict(mods=[dict(name=n, enabled=on) for n, on in names.items()]))
 
 
-def start_save(engine, work, series, ticks, seed):
+def start_save(engine, work, series, ticks, seed, nests=None):
     command, mods, world, _ = stage(engine, work)
-    install(mods, series, ticks, 1)
+    install(mods, series, ticks, 1, nests=nests)
     save = world / 'saves/start.zip'
     logged([*command, '--create', save, '--map-gen-seed', str(seed)], work / 'create.log')
     return save
@@ -149,16 +162,22 @@ def play(engine, work, save, arm, inputs, package, timeout, host=None):
     with link or nullcontext():
         settings, arguments = (inputs['settings'] | link.settings, link.arguments) if link else (inputs['settings'], [])
         install(mods, series, inputs['ticks'], arm.speed, package if arm.director else None, settings, inputs['engine'],
-                inputs.get('quiet', False))
+                inputs.get('quiet', False), inputs.get('nests'))
         began = time.monotonic()
         native_server([*command, *arguments], start, server, work / 'run.log', 'WAR-RUN-FINISHED ', seconds=timeout)
         seconds = round(time.monotonic() - began, 1)
     record = json.loads((world / 'script-output/war.json').read_bytes())
     loaded = {name for name in record['mods'] if name != 'base'}
-    if loaded != ({MOD, PRODUCT} if arm.director else {MOD}):
+    if loaded != {MOD} | ({PRODUCT} if arm.director else set()) | ({FEW_NESTS} if 'nests' in inputs else set()):
         raise RuntimeError(f'Unexpected mods in the run: {sorted(loaded)}')
     asked = dict(decisions=link.record(record['director'])) if link else {}
     return dict(**inputs, wall_seconds=seconds, start_world_sha256=world_digest(save), **asked, run=record)
+
+
+def run_name(inputs, arm, seed):
+    """The name of a run's result, which tells the nests of a smaller colony."""
+    few = f"-{inputs['nests']}-nests" if 'nests' in inputs else ''
+    return f"{inputs['engine']}-{arm}{few}-{seed:04d}"
 
 
 def play_seed(engine, scratch, output, seed, names, places, inputs, package, timeout, host=None, difficulty='medium'):
@@ -170,7 +189,7 @@ def play_seed(engine, scratch, output, seed, names, places, inputs, package, tim
                       settings=play_settings(arm, difficulty, inputs.get('quiet', False)))
         if arm.model:
             wanted['model'] = dict(host.digests, speed=arm.speed)
-        target = output / f"{inputs['engine']}-{name}-{seed:04d}.json"
+        target = output / f'{run_name(inputs, name, seed)}.json'
         if target.exists():
             done = json.loads(target.read_bytes())
             if any(done.get(key) != value for key, value in wanted.items()):
@@ -180,13 +199,13 @@ def play_seed(engine, scratch, output, seed, names, places, inputs, package, tim
         try:
             with places:
                 save = save or start_save(engine, scratch / f'{seed}-start', inputs['engine'].rpartition('.')[0],
-                                          inputs['ticks'], seed)
+                                          inputs['ticks'], seed, inputs.get('nests'))
                 result = play(engine, work, save, arm, wanted, package, timeout, host)
         except Exception:
             for log in (scratch / f'{seed}-start/create.log', work / 'run.log', work / 'host.log'):
                 if log.exists():
                     (output / 'failed').mkdir(exist_ok=True)
-                    shutil.copyfile(log, output / 'failed' / f"{inputs['engine']}-{name}-{seed:04d}-{log.name}")
+                    shutil.copyfile(log, output / 'failed' / f'{run_name(inputs, name, seed)}-{log.name}')
             raise
         else:
             if arm.model:
@@ -225,6 +244,7 @@ def main():
     parser.add_argument('--ticks', type=int, default=TICKS)
     parser.add_argument('--difficulty', choices=DIFFICULTIES, default='medium', help='Of the arms with the mod')
     parser.add_argument('--quiet', action='store_true', help='The war of a clean factory, with a full bank')
+    parser.add_argument('--nests', type=int, help=f'How many of the {ALL_NESTS} nests stay, instead of all')
     parser.add_argument('--jobs', type=int, default=3, help='Games side by side')
     parser.add_argument('--quiet-file', type=Path, help='While this path exists, only one game runs')
     parser.add_argument('--timeout', type=int, default=3600, help='Seconds for one run')
@@ -233,6 +253,8 @@ def main():
         parser.error('The Linux headless engine requires Linux or WSL.')
     if args.ticks < 600 or args.ticks % 600:
         parser.error('--ticks must be a multiple of 600, the interval of the samples')
+    if args.nests is not None and not 0 < args.nests < ALL_NESTS:
+        parser.error(f'--nests must be between 1 and {ALL_NESTS - 1}; without it the map has all {ALL_NESTS}')
     archive = digest(args.engine)
     if archive not in ENGINES:
         parser.error('The archive is none of the supported official engines.')
@@ -246,6 +268,8 @@ def main():
     inputs = dict(engine=ENGINES[archive], engine_sha256=archive, scene_sha256=folder_digest(SCENE, '*.lua'), ticks=args.ticks)
     if args.quiet:
         inputs['quiet'] = True
+    if args.nests:
+        inputs |= dict(nests=args.nests, nests_sha256=digest(FEW_NESTS_SCRIPT))
     host = windows_host(args.dotnet, args.host, args.runtime, args.weights, args.device) if modelled else None
     failures = 0
     with tempfile.TemporaryDirectory(prefix='fed-war-') as temp:

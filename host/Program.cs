@@ -87,6 +87,7 @@ internal static class Program
             return 0;
         }
         if (args is ["--show-project-notice"]) { Console.Write(ProjectNotice.Text); return 0; }
+        HostLog? log = null;
         try
         {
             bool accept = args.FirstOrDefault() == "--accept-project-notice";
@@ -94,25 +95,30 @@ internal static class Program
             if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows host required.");
             if (accept) ProjectNotice.Acknowledge(config.Data);
             if (!ProjectNotice.Acknowledged(config.Data)) { Console.Error.WriteLine(ProjectNotice.Required); return 2; }
-            var log = new HostLog(config.Data);
+            log = new HostLog(config.Data);
             using var stop = new CancellationTokenSource();
             using var lifetime = new HostControl(config.Data, typeof(Program).Assembly.Location, stop);
             Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
             using var socket = new UdpClient(AddressFamily.InterNetwork);
             socket.ExclusiveAddressUse = true;
-            socket.Client.Bind(new IPEndPoint(IPAddress.Loopback, config.Port));
+            try { socket.Client.Bind(new IPEndPoint(IPAddress.Loopback, config.Port)); }
+            catch (SocketException e) { throw new HostFault($"UDP port {config.Port} is not available ({e.SocketErrorCode})."); }
             // A closed game can leave a pending ICMP Port Unreachable on a Windows UDP socket.
             if (OperatingSystem.IsWindows())
                 socket.Client.IOControl(unchecked((int)0x9800000C), BitConverter.GetBytes(false), null);
             await using var bridge = new Bridge(config, socket, log, () => new DecisionModel(config, log), TimeProvider.System);
             log.Write($"listening loopback:{config.Port}; model idle");
+            lifetime.Ready();
             await bridge.RunAsync(stop.Token);
             return 0;
         }
         catch (OperationCanceledException) { return 0; }
         catch (Exception e)
         {
-            Console.Error.WriteLine($"Host startup failed: {LogReason.Of(e)}");
+            // Setup starts the host without a console, so the reason has to be in host.log.
+            string failure = $"host failed {LogReason.Of(e)}";
+            if (log == null) Console.Error.WriteLine(failure);
+            else log.Write(failure);
             return 1;
         }
     }

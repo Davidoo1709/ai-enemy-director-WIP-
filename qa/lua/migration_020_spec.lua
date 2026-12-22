@@ -200,7 +200,7 @@ do
   settings.global['fed-difficulty'].value='hard'
   local attacker=f.entity('character','character',8,0,f.player)
   for i=1,6 do save.unit('medium-biter',1,2+i,west) end
-  -- A lookout of the far nest, its two units below half health.
+  -- A lookout of the far nest, its two units below half health. No nest looks out any more.
   local carriers={save.unit('medium-biter',-250,0,save.far),save.unit('medium-biter',-251,0,save.far)}
   for _,u in ipairs(carriers) do u.health=30 u.get_health_ratio=function() return .3 end end
   local convoy=save.group_of(carriers,-250,0,true)
@@ -238,7 +238,7 @@ do
   local defense
   for _,op in pairs(storage.fed_combat.operations) do if op.kind=='defend' and op.nest==west then defense=op end end
   assert(defense and defense.objective==attacker,'the attacked nest of the save is not defended')
-  equal(trip.phase,'home','the way of the spent lookout')
+  assert(not next(sites.state().missions) and not convoy.valid,'the lookout of the save goes on')
   for _,key in ipairs(requests) do
     assert(key:find('^tactic:'..defense.id),'a model was asked about a question of the save again: '..key)
   end

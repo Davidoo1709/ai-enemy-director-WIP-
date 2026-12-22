@@ -1,9 +1,9 @@
 -- The admin panel's recon and wave lines (spec 5.9.6) and the support report's
 -- wave, question and work counts (spec 5.2.2, 5.2.13). Only engine services are
--- simulated; the director status the panel and the report read is stubbed.
+-- simulated; the director status the report reads is stubbed.
 local gui=dofile('qa/lua/gui_fixture.lua')
 
-local snapshot={enabled=true,reference=false,difficulty='medium',recruitment='free-units',surface_scope='nauvis'}
+local snapshot={enabled=true,reference=false,difficulty='medium',recruitment='free-units',surface_scope='nauvis',economy={}}
 settings={global={}}
 for _,key in ipairs{'fed-map-enabled','fed-map-recruitment','fed-map-surface','fed-difficulty',
     'fed-native-map-pacing','fed-dynamic-pauses','fed-experience','fed-reference-mode'} do
@@ -16,8 +16,8 @@ defines={entity_status={working=1},group_state={moving=1,attacking_distraction=2
 
 local director_status
 remote={call=function(name,method)
-  assert(name=='factorio-enemy-director' and method=='status','the panel read something else than the director status')
-  return director_status
+  assert(name=='factorio-enemy-director' and method=='status','the report read something else than the director status')
+  return assert(director_status,'the panel asked for the whole status')
 end}
 script={active_mods={base='2.1.25',director='0.30.0'},mod_name='director'}
 
@@ -69,9 +69,15 @@ prototypes={entity={},mod_data={['fed-roles']={data={units={['fed-scout-biter-1'
 local function stocked(name,home) return {unit={valid=true,name=name},home={valid=home}} end
 storage.fed_brood={stock={stocked('fed-scout-biter-1',true),stocked('fed-scout-biter-1',true),stocked('fed-tank-biter-1',true),
   stocked('fed-scout-biter-1',false)},stock_size=4,scout_jobs={a={remaining=1}},assault_jobs={}}
-director_status={status='ready',active_recon=2,
-  funnel={recon_returned=5,recon_lost=1,trail_end_budget=4,trail_end_blocked=2,trail_end_water=3,trail_end_hit=9},
-  waves={commanded=7,holding=2,engaged=3,breaches=1,released={small=2,migrated=3,['stale-twice']=1},cycle={}}}
+storage.fed_director.recon_booked={[4]=1,[9]=2}
+storage.fed_funnel={recon_returned=5,recon_lost=1,trail_end_budget=4,trail_end_blocked=2,trail_end_water=3,trail_end_hit=9}
+local records={}
+for i,phase in ipairs{'holding','holding','dispatched','breach','staging'} do
+  local state=phase=='dispatched' and defines.group_state.attacking_target or defines.group_state.moving
+  records[i]={id=i,phase=phase,group={valid=true,state=state}}
+end
+-- The release reasons are open-ended keys: whatever they are, they sum.
+storage.fed_waves={records=records,released={small=2,['stale-twice']=1,['brand new reason']=8}}
 
 -- Admins see both lines, worded as the spec has them.
 local before=copy(storage)
@@ -83,7 +89,7 @@ assert(recon.visible and waves.visible,'admins do not see the recon and wave lin
 assert(render(recon.caption)==string.format(
   'Recon: 2 out, 5 home, 1 lost · scouts 3 of minimum %d · trails ended: budget 4, blocked 2, water 3',minimum),
   'recon line: '..render(recon.caption))
-assert(render(waves.caption)=='Waves: 7 commanded, 2 holding, 3 engaged, 1 at a breach · released 6',
+assert(render(waves.caption)=='Waves: 5 commanded, 2 holding, 1 engaged, 1 at a breach · released 11',
   'wave line: '..render(waves.caption))
 assert(same(storage,before),'drawing the lines changed simulation state')
 
@@ -98,36 +104,14 @@ for _,key in ipairs{'none','runner','armored','siege'} do
 end
 assert(not locale['fed-campaign.status']:find('Research',1,true) and not locale['fed-campaign.status']:find('Manoeuvre',1,true))
 
--- The line reads the status the wave layer gives.
-do
-  local records={}
-  for i,phase in ipairs{'holding','holding','dispatched','breach','staging'} do
-    local state=phase=='dispatched' and defines.group_state.attacking_target or defines.group_state.moving
-    records[i]={id=i,phase=phase,group={valid=true,state=state}}
-  end
-  storage.fed_waves={records=records,released={small=2,stale=1}}
-  director_status.waves=require('campaign.waves').status()
-  panel_ui.sync(player,'ready')
-  assert(render(panel.fed_waves_status.caption)=='Waves: 5 commanded, 2 holding, 1 engaged, 1 at a breach · released 3',
-    'wave line of the wave layer: '..render(panel.fed_waves_status.caption))
-  storage.fed_waves=nil
-end
-
--- The release reasons are open-ended keys: whatever they are, they sum.
-director_status.waves.released={a=1,b=2,['0.20-migrated']=4,[ 'brand new reason' ]=8}
-panel_ui.sync(player,'ready')
-assert(render(panel.fed_waves_status.caption):find('released 15$'),'released reasons were not summed')
-
--- A status without the new fields and no brood (a world before the wiring) reads as zeros.
-director_status={status='ready'}
-storage.fed_brood=nil
+-- A world without waves, scouts and brood reads as zeros.
+storage.fed_brood,storage.fed_funnel,storage.fed_waves,storage.fed_director.recon_booked=nil,nil,nil,{}
 panel_ui.sync(player,'ready')
 assert(render(panel.fed_recon_status.caption)==string.format(
   'Recon: 0 out, 0 home, 0 lost · scouts 0 of minimum %d · trails ended: budget 0, blocked 0, water 0',minimum))
 assert(render(panel.fed_waves_status.caption)=='Waves: 0 commanded, 0 holding, 0 engaged, 0 at a breach · released 0')
 
 -- A player who is no admin sees neither line.
-director_status={status='ready',active_recon=2,waves={commanded=1,holding=0,engaged=0,breaches=0,released={}}}
 player.admin=false
 panel_ui.sync(player,'ready')
 assert(not panel.fed_recon_status.visible and not panel.fed_waves_status.visible,'a non-admin sees the recon or wave line')
@@ -144,6 +128,49 @@ panel_ui.sync(player,'ready')
 panel=assert(player.gui.screen.enemy_director_panel)
 assert(panel.fed_recon_status and panel.fed_waves_status and panel.fed_waves_status.visible,'an old panel kept no wave line')
 print('PASS admins see the recon and wave lines, others see neither, and the campaign line lost its retired readers')
+
+-- Every live setting of the colonies has its row; a panel of 0.33 without the one for
+-- exploring is built again.
+do
+  local exploring=assert(panel.live_rules.fields['fed-exploring'],'no row for exploring')
+  assert(#exploring.items==3)
+  snapshot.exploring='scouts'
+  panel_ui.sync(player,'ready')
+  assert(exploring.selected_index==2,'the row does not show the setting')
+  exploring.destroy()
+  panel_ui.sync(player,'ready')
+  panel=assert(player.gui.screen.enemy_director_panel)
+  assert(panel.live_rules.fields['fed-exploring'],'an open panel of 0.33 kept no row for exploring')
+end
+
+-- The rows of the radar contacts stay while the contacts and their claims stay: a click on a
+-- button that is made anew under the cursor is lost.
+do
+  local watch=require('interface.front_watch')
+  storage.fed_watch={sensors={},sensor_ids={},cursor=1,feeds={[1]={[7]={id=7,x=35,y=0,tick=600}}}}
+  local function row() return panel.fed_echoes.contact_1 end
+  local function button(action)
+    for _,child in ipairs(row().children) do if child.tags.fed_action==action then return child end end
+  end
+  panel_ui.sync(player,'ready')
+  local take=assert(button('take'),'no button to claim the contact')
+  assert(row().sighting.caption[5]==0)
+  game.tick=840
+  local contact=storage.fed_watch.feeds[1][7]
+  contact.x,contact.direction=51,'E'
+  panel_ui.sync(player,'ready')
+  assert(button('take')==take,'the button was made anew')
+  local caption=row().sighting.caption
+  assert(caption[2]==51 and caption[4]=='E' and caption[5]==4,'the row kept an old place or age')
+  assert(watch.claim(player.force,7,1,'take',840))
+  panel_ui.sync(player,'ready')
+  assert(not button('take') and button('release'),'a claimed contact kept its old buttons')
+  for id=8,10 do storage.fed_watch.feeds[1][id]={id=id,x=id,y=0,tick=700} end
+  panel_ui.sync(player,'ready')
+  assert(panel.fed_echoes.contact_3 and not panel.fed_echoes.contact_4,'a page holds more than three contacts')
+  storage.fed_watch,game.tick=nil,600
+end
+print('PASS the panel has a row for exploring and keeps the buttons of standing contacts')
 
 -- The support report copies the waves, the questions and the work for admins only.
 local exported

@@ -37,6 +37,10 @@ storage.enemy_director={enabled=true,recruitment='free-units',surface_scope='nau
 storage.fed_host_options={}
 surface.find_entities_filtered=function() return {} end
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
+local wave_home=require('campaign.wave_home')
+local wave_watch=require('campaign.wave_watch')
 local order=require('campaign.target_order')
 local R=defines.behavior_result
 
@@ -80,11 +84,11 @@ local function complete(g,result,tick)
 end
 
 local function fresh()
-  storage.fed_waves=nil
+  storage.fed_waves,game.tick=nil,0
   storage.fed_funnel=nil
   nest.active=true
   surface.peaceful_mode=false
-  return waves.state()
+  return wave_registry.state()
 end
 
 local function at(x) return {x=x,y=0} end
@@ -95,10 +99,10 @@ local function walk(x) return {type='go_to',destination=at(x),radius=8,distracti
 do
   fresh()
   local bob,tank=unit('bob-big-piercing-biter'),unit('fed-tank-biter-3')
-  assert(waves.slots(bob)==1 and waves.slots(tank)==3)
-  local wave=waves.register(group(7,{bob,tank}),1,0)
+  assert(wave_registry.slots(bob)==1 and wave_registry.slots(tank)==3)
+  local wave=wave_registry.register(group(7,{bob,tank}),1,0)
   assert(wave.slots==4 and wave.members[bob.unit_number] and wave.members[tank.unit_number])
-  assert(wave.registration==registered and waves.state().registrations[registered]==7)
+  assert(wave.registration==registered and wave_registry.state().registrations[registered]==7)
   local extra=unit('fed-swarm-biter-1')
   waves.unit_added{group=wave.group,unit=extra}
   assert(wave.slots==4.5 and wave.members[extra.unit_number]==extra,'an added member was not tracked')
@@ -109,8 +113,8 @@ print('PASS unknown units count one slot and role units their table slots')
 do
   local s=fresh()
   local a,b=unit(),unit()
-  local first=waves.register(group(11,{a,b}),1,0)
-  local second=waves.register(group(12,{a,b}),1,0)
+  local first=wave_registry.register(group(11,{a,b}),1,0)
+  local second=wave_registry.register(group(12,{a,b}),1,0)
   assert(table_size(s.records)==2 and s.records[11]==first and s.records[12]==second and first~=second)
 end
 print('PASS waves are tracked by group unique_id')
@@ -120,10 +124,10 @@ print('PASS waves are tracked by group unique_id')
 do
   fresh()
   local g=group(20)
-  local wave=waves.register(g,1,0)
+  local wave=wave_registry.register(g,1,0)
   wave.phase='dispatched'
   wave.steps={walk(-60),{type='attack_area',destination=at(-120),radius=16,distraction='by_enemy'},walk(-180)}
-  waves.advance(wave,0)
+  wave_steps.advance(wave,0)
   assert(g.command.type==defines.command.go_to_location and g.command.destination.x==-60)
   assert(g.command.distraction==defines.distraction.by_damage and g.command.radius==8)
   assert(complete(g,'success',50)==true and wave.step==2 and g.command.type==defines.command.attack_area)
@@ -165,7 +169,7 @@ do
         fresh()
         id=id+1
         local g=group(id)
-        local wave=waves.register(g,variant~='homeless' and 1 or nil,0)
+        local wave=wave_registry.register(g,variant~='homeless' and 1 or nil,0)
         wave.phase=phase
         wave.hold_deadline=phase=='holding' and 5000 or nil
         local stop={type='stop',ticks=600,distraction='by_enemy'}
@@ -174,7 +178,7 @@ do
         wave.steps=phase=='holding' and {stop,walk(-60)} or phase=='gathering' and {stop} or {walk(-60),walk(-120)}
         wave.step=variant=='last' and #wave.steps or 1
         if variant=='due' then wave.release_due='bound' end
-        waves.advance(wave,0)
+        wave_steps.advance(wave,0)
         local orders=g.orders
         assert(complete(g,result,1000)==true)
         local given=g.orders-orders+g.destroyed
@@ -207,11 +211,11 @@ for _,how in ipairs{'died','removed','vanished'} do
   local s=fresh()
   local losses=0
   wave_notes.file_loss=function(...) losses=losses+1 return file_loss(...) end
-  for i=1,10 do waves.register(group(i),1,0) end
+  for i=1,10 do wave_registry.register(group(i),1,0) end
   local last=unit()
   local g=group(50,{last})
-  local wave=waves.register(g,1,0)
-  waves.advance(wave,0)
+  local wave=wave_registry.register(g,1,0)
+  wave_steps.advance(wave,0)
   s.cursor=0
   rawset(g,'list',{})
   if how=='removed' then waves.unit_removed{group=g,unit=last,tick=10}
@@ -240,9 +244,9 @@ do
   local groups={}
   for i=1,10 do
     groups[i]=group(i)
-    local wave=waves.register(groups[i],1,0)
+    local wave=wave_registry.register(groups[i],1,0)
     wave.steps={walk(-60),walk(-120)}
-    waves.advance(wave,0)
+    wave_steps.advance(wave,0)
   end
   local function touched()
     local list={}
@@ -276,9 +280,9 @@ do
   for i=1,260 do
     local a,b=unit(),unit()
     local g=group(7000+i,{a,b})
-    local wave=waves.register(g,1,0)
+    local wave=wave_registry.register(g,1,0)
     wave.steps={walk(-60)}
-    waves.advance(wave,0)
+    wave_steps.advance(wave,0)
     if i<=256 then
       rawset(g,'list',{a})
       waves.unit_removed{group=g,unit=b,tick=5}
@@ -292,17 +296,17 @@ do
 end
 print('PASS a slot scans at most 4 waves however many are marked')
 
--- Stale: finished without a command, or 3,600 ticks without a completed
+-- Stale: finished without a command, or 3,600 ticks (the time of a longer walk) without a completed
 -- order; only a completion resets the count, so a stuck wave polled in every
 -- 15-tick slot is released at its second verdict. A stale walk home ends in
 -- place as home_unreachable.
 do
   local s=fresh()
   local g=group(30)
-  local wave=waves.register(g,1,0)
+  local wave=wave_registry.register(g,1,0)
   wave.phase='dispatched'
   wave.steps={walk(-60),walk(-120),walk(-180),walk(-240)}
-  waves.advance(wave,0)
+  wave_steps.advance(wave,0)
   rawset(g,'state',defines.group_state.finished)
   g.command=nil
   waves.poll(15,{})
@@ -318,14 +322,14 @@ do
     if not s.records[30] then break end
   end
   local trace=table.concat(seen,' ')
-  assert(trace=='3630:dispatched:4 7230:home:1 10830:released:1',trace)
+  assert(trace=='3630:dispatched:4 7590:home:1 11190:released:1',trace)
   assert(s.released.stale==1 and s.released.home_unreachable==1 and not g.valid and g.destroyed==1,
     'a stuck wave was not released as stale and dissolved after its stale walk home')
   s=fresh()
   g=group(31)
-  wave=waves.register(g,nil,0)
+  wave=wave_registry.register(g,nil,0)
   wave.steps={walk(-60),walk(-120),walk(-180)}
-  waves.advance(wave,0)
+  wave_steps.advance(wave,0)
   for tick=15,8000,15 do waves.poll(tick,{}) end
   assert(not g.valid and s.released.stale==1 and s.released.home_unreachable==1 and not s.records[31],
     'a stale wave without a home was not dissolved in place')
@@ -338,7 +342,7 @@ print('PASS a wave stale twice in a row is released')
 do
   fresh()
   local g=group(32)
-  waves.register(g,1,0)
+  wave_registry.register(g,1,0)
   complete(g,'fail',10)
   assert(g.command.type==defines.command.stop and g.command.ticks_to_wait==60)
   local orders=g.orders
@@ -353,8 +357,8 @@ print('PASS a failed order before the first step sends the wave home')
 do
   local s=fresh()
   local g=group(40)
-  local wave=waves.register(g,1,0)
-  waves.release(wave,'stale')
+  local wave=wave_registry.register(g,1,0)
+  wave_steps.release(wave,'stale')
   assert(wave.phase=='home' and g.command.type==defines.command.go_to_location)
   assert(g.command.destination.x==53 and g.command.destination.y==0,'the walk home missed the home tile')
   assert(g.command.distraction==defines.distraction.none,'a released wave fights on its way home')
@@ -363,13 +367,13 @@ do
   fresh()
   nest.active=false
   g=group(41)
-  wave=waves.register(g,1,0)
-  waves.release(wave,'stale')
-  assert(not g.valid and waves.state().released.home_unreachable==1,'a wave without a living nest was not dissolved')
+  wave=wave_registry.register(g,1,0)
+  wave_steps.release(wave,'stale')
+  assert(not g.valid and wave_registry.state().released.home_unreachable==1,'a wave without a living nest was not dissolved')
   s=fresh()
   g=group(42)
-  wave=waves.register(g,1,0)
-  waves.release(wave,'stale')
+  wave=wave_registry.register(g,1,0)
+  wave_steps.release(wave,'stale')
   complete(g,'fail',100)
   assert(g.valid and g.command.type==defines.command.stop and g.command.ticks_to_wait==60)
   complete(g,'success',160)
@@ -385,8 +389,8 @@ do
   local s=fresh()
   local g=group(44)
   rawset(g,'position',{x=153,y=0})
-  local wave=waves.register(g,1,0)
-  waves.release(wave,'stale')
+  local wave=wave_registry.register(g,1,0)
+  wave_steps.release(wave,'stale')
   local function waits(to,tick)
     rawset(g,'position',{x=to,y=0})
     for t=tick-3585,tick,15 do waves.poll(t,{}) end
@@ -407,8 +411,8 @@ do
   local s=fresh()
   local g=group(45)
   rawset(g,'position',{x=753,y=0})
-  local wave=waves.register(g,1,0)
-  waves.release(wave,'stale')
+  local wave=wave_registry.register(g,1,0)
+  wave_steps.release(wave,'stale')
   assert(#wave.steps==3,'the way home is not three legs')
   rawset(g,'position',{x=500,y=0})
   complete(g,'success',2000)
@@ -448,10 +452,10 @@ do
     losses,made=0,{}
     local units={unit(),unit(),unit()}
     local g=group(id,units)
-    local wave=waves.register(g,1,0)
+    local wave=wave_registry.register(g,1,0)
     wave.phase,wave.target,wave.dispatch_slots='dispatched',{kind='sector',goal=at(-300)},3
     wave.steps={walk(-60),walk(-120),walk(-300)}
-    waves.advance(wave,0)
+    wave_steps.advance(wave,0)
     complete(g,'success',10)
     assert(wave.step==2)
     return s,wave,g,units
@@ -516,7 +520,7 @@ do
   -- With many waves the next slot finds it, whichever waves it visits.
   do
     local s,wave,g,units=sent(43)
-    for i=1,10 do waves.register(group(i),1,0) end
+    for i=1,10 do wave_registry.register(group(i),1,0) end
     s.cursor=0
     gone(g,units)
     waves.poll(30,{})
@@ -563,8 +567,8 @@ do
   local s=fresh()
   local small=unit('fed-swarm-biter-1')
   local g=group(60,{small,unit()})
-  local wave=waves.register(g,1,0)
-  waves.advance(wave,0)
+  local wave=wave_registry.register(g,1,0)
+  wave_steps.advance(wave,0)
   rawset(g,'list',{small})
   waves.unit_removed{group=g,unit={unit_number=small.unit_number+1,name='small-biter'},tick=5}
   waves.poll(15,{})
@@ -580,13 +584,13 @@ do
   local oldest
   for i=1,256 do
     local g=group(1000+i)
-    local wave=waves.register(g,1,300-i)
+    local wave=wave_registry.register(g,1,300-i)
     wave.phase=i<=250 and 'dispatched' or 'holding'
     wave.steps={walk(-60),walk(-120)}
-    waves.advance(wave,0)
+    wave_steps.advance(wave,0)
     if i==250 then oldest=wave end
   end
-  local newest=waves.register(group(2000),1,400)
+  local newest=wave_registry.register(group(2000),1,400)
   assert(s.records[2000]==newest and table_size(s.records)==257,'the 257th group was not registered')
   assert(oldest.release_due=='bound','the oldest dispatched wave was not chosen')
   for id,wave in pairs(s.records) do assert(wave==oldest or not wave.release_due,'wave '..id..' was chosen too') end
@@ -602,14 +606,14 @@ do
   local s=fresh()
   local oldest
   for i=1,256 do
-    local wave=waves.register(group(3000+i),1,300-i)
+    local wave=wave_registry.register(group(3000+i),1,300-i)
     wave.phase='holding'
     wave.hold_deadline=99999
     wave.steps={{type='stop',ticks=600},walk(-60)}
-    waves.advance(wave,0)
+    wave_steps.advance(wave,0)
     if i==256 then oldest=wave end
   end
-  waves.register(group(4000),1,400)
+  wave_registry.register(group(4000),1,400)
   assert(oldest.release_due=='bound','with no dispatched wave the bound released nothing')
   for id,wave in pairs(s.records) do assert(wave==oldest or not wave.release_due,'wave '..id..' was chosen too') end
   complete(oldest.group,'success',500)
@@ -623,17 +627,17 @@ do
   local s=fresh()
   local walking,next_oldest
   for i=1,256 do
-    local wave=waves.register(group(5000+i),1,300-i)
+    local wave=wave_registry.register(group(5000+i),1,300-i)
     wave.phase='holding'
     wave.hold_deadline=99999
     wave.steps={{type='stop',ticks=600},walk(-60)}
-    waves.advance(wave,0)
+    wave_steps.advance(wave,0)
     if i==256 then walking=wave end
     if i==255 then next_oldest=wave end
   end
-  waves.release(walking,'stale')
+  wave_steps.release(walking,'stale')
   assert(walking.phase=='home')
-  waves.register(group(6000),1,400)
+  wave_registry.register(group(6000),1,400)
   assert(not walking.release_due and next_oldest.release_due=='bound','the bound chose a wave walking home')
   complete(walking.group,'fail',500)
   complete(walking.group,'success',560)
@@ -657,11 +661,11 @@ do
       local u=unit()
       units[i]=u
       groups[i]=group(70+i,{u})
-      local wave=waves.register(groups[i],1,0)
+      local wave=wave_registry.register(groups[i],1,0)
       wave.phase=phase
       wave.hold_deadline=phase=='holding' and 3000 or nil
       wave.steps=phase=='holding' and {{type='stop',ticks=600}} or {walk(-60)}
-      waves.advance(wave,0)
+      wave_steps.advance(wave,0)
     end
     complete(groups[2],'fail',100)
     assert(groups[2].command.type==defines.command.stop,'no wave waited for a re-issue')
@@ -695,10 +699,10 @@ do
   -- A wave of the units that waits at its base since the tick.
   local function waiting(id,since,units,base_id)
     local g=group(id,units or {unit(),unit(),unit(),unit()})
-    local wave=waves.register(g,base_id or 1,since)
+    local wave=wave_registry.register(g,base_id or 1,since)
     wave.phase,wave.gathers='gathering',since
     wave.steps={{type='stop',ticks=600,distraction='by_enemy'}}
-    waves.advance(wave,since)
+    wave_steps.advance(wave,since)
     return wave,g
   end
   local function quiet(tick) combat.fights=nil game.tick=tick end
@@ -707,11 +711,11 @@ do
   storage.fed_wave_log=nil
   local wave,g=waiting(100,0)
   game.tick=1000
-  assert(waves.defend_home(base,{base},fight(40,1000),0,1000)==wave and wave.phase=='defending')
+  assert(wave_home.defend_home(base,{base},fight(40,1000),0,1000)==wave and wave.phase=='defending')
   local c=g.command
   assert(c.type==defines.command.attack_area and c.destination.x==40 and c.radius==24 and c.distraction==defines.distraction.by_enemy,
     'the wave does not attack around the fight')
-  assert(not waves.defend_home(base,{base},combat.fights[1],0,1060),'a wave that defends was called again')
+  assert(not wave_home.defend_home(base,{base},combat.fights[1],0,1060),'a wave that defends was called again')
   -- The engine ends an attack on an area after one round.
   fight(45,1200)
   complete(g,'success',1210)
@@ -719,7 +723,7 @@ do
   -- The fight is over: 600 ticks without a hit and the wave in no fight of its own.
   waves.decide(1800,rules)
   assert(wave.defense.base==1,'the wave left before the fight was over')
-  waves.hit{cause=g.list[1],entity={valid=true,type='car',name='car'},final_damage_amount=1,final_health=9,tick=1780}
+  wave_watch.hit{cause=g.list[1],entity={valid=true,type='car',name='car'},final_damage_amount=1,final_health=9,tick=1780}
   wave.fought=1860
   waves.decide(1860,rules)
   assert(wave.defense.base==1,'the wave turned its back on an attacker')
@@ -732,7 +736,7 @@ do
   assert(wave.phase=='gathering' and g.command.type==defines.command.stop and g.command.ticks_to_wait==600 and wave.gathers==0,
     'the wave does not wait on, or its wait began anew')
   -- 1,800 ticks after its call it may be called again.
-  assert(not waves.defend_home(base,{base},fight(40,2790),0,2799) and waves.defend_home(base,{base},fight(40,2790),0,2800)==wave)
+  assert(not wave_home.defend_home(base,{base},fight(40,2790),0,2799) and wave_home.defend_home(base,{base},fight(40,2790),0,2800)==wave)
   -- Its time at the fight is 1,800 ticks, and as long again while that goes on and the wave
   -- would only wait at home.
   fight(40,4599)
@@ -774,7 +778,7 @@ do
     for tick=60,16000,60 do
       game.tick=tick
       fight(40,tick)
-      if waves.defend_home(base,{base},combat.fights[1],0,tick) then given=given+1 end
+      if wave_home.defend_home(base,{base},combat.fights[1],0,tick) then given=given+1 end
       local order=hg.command
       if order and order.type~=defines.command.stop and tick%walks<60 then complete(hg,'success',tick) end
       waves.decide(tick,rules)
@@ -786,13 +790,13 @@ do
   -- A wave whose wait is over, or with its mass, goes from the fight, not back first.
   fresh()
   wave,g=waiting(102,0)
-  waves.defend_home(base,{base},fight(40,10700),0,10700)
+  wave_home.defend_home(base,{base},fight(40,10700),0,10700)
   quiet(10860)
   waves.decide(10860,rules)
   assert(wave.phase=='dispatched','the wave walked back although its wait was over')
   fresh()
   wave,g=waiting(102,0)
-  waves.defend_home(base,{base},fight(40,10000),0,10000)
+  wave_home.defend_home(base,{base},fight(40,10000),0,10000)
   quiet(10620)
   waves.decide(10620,rules)
   assert(wave.phase=='defending' and g.command.type==defines.command.go_to_location)
@@ -802,7 +806,7 @@ do
   -- A fight it cannot get to, and then not back either: it waits on where it stands.
   fresh()
   wave,g=waiting(103,0)
-  waves.defend_home(base,{base},fight(40,1000),0,1000)
+  wave_home.defend_home(base,{base},fight(40,1000),0,1000)
   for i=1,3 do
     complete(g,'fail',1000+100*i)
     if i<3 then complete(g,'success',1060+100*i) end
@@ -813,7 +817,7 @@ do
     complete(g,'fail',1400+100*i)
     if i<3 then complete(g,'success',1460+100*i) end
   end
-  assert(wave.phase=='gathering' and g.command.type==defines.command.stop and waves.state().records[103],'the wave was lost on its way back')
+  assert(wave.phase=='gathering' and g.command.type==defines.command.stop and wave_registry.state().records[103],'the wave was lost on its way back')
 
   -- Which waves come: only those that gather, at the bases given, the one that is there
   -- first, in time, not on call for something else, and not where half of it would have died.
@@ -825,19 +829,19 @@ do
     other.phase=phase
   end
   local f=fight(40,1000)
-  assert(not waves.defend_home(base,both,f,0,1000),'a wave that does not gather left its order')
+  assert(not wave_home.defend_home(base,both,f,0,1000),'a wave that does not gather left its order')
   local far,fg=waiting(210,0,nil,2)
   rawset(fg,'position',at(131))
-  assert(not waves.defend_home(base,both,f,0,1000),'a wave came that is there after half its time')
+  assert(not wave_home.defend_home(base,both,f,0,1000),'a wave came that is there after half its time')
   rawset(fg,'position',at(129))
-  assert(not waves.defend_home(base,{base},f,0,1000),'a wave of a base out of the radius came')
-  assert(not waves.defend_home(base,both,f,2,1000),'a wave of four went where two had died')
+  assert(not wave_home.defend_home(base,{base},f,0,1000),'a wave of a base out of the radius came')
+  assert(not wave_home.defend_home(base,both,f,2,1000),'a wave of four went where two had died')
   far.release_due='bound'
-  assert(not waves.defend_home(base,both,f,0,1000),'a wave that is to be released came')
+  assert(not wave_home.defend_home(base,both,f,0,1000),'a wave that is to be released came')
   far.release_due=nil
   local near,ng=waiting(211,0)
   rawset(ng,'position',at(10))
-  assert(waves.defend_home(base,both,f,1,1000)==near and waves.defend_home(base,both,f,1,1000)==far,'not the wave that is there first')
+  assert(wave_home.defend_home(base,both,f,1,1000)==near and wave_home.defend_home(base,both,f,1,1000)==far,'not the wave that is there first')
   combat.bases[2]=nil
 
   -- A breach call takes a wave out of the fight; a hit of a wave that defends starts no pause.
@@ -867,7 +871,7 @@ do
   end
   rawset(ng,'list',{})
   waves.poll(1020,{})
-  assert(not waves.state().records[211] and deaths.count(combat,1,'nauvis/1,0',1020)==4,'the dead of the wave were not filed at the fight')
+  assert(not wave_registry.state().records[211] and deaths.count(combat,1,'nauvis/1,0',1020)==4,'the dead of the wave were not filed at the fight')
   assert(trials==0,'a wave that died at home proved its composition wrong')
   composition.record=record
   combat.bases[1].book.deaths=nil
@@ -876,7 +880,7 @@ do
   fresh()
   storage.fed_wave_log=nil
   wave,g=waiting(104,0)
-  waves.defend_home(base,{base},fight(40,1000),0,1000)
+  wave_home.defend_home(base,{base},fight(40,1000),0,1000)
   local more,mg=waiting(105,500,{unit(),unit(),unit(),unit(),unit()})
   mg.add_member=function(u)
     for i,e in ipairs(g.list) do if e==u then table.remove(g.list,i) break end end
@@ -887,7 +891,7 @@ do
   quiet(1700)
   waves.decide(1700,rules)
   complete(g,'success',1900)
-  assert(not waves.state().records[104] and more.slots==9 and more.phase=='gathering' and more.gathers==0,'the waves did not merge')
+  assert(not wave_registry.state().records[104] and more.slots==9 and more.phase=='gathering' and more.gathers==0,'the waves did not merge')
   assert(#more.early==2 and more.early[1].tick==900 and more.early[2].tick==1000,'the merged wave forgot a call')
   combat.fights,surface.get_pollution=nil,clean
 end
@@ -899,10 +903,10 @@ do
   fresh()
   order.coming=function() return true end
   local g=group(80)
-  local wave=waves.register(g,1,0)
+  local wave=wave_registry.register(g,1,0)
   wave.phase,wave.hold_deadline='holding',1800
   wave.steps={{type='stop',ticks=600},walk(-90)}
-  waves.advance(wave,0)
+  wave_steps.advance(wave,0)
   waves.decide(1740,{})
   assert(wave.phase=='holding' and g.command.type==defines.command.stop)
   waves.decide(1800,{})
@@ -916,9 +920,9 @@ print('PASS a holding wave goes at its hold deadline')
 do
   fresh()
   local g=group(90)
-  local wave=waves.register(g,1,0)
+  local wave=wave_registry.register(g,1,0)
   wave.steps={{type='compound',commands={walk(-40),{type='attack_area',destination=at(-100),radius=16,distraction='by_enemy'}}}}
-  waves.advance(wave,0)
+  wave_steps.advance(wave,0)
   local c=g.command
   assert(g.orders==1 and c.type==defines.command.compound and c.structure_type==defines.compound_command.return_last)
   assert(#c.commands==2 and c.commands[1].type==defines.command.go_to_location and c.commands[2].type==defines.command.attack_area)

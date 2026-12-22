@@ -643,13 +643,54 @@ do
 end
 print('PASS a wave question names a known trap or an open hole on the way')
 
+-- The menu weighs the dead behind the same guns as the candidates do: a sector beside the one
+-- where a wave died is no way out of the wave's own target.
+do
+  local north,lost,beside=card(60,0,-200,3),card(61,200,-10,1),card(62,200,10,1)
+  -- No way leads round the few guns.
+  local route=require('field.route')
+  local to=route.to
+  route.to=function() end
+  -- Whether a wave that came for its own card may choose the sector of another.
+  local function offered(own,other,dead)
+    world{cards={north,lost,beside},defenses={gun(1,0,-100),gun(2,5,-100),gun(3,100,0)}}
+    if dead then deaths.record(s,base.id,contacts.sector(lost.position),nil,40,tick) end
+    decisions.at_staging(s,wave(958,30,own),tick)
+    local packet=link.pending['operation:wave:958'] and sent('wave:958')
+    for _,o in ipairs(packet and packet.options or {}) do
+      if o.id=='wave:958:go:'..contacts.sector(other.position) then return true end
+    end
+    return false
+  end
+  assert(offered(north,beside,false) or offered(north,lost,false),'the weaker side is not offered')
+  assert(not offered(north,beside,true) and not offered(north,lost,true),'the menu offers the sector beside the dead')
+  -- The dead behind the guns of its own target count for that as well.
+  assert(not offered(beside,north,false),'a sector behind more guns is offered')
+  assert(offered(beside,north,true),'the dead beside its own target count nothing')
+  -- So does the fire of the turrets, not their number.
+  local fire=require('campaign.turret_fire')
+  local weight=fire.weight
+  fire.weight=function(_,name) return name=='flamethrower-turret' and 4 or 1 end
+  local function flames(own,other)
+    world{cards={north,beside},defenses={gun(1,0,-100),gun(2,5,-100),gun(3,100,0)}}
+    base.book.defenses[3].name='flamethrower-turret'
+    decisions.at_staging(s,wave(959,30,own),tick)
+    local packet=link.pending['operation:wave:959'] and sent('wave:959')
+    return packet~=nil and packet.options[2].id=='wave:959:go:'..contacts.sector(other.position)
+  end
+  assert(not flames(north,beside) and flames(beside,north),'the menu counts a flamethrower turret like a gun turret')
+  fire.weight=weight
+  route.to=to
+end
+print('PASS the menu weighs the dead behind the same guns')
+
 -- The largest menu fits the datagram, and when its labels are cut to fit, the words that
 -- decide stay: they lead each label.
 do
   local lines={}
   for class,name in ipairs{'gun-turret','laser-turret','flamethrower-turret','railgun-turret','tesla-turret'} do
     for i=1,12 do
-      for n,at in ipairs{{194+i,5},{5,-194-i},{5,294+i}} do
+      for n,at in ipairs{{194+i,5},{5,-194-i}} do
         lines[#lines+1]={id=class*1000+n*100+i,name=name,type=class==1 and 'ammo-turret' or class==3 and 'fluid-turret' or 'electric-turret',
           position={x=at[1],y=at[2]},reach=18,seen=0}
       end
@@ -665,13 +706,45 @@ do
   local packet=sent('wave:99999901')
   equal(#packet.options,4,'the largest menu')
   assert(#helpers.table_to_json(packet)<=1200,'the largest menu does not fit the datagram')
-  for i,noun in ipairs{'sector','sector','outpost'} do
+  for i,row in ipairs{{'sector','very many'},{'sector','very many'},{'outpost','none'}} do
     local label=packet.options[i].label
-    equal(label:match('^(.-%))'),'Attack the '..noun..' (turrets: very many; losses: very many; medium wave)','label '..i)
+    equal(label:match('^(.-%))'),'Attack the '..row[1]..' (turrets: '..row[2]..'; losses: very many; medium wave)','label '..i)
   end
   equal(packet.options[4].label,'Hold for the wave of this base on its way here: 66 s left (long)','the hold label of the largest menu')
 end
 print('PASS the largest wave menu fits the datagram with the words that decide')
+
+-- An outpost with a turret on the way there is a sector like any other (update 0.34), in the
+-- menu, for the answer and as the wave's own target.
+do
+  local cards={card(60,200,0,3),card(62,0,300,1)}
+  local guns={gun(1,60,5),gun(2,100,5)}
+  local function line(at)
+    local list={guns[1],guns[2]}
+    for x=-420,420,30 do list[#list+1]=gun(100+x/30,x,at) end
+    return list
+  end
+  world{cards=cards,defenses=line(150)}
+  outposts[62]=true
+  decisions.at_staging(s,wave(985,10),tick)
+  equal(ids(sent('wave:985').options),'wave:985:go:'..EAST..',wave:985:go:'..SOUTH,'menu with a guarded outpost')
+  world{cards=cards,defenses=guns}
+  outposts[62]=true
+  local w=wave(986,10)
+  decisions.at_staging(s,w,tick)
+  equal(ids(sent('wave:986').options),'wave:986:go:'..EAST..',wave:986:outpost:62','menu with an open outpost')
+  reply(asked('wave',986),'wave:986:outpost:62',tick+20)
+  base.book.defenses=line(150)
+  decisions.hold(s,w,tick+60)
+  assert(not decisions.turn(w),'the wave turned to an outpost that is guarded by now')
+  world{defenses=line(-100)}
+  outposts[61]=true
+  w=wave(987,10,base.book.cards[2])
+  w.target.seen_turrets=1
+  decisions.at_staging(s,w,tick)
+  assert(sent('wave:987').options[1].label:find('^Attack the sector '),'a guarded target is named an outpost')
+end
+print('PASS an outpost behind a turret is offered and named as a sector')
 
 -- The hold deadline bounds the wait for a reply: a wave reaching its
 -- staging point at or after its deadline is not asked and takes the default

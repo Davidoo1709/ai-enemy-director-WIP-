@@ -1,0 +1,338 @@
+-- How a wave leaves its base and its staging point: the target it starts for, the walk to the
+-- staging point, the hold there and its decision, the change to another point, and the
+-- dispatch, also onto a pollution trail or into a breach. In front of the defence a wave waits
+-- only while another of its base is on its way to it.
+local bases=require('field.bases')
+local turret_cover=require('field.turret_cover')
+local breach=require('field.breach')
+local crossing=require('field.line_crossing')
+local ordered=require('field.ordered')
+local map_rules=require('campaign.map_rules')
+local budget=require('campaign.wave_budget')
+local orders=require('campaign.wave_orders')
+local targets=require('campaign.wave_targets')
+local wave_trail=require('campaign.wave_trail')
+local decisions=require('campaign.wave_decisions')
+local cycle=require('campaign.wave_cycle')
+local order=require('campaign.target_order')
+local wave_log=require('campaign.wave_log')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
+local wave_meeting=require('campaign.wave_meeting')
+local wave_dispatch={}
+
+-- Hold window by difficulty (5.2.4).
+wave_dispatch.hold_ticks={easy=1800,medium=3600,hard=5400,nightmare=7200}
+-- A wave tries at most three targets for a staging point (5.2.5), and stages
+-- again at most twice for one target.
+local STAGING_TARGETS=3
+wave_dispatch.restages=2
+local HOLD_TICKS,RESTAGES=wave_dispatch.hold_ticks,wave_dispatch.restages
+local STAYING,COMING,MERGE_NEAR=wave_meeting.staying,wave_meeting.coming,wave_meeting.merge_near
+local HOLDING={holding=true}
+
+-- The end of a hold that counts from the tick: one window.
+function wave_dispatch.hold_deadline(rules,from) return from+HOLD_TICKS[rules.difficulty] end
+
+-- The map's rules with the budget's pause (defense_only) at the tick.
+function wave_dispatch.rules_now(tick) return budget.wave_rules(storage.fed_director,budget.rules(map_rules.get()),tick) end
+
+-- The wave's hold deadline under the current rules.
+function wave_dispatch.refresh(wave,rules)
+  if wave.hold_from then wave.hold_deadline=wave_dispatch.hold_deadline(rules,wave.hold_from) end
+end
+
+-- The way its base sends the wave (wave.way): the hole it knows that the walk along the
+-- points leads through, or none.
+local function send_through(wave,points,tick)
+  local p=breach.led(storage.fed_combat,wave,points,tick)
+  wave.way=p and {position=p}
+end
+
+-- The wave leaves with what it has on its current steps and counts as
+-- dispatched: a wave too large for one group splits (wave_orders), the second
+-- group 60 ticks behind on the same steps and the same breach. The base's next cycle
+-- starts under the rules.
+local function launch(wave,tick,rules)
+  wave_steps.log_sent(wave,tick)
+  local w=wave.corridor and wave.corridor.weak_point
+  if w and not wave.breach then wave.way={position={x=w.position.x,y=w.position.y}}
+  elseif wave.corridor and not wave.breach then
+    local points={wave.group.position}
+    for i=2,#wave.corridor.path do points[i]=wave.corridor.path[i] end
+    send_through(wave,points,tick)
+  end
+  local second=orders.split(wave,tick,wave_registry.register,wave_registry.slots)
+  if second then
+    wave_registry.recount(wave)
+    -- The split half of a wave is that wave for the clutch it buys now. The
+    -- front its mix was chosen for (mix_front) stays with the wave alone, so
+    -- one purchase records one composition outcome.
+    second.dispatch_slots,second.mix,second.half_of=second.slots,wave.mix,wave.id
+    if wave.breach then
+      second.phase,second.redirected,second.breach=wave.phase,wave.redirected,breach.copy(wave.breach)
+      second.breach_sector=wave.breach_sector
+    end
+    if wave.way then second.way={position=wave.way.position,slots=second.slots} end
+    second.track=wave.track and crossing.copy(wave.track)
+    wave_steps.leave(second,tick)
+  end
+  wave.dispatch_slots=wave.slots
+  if wave.way then wave.way.slots=wave.slots end
+  cycle.on_dispatch(storage.fed_combat,wave,tick,rules)
+  wave_steps.leave(wave,tick)
+end
+
+-- The wave goes at its target's goal with what it has: an attack_area there.
+-- Only a wave without a base, or whose base is gone, attacks so: it has no line to
+-- stage on. So does one whose march led it inside: it does not turn back.
+local function attack(wave,target,tick)
+  wave.target,wave.phase,wave.dispatch_slots=target,'dispatched',wave.slots
+  wave.steps,wave.step={orders.strike_at(wave,target.goal)},1
+  wave_steps.log_sent(wave,tick)
+  wave_steps.leave(wave,tick)
+end
+
+-- No corridor leads from the wave's base to its target.
+local function no_corridor(wave,tick)
+  if bases.get(storage.fed_combat,wave.base) then return wave_steps.release(wave,'no_staging') end
+  attack(wave,wave.target,tick)
+end
+
+-- The wave's own staging point: for the given target, else for the base's
+-- next candidates in the default order, at most three targets in all. The
+-- wave keeps the target it found one for; nil when none has one. A clutch that went alone
+-- notes those without one as out of reach: its base would send the next one there as well.
+local function own_staging(wave,target,tick)
+  local tried,taken=0,{}
+  local base=wave.alone and bases.get(storage.fed_combat,wave.base)
+  local function try(t)
+    if t.card then taken[t.card.id]=true end
+    tried,wave.target=tried+1,t
+    local corridor=orders.approach(storage.fed_combat,wave,tick)
+    if not corridor and base then bases.note_unreachable(base.book,t.sector,tick) end
+    return corridor and corridor.staging
+  end
+  local point=try(target)
+  if point then return point end
+  for _,c in ipairs(targets.weighed(storage.fed_combat,wave,tick)) do
+    if tried>=STAGING_TARGETS then return end
+    if not taken[c.card.id] then
+      point=try(c)
+      if point then return point end
+    end
+  end
+end
+
+-- The wave leaves its own order for a breach order.
+local function take_breach(wave,order)
+  decisions.leave(wave)
+  wave.march,wave.arrival,wave.phase=nil,nil,'breach'
+  wave.steps,wave.step=wave_steps.breach_steps(wave,order),1
+end
+
+-- The wave takes a breach order (5.2.6) in place of its own: a wave not
+-- sent yet (on its way to or holding at its staging point, or just adopted)
+-- leaves with it as its dispatch. The clutch called to its staging point goes to
+-- the breach with it as its part.
+function wave_dispatch.to_breach(wave,order,tick,rules)
+  local entry=breach.entry(wave.breach.entry)
+  local clutch=STAYING[wave.phase] and wave_meeting.clutch_for(wave)
+  if clutch then clutch.clutch=nil end
+  take_breach(wave,order)
+  if wave.sent then wave_steps.leave(wave,tick) else launch(wave,tick,rules) end
+  wave_log.event(wave,'called',order.position,nil,tick)
+  if not clutch then return end
+  take_breach(clutch,breach.join(clutch,entry,tick))
+  clutch.dispatch_slots=clutch.slots
+  wave_steps.leave(clutch,tick)
+end
+
+-- The walk to its staging point leads the wave through a hole, or none.
+local function send_staging(wave,tick)
+  send_through(wave,{wave.group.position,wave.staging},tick)
+  if wave.way then wave.way.slots=wave.slots end
+end
+
+-- The wave walks to the staging point of its target (5.2.5): the one a wave
+-- of its base already uses for that sector, else its own; a target without one
+-- gives way to the next candidate. With no standable staging point for any of
+-- three targets the wave is released. Its hold counts from the first time it sets out
+-- for one.
+local function stage(wave,target,tick,rules)
+  wave.target,wave.aim,wave.march,wave.restaged=target,nil,nil,nil
+  local other=wave_meeting.fellow(wave,STAYING)
+  if other then wave.target,wave.staging=wave_meeting.stages_for(other),other.staging
+  else wave.staging=own_staging(wave,target,tick) end
+  if not wave.staging then return wave_steps.release(wave,'no_staging') end
+  send_staging(wave,tick)
+  wave.hold_from=wave.hold_from or tick
+  wave_dispatch.refresh(wave,rules)
+  wave.phase,wave.arrival='staging','staging'
+  wave.steps,wave.step=orders.walk(wave,wave.staging,'by_damage'),1
+  wave_steps.advance(wave,tick)
+end
+
+-- One step of the pollution-trail march becomes the wave's next order: the
+-- next leg, the target it found, or the way home.
+function wave_dispatch.march(wave,result,tick)
+  if result.position then
+    -- The first leg of a trail march is the wave's dispatch for its cycle.
+    local first=wave.phase~='dispatched'
+    wave.phase='dispatched'
+    wave.steps,wave.step={orders.leg(wave,result.position,'by_damage')},1
+    if first then
+      wave_steps.log_sent(wave,tick)
+      wave_steps.dispatched(wave)
+      cycle.on_dispatch(storage.fed_combat,wave,tick,wave_dispatch.rules_now(tick))
+    end
+    return wave_steps.advance(wave,tick)
+  end
+  if not result.target then return wave_steps.walk_home(wave,tick) end
+  wave.march=nil
+  if not wave_steps.inside(wave,tick) and bases.get(storage.fed_combat,wave.base) then
+    return stage(wave,result.target,tick,wave_dispatch.rules_now(tick))
+  end
+  attack(wave,result.target,tick)
+end
+
+-- R90 (cycle.retarget): a wave whose card left its base's book turns to
+-- another card and walks to that target's staging point; with no witnessed
+-- target left it marches the pollution trail. True when the wave keeps its
+-- target.
+local function on_target(wave,tick)
+  local turn=cycle.retarget(storage.fed_combat,wave,tick)
+  if turn=='kept' then return true end
+  if turn=='turned' then stage(wave,wave.target,tick,wave_dispatch.rules_now(tick))
+  else
+    wave.target={kind='trail'}
+    wave_dispatch.march(wave,wave_trail.begin(storage.fed_combat,wave,tick),tick)
+  end
+  return false
+end
+
+-- A holding wave goes with its next step: a wave the operation model turned or
+-- whose card left its base's book turns first (cycle.retarget; checked is true when
+-- the caller just did that), a wave that waited to merge takes the default plan of a
+-- wave that goes, then it leaves.
+function wave_dispatch.go(wave,tick,rules,checked)
+  if not checked and not on_target(wave,tick) then return end
+  if wave.merging then
+    local steps=orders.plan_default(storage.fed_combat,wave,tick,true)
+    if not steps then return no_corridor(wave,tick) end
+    orders.hold(wave,steps)
+  end
+  wave.phase='dispatched'
+  wave.step=wave.step+1
+  launch(wave,tick,rules)
+end
+
+-- The default order (5.2.3) as the wave leaves its base: a breach in reach, which
+-- the wave joins at once, a new weaker outpost, the base's weakest
+-- witnessed sector, or the pollution trail.
+function wave_dispatch.start(wave,tick,rules)
+  local target=targets.choose(storage.fed_combat,wave,tick,rules)
+  if target.kind=='breach' then
+    wave.target=target
+    return wave_dispatch.to_breach(wave,breach.join(wave,breach.entry(target.entry),tick),tick,rules)
+  end
+  if target.kind~='trail' then return stage(wave,target,tick,rules) end
+  wave.target=target
+  wave_dispatch.march(wave,wave_trail.begin(storage.fed_combat,wave,tick),tick)
+end
+
+-- The wave leaves its staging point for another, chosen by the same rule, and
+-- goes there without fighting. It stages for the target it came for, also when
+-- its plan strikes a peripheral one. What else of its base is on its way to the
+-- old point for that sector comes to the new one. The hold runs on. False when
+-- there is no other staging point. wave.restaged counts the times for this target;
+-- it is set once the wave's staging point is one it was moved to.
+function wave_dispatch.restage(wave,tick)
+  local old,struck=wave.staging,wave.target
+  local target=wave_meeting.stages_for(wave)
+  local point=own_staging(wave,target,tick)
+  if not point then
+    wave.target=struck
+    return false
+  end
+  local kept=wave.target==target
+  local s=wave_registry.state()
+  for _,id in ipairs(ordered.keys(s.records)) do
+    local other=s.records[id]
+    if other~=wave and other.group.valid and other.base==wave.base and COMING[other.phase]
+        and other.staging.x==old.x and other.staging.y==old.y and wave_meeting.stages_for(other).sector==target.sector then
+      if not kept then decisions.leave(other) end
+      other.target,other.aim,other.staging,other.restaged=wave.target,nil,point,other.restaged or 0
+      send_staging(other,tick)
+      other.steps,other.step=orders.walk(other,point,'by_damage'),1
+      wave_steps.advance(other,tick)
+    end
+  end
+  if not kept then decisions.leave(wave) end
+  wave.aim,wave.restaged=nil,kept and (wave.restaged or 0)+1 or 0
+  wave.staging,wave.phase,wave.arrival=point,'staging','staging'
+  wave.steps,wave.step=orders.withdraw(wave,point),1
+  wave_log.event(wave,'restage',point,wave.restaged,tick)
+  wave_steps.advance(wave,tick)
+  return true
+end
+
+-- A holding wave waits while wave_decisions holds it: a reply that may come, its
+-- answer, or the default.
+function wave_dispatch.waits(wave,tick,rules)
+  return decisions.hold(storage.fed_combat,wave,tick)
+end
+
+-- The wave holds on, unless a turret it has learned of reaches its staging
+-- point (ruling N-3) or the place where it stands, which after a march lies on
+-- the turret's side of the point: then it stages again, at most twice for its
+-- target, and after that it goes. With renew its stop is given again.
+function wave_dispatch.stay(wave,tick,rules,renew)
+  local seen=order.seen(storage.fed_combat,wave)
+  if turret_cover.in_reach(seen,wave.staging) or turret_cover.in_reach(seen,wave.group.position) then
+    if (wave.restaged or 0)<RESTAGES and wave_dispatch.restage(wave,tick) then return end
+    decisions.leave(wave)
+    return wave_dispatch.go(wave,tick,rules)
+  end
+  if renew then wave_steps.advance(wave,tick) end
+end
+
+-- At the staging point (5.2.9, 5.2.14 point 7): a wave whose card left the
+-- book turns first (R90); it holds on its plan while wave_decisions says so
+-- (its wave question, else the default: while another wave is on its way to it,
+-- before the deadline), then goes on it; with no corridor left the wave is released, or
+-- attacks when its base is gone.
+local function at_staging(wave,tick,rules)
+  if not on_target(wave,tick) then return end
+  wave.aim=wave.target
+  local d=decisions.at_staging(storage.fed_combat,wave,tick)
+  if not d.staged then return no_corridor(wave,tick) end
+  if d.hold then return wave_dispatch.stay(wave,tick,rules,true) end
+  wave_dispatch.go(wave,tick,rules,true)
+end
+
+-- The wave takes its decision where it stands: a called clutch follows its wave, any
+-- other takes the staging decision.
+function wave_dispatch.decide_here(wave,tick,rules)
+  if wave.clutch then return wave_meeting.follow(wave,tick,true) end
+  wave_dispatch.refresh(wave,rules)
+  at_staging(wave,tick,rules)
+end
+
+-- Arrived at the staging point. A wave of the base holding there for the same
+-- sector, or a called clutch and a wave it serves whatever their sectors, merges
+-- with it. The wave that stays takes the staging decision, which replaces any hold it
+-- had.
+function wave_dispatch.arrive(wave,tick)
+  local rules=wave_dispatch.rules_now(tick)
+  wave.arrival,wave.way=nil,nil
+  local other=wave_meeting.fellow(wave,HOLDING,MERGE_NEAR)
+  local stays=wave
+  if other then
+    stays=wave_meeting.merge(wave,other,tick)
+    stays.target=wave_meeting.stages_for(stays)
+  end
+  wave_dispatch.decide_here(stays,tick,rules)
+end
+
+return wave_dispatch

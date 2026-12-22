@@ -4,6 +4,8 @@
 -- funnel counts why each trail ended.
 local intel=require("field.intelligence")
 local trail=require("field.trail")
+local trip_caution=require("field.trip_caution")
+local way_home=require("field.way_home")
 local deadlines=require("field.deadlines")
 local bases=require("field.bases")
 local funnel=require("field.funnel")
@@ -62,7 +64,7 @@ local function scene(x,turrets,options)
   u.position=point(x)
   local seen={}
   for i,row in ipairs(turrets or {}) do seen[i]={id=100+i,position=point(row[1],row[2]),reach=row[3]} end
-  trail.sight(op.field_notes,seen,home_nest.position)
+  trip_caution.sight(op.field_notes,seen,home_nest.position)
   return op,u,op.field_notes.trail
 end
 local rules={difficulty='medium',alternate_route=true,experience=false}
@@ -233,7 +235,7 @@ do
   local op,u,t=scene(76)
   at(turn(op,u),0,0,"way home without a turret")
   u.position=point(74)
-  trail.sight(op.field_notes,{{id=101,position=point(45),reach=3}})
+  trip_caution.sight(op.field_notes,{{id=101,position=point(45),reach=3}})
   at(intel.step(s,op,u,15,false,rules).position,around-2,16,"way around the turret seen on the last walk")
   equal(t.homing.walks,1,"walks without a gain after one cut short")
 end
@@ -264,7 +266,7 @@ do
   end
   equal(table.concat(order,' '),'41 41 41 42 40 41 42 40',"nests the trip goes to past a nearer one inside a reach")
   op.field_notes.trail.homing.failed={[40]=true,[41]=true,[42]=true}
-  trail.answer(s,op,u,true)
+  way_home.answer(s,op,u,true)
   equal(op.nest.unit_number,41,"nest once all outside a reach have failed")
   -- The first change keeps the nest, the second takes the one nearest by then.
   op,u=scene(76,{{60,0,10}},{others={{20,24}}})
@@ -279,7 +281,7 @@ do
   for _=1,9 do walked(op,u) end
   equal(op.nest.unit_number,42,"nest after the third change")
   u.position=point(25,24)
-  trail.answer(s,op,u)
+  way_home.answer(s,op,u)
   equal(op.nest.unit_number,42,"nest beside a member that failed")
 end
 print("PASS the way home goes on to the next member, and starts again once all failed")
@@ -302,12 +304,12 @@ do
     -- The trip sees it only on the last walk.
     op,u=scene(60,{},{others={{0,row[3]}}})
     at(turn(op,u),0,0,"way home before the turret is seen")
-    trail.sight(op.field_notes,{{id=101,position=point(0,row[1]),reach=row[2]}},home_nest.position)
+    trip_caution.sight(op.field_notes,{{id=101,position=point(0,row[1]),reach=row[2]}},home_nest.position)
     at(intel.step(s,op,u,15,false,rules).position,0,row[3],"way home once the turret is seen")
     -- The same choice for a party that keeps only a caution list.
     op,u=scene(60,{},{others={{0,row[3]}}})
     op.field_notes.trail,op.field_notes.caution=nil,{margin=8,turrets={{id=101,position=point(0,row[1]),reach=row[2]}}}
-    trail.answer(s,op,u)
+    way_home.answer(s,op,u)
     equal(op.nest,other_nest,"nest of a party without a trail")
   end
   local op,u,t=scene(60,{{0,15,18}})
@@ -324,12 +326,12 @@ do
   for _,row in ipairs{{60,30,41,"behind a reach"},{60,56,40,"from inside a reach"},{60,-60,40,"with a clear way"}} do
     local op,u=scene(row[1],{},{others={{0,30}}})
     op.field_notes.trail,op.field_notes.caution=nil,{margin=8,turrets={{id=101,position=point(row[2]),reach=10}}}
-    trail.answer(s,op,u)
+    way_home.answer(s,op,u)
     equal(op.nest.unit_number,row[3],"nest of a party without a trail "..row[4])
   end
   -- A trail goes around the turret.
   local op,u=scene(60,{{30,0,10}},{others={{0,30}}})
-  trail.answer(s,op,u)
+  way_home.answer(s,op,u)
   equal(op.nest.unit_number,40,"nest of a trail behind a reach")
 end
 -- The choice reads each member's position once, however many turrets it knows.
@@ -345,18 +347,18 @@ do
       if key=='position' then reads=reads+1 return p end
     end})
   end
-  trail.answer(s,op,u)
+  way_home.answer(s,op,u)
   -- The way home is then measured to the chosen one.
   equal(reads,4,"position reads for three members and 20 turrets")
   reads=0
-  trail.answer(s,op,u)
+  way_home.answer(s,op,u)
   equal(reads,3,"position reads of the next choice")
 end
 
 -- A wave on the march has no nest to return to: it keeps off the whole reach.
 do
   local op,_,t=scene(76)
-  trail.sight(op.field_notes,{{id=101,position=point(30),reach=18}})
+  trip_caution.sight(op.field_notes,{{id=101,position=point(30),reach=18}})
   equal(t.turrets[1].reach,18,"reach a wave keeps its margin from")
 end
 
@@ -409,7 +411,7 @@ do
   end
   for reason,name in pairs(ends) do
     local op,u,t=scene(76,{{45,0,3}})
-    trail.return_home(s,op,u,reason)
+    way_home.return_home(s,op,u,reason)
     equal(t.ended,reason,"reason the report gives")
     local logged=require('campaign.wave_log').rows().trails
     equal(logged[#logged]['end'],reason,"reason the trail log gives")
@@ -421,7 +423,7 @@ do
     counted(reason.." and lost",name)
   end
   local op,u,t=scene(76,{},{kind='escort'})
-  trail.return_home(s,op,u,'budget')
+  way_home.return_home(s,op,u,'budget')
   counted('escort','budget','escort')
   op,u,t=scene(76,{})
   u.valid=false

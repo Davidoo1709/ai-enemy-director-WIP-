@@ -13,6 +13,7 @@ local deadlines=require('field.deadlines')
 local bases=require('field.bases')
 local funnel=require('field.funnel')
 local trail=require('field.trail')
+local way_home=require('field.way_home')
 local budget=require('campaign.wave_budget')
 local ordered=require('field.ordered')
 local work=require('campaign.work_phases')
@@ -104,7 +105,7 @@ end
 -- A carrier reports to its base at the living member its trip chooses, which
 -- becomes the nest the trip answers to.
 local function walk_home(s,op,unit)
-  trail.answer(s,op,unit)
+  way_home.answer(s,op,unit)
   walk(op,arrival.home_point(op.nest,unit))
 end
 
@@ -354,7 +355,7 @@ function missions.update(s,tick,rules)
       -- walk home; only a second deadline away ends it (R83).
       if op.field_notes and not homeward(op) and not op.overtime then
         op.overtime=true
-        if op.field_notes.trail then trail.finish(op,'timeout') end
+        if op.field_notes.trail then way_home.finish(op,'timeout') end
         op.field_notes.stage='home'
         walk_home(s,op,unit)
         schedule(op,unit.position,nil,tick)
@@ -374,7 +375,7 @@ function missions.update(s,tick,rules)
           local tile=arrival.next_home_point(op.nest,unit,op.destination)
           if tile then walk(op,tile) end
         elseif op.spec.kind=='relay' then
-          op.field_notes.stage,op.field_notes.route_failed='home',true
+          op.field_notes.stage='home'
           walk_home(s,op,unit)
         else
           op.field_notes.stop={x=unit.position.x,y=unit.position.y}
@@ -403,13 +404,8 @@ function missions.update(s,tick,rules)
       if arrived or work.phase(tick)==2 then
         op.colony_report=colonies.observe(op.nest,unit,tick) or op.colony_report
       end
-      -- A relay that could not reach its receiver files its payload nowhere.
       if lost then result={outcome='failure',reason='group lost'}
-      elseif arrived and homeward(op) and op.field_notes.route_failed then
-        result={outcome='failure',reason='relay route failed'}
-      else
-        result=intelligence.step(s,op,unit,tick,arrived,rules)
-      end
+      else result=intelligence.step(s,op,unit,tick,arrived,rules) end
       if result and result.position then
         if homeward(op) then walk_home(s,op,unit) else walk(op,result.position) end
       elseif not arrived and not result and not retry.pending(op) then

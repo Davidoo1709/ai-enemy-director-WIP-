@@ -9,7 +9,7 @@ local engagements=require('field.engagements')
 local bases=require('field.bases')
 local budget=require('campaign.wave_budget')
 local map_rules=require('campaign.map_rules')
-local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
 local units=require('campaign.brood_units')
 
 -- Far from the spawn, where no terrain is made yet when the scene sets its rules.
@@ -119,7 +119,7 @@ local function course(q,tick)
     assert(q.found or tick-q.start<=REPORT,'the factory was not found: '..helpers.table_to_json{trips=q.left,trails=storage.fed_trail_log,counts=storage.fed_funnel})
     return
   end
-  local sent=next(waves.state().records)~=nil
+  local sent=next(wave_registry.state().records)~=nil
   if not ATTACKS[variant] then
     assert(not sent and not (storage.fed_cycle and next(storage.fed_cycle.bases)),'a colony that may only scout attacks')
     return tick-q.start-q.found>=QUIET and {} or nil

@@ -1,3 +1,8 @@
+# Nothing when Steam has not written its path. Get-ItemPropertyValue would stop the launcher there, whatever its ErrorAction.
+function Get-SteamDirectory([string] $Key = 'HKCU:\Software\Valve\Steam') {
+    return (Get-ItemProperty -LiteralPath $Key -Name SteamPath -ErrorAction SilentlyContinue).SteamPath
+}
+
 function Get-SteamFactorioVersion([string] $SteamDirectory) {
     if (-not $SteamDirectory -or -not (Test-Path -LiteralPath $SteamDirectory -PathType Container)) { return }
     $libraries = @($SteamDirectory)

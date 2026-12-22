@@ -100,7 +100,7 @@ end
 do
   local campaign=state()
   local receiver=bases.book(campaign,a)
-  storage={fed_compatibility=require('compat.rules').describe({base='2.1.25',bobwarfare='2.1.0'},{})}
+  storage={fed_compatibility=require('compat.rules').describe({})}
   local target=entity(974,'radar',point(71))
   intel.impact(campaign,a,target,90)
   local card=receiver.cards[1]
@@ -123,7 +123,7 @@ local function start(s,n,spec,tick)
   serial=serial+1
   -- Intelligence reads the mission's destination on the home leg only. This
   -- surface is free everywhere, so the walked home tile is the nest position.
-  local op={id=serial,nest=n,spec=spec,origin=n.position,started=tick,cost=1,scout=unit,destination=n.position}
+  local op={id=serial,nest=n,spec=spec,origin=n.position,started=tick,cost=1,scout=unit,group={valid=true},destination=n.position}
   assert(intel.eligible(s,spec,tick,rules),'fresh mission invalid')
   intel.begin(s,op,tick)
   return op
@@ -197,7 +197,7 @@ print('PASS scout custody, real homecoming, stale positions, local reacquisition
 -- Ruling R6: a relay carries the gap its card is tied to. The receiving base files the
 -- gap with the card, so its waves can go through it; before, they had the card only.
 do
-  local trail=require('field.trail')
+  local line_notes=require('field.line_notes')
   local was=drill.valid
   s=state()
   drill.valid=true
@@ -217,7 +217,7 @@ do
   assert(filed and filed.id==gap.id and filed.span==30 and filed.seen==2990 and filed.far.x==1,
     'the receiving base did not file the gap the card is tied to')
   local t=targeted(s,b,3351,drill.unit_number)
-  assert(t and trail.find_weak_point(there.weak_points,t.card.weak_point)==filed,'the relayed card does not go through the gap')
+  assert(t and line_notes.find_weak_point(there.weak_points,t.card.weak_point)==filed,'the relayed card does not go through the gap')
   drill.valid=was
 end
 print('PASS a relay carries the gap its card is tied to')

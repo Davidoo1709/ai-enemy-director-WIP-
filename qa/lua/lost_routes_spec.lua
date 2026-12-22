@@ -4,6 +4,8 @@
 local fixture=dofile('qa/lua/front_fixture.lua')
 local intel=require('field.intelligence')
 local trail=require('field.trail')
+local lost_routes=require('field.lost_routes')
+local trail_legs=require('field.trail_legs')
 local combat=require('field.engagements')
 local budget=require('campaign.wave_budget')
 local missions=require('field.missions')
@@ -24,7 +26,7 @@ local function world(guards)
   local f=fixture()
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,
     entity={['small-biter']={collision_mask={layers={player=true}}},['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
-  storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
+  storage.fed_compatibility=require('compat.rules').describe({})
   f.map.is_chunk_generated=function() return true end
   f.map.get_pollution=function(p) return math.max(0,p.x+50) end
   local nest=f.entity('unit-spawner','biter-spawner',0,0,f.enemy)
@@ -130,7 +132,7 @@ do
     -- + 8, inside reach + 16.
     u.position=point(35)
     t.turrets={{id=900,position=point(51,31),reach=18}}
-    local p=trail.plan_leg(op.field_notes,u)
+    local p=trail_legs.plan_leg(op.field_notes,u)
     return t,math.deg(math.atan2(p.y-u.position.y,p.x-u.position.x))%360
   end
   local t,heading=first_leg({})
@@ -271,7 +273,7 @@ do
       walls[i]=point(scout.position.x+32*math.cos(r),scout.position.y+32*math.sin(r))
     end
     w.f.map.entity_prototype_collides=function(_,p)
-      for _,wall in ipairs(walls) do if (p.x-wall.x)^2+(p.y-wall.y)^2<1 then return true end end
+      for _,wall in ipairs(walls) do if (p.x-wall.x)^2+(p.y-wall.y)^2<25 then return true end end
       return false
     end
     local offer=w.offer(600)
@@ -400,7 +402,7 @@ do
   lose('relay',120,400)
   assert(book.lost_routes[3].escorted and book.lost_routes[2].escorted,'a loss near an escorted route lost the mark')
   assert(not book.lost_routes[1].escorted,'a loss far from the escorted route inherited the mark')
-  assert(not trail.lost_pair(book.lost_routes,400),'losses near an escorted route called for another escort')
+  assert(not lost_routes.pair(book.lost_routes,400),'losses near an escorted route called for another escort')
 end
 print('PASS losses near an escorted route inherit its mark')
 

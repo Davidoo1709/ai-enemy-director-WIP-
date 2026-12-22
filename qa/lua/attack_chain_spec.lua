@@ -43,6 +43,9 @@ local live={}
 f.placed=function() return live end
 
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
+local wave_watch=require('campaign.wave_watch')
 local chain=require('campaign.wave_chain')
 local order=require('campaign.target_order')
 local breach=require('field.breach')
@@ -80,7 +83,7 @@ end
 
 -- The engine reports a unit that changes groups as removed from the old one
 -- and added to the new one: at once, or when flush() runs, both with
--- deferred 'both' or only one with 'added' or 'removed'.
+-- deferred 'both' or only one with 'added' or 'removed'. No event names a unit that is gone.
 local deferred,queue=false,{}
 local function raise(handler,event)
   if deferred=='both' or (deferred=='added' and handler==waves.unit_added)
@@ -143,7 +146,7 @@ end
 local function gathered(g,tick)
   game.tick=tick
   waves.on_gathered{group=g,tick=tick}
-  return waves.state().records[g.unique_id]
+  return wave_registry.state().records[g.unique_id]
 end
 local function complete(g,tick,result)
   local before=#g.log
@@ -163,6 +166,7 @@ local function die(u,tick)
   local g=u.commandable.parent_group
   waves.entity_died{entity=u,damage_type={name='physical'},tick=tick}
   leave(u)
+  flush()
   u.valid=false
   return g
 end
@@ -183,7 +187,7 @@ local function book(cards,defenses)
   base.book.cards,base.book.defenses,base.book.deaths,base.book.weak_points,base.book.breaches=cards,defenses or {},{},nil,nil
 end
 local function reset()
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   live,made,queue,deferred={},{},{},false
   storage.fed_breaches,storage.fed_cycle=nil,nil
   f.map.find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end
@@ -397,7 +401,7 @@ do
   wave,g=departed(120,'area',slow)
   move(g,520)
   wave.steps,wave.step={{type='stop',ticks=60},{type='attack_area',destination={x=620,y=0},radius=16,distraction='by_enemy'}},1
-  assert(not chain.depart(waves.state(),wave,2000),'the chain split again')
+  assert(not chain.depart(wave_registry.state(),wave,2000),'the chain split again')
   -- (100 - 20 + 20) / 0.055 - 100 / 0.15 - 60 = 1,091.5 ticks.
   list=heads(wave)
   assert(#list==2 and list[1]+list[2]==1092 and wave.support.from.x==520,'the second head start is '..table.concat(list,', '))
@@ -416,7 +420,7 @@ do
   move(wave.group,520)
   move(wave.support.group,550)
   wave.steps,wave.step={{type='attack_area',destination={x=620,y=0},radius=16,distraction='by_enemy'}},1
-  chain.depart(waves.state(),wave,2000)
+  chain.depart(wave_registry.state(),wave,2000)
   -- (100 - 20 - 30) / 0.055 - 100 / 0.15 = 242.4.
   assert(wave.steps[1].head and wave.steps[1].ticks==243,'the head start ignores where the support group stands')
   assert(at(wave.support.group.command,600),'the support group did not turn to the new way at once')
@@ -426,14 +430,14 @@ do
   move(wave.support.group,500)
   wave.steps,wave.step={{type='go_to',destination={x=500,y=60},radius=8,distraction='by_damage'},
     {type='attack_area',destination={x=560,y=60},radius=16,distraction='by_enemy'}},1
-  chain.depart(waves.state(),wave,2000)
+  chain.depart(wave_registry.state(),wave,2000)
   assert(wave.steps[1].ticks==419 and at(wave.support.group.command,540,60),'the way cuts the corner')
   -- A support group beside the way walks to it first: past the corner, and
   -- behind where the front leaves.
   for _,row in ipairs{{500,80,291},{485,-20,1473}} do
     move(wave.support.group,row[1],row[2])
     wave.steps,wave.step={wave.steps[#wave.steps-1],wave.steps[#wave.steps]},1
-    chain.depart(waves.state(),wave,2000)
+    chain.depart(wave_registry.state(),wave,2000)
     local ticks=0
     for _,head in ipairs(wave.steps) do ticks=ticks+(head.head and head.ticks or 0) end
     assert(ticks==row[3],'the head start from beside the way is '..ticks)
@@ -443,26 +447,26 @@ do
   wave.steps,wave.step={{type='go_to',destination={x=90,y=40},radius=8,distraction='by_damage'},
     {type='attack_area',destination={x=120,y=80},radius=16,distraction='by_enemy'}},1
   move(wave.group,121)
-  chain.follow(waves.state(),wave,2000)
+  chain.follow(wave_registry.state(),wave,2000)
   assert(at(wave.support.group.command,120,60),'the support group does not go through the hole')
   -- One with a way through the passage follows that way, and not the straight walk.
   wave=departed(60,'push',slow)
   wave.steps,wave.step={{type='go_to',destination={x=90,y=40},radius=8,distraction='by_damage',through=true},
     {type='attack_area',destination={x=120,y=80},radius=16,distraction='by_enemy'}},1
   move(wave.group,121)
-  chain.follow(waves.state(),wave,2000)
+  chain.follow(wave_registry.state(),wave,2000)
   -- From 60,0 to the passage at 90,40: it waits 2 tiles before it.
   assert(at(wave.support.group.command,88.8,38.4),'the support group does not follow the way through the passage')
   -- Nobody waits for a support group that is gone.
   wave=departed(120,'area',slow)
   wave.support.group.valid,wave.support.group.position=false,nil
   wave.steps,wave.step={wave.steps[#wave.steps]},1
-  chain.depart(waves.state(),wave,2000)
+  chain.depart(wave_registry.state(),wave,2000)
   assert(#wave.steps==1,'the front waits for a support group that is gone')
   -- A wave with nothing to attack has no head start.
   wave=departed(120,'area',slow)
   wave.steps,wave.step={{type='stop',ticks=60}},1
-  chain.depart(waves.state(),wave,2000)
+  chain.depart(wave_registry.state(),wave,2000)
   assert(#wave.steps==1)
 end
 print('PASS the head start is worked out from both paces and the way, and finite')
@@ -496,13 +500,13 @@ do
   -- The running walk stays the same when only the ground it found differs.
   local orders=#support.log
   f.map.find_non_colliding_position=function(_,p) return {x=p.x+3,y=p.y} end
-  chain.follow(waves.state(),wave,600)
+  chain.follow(wave_registry.state(),wave,600)
   assert(#support.log==orders,'the ground it found gave the same walk again')
   -- Past the target the way is used up: it follows the front.
   f.map.find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end
   wave=departed(60,'area',{{'biter',1,8},{'spitter',1,4}})
   move(wave.group,600)
-  chain.follow(waves.state(),wave,600)
+  chain.follow(wave_registry.state(),wave,600)
   assert(at(wave.support.group.command,589) and wave.support.group.command.radius==8,'past its target the front is not followed')
   -- A reach or a target near where it left: it stays there.
   wave=departed(8,'area',{{'biter',1,8},{'spitter',1,4}})
@@ -510,9 +514,9 @@ do
   -- A turret of the plan that fell is none of its targets.
   wave=departed(30,'staged',{{'biter',1,8},{'spitter',1,4}})
   live[10]=nil
-  chain.follow(waves.state(),wave,600)
+  chain.follow(wave_registry.state(),wave,600)
   move(wave.group,180)
-  chain.follow(waves.state(),wave,700)
+  chain.follow(wave_registry.state(),wave,700)
   assert(at(wave.support.group.command,189),'a fallen turret ends the way')
 end
 print('PASS the support group waits before a seen reach until the front enters it, and walks on to its stand-off')
@@ -563,7 +567,7 @@ do
   -- The reach the front is in is open to it.
   support,front=blocked(function(p) return p.x==160 and {x=159,y=5} or {x=p.x,y=p.y} end)
   move(front,133)
-  chain.follow(waves.state(),waves.state().records[front.unique_id],300)
+  chain.follow(wave_registry.state(),wave_registry.state().records[front.unique_id],300)
   assert(at(support.command,159,5),'the reach the front has entered is still closed')
   -- 32 tiles back and no farther; never behind where it left.
   support=blocked(border(98,133.5))
@@ -615,13 +619,13 @@ for _,late in ipairs{false,'both','added','removed'} do
   end
   assert(wave.slots==12 and wave.dispatch_slots==12 and count(wave.members)==12,'the support group left the wave')
   assert(g.command.type==C.go_to_location and at(g.command,160),'the front did not get the dispatch order')
-  assert(count(waves.state().records)==1 and waves.is_wave(support),'the support group is a wave of its own')
+  assert(count(wave_registry.state().records)==1 and waves.is_wave(support),'the support group is a wave of its own')
   -- The engine reports the started script group as gathered: no second wave,
   -- whatever its script flag says.
   waves.on_gathered{group=support,tick=301}
   support.is_script_driven=false
   waves.on_gathered{group=support,tick=301}
-  assert(count(waves.state().records)==1 and wave.support.group==support,'the support group was adopted as a wave')
+  assert(count(wave_registry.state().records)==1 and wave.support.group==support,'the support group was adopted as a wave')
 end
 print('PASS a dispatched wave\'s spitters and artillery become its support group, never a wave of its own')
 
@@ -785,7 +789,7 @@ do
   waves.poll(405,{})
   local c=support.command
   assert(c.type==C.attack and c.target==e and c.distraction==D.by_enemy,'the support group does not raze with the front')
-  f.bury(e)
+  e.valid=false
   -- The wave goes on to the next target as a chain, from where its front stands.
   local next_one=f.entity('assembling-machine','assembling-machine-1',240,0,f.player)
   base.book.cards[2]={id=next_one.unit_number,name=next_one.name,kind='assembling-machine',position={x=240,y=0},seen=0,purpose_rank=1}
@@ -795,7 +799,7 @@ do
   waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.success,tick=500}
   assert(wave.target.card==base.book.cards[2] and wave.support and wave.support.from.x==200 and wave.support.followed==500
     and support.command.type==C.go_to_location,'the support group does not go on with the front')
-  f.bury(next_one)
+  next_one.valid=false
   base.book.cards={}
   while wave.steps[wave.step].type~='attack_area' do wave.step=wave.step+1 end
   move(g,240)
@@ -843,12 +847,12 @@ do
   complete(support,580,'fail')
   assert(support.command.type==C.stop and support.command.ticks_to_wait==60,'a failed order did not wait')
   local before=#support.log
-  chain.follow(waves.state(),wave,639)
+  chain.follow(wave_registry.state(),wave,639)
   assert(#support.log==before,'a failed order came again within 60 ticks')
   complete(support,640)
   assert(support.command.type==C.go_to_location and at(support.command,187),'a failed order was not given again')
   complete(support,650,'deleted')
-  chain.follow(waves.state(),wave,710)
+  chain.follow(wave_registry.state(),wave,710)
   assert(support.command.type==C.go_to_location,'a follow step does not give a failed order again after 60 ticks')
   -- The event of an order the Director replaced changes nothing.
   before=#support.log
@@ -864,7 +868,7 @@ do
   assert(support.command and support.command.type==C.go_to_location,'a support group without an order was left so')
   -- While the front fights it waits by_enemy.
   g.state=G.attacking_target
-  chain.follow(waves.state(),wave,960)
+  chain.follow(wave_registry.state(),wave,960)
   complete(support,970)
   assert(support.command.type==C.stop and support.command.distraction==D.by_enemy,'the support group does not fight while it waits behind a fight')
   -- The front died this tick and the poll has not seen it yet.
@@ -925,7 +929,7 @@ do
   local stray=unit('small-spitter',160,0)
   stray.commandable.parent_group=support
   support.members[#support.members+1]=stray
-  waves.state().marked[wave.id]=true
+  wave_registry.state().marked[wave.id]=true
   waves.poll(315,{})
   assert(wave.slots==10 and not wave.members[stray.unit_number],'a unit that is no member counts')
 end
@@ -948,7 +952,7 @@ do
   g.state=G.attacking_target
   waves.poll(330,{})
   assert(support.command.type==C.attack)
-  local function bite(u,amount,tick) waves.hit{cause=u,entity=live[10],final_damage_amount=amount,final_health=live[10].health,tick=tick} end
+  local function bite(u,amount,tick) wave_watch.hit{cause=u,entity=live[10],final_damage_amount=amount,final_health=live[10].health,tick=tick} end
   bite(g.members[1],1000,340)
   waves.poll(345,{})
   for tick=495,645,150 do
@@ -977,7 +981,7 @@ do
   die(g.members[1],430)
   waves.poll(435,{})
   assert(wave.group==support and not wave.support and wave.slots==11 and wave.phase=='dispatched','one dead biter turned eleven spitters back')
-  assert(waves.state().records[wave.id]==wave and wave.registration~=registered_as and not g.valid)
+  assert(wave_registry.state().records[wave.id]==wave and wave.registration~=registered_as and not g.valid)
   assert(support.command.type==C.attack_area and at(support.command,wave.steps[wave.step].destination.x),'the support group did not take the wave\'s step')
   -- Its completions are the wave's now.
   local step=wave.step
@@ -1048,7 +1052,7 @@ do
   for _,u in ipairs{table.unpack(g.members)} do die(u,400) end
   local old,front=wave.registration,g.unique_id
   waves.poll(405,{})
-  assert(waves.state().records[wave.id]==wave and wave.group==support and not wave.support and wave.slots==4,
+  assert(wave_registry.state().records[wave.id]==wave and wave.group==support and not wave.support and wave.slots==4,
     'the support group did not take over')
   assert(not g.valid,'the empty front group was left')
   assert(not waves.status().cycle.outcomes.destroyed,'the dead front was reported as the dead wave')
@@ -1057,7 +1061,7 @@ do
   assert(not waves.on_command_completed{unit_number=front,result=defines.behavior_result.deleted,tick=420})
   support.command=support.log[orders]
   waves.on_destroyed{registration_number=old,useful_id=front}
-  assert(#support.log==orders and waves.state().records[wave.id]==wave,'the old front\'s end reached the wave')
+  assert(#support.log==orders and wave_registry.state().records[wave.id]==wave,'the old front\'s end reached the wave')
 end
 print('PASS the end of the old front does not reach the support group')
 
@@ -1070,33 +1074,33 @@ do
   local own=wave.registration
   for _,u in ipairs{table.unpack(support.members)} do die(u,500) end
   waves.poll(510,{})
-  assert(not waves.state().records[wave.id] and next(waves.state().groups)==nil,'the dead chain is still a wave')
+  assert(not wave_registry.state().records[wave.id] and next(wave_registry.state().groups)==nil,'the dead chain is still a wave')
   assert(waves.status().cycle.outcomes.destroyed==1,'the dead chain did not report one loss')
   local total=0
   for _,row in pairs(base.book.deaths) do total=total+row.count end
   assert(total==12,'the loss record is not the 12 slots sent: '..total)
   waves.on_destroyed{registration_number=own}
-  assert(waves.state().registrations[own]==nil)
+  assert(wave_registry.state().registrations[own]==nil)
   -- The end of its group ends the record; another chain stays indexed.
   wave,g,support=marching()
   for _,u in ipairs{table.unpack(g.members)} do die(u,400) end
   waves.poll(405,{})
-  local other=waves.register(mixed(0,0,2,2),base.id,405)
+  local other=wave_registry.register(mixed(0,0,2,2),base.id,405)
   other.steps[1]={type='stop',ticks=60}
-  chain.split(waves.state(),other,405)
+  chain.split(wave_registry.state(),other,405)
   support.valid=false
   for _,u in pairs(wave.members) do u.valid=false end
   waves.on_destroyed{registration_number=wave.registration}
   waves.poll(420,{})
-  assert(not waves.state().records[wave.id] and count(waves.state().groups)==1
-    and waves.state().groups[other.support.id]==other.id,'the end of one wave\'s group is not its own')
+  assert(not wave_registry.state().records[wave.id] and count(wave_registry.state().groups)==1
+    and wave_registry.state().groups[other.support.id]==other.id,'the end of one wave\'s group is not its own')
   -- Both groups dead at once: the wave is dead.
   wave,g,support=marching()
   for _,h in ipairs{g,support} do
     for _,u in ipairs{table.unpack(h.members)} do die(u,400) end
   end
   waves.poll(405,{})
-  assert(not waves.state().records[wave.id] and next(waves.state().groups)==nil and waves.status().cycle.outcomes.destroyed==1,
+  assert(not wave_registry.state().records[wave.id] and next(wave_registry.state().groups)==nil and waves.status().cycle.outcomes.destroyed==1,
     'a chain dead as a whole did not end as one dead wave')
 end
 print('PASS a chain dies once, with one loss record')
@@ -1114,9 +1118,9 @@ do
     local new=made[#made]
     assert(#made==groups+1 and wave.group==new and new.valid and new.started==1,'the front has no new group')
     assert(wave.phase=='dispatched' and wave.slots==12 and count(wave.members)==12 and new.command.destination.x==x,'the front does not go on')
-    if both then assert(not wave.support and #new.members==12 and count(waves.state().groups)==1)
+    if both then assert(not wave.support and #new.members==12 and count(wave_registry.state().groups)==1)
     else assert(wave.support.group==support and #support.members==4 and #new.members==8 and front.commandable.parent_group==new
-      and count(waves.state().groups)==2) end
+      and count(wave_registry.state().groups)==2) end
   end
 end
 print('PASS a front the engine deleted is formed anew, and its support group stays')
@@ -1143,7 +1147,7 @@ do
     assert(#rows==0,'the dead front recorded '..#rows..' trials')
     for _,u in ipairs{table.unpack(support.members)} do die(u,500) end
     waves.poll(510,{})
-    assert(not waves.state().records[wave.id] and #rows==1 and rows[1]==failure,
+    assert(not wave_registry.state().records[wave.id] and #rows==1 and rows[1]==failure,
       'the wave its support group took over recorded '..table.concat(rows,', '))
   end
   composition.record=record
@@ -1156,15 +1160,15 @@ for _,how in ipairs{'dead','deleted','failed'} do
   local wave,g,support=marching()
   local command,id=g.command,support.unique_id
   -- The waves behind it are visited first.
-  for _=1,5 do waves.register(mixed(0,0,1,0),base.id,400) end
-  waves.state().cursor,waves.state().marked=wave.id,{}
+  for _=1,5 do wave_registry.register(mixed(0,0,1,0),base.id,400) end
+  wave_registry.state().cursor,wave_registry.state().marked=wave.id,{}
   if how=='dead' then for _,u in ipairs{table.unpack(support.members)} do die(u,400) end
   else delete(support) end
   if how=='failed' then
     assert(waves.on_command_completed{unit_number=id,result=defines.behavior_result.fail,tick=405}==true)
   else waves.poll(405,{}) end
   local slots=how=='dead' and 8 or 12
-  assert(not wave.support and next(waves.state().groups)==nil and not support.valid,'the lost support group is still the wave\'s')
+  assert(not wave.support and next(wave_registry.state().groups)==nil and not support.valid,'the lost support group is still the wave\'s')
   assert(wave.phase=='dispatched' and wave.slots==slots and count(wave.members)==slots and #g.members==slots and g.command==command,
     how..': the front did not go on with what lives')
   field(420)
@@ -1176,32 +1180,32 @@ print('PASS a lost support group leaves the front on its order')
 -- unlinked in place. set_autonomous() raises an error in this world.
 do
   local wave,g,support=marching()
-  waves.release(wave,'stale')
+  wave_steps.release(wave,'stale')
   assert(wave.phase=='home' and not wave.support and not support.valid and #g.members==12,'the support group does not go home with the wave')
   assert(wave.slots==12 and count(wave.members)==12)
   wave.steps={wave.steps[#wave.steps]}
   wave.step=1
   arrive(g,900)
-  assert(not g.valid and not waves.state().records[wave.id],'the wave did not end at home')
+  assert(not g.valid and not wave_registry.state().records[wave.id],'the wave did not end at home')
   wave,g,support=marching()
   deferred='added'
-  waves.release(wave,'stale')
+  wave_steps.release(wave,'stale')
   assert(wave.slots==12,'the wave on its way home lost count')
   flush()
   -- The units of a support group the engine deleted come with the front.
   wave,g,support=marching()
   delete(support)
-  waves.release(wave,'stale')
+  wave_steps.release(wave,'stale')
   assert(wave.phase=='home' and #g.members==12 and wave.slots==12)
   wave,g,support=marching()
   home.active=false
-  waves.release(wave,'stale')
+  wave_steps.release(wave,'stale')
   home.active=true
-  assert(not g.valid and not support.valid and not waves.state().records[wave.id],'a wave without a home left a group')
+  assert(not g.valid and not support.valid and not wave_registry.state().records[wave.id],'a wave without a home left a group')
   wave,g,support=marching()
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   assert(g.joined==0,'units joined a group that dissolves')
-  assert(not g.valid and not support.valid and next(waves.state().records)==nil and next(waves.state().groups)==nil,
+  assert(not g.valid and not support.valid and next(wave_registry.state().records)==nil and next(wave_registry.state().groups)==nil,
     'the switch left a group commanded')
 end
 print('PASS a chain is released home as one wave or unlinked in place')
@@ -1319,11 +1323,11 @@ print('PASS a wave without a base attacks as a chain')
 -- into two waves, each a chain of its own.
 do
   reset()
-  local st=waves.state()
+  local st=wave_registry.state()
   local list={}
   for i=1,65 do
     local g=mixed(i,0,1,1)
-    list[i]=waves.register(g,base.id,0)
+    list[i]=wave_registry.register(g,base.id,0)
     list[i].steps[1]={type='stop',ticks=60}
     chain.split(st,list[i],0)
     assert(not chain.split(st,list[i],0),'a wave split twice')
@@ -1340,10 +1344,10 @@ do
   local wave=gathered(g,0)
   arrive(g,300)
   local second
-  for _,other in pairs(waves.state().records) do if other~=wave then second=other end end
+  for _,other in pairs(wave_registry.state().records) do if other~=wave then second=other end end
   assert(second and second.support and wave.support,'a half of the split is no chain')
   assert(#second.support.group.members==10 and #wave.support.group.members==10)
-  assert(wave.slots+second.slots==170 and count(waves.state().groups)==2)
+  assert(wave.slots+second.slots==170 and count(wave_registry.state().groups)==2)
   assert(second.dispatch_slots==second.slots and wave.dispatch_slots==wave.slots)
 end
 print('PASS at most one support group per wave and 64 chains; both halves of a split are chains')
@@ -1450,7 +1454,7 @@ do
       wave.steps,wave.step={{type='attack_area',destination={x=183,y=40},radius=12,distraction='by_damage'}},1
       wave.corridor=nil
     else wave.steps,wave.step={{type='attack_area',destination={x=200,y=0},radius=16,distraction='by_enemy',strike=true}},1 end
-    waves.advance(wave,400)
+    wave_steps.advance(wave,400)
     move(g,185,20)
     waves.poll(415,{})
     assert(wave.inside and wave.inside.position.y==20,'the front is not inside')
@@ -1509,15 +1513,15 @@ do
   while g.members[1] do die(g.members[1],440) end
   waves.poll(445,{})
   local new=wave.group
-  assert(new~=support and new.valid and not support.valid and new.command and waves.state().records[id]==wave,'the group that fights at walls got the order')
+  assert(new~=support and new.valid and not support.valid and new.command and wave_registry.state().records[id]==wave,'the group that fights at walls got the order')
   assert(#new.members==#units and count(wave.members)==#units and waves.is_wave(new),'units were lost on the way to the new group')
   wave.steps,wave.step={{type='attack_area',destination={x=200,y=0},radius=3,distraction='by_enemy',strike=true},
     {type='attack_area',destination={x=240,y=0},radius=3,distraction='by_enemy',strike=true}},1
-  waves.advance(wave,900)
+  wave_steps.advance(wave,900)
   wave.completed=900
   new.state=defines.group_state.attacking_target
   for tick=915,915+3600,15 do
-    waves.hit{cause=new.members[1],entity={valid=true,unit_number=77,type='wall',prototype={}},final_damage_amount=1,final_health=5000-tick,tick=tick}
+    wave_watch.hit{cause=new.members[1],entity={valid=true,unit_number=77,type='wall',prototype={}},final_damage_amount=1,final_health=5000-tick,tick=tick}
     waves.poll(tick,{})
   end
   assert(wave.group~=new and not new.valid and wave.step==2 and at(wave.group.command,240) and #wave.group.members==#units,

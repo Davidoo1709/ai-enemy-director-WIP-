@@ -1,5 +1,4 @@
 local sites=require("campaign.colony_sites")
-local technology=require("campaign.brood_technology")
 local worms=require("campaign.brood_units").fortifications
 local groups=require("field.recruitment")
 local bridge=require("inference.map_session")
@@ -13,6 +12,8 @@ local colonies={
 }
 local HIGH={hard=true,nightmare=true}
 local works={fortify=true,settle=true}
+-- The jobs a colony has. A save of 0.33 may still run a guard or a nest role, which end.
+local jobs={supply=true,["seek-supply"]=true,evacuate=true,fortify=true,settle=true}
 local rail_types={"straight-rail","curved-rail-a","curved-rail-b","half-diagonal-rail",
   "legacy-straight-rail","legacy-curved-rail"}
 local rolling={"locomotive","cargo-wagon","fluid-wagon","artillery-wagon"}
@@ -33,11 +34,6 @@ function colonies.raid_allowed(n,tick,rules)
   local e=data(n)
   if (rules and not HIGH[rules.difficulty]) or not e or not e.parent or not sites.expanding() then return true end
   return supplied(e,tick)==true
-end
-
-function colonies.garrison(n)
-  local e=data(n)
-  return e and e.role=="brood" and 2 or 0
 end
 
 local function candidate(e,job,p,limit,minimum,other)
@@ -140,14 +136,17 @@ local function next_clearing(e,tick,previous)
   return fallback
 end
 
-local function fair_worm(n)
-  local allowed=technology.allowed(n.force,true)
+-- The strongest worm the base game's expansions may build at the evolution.
+local function worm_of(n)
   local evolution=n.force.get_evolution_factor(n.surface)
   for i=#worms,1,-1 do
-    local worm=worms[i]
-    if evolution>=worm.evolution and allowed[worm.name] then return worm.name end
+    if evolution>=worms[i].evolution then return worms[i].name end
   end
 end
+
+-- The units the nest can spare for a colony job, at most limit: it keeps one, and what the
+-- bank paid for waits there for an attack.
+local function spare(n,limit) return groups.capacity(n,limit,1,nil,true) end
 
 -- Colony jobs are fronts: an offer whose fronts are gated serves reconnaissance only.
 function colonies.propose(s,n,tick,rules)
@@ -179,26 +178,13 @@ function colonies.propose(s,n,tick,rules)
       if b then add(list,e,"supply",b.nest.position,2,1,b) end
       local t=e.threat
       if not rules.defense_only and t and t.count>=3 and tick-t.tick<=3600 and not (e.worm and e.worm.valid) and tick>=(e.build_ready or 0) then
-        local worm=fair_worm(n)
-        if worm then
-          add(list,e,"fortify",{x=p.x+t.x*12,y=p.y+t.y*12},3,2)
-          list[#list].worm=worm
-        end
+        add(list,e,"fortify",{x=p.x+t.x*12,y=p.y+t.y*12},3,2)
       end
       if not rules.defense_only and tick>=(st.settle_ready or 0) then
         local target=next_clearing(e,tick)
         if target then add(list,e,"settle",target,4,3) end
       end
     end
-  end
-  if e.stressed then
-    add(list,e,"guard",{x=p.x,y=p.y+9},3,1)
-  end
-  if colonies.raid_allowed(n,tick) and (e.parent or #e.children>0 or e.stressed)
-      and tick>=(e.role_ready or 3600) then
-    if e.role~="brood" then add(list,e,"brood",{x=p.x+6,y=p.y},2,1) end
-    if e.role~="lookout" then add(list,e,"lookout",{x=p.x-26,y=p.y},1,1) end
-    if e.role~="rally" then add(list,e,"rally",{x=p.x,y=p.y-16},4,2) end
   end
   return list
 end
@@ -214,11 +200,11 @@ function colonies.valid(spec,tick,rules)
       and sites.usable(spec.nest) and sites.expanding() and e and not e.mission and tick>=(e.ready or 0)
       and colonies.raid_allowed(e.nest,tick,rules) and due(e,b,tick)
       and sites.distance(b.nest.position,spec.destination)<0.01
-      and groups.capacity(spec.nest,math.min(spec.limit,rules.recruit_limit),1+colonies.garrison(spec.nest))>=spec.min_count
+      and spare(spec.nest,math.min(spec.limit,rules.recruit_limit))>=spec.min_count
   end
   for _,current in ipairs(colonies.propose(nil,spec.nest,tick,rules)) do
-    if current.id==spec.id and current.worm==spec.worm then
-      return groups.capacity(spec.nest,math.min(spec.limit,rules.recruit_limit),1+colonies.garrison(spec.nest))>=spec.min_count
+    if current.id==spec.id then
+      return spare(spec.nest,math.min(spec.limit,rules.recruit_limit))>=spec.min_count
     end
   end
   return false
@@ -250,7 +236,7 @@ end
 function colonies.launch(spec,rules,tick)
   if not colonies.valid(spec,tick,rules) then return end
   local n=spec.nest
-  local group,_,count=groups.recruit(n,math.min(spec.limit,rules.recruit_limit),1+colonies.garrison(n))
+  local group,_,count=groups.recruit(n,math.min(spec.limit,rules.recruit_limit),1,nil,true)
   if not group then return end
   if #group.members<spec.min_count then group.destroy() return end
   count=#group.members
@@ -303,7 +289,7 @@ end
 
 -- A convoy on its way goes on with its losses and turns home when none of its
 -- carriers is left at half health or more.
-local convoys={supply=true,lookout=true,settle=true}
+local convoys={supply=true,settle=true}
 local function spent(m,units)
   if m.phase~="out" or not convoys[m.spec.job] then return false end
   for _,u in ipairs(units) do if u.get_health_ratio()>=0.5 then return false end end
@@ -347,8 +333,7 @@ local function place(m,e,at,tick)
   local st=sites.state()
   local surface,n=e.nest.surface,e.nest
   local clearing=m.spec.job=="settle"
-  local name=clearing and n.name or fair_worm(n)
-  if not name or (m.spec.worm and name~=m.spec.worm) then return false end
+  local name=clearing and n.name or worm_of(n)
   if clearing then
     local nearby=surface.find_entities_filtered{type={"mining-drill","unit-spawner"},position=m.p,radius=16,limit=1}
     if #nearby>0 then return false end
@@ -411,7 +396,7 @@ end
 local function progress(m,e,tick)
   local st=sites.state()
   if not owned(m) then finish(m,e,tick,false,false) return end
-  if not e or not sites.usable(e.nest) or (m.spec.other and
+  if not jobs[m.spec.job] or not e or not sites.usable(e.nest) or (m.spec.other and
       (not st.sites[m.spec.other] or not sites.usable(st.sites[m.spec.other].nest))) then
     finish(m,e,tick,false,true) return
   end
@@ -430,21 +415,8 @@ local function progress(m,e,tick)
   local at=present(m,units)
   if #at<m.spec.min_count and spent(m,units) then travel_home(m,e,tick) return end
   if m.phase=="home" then
-    if #at>0 then
-      for _,u in ipairs(at) do
-        local r=m.reports and m.reports[u.unit_number]
-        if r then sites.deliver(e.nest,r,tick) end
-      end
-      finish(m,e,tick,m.accomplished==true,true)
-    end
+    if #at>0 then finish(m,e,tick,m.accomplished==true,true) end
     return
-  end
-  if job=="lookout" and (not m.last_seen or tick-m.last_seen>=60) then
-    m.last_seen=tick
-    for _,u in ipairs(units) do
-      local r=sites.observe(e.nest,u,tick)
-      if r then m.reports=m.reports or {};m.reports[u.unit_number]=r end
-    end
   end
   if #at<m.spec.min_count then
     if m.work_tick then m.work_tick=nil;st.claims[m.id]=nil end
@@ -454,7 +426,7 @@ local function progress(m,e,tick)
     local donor=st.sites[m.spec.other]
     local parent=st.sites[e.parent]
     if e.incoming or (e.failed<2 and parent and sites.usable(parent.nest)) or (donor.parent and not supplied(donor,tick))
-        or groups.capacity(donor.nest,1,1+colonies.garrison(donor.nest))<1 then
+        or spare(donor.nest,1)<1 then
       finish(m,e,tick,false,true);return
     end
     donor.relief=donor.relief or {}
@@ -501,14 +473,6 @@ local function progress(m,e,tick)
       if #units<=m.spec.min_count and m.accomplished then finish(m,e,tick,true,true)
       else travel_home(m,e,tick) end
     end
-  elseif job=="guard" then
-    sites.sample(e.nest,tick)
-    if not e.stressed then m.accomplished=true;travel_home(m,e,tick) elseif not m.stop then halt(m) end
-  else
-    if not m.hold_until then
-      e.role=job;e.role_ready=tick+3600;e.role_expires=tick+7200
-      m.hold_until=tick+(job=="lookout" and 120 or 600);halt(m)
-    elseif tick>=m.hold_until then m.accomplished=true;travel_home(m,e,tick) end
   end
 end
 

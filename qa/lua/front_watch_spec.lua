@@ -42,6 +42,14 @@ assert(watch.claim(force,7,3,'take',120))
 sensor.energy=0
 watch.tick(180,{},true)
 assert(handlers.parameters.first_constant==0)
+-- A blueprint pasted over the sensor brings the reading of another one.
+handlers.parameters={first_constant=14,second_constant=0,operation='+',output_signal={type='virtual',name='signal-fed-motion'}}
+watch.tick(200,{},true)
+assert(handlers.parameters.first_constant==0,'a pasted blueprint left a false signal')
+-- A reading that stays is not written again.
+local kept=handlers.parameters
+watch.tick(220,{},true)
+assert(handlers.parameters==kept,'an unchanged reading was written again')
 sensor.energy,nearby,sensor.disabled_by_script=30,true,true
 watch.tick(240,{},true)
 assert(handlers.parameters.first_constant==0)

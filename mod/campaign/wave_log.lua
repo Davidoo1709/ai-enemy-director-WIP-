@@ -138,7 +138,8 @@ end
 -- A wave that leaves its base: its target (none for a wave a breach called before it chose
 -- one), the candidates its base held, the corridors it weighed (the cache of the plan, in the
 -- order of the plan), the plan option it took ({kind=, corridor=}, none for a breach or a
--- trail) and its staging point, with the times it moved to another. A wave is logged once.
+-- trail) and its staging point, with the times it moved to another. A wave is logged once,
+-- and what it kept for its row (wave.early, wave.weighed) goes.
 function log.sent(wave,target,candidates,corridors,option,tick)
   if find(wave.id) then return end
   local corridor=option and option.corridor
@@ -146,7 +147,7 @@ function log.sent(wave,target,candidates,corridors,option,tick)
     target=target_row(target),candidates=candidate_rows(candidates or {},target),corridors=corridor_rows(corridors or {}),
     plan=option and (option.kind or corridor) and plan_row(wave,option) or nil,route=route_row(corridor and corridor.route),
     events=wave.early},WAVES)
-  wave.early=nil
+  wave.early,wave.weighed=nil,nil
 end
 
 -- A turn of the wave's way: what it was and where, with a number the caller wants shown. A
@@ -212,7 +213,7 @@ local function out_of(probe)
   return {left=seen.left==true,right=seen.right==true}
 end
 
--- A trail trip that ends (trail.finish): the nest it left, the legs it walked and where it
+-- A trail trip that ends (way_home.finish): the nest it left, the legs it walked and where it
 -- turned, with the reason, and what its probe found. A trip that went round the end of a
 -- line shows the probe that led it there, unless it probes another line.
 function log.trail(op,reason,tick)

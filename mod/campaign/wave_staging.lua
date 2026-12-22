@@ -46,7 +46,7 @@
 --   long a way
 --   round may be, route=what its search came to, for the support report}.
 local bases=require('field.bases')
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
 local traps=require('field.traps')
 local exposure=require('field.walk_exposure')
 local route=require('field.route')
@@ -168,7 +168,7 @@ local function beside(base,goal,degrees,near,far,seen,holds,fire)
     if clear(seen,p) then
       local path=way(base,holds,p,goal)
       local lost,trapped=traps.exposure(base.book,path)
-      local firing=(not best or lost<=least) and trail.near_walk(fire or {},path,0,best and least-lost)
+      local firing=(not best or lost<=least) and turret_cover.near_walk(fire or {},path,0,best and least-lost)
       if firing then
         lost=lost+#firing
         if not best or lost<least or trapped<fewest then best,least,fewest=p,lost,trapped end
@@ -184,14 +184,14 @@ end
 function staging.exposure(base,path,seen)
   local lost,trapped=0,0
   if base then lost,trapped=traps.exposure(base.book,path) end
-  return trail.exposure(seen,path)+lost,trapped
+  return turret_cover.exposure(seen,path)+lost,trapped
 end
 
 -- The corridor along the path for a group of the spread, which stages at its second point.
 function staging.corridor(base,path,seen,spread)
   local exposed,trapped=staging.exposure(base,path,seen)
   local near={}
-  for i,t in ipairs(trail.near_walk(seen,path,spread+route.edge)) do near[i]=t.id end
+  for i,t in ipairs(turret_cover.near_walk(seen,path,spread+route.edge)) do near[i]=t.id end
   return {staging=path[2],path=path,exposure=exposed,trapped=trapped,near=near}
 end
 
@@ -245,7 +245,7 @@ function staging.way_round(base,from,goal,unit_name,seen,spread,limit)
   local c=staging.corridor(base,path,seen,spread)
   c.limit=limit
   c.route={cells=found.cells,expanded=found.expanded,length=found.length,straight=found.straight,
-    entered=trail.exposure(seen,path)}
+    entered=turret_cover.exposure(seen,path)}
   return c
 end
 
@@ -256,7 +256,7 @@ function staging.corridors(s,base_id,goal,unit_name,seen,spread)
   if not base then return result end
   spread=spread or 0
   local point,far,near=direct(base,goal,unit_name,seen)
-  local function walked(p) return trail.exposure(seen,{base.anchor,p}) end
+  local function walked(p) return turret_cover.exposure(seen,{base.anchor,p}) end
   if point then result.direct=staging.corridor(base,way(base,nil,point,goal),seen,spread) end
   local holds=(base.book.traps or {})[1] and point
   local least=walked(point or goal)

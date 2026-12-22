@@ -33,6 +33,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# The texts this script throws are for the player. PowerShell would add the script and the line to them.
+trap {
+    if (-not $_.Exception.WasThrownFromThrowStatement) { break }
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit 1
+}
 $setup = Join-Path $PSScriptRoot 'EnemyDirector.Setup.dll'
 $installRoot = [IO.Path]::GetFullPath($HostDirectory)
 if ($ModelMode) { Write-Host 'This release ignores -ModelMode. The host runs d1-2B for every decision, so there is only one mode.' }
@@ -81,13 +87,18 @@ function Invoke-DirectorSetup([string[]] $Arguments) {
     $info.WorkingDirectory = $PSScriptRoot
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
-    # A long-lived Steam or model process can inherit the launcher's stderr pipe.
+    # A long-lived Steam or model process can inherit a pipe of the launcher.
     # Only read to EOF for setup verbs that finish without leaving a child alive.
     $info.RedirectStandardError = $Arguments[0] -in @('--install','--check-project-notice','--review-project-notice')
+    $info.RedirectStandardOutput = $Arguments[0] -eq '--stop-host'
+    # Setup leaves the reason of a failure in this file, because a file reaches the launcher from every verb.
+    $reasonFile = Join-Path $installRoot 'data\last-error.txt'
+    if ([IO.File]::Exists($reasonFile)) { [IO.File]::Delete($reasonFile) }
     $process = [Diagnostics.Process]::Start($info)
     try {
-        if ($info.RedirectStandardError) {
-            while ($null -ne ($progressLine = $process.StandardError.ReadLine())) { Write-Host $progressLine }
+        $lines = if ($info.RedirectStandardError) { $process.StandardError } elseif ($info.RedirectStandardOutput) { $process.StandardOutput }
+        if ($lines) {
+            while ($null -ne ($line = $lines.ReadLine())) { Write-Host $line }
         }
         $process.WaitForExit()
         if ($Arguments[0] -eq '--check-rollback' -and $process.ExitCode -in @(0,3)) {
@@ -101,6 +112,7 @@ function Invoke-DirectorSetup([string[]] $Arguments) {
             throw 'The project notice has not been acknowledged. Open Start.cmd to review it or read Host-notice.txt and use -AcceptProjectNotice to continue.'
         }
         if ($process.ExitCode -ne 0) {
+            if ([IO.File]::Exists($reasonFile)) { throw [IO.File]::ReadAllText($reasonFile) }
             throw "Setup $($Arguments[0]) exited with code $($process.ExitCode). See $installRoot\data\setup.log."
         }
     } finally { $process.Dispose() }
@@ -121,12 +133,18 @@ function Get-PackageHash([string] $File) {
     finally { $stream.Dispose(); $sha.Dispose() }
 }
 
-function Test-CurrentHost([string] $Root, [string] $PackageDirectory) {
+# Play starts the active host as it is, unless it is not the one of this package or the player names another backend.
+function Test-CurrentHost([string] $Root, [string] $PackageDirectory, [string] $Backend) {
     $stateFile = Join-Path $Root 'active.json'
     if (-not [IO.File]::Exists($stateFile)) { return $false }
     $state = [IO.File]::ReadAllText($stateFile) | ConvertFrom-Json
     $slot = $state.Current.Directory
     if ($slot -notmatch '^bundles[\\/][a-zA-Z0-9_-][a-zA-Z0-9_.-]*$') { return $false }
+    if ($Backend) {
+        # Without a recorded choice setup chose the backend itself, as auto does.
+        $choice = if ($state.Choice) { $state.Choice } else { 'auto' }
+        if ($Backend -ne $choice -or ($Backend -ne 'auto' -and $Backend -ne $state.Current.Backend)) { return $false }
+    }
     if ($state.RolledBack -is [bool] -and $state.RolledBack) {
         return (Invoke-DirectorSetup @('--check-rollback','--root',$Root))
     }
@@ -310,13 +328,11 @@ if ($manifest.modFile -cnotmatch '^factorio-enemy-director_[0-9]+\.[0-9]+\.[0-9]
 $package = Join-Path $PSScriptRoot $manifest.modFile
 if ($HostPort -ne 61344 -and -not $HostOnly) { throw 'A custom HostPort requires -HostOnly and the same port in the mod settings.' }
 if ($GameVersion -and -not $HostOnly) { throw 'Use -GameVersion only with -HostOnly. When launching Steam the script detects the installed game version.' }
-$legacyReplies = $false
 if ($manifest.factorioSeries) {
     . (Join-Path $PSScriptRoot 'Steam-GameVersion.ps1')
     $installedGame = $GameVersion
     if (-not $installedGame) {
-        $steam = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Valve\Steam' -Name SteamPath -ErrorAction SilentlyContinue
-        $installedGame = Get-SteamFactorioVersion $steam
+        $installedGame = Get-SteamFactorioVersion (Get-SteamDirectory)
     }
     if ($HostOnly -and -not $GameVersion -and (-not $installedGame -or $installedGame.ToString(2) -ne $manifest.factorioSeries)) {
         $installedGame = [version]$manifest.minimumFactorio
@@ -325,7 +341,6 @@ if ($manifest.factorioSeries) {
     if ($installedGame.ToString(2) -ne $manifest.factorioSeries -or $installedGame -lt [version]$manifest.minimumFactorio) {
         throw "This package requires Factorio $($manifest.factorioSeries), patch $($manifest.minimumFactorio) or later in that series. Found $installedGame. Select a matching Steam branch or host package."
     }
-    $legacyReplies = $manifest.factorioSeries -eq '2.0' -or ($manifest.nativeMultiplayerUdpSince -and $installedGame -lt [version]$manifest.nativeMultiplayerUdpSince)
 }
 if ((Get-PackageHash $package) -ne $manifest.modSha256) { throw 'The mod ZIP failed its SHA-256 checksum.' }
 $mods = [IO.Path]::GetFullPath($ModDirectory).TrimEnd([IO.Path]::DirectorySeparatorChar)
@@ -341,7 +356,7 @@ try {
     Confirm-GameClosed $mods
     [void]@(Get-SupersededMods $package $mods $manifest.modSha256 $manifest.factorioSeries)
     Confirm-ProjectNotice
-    if ($Action -eq 'Install' -or -not (Test-CurrentHost $installRoot $PSScriptRoot)) {
+    if ($Action -eq 'Install' -or -not (Test-CurrentHost $installRoot $PSScriptRoot $Backend)) {
         Write-Host 'Checking the model host, its model and its runtime.'
         $import = if ($ImportDirectory) { (Resolve-Path -LiteralPath $ImportDirectory).Path }
         Invoke-DirectorSetup @(Get-InstallOptions $installRoot $Backend $InstallCancelEvent $import $Offline)
@@ -353,7 +368,6 @@ try {
     Sync-GameMod $package $mods $manifest.modSha256 $manifest.factorioSeries
     if ($InstallOnly) {
         $selection = @('--remember-launch','--root',$installRoot,'--mod-directory',$mods,'--factorio-series',$manifest.factorioSeries,'--port',[string]$HostPort)
-        if ($legacyReplies -and $manifest.factorioSeries -eq '2.1') { $selection += '--legacy-rcon' }
         Invoke-DirectorSetup $selection
         return
     }
@@ -363,12 +377,11 @@ try {
         $launch = @('--play','--root',$installRoot,'--mod-directory',$mods)
     }
     if ($manifest.factorioSeries) { $launch += @('--factorio-series',$manifest.factorioSeries) }
-    if ($legacyReplies -and $manifest.factorioSeries -eq '2.1') { $launch += '--legacy-rcon' }
     if ($HostOnly -and $manifest.factorioSeries) { $launch += @('--port',[string]$HostPort) }
     Invoke-DirectorSetup $launch
     if ($HostOnly) {
         $flags='--enable-lua-udp 61345'
-        if ($legacyReplies) { $flags += ' --config "'+(Join-Path $installRoot "factorio-$($manifest.factorioSeries)-host\config.ini")+'"' }
+        if ($manifest.factorioSeries -eq '2.0') { $flags += ' --config "'+(Join-Path $installRoot "factorio-$($manifest.factorioSeries)-host\config.ini")+'"' }
         if ($PSBoundParameters.ContainsKey('ModDirectory')) { $flags += ' --mod-directory "'+$mods+'"' }
         Write-Host "Model host ready. Steam launch options for this host: $flags"
     }

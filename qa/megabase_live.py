@@ -35,16 +35,13 @@ def main():
         parser.add_argument("--"+flag, type=Path, required=True)
     parser.add_argument("--ticks", type=int, default=3600)
     parser.add_argument("--difficulty",choices=("easy","medium","hard","nightmare"))
-    parser.add_argument("--encounter", action="store_true", help="Add one nest and up to 48 animals near existing industry on the copy")
-    parser.add_argument("--observe-only",action="store_true",
-        help="Keep a missing encounter raid as a measured outcome.")
     args=parser.parse_args()
     args.difficulty = args.difficulty or "medium"
     out=args.output.resolve()
     out.mkdir(parents=True,exist_ok=False)
     if args.ticks < 120 or args.ticks > 36000:
         parser.error("Choose 120 to 36000 ticks")
-    cfg=stage(out,args.package.resolve(),args.factorio.resolve(),normal_damage=True)
+    cfg=stage(out,args.package.resolve(),args.factorio.resolve())
     settings={"fed-host-port":cfg["host_port"],"fed-game-port":cfg["game_port"],
         "fed-reference-mode":False,"fed-difficulty":args.difficulty}
     (out/"world/mods/mod-settings.dat").write_bytes(runtime_settings(cfg["game_version"],settings))
@@ -52,7 +49,6 @@ def main():
     cfg.pop("map_seed",None)
     scene=out/"world/mods/engine-model-scene_1.0.0"
     shutil.copyfile(ROOT/"qa/megabase-observer.lua",scene/"control.lua")
-    (scene/"qa-config.lua").write_text("return {encounter="+str(args.encounter).lower()+"}\n",encoding="ascii")
     write_json(out/"run.json",cfg)
     snapshot=out/"world/saves/input.zip"
     shutil.copyfile(args.save,snapshot)
@@ -67,7 +63,7 @@ def main():
     command=[*app_command(host),"--assets",str((args.installation/slot["Directory"]).resolve()),
         "--data",str(out/"host-data"),"--device",slot["Device"],"--port",str(cfg["host_port"])]
     report=dict(save_sha256=sha(snapshot),mod_sha256=cfg["archive_sha256"],engine=cfg["game_version"],
-        host_sha256=sha(host),encounter=args.encounter,requested_ticks=args.ticks)
+        host_sha256=sha(host),requested_ticks=args.ticks)
     try:
         if cfg["console_reply"]:
             key.write_text(password,encoding="ascii")
@@ -102,10 +98,6 @@ def main():
             re.findall(r"(d1) ready model=(\S+) sha256=([0-9a-f]{64}) device=(\S+) gpu_offload_verified=True",host_log)}
         if report.get("game_exit") != 0 or report["status"] != "ready" or not report["models"]:
             raise RuntimeError("Engine shutdown, ready status or GPU offload missing")
-        raid=(report.get("encounter") or {}).get("raid") if args.encounter else None
-        report["encounter_raid_measured"]=bool(raid)
-        if args.encounter and not args.observe_only and not raid:
-            raise RuntimeError("No measured paid raid from the added nest or to its nearby original machine")
         report["result"]="passed"
     except Exception as exc:
         report.update(result="failed",error=str(exc))
@@ -113,8 +105,7 @@ def main():
     finally:
         key.unlink(missing_ok=True)
         write_json(out/"result.json",report)
-        print(json.dumps({k:report[k] for k in ("engine","ticks","status","result","error","host_timing",
-            "encounter_raid_measured") if k in report},indent=2),flush=True)
+        print(json.dumps({k:report[k] for k in ("engine","ticks","status","result","error","host_timing") if k in report},indent=2),flush=True)
 
 
 if __name__=="__main__":

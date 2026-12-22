@@ -28,14 +28,14 @@ local difficulty = {
 --   map waves of less than 40 slots destroyed little for their price and those of more than
 --   100 the most, so a rich colony saves for a large one.
 -- aimed: a base buys only while it knows a target. Clutches of bases that know none stand at
---   their nests and hold the stock against the base that could attack.
+--   their nests and hold the stock against the base that could attack. Where such bases buy
+--   too, they leave the stock room for a whole wave of another (wave_cycle).
 -- alone: the ticks a ready clutch waits for a native group before it goes alone.
 -- own_cycle: a base that knows a target buys its first clutch without a native group. With
 --   roaming scouts this is an attack on a factory whose smoke reaches no nest.
 -- joint: two bases buy and strike together, with as many others as are ready, up to
---   fed-wave-fronts. The bank saves for two whole waves (deposit, the price of a slot): two
---   halves destroyed half as much on the war map. After such a blow the colony rests so many
---   seconds (rest).
+--   fed-wave-fronts. The bank saves the deposits of both: two halves destroyed half as much
+--   on the war map. After such a blow the colony rests so many seconds (rest).
 -- A young colony does not have all of it yet (director.grown): the least clutch grows from half
 -- the target size, the wait alone falls from that of Medium, and so does the target size
 -- itself (waves).
@@ -43,7 +43,7 @@ local economy = {
   easy =      {income=1,   pollution=1,   bank=1,   stock=96,  clutches=8,  share=.5,  deposit=.5,  aimed=false, alone=36000, own_cycle=false},
   medium =    {income=1,   pollution=1,   bank=1,   stock=96,  clutches=8,  share=.5,  deposit=.5,  aimed=false, alone=36000, own_cycle=false},
   hard =      {income=1.5, pollution=1.5, bank=1.5, stock=144, clutches=12, share=.75, deposit=1.25, aimed=true, alone=3600,  own_cycle=true},
-  nightmare = {income=4,   pollution=3,   bank=2,   stock=720, clutches=16, share=1,   deposit=1,    aimed=true, alone=1200,  own_cycle=true, joint={deposit=1.6, rest=60}}
+  nightmare = {income=4,   pollution=3,   bank=2,   stock=720, clutches=16, share=1,   deposit=1.6,  aimed=true, alone=1200,  own_cycle=true, joint={rest=60}}
 }
 -- What the setting fed-exploring lets the difficulty do at most.
 local exploring = {
@@ -62,6 +62,16 @@ local census_lifetime = 6 * income_period
 local scent_rows = 8
 local min_wave_spacing = 300
 local opening_size = 6
+-- A colony with so many spare animals at its nests is fully grown (maturity 100): the most of
+-- its bank and its base income follow them. The setting fed-wave-size only bounds a party.
+local grown_strength = 60
+-- So many of them stay at each nest and do not count. The difficulty changes what the colony
+-- makes of its wealth, not how it is measured: else a harder one would be the poorer one.
+local kept_at_nest = 2
+-- The target size of a wave at evolution 0 by difficulty (5.2.4), and what it is for a young
+-- colony, where that is less (director.grown).
+local base_slots = {easy=8,medium=12,hard=16,nightmare=28}
+local young_slots = {nightmare=20}
 -- Below this evolution, at which the first medium biters hatch, a colony is young.
 local young_below = .2
 -- Whatever the limit of active animals, so many places stay for scouts and a small clutch.
@@ -70,7 +80,6 @@ local blow_lifetime = 18000
 local recruitment=require('field.recruitment')
 local open_ground=require('field.open_ground')
 local bases=require('field.bases')
-local colonies=require('campaign.colonies')
 director.income_period=income_period
 -- The trips of a round of roaming scouts, one in each direction of the compass.
 director.roam_round=8
@@ -105,26 +114,28 @@ function director.rules(options)
     own_cycle = wealth.own_cycle and explore.attack
   }
   for _,option in ipairs(wave_settings) do
-    local value=options.economy and options.economy[option.key] or option.default
+    local value=options.economy[option.key] or option.default
     rules[option.key]=math.min(option.max,math.max(option.min,math.floor(value)))
   end
-  if options.economy then
-    for key,factor in pairs(scaled) do rules[key]=math.floor(rules[key]*wealth[factor]) end
-    rules.brood_stock=math.max(least_stock,math.min(rules.brood_stock,rules.active_limit))
-  else
-    -- Keep the original pure-Lua rules for callers that supply no map economy.
-    rules.credit_cap,rules.recruit_max,rules.active_limit=12,opening_size,18
-  end
+  for key,factor in pairs(scaled) do rules[key]=math.floor(rules[key]*wealth[factor]) end
+  rules.brood_stock=math.max(least_stock,math.min(rules.brood_stock,rules.active_limit))
   rules.front_limit=options.difficulty=='nightmare' and rules.max_fronts or math.min(tier.fronts,rules.max_fronts)
   rules.joint_strikes=wealth.joint and rules.max_fronts or 1
   rules.joint_rest=wealth.joint and wealth.joint.rest*60 or rules.recovery_ticks
-  rules.joint_deposit=wealth.joint and wealth.joint.deposit or nil
   return rules
 end
 
 -- How much of its difficulty a colony has at the evolution: nothing at 0, all of it once the
 -- first medium biters hatch, so that the first hour is not flooded.
 function director.grown(evolution) return math.min(1,evolution/young_below) end
+
+-- Target size (5.2.4): min(max_unit_group_size, round(B x (1 + 3 x evolution))).
+function director.target_slots(rules,evolution)
+  local full=base_slots[rules.difficulty]
+  local young=young_slots[rules.difficulty] or full
+  local size=math.floor((young+(full-young)*director.grown(evolution))*(1+3*evolution)+0.5)
+  return math.min(game.map_settings.unit_group.max_unit_group_size,size)
+end
 
 function director.new(tick,rules)
   return {
@@ -150,9 +161,12 @@ local function ramp(first,last,progress)
   return first+math.floor((last-first)*progress/100)
 end
 
+-- The room grows with the maturity. While a nest lives it holds the deposit of a clutch
+-- (state.wave_deposit), so that a small colony too can save for a wave of the target size.
 function director.cap(state,rules)
   -- Even a zero-balance opening must have storage for its first replenishment.
-  return ramp(math.max(rules.start_credits,opening_size),rules.credit_cap,state.maturity or 0)
+  local room=ramp(math.max(rules.start_credits,opening_size),rules.credit_cap,state.maturity or 0)
+  return math.max(room,math.min(rules.credit_cap,state.wave_deposit or 0))
 end
 
 local function ledger(state)
@@ -236,7 +250,7 @@ end
 -- running map revisits every location within 7,680 ticks. A stopped director
 -- cannot use old sightings to collect income when it resumes. A nest that went
 -- without its death event leaves its base here.
-local function observe_nests(state,registry,rules,tick,payday)
+local function observe_nests(state,registry,tick,payday)
   local nests=registry and registry.nests
   if not nests or #nests==0 then return 0 end
   if not payday and tick-(state.census_tick or state.income_tick)<census_interval then return 0 end
@@ -255,10 +269,8 @@ local function observe_nests(state,registry,rules,tick,payday)
         entry.air={tick=tick,value=math.min(100,raw)}
         if raw>0 then scent[#scent+1]={id=n.unit_number,value=raw,tick=tick} end
       end
-      if colonies.raid_allowed(n,tick,rules) then
-        local units=recruitment.free_units(n,nil,48)
-        if #units>0 then entry.census={tick=tick,units=units} end
-      end
+      local units=recruitment.free_units(n,nil,48)
+      if #units>0 then entry.census={tick=tick,units=units} end
     end
     slot=slot%#nests+1
   end
@@ -277,14 +289,14 @@ end
 
 -- A mobile unit can occur in two nests' sightings or already belong to a
 -- paid wave. Recheck eligibility and current proximity before counting it.
-local function observed_surplus(registry,rules,tick)
+local function observed_surplus(registry,tick)
   local seen,strength={},0
   for _,entry in ipairs(registry and registry.nests or {}) do
     local sample,n=entry.census,entry.nest
     if sample and (not current(sample,tick) or not usable(n)) then
       entry.census=nil
-    elseif sample and colonies.raid_allowed(n,tick,rules) then
-      local surplus=-(rules.reserve and 3 or 2)-colonies.garrison(n)
+    elseif sample then
+      local surplus=-kept_at_nest
       local p=n.position
       for _,u in ipairs(sample.units) do
         if u.valid and u.surface==n.surface and not seen[u.unit_number] and recruitment.eligible(u,n) then
@@ -296,10 +308,21 @@ local function observed_surplus(registry,rules,tick)
         end
       end
       strength=strength+math.max(0,surplus)
-      if strength>=rules.recruit_max then break end
+      if strength>=grown_strength then break end
     end
   end
   return strength
+end
+
+-- The credits for a clutch of the target size at the evolution, none without a living nest.
+local function deposit_of(registry,rules)
+  for _,entry in ipairs(registry and registry.nests or {}) do
+    local n=entry.nest
+    if usable(n) then
+      return math.ceil(director.target_slots(rules,n.force.get_evolution_factor(n.surface))*rules.clutch_deposit)
+    end
+  end
+  return 0
 end
 
 local function approach(current,target,step)
@@ -311,7 +334,7 @@ function director.advance(state,rules,tick,registry)
   local maturity=state.maturity or 0
   local pollution=state.local_pollution or 0
   local losses=state.recent_losses or 0
-  local reading=observe_nests(state,registry,rules,tick,periods>0)
+  local reading=observe_nests(state,registry,tick,periods>0)
   if periods>0 then
     -- When the simulation resumes after an idle gap there is no observation
     -- for the missed periods. Only the base income can accrue for them.
@@ -323,12 +346,13 @@ function director.advance(state,rules,tick,registry)
       state.credits=math.min(director.cap(state,rules),state.credits+rules.income*skipped)
     end
     state.income_tick=state.income_tick+periods*income_period
-    local strength=observed_surplus(registry,rules,tick)+director.active_units(state)
-    local target=math.min(100,math.max(0,math.floor(100*(strength-opening_size)/math.max(1,rules.recruit_max-opening_size))))
+    local strength=observed_surplus(registry,tick)+director.active_units(state)
+    local target=math.min(100,math.max(0,math.floor(100*(strength-opening_size)/(grown_strength-opening_size))))
     maturity=approach(maturity,target,5)
     pollution=approach(pollution,reading,25)
     state.maturity=maturity
     state.local_pollution=pollution
+    state.wave_deposit=deposit_of(registry,rules)
     local income=rules.income+math.floor(2*rules.income*maturity/100)
       +math.floor(rules.pollution_income*pollution/100)+math.floor(rules.loss_income*losses/4)
     state.last_income=income

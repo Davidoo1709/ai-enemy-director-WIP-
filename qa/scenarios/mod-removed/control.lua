@@ -7,7 +7,7 @@
 local checkpoint=require('enemy-director-qa-phase')
 local engagements=require('field.engagements')
 local bases=require('field.bases')
-local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
 local ordered=require('field.ordered')
 
 local NAME='mod-removed'
@@ -128,7 +128,7 @@ end
 
 local function trace(q,tick)
   local rows={}
-  for id,wave in pairs(waves.state().records) do
+  for id,wave in pairs(wave_registry.state().records) do
     local g=wave.group
     local cmd=g.valid and g.command
     rows[#rows+1]={id=id,base=wave.base,phase=wave.phase,inside=wave.inside~=nil,state=g.valid and state_names[g.state] or 'invalid',
@@ -147,8 +147,8 @@ end
 -- The id of a wave in the state: inside the wall, walking to its staging point,
 -- or waiting at home for the next group.
 local function wave_in(state)
-  for _,id in ipairs(ordered.keys(waves.state().records)) do
-    local wave=waves.state().records[id]
+  for _,id in ipairs(ordered.keys(wave_registry.state().records)) do
+    local wave=wave_registry.state().records[id]
     local g=wave.group
     if g.valid then
       if state=='inside' and wave.inside and wave.phase=='dispatched' then return id end

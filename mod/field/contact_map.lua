@@ -22,8 +22,8 @@ end
 -- A spawner absorbs the pollution of its own chunk, which then reads 0 while
 -- the plume stands next to it. A read 32 tiles off lands in the next chunk.
 -- Nil on a surface without pollution. Given the tick of a look, a nest reads its
--- nine chunks once in that tick: its observation and its colony sample share the
--- read (ruling R13). Pollution does not change while a tick's handlers run.
+-- nine chunks once in that tick, however often it is asked (ruling R13). Pollution
+-- does not change while a tick's handlers run.
 local read_tick,read_air
 function observations.air(n,tick)
   if not tick then
@@ -111,20 +111,6 @@ local function visible_entities(observer,radius,types,limit,forces)
   add(first)
   united.saturated=true
   return united
-end
-
-function observations.structures(nest, tick)
-  local targets = {}
-  for _, e in ipairs(visible_entities(nest,origin_sight,"radar",12)) do
-    if observations.at_nest(nest,e) then
-      targets[#targets+1] = {id=e.unit_number, entity=e, position=e.position, seen=tick}
-    end
-  end
-  table.sort(targets, function(a,b)
-    local da, db = distance2(nest.position,a.position), distance2(nest.position,b.position)
-    return da < db or (da == db and a.id < b.id)
-  end)
-  return targets
 end
 
 local industries=weapons.facilities
@@ -337,28 +323,44 @@ function observations.closed(unit,p)
   return false
 end
 
--- Objectives within 24 tiles of each other stand together. A lone building may
--- be a decoy (spec 5.7.6): a spot where a wave found nothing else is a lure.
+-- The other turrets the unit sees standing within 3 tiles of a dead defense, as a set of
+-- unit numbers: they are not rebuilt there (only a player's can match a sighting).
+observations.breach_spot=3
+function observations.standing_at(dead,unit)
+  local near,sight={},units.sight(unit)
+  for _,e in ipairs(dead.surface.find_entities_filtered{position=dead.position,radius=observations.breach_spot,type=weapons.turrets}) do
+    if e~=dead and e.valid and distance2(e.position,unit.position)<=sight^2 then near[e.unit_number]=true end
+  end
+  return near
+end
+
+-- Objectives within 24 tiles of each other stand together. A building with at most
+-- two others beside it may be a decoy (spec 5.7.6): a spot where a wave found no more
+-- is a lure.
 local together,lure_radius=24,32
+observations.decoys=2
 function observations.together(a,b) return distance2(a,b)<=together^2 end
 
--- The cards, by id, that stand alone and unguarded within 32 tiles of a lure.
+-- The cards, by id, that stand unguarded, with at most two others beside them, within 32
+-- tiles of a lure, and those of them that stand alone near one where a wave found nothing else.
 function observations.lured(cards,lures)
-  local function lone(card)
+  local function company(card)
+    local others=0
     for _,other in ipairs(cards) do
-      if other~=card and observations.together(card.position,other.position) then return false end
+      if other~=card and observations.together(card.position,other.position) then others=others+1 end
     end
-    return true
+    return others
   end
-  local set={}
-  for _,lure in ipairs(lures) do
-    for _,card in ipairs(cards) do
-      if not set[card.id] and card.guns==0 and distance2(card.position,lure.position)<=lure_radius^2 and lone(card) then
-        set[card.id]=true
-      end
+  local set,alone={},{}
+  for _,card in ipairs(cards) do
+    local near,lone=false,false
+    for _,lure in ipairs(card.guns==0 and lures or {}) do
+      if distance2(card.position,lure.position)<=lure_radius^2 then near,lone=true,lone or not lure.company end
     end
+    local others=near and company(card)
+    if near and others<=observations.decoys then set[card.id],alone[card.id]=true,lone and others==0 or nil end
   end
-  return set
+  return set,alone
 end
 
 -- Every sighting is ordered the same way: lures last, then observed risk, then
@@ -374,5 +376,4 @@ function observations.rank_sighting(a,b)
   return a.id<b.id
 end
 
--- Sparse, relative sketch. Unknown cells stay unknown, including off-map cells.
 return observations

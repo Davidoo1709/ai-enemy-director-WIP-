@@ -4,6 +4,7 @@
 local intel=require("field.intelligence")
 local bases=require("field.bases")
 local notes=require("campaign.wave_notes")
+local work=require("campaign.work_phases")
 local function point(x,y) return {x=x,y=y or 0} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function equal(v,w,label) assert(v==w,(label or '')..' expected '..tostring(w)..' got '..tostring(v)) end
@@ -108,7 +109,7 @@ do
     card=card_of(7,80,10)
     book.cards={card}
     local trip,home=search(card,x)
-    equal(trip.field_notes.missing,missing and 7 or nil,"the card missing from "..x)
+    equal(trip.field_notes.missing and trip.field_notes.missing[7],missing and 100 or nil,"the card missing from "..x)
     home(200)
     equal(has(book,7)==nil,missing,"the card gone from the notebook")
   end
@@ -118,7 +119,7 @@ do
   local book=scene()
   book.cards={card_of(7,80,10)}
   local trip,home=search(book.cards[1],60,nil,nil,'probe')
-  equal(trip.field_notes.missing,7,"the card a probe found missing")
+  equal(trip.field_notes.missing[7],100,"the card a probe found missing")
   home(200)
   assert(not has(book,7),"A probe kept the card of a building that is gone")
 end
@@ -162,15 +163,80 @@ do
   local _,back=search(card,60,nil,function(op) table.insert(op.field_notes.cards,card_of(7,80,70)) end)
   back(150)
   assert(not has(book,7),"The trip brought back the card it saw gone")
-  -- One of a 0.20 save that was on its way home knows no tick.
-  for _,seen in ipairs{10,11} do
+  -- One of a 0.33 save that was on its way home noted the one card by its id, and one of
+  -- 0.20 knows no tick.
+  for _,row in ipairs{{10,nil,false},{11,nil,true},{99,100,false},{101,100,true}} do
+    local seen,noted=row[1],row[2]
     book=scene()
     book.cards={card_of(7,80,seen)}
-    local _,old=search(card_of(7,80,10),60,nil,function(op) op.field_notes.missing_seen=nil end)
+    local _,old=search(card_of(7,80,10),60,nil,function(op)
+      op.field_notes.missing,op.field_notes.missing_seen=7,noted
+      s.missions={op}
+      intel.migrate(s)
+      intel.migrate(s)
+      s.missions={}
+    end)
     old(150)
-    equal(has(book,7)~=nil,seen==11,"a card seen at "..seen.." after a saved trip")
+    equal(has(book,7)~=nil,row[3],"a card seen at "..seen.." after a saved trip")
   end
 end
+-- Every full look of a trip tells of the known buildings that are gone, not only that at
+-- its goal: a survey at its waypoint and on its way, and a trail. A building that stands
+-- stays, though the scan was too full to show it.
+do
+  local rules={difficulty='medium',alternate_route=true,experience=false}
+  local function survey(kind,at,arrived,tick)
+    local book=scene()
+    for i=1,300 do plant(70+i%10,-10+i/30) end
+    local standing=plant(82,0)
+    book.cards={card_of(7,80,10),card_of(standing.unit_number,82,10),card_of(8,300,10)}
+    local u={type="unit",name="fed-scout-biter-1",surface=surface,force=enemy,unit_number=60,position=point(0),
+      valid=true,active=true,prototype={vision_distance=40,speed=.3},health=15}
+    local op={id=1,nest=n,origin=n.position,started=0,deadline=100000,cost=1,scout=u,destination=point(at),recruits={},
+      group={valid=true,members={u},position=point(at)},
+      spec={source="intel",kind=kind,nest=n,position=point(kind=='trail' and 0 or 60),id=kind..":40:test"}}
+    u.commandable={parent_group=op.group}
+    intel.begin(s,op,50)
+    op.field_notes.cards={card_of(9,84,60)}
+    u.position=point(at)
+    intel.step(s,op,u,tick,arrived,rules)
+    for _,card in ipairs(op.field_notes.cards) do assert(card.id~=9,"the "..kind.." carries a building home that is gone") end
+    equal(op.field_notes.missing and op.field_notes.missing[7],tick,"the "..kind.." at "..at)
+    assert(not op.field_notes.missing[standing.unit_number] and not op.field_notes.missing[8],"a building the "..kind.." did not see gone")
+    equal(op.field_notes.bearer,60,"who carries the news of the "..kind)
+    op.field_notes.stage='home'
+    op.field_notes.cards={}
+    u.position,op.destination=point(0),point(0)
+    equal(intel.step(s,op,u,400,true,rules).outcome,'success',"the "..kind)
+    assert(not has(book,7) and has(book,standing.unit_number) and has(book,8),"the book after the "..kind)
+  end
+  local pace
+  for tick=100,159 do if work.phase(tick)==2 then pace=tick end end
+  -- With nothing else in view the news still belongs to the scout that saw it.
+  do
+    local book=scene()
+    book.cards={card_of(7,80,10)}
+    local op=search(card_of(8,60,10),60,nil,nil,'scout')
+    equal(op.field_notes.missing[7],100,"an empty place")
+    local walk={field_notes={cards={},defenses={},visits={},stage='out'},nest=n,group={valid=true},spec={kind='scout',position=point(90)},origin=point(0)}
+    local u=op.scout
+    intel.step(s,walk,u,pace,false,rules)
+    equal(walk.field_notes.missing[7],pace,"an empty place on the way")
+    equal(walk.field_notes.bearer,60,"who carries it")
+  end
+  -- The base let go of the card while its search was out: an older sighting stays out.
+  do
+    local book=scene()
+    local _,back=search(card_of(7,80,10),60)
+    back(150)
+    notes.deliver(s,wave_with{card_of(7,80,60)},200)
+    assert(not has(book,7),"an older sighting came back after a search of a card the book had lost")
+  end
+  survey('scout',60,true,100)
+  survey('scout',55,false,pace)
+  survey('trail',60,false,pace)
+end
+print("PASS every full look of a trip tells of the buildings that are gone")
 print("PASS an older sighting does not bring back a card seen gone")
 
 -- The notebook remembers the 32 seen gone last, whatever the order they come in.

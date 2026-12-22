@@ -126,11 +126,10 @@ local function address()
   return player and player.index
 end
 
--- Use the synchronized server console on the older engine releases. Server UDP
--- input is validated with Factorio 2.1.25 and enabled from that patch onward.
+-- A server of Factorio 2.0 takes the host's replies from its synchronized console, one of 2.1
+-- by UDP.
 local base_version = script and script.active_mods and script.active_mods.base or ""
-local patch_21 = tonumber(base_version:match("^2%.1%.(%d+)$"))
-local needs_console = base_version:match("^2%.0%.") ~= nil or (patch_21 ~= nil and patch_21 < 25)
+local needs_console = base_version:match("^2%.0%.") ~= nil
 function bridge.console_input()
   return needs_console and game.is_multiplayer()
 end

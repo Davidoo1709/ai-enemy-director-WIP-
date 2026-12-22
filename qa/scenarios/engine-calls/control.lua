@@ -53,6 +53,8 @@ local roster=require('campaign.wave_roster')
 local chain=require('campaign.wave_chain')
 local wave_log=require('campaign.wave_log')
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
 local brood=require('campaign.brood')
 local work=require('campaign.work_phases')
 
@@ -227,7 +229,7 @@ local function slot_sizes(q)
   for _,name in ipairs{'small-biter','behemoth-biter','fed-swarm-biter-1','fed-tank-biter-1','fed-tank-biter-4'} do
     local p=assert(q.s.find_non_colliding_position(name,at(q.o,-40,40),16,0.5))
     local u=build(q.s,name,p,'enemy')
-    local size,slots=u.ai_settings.size_in_group,waves.slots(u)
+    local size,slots=u.ai_settings.size_in_group,wave_registry.slots(u)
     q.m.size_in_group[name]={unit=size,catalog=slots}
     expect(q,size==slots,name..' fills '..tostring(size)..' slots, the catalog says '..slots)
     u.destroy()
@@ -649,7 +651,7 @@ function fight.setup(q)
   for _=1,10 do list[#list+1]='medium-biter' end
   for _=1,5 do list[#list+1]='medium-spitter' end
   local group=group_at(s,o,list)
-  local wave=waves.register(group,nil,game.tick)
+  local wave=wave_registry.register(group,nil,game.tick)
   q.wave=wave
   wave.phase,wave.dispatch_slots,wave.sent='dispatched',wave.slots,true
   wave.steps={focus_step(q.first),focus_step(q.second),{type='attack_area',destination=at(o,60,0),radius=8,distraction='by_enemy'}}
@@ -657,10 +659,10 @@ function fight.setup(q)
   local largest=roster.largest(wave)
   q.m.largest=largest
   expect(q,s.find_non_colliding_position(largest,at(o,66,0),orders.walk_radius,1),'no ground for the largest unit beside the turret')
-  chain.depart(waves.state(),wave,game.tick)
+  chain.depart(wave_registry.state(),wave,game.tick)
   if not expect(q,wave.support and wave.support.group.valid,'the wave did not split into a chain') then return finish(q) end
   q.m.split={front=#group.members,support=#wave.support.group.members,added=q.m.transfers.added,removed=q.m.transfers.removed}
-  waves.advance(wave,game.tick)
+  wave_steps.advance(wave,game.tick)
 end
 
 function fight.added(q) q.m.transfers.added=q.m.transfers.added+1 end
@@ -717,7 +719,7 @@ local function follow(q,tick)
 end
 
 function fight.update(q,tick)
-  local alive=waves.state().records[q.wave.id]==q.wave
+  local alive=wave_registry.state().records[q.wave.id]==q.wave
   if alive then follow(q,tick) end
   if tick%600==0 then
     q.m.trace=q.m.trace or {}
@@ -725,7 +727,7 @@ function fight.update(q,tick)
       q.wave.group.valid and state_names[q.wave.group.state] or 'invalid'}
   end
   if alive and tick-q.start<14000 then return end
-  q.m.ended,q.m.states,q.m.queued,q.m.released=tick-q.start,q.states,#breach.state().queue,waves.state().released
+  q.m.ended,q.m.states,q.m.queued,q.m.released=tick-q.start,q.states,#breach.state().queue,wave_registry.state().released
   expect(q,not alive,'the wave did not end')
   expect(q,not q.first.valid and not q.second.valid,'a turret still stands')
   local deaths=q.m.deaths
@@ -745,9 +747,9 @@ end
 -- Waves whose turret is repaired as fast as they hit it, each with its first
 -- order a tick later than the one before. A wave whose members have hit a
 -- turret for 300 ticks without its health falling stops that attack
--- (waves.poll, watch, abort): it files the repair rate it saw in its notes and
+-- (waves.poll, wave_watch.watch): it files the repair rate it saw in its notes and
 -- takes its next step. With none left it goes on in the same tick and is not
--- sent home (waves.onward): it looks around and takes the next target it knows,
+-- sent home (wave_steps.advance): it looks around and takes the next target it knows,
 -- in the razing order, as a strike on the way there. Only a wave that knows none
 -- walks home, and one without a base, as here, is dissolved. While another wave
 -- looks in that tick, it first stands in a stop of a few ticks, so the abort
@@ -779,14 +781,14 @@ local function open_front(q,i,tick)
   local list={}
   for n=1,12 do list[n]=n>8 and i>10 and 'medium-spitter' or 'medium-biter' end
   local group=group_at(q.s,at(p,-30,0),list)
-  local wave=waves.register(group,nil,tick)
+  local wave=wave_registry.register(group,nil,tick)
   wave.phase,wave.dispatch_slots,wave.sent='dispatched',wave.slots,true
   wave.staging={x=p.x-40,y=p.y}
   wave.steps={focus_step(turret)}
-  chain.depart(waves.state(),wave,tick)
+  chain.depart(wave_registry.state(),wave,tick)
   local row={wave=wave,turret=turret,hits={},states={},completed=0}
   q.rows[i],q.by_turret[turret.unit_number]=row,row
-  waves.advance(wave,tick)
+  wave_steps.advance(wave,tick)
 end
 
 -- The turret gets back what it lost at once.
@@ -831,7 +833,7 @@ function repair.update(q,tick)
     elseif not row.after then
       open=true
       if tick>=row.gave_up+AFTER then
-        row.after={alive=waves.state().records[wave.id]==wave,phase=wave.phase,valid=wave.group.valid}
+        row.after={alive=wave_registry.state().records[wave.id]==wave,phase=wave.phase,valid=wave.group.valid}
       end
     end
   end
@@ -880,12 +882,12 @@ function walled.setup(q)
   local list={}
   for i=1,6 do list[i]='medium-biter' end
   local group=group_at(s,at(o,-40,0),list)
-  local wave=waves.register(group,nil,game.tick)
+  local wave=wave_registry.register(group,nil,game.tick)
   wave.phase,wave.dispatch_slots,wave.sent='dispatched',wave.slots,true
   wave.staging=at(o,-40,0)
   wave.steps={focus_step(q.turret)}
   q.wave=wave
-  waves.advance(wave,game.tick)
+  wave_steps.advance(wave,game.tick)
 end
 
 function walled.damaged(q,event)
@@ -916,7 +918,7 @@ local function adopted(q,name,count,tick,spitters)
   adoption.eligible=function() return true end
   waves.on_gathered{group=group,tick=tick}
   adoption.eligible=eligible
-  return assert(waves.state().records[group.unique_id],'the product did not adopt the group')
+  return assert(wave_registry.state().records[group.unique_id],'the product did not adopt the group')
 end
 
 -- A nest at the origin whose base knows an assembler the given tiles east.
@@ -1108,7 +1110,7 @@ local function shore(name)
         q.m.east=math.max(q.m.east,round(u.position.x-q.o.x))
       end
     end
-    if waves.state().records[wave.id] then return end
+    if wave_registry.state().records[wave.id] then return end
     q.m.ended,q.m.living,q.m.released=tick-q.start,living,waves.status().released
     expect(q,wave.phase=='done','the wave ended as '..wave.phase)
     expect(q,living==#q.units,living..' of '..#q.units..' units live')
@@ -1258,7 +1260,7 @@ local function cut_off(name)
   function row.update(q,tick)
     local wave,phases=q.wave,q.m.phases
     if phases[#phases]~=wave.phase then phases[#phases+1]=wave.phase end
-    if waves.state().records[wave.id] then return end
+    if wave_registry.state().records[wave.id] then return end
     local living=0
     for _,u in ipairs(q.units) do living=living+(u.valid and 1 or 0) end
     q.m.ended,q.m.living=tick-q.start,living
@@ -1325,7 +1327,7 @@ end
 function alone.update(q,tick)
   local now=tick-q.start
   if now<WAITS then
-    expect(q,not next(waves.state().records),'a clutch left alone after '..now..' ticks')
+    expect(q,not next(wave_registry.state().records),'a clutch left alone after '..now..' ticks')
     for _,u in ipairs(brood.free(q.base.id,true)) do
       q.m.farthest=math.max(q.m.farthest,round(((u.position.x-q.o.x)^2+(u.position.y-q.o.y)^2)^.5))
     end
@@ -1338,7 +1340,7 @@ function alone.update(q,tick)
     expect(q,q.m.waited>=FIRST-2 and q.m.farthest<=32,q.m.waited..' hatchlings wait, '..q.m.farthest..' tiles from the nest')
     -- One unit of a wave is there as the wall falls, and no more.
     local group=group_at(q.s,at(q.o,GATE-4,0),{'small-biter'})
-    local witness=waves.register(group,q.base.id,tick)
+    local witness=wave_registry.register(group,q.base.id,tick)
     witness.phase,witness.dispatch_slots,witness.sent='dispatched',witness.slots,true
     local unit=group.members[1]
     for _,wall in ipairs(q.s.find_entities_filtered{name='stone-wall',area={at(q.o,GATE,-3),at(q.o,GATE+1,3)}}) do
@@ -1350,7 +1352,7 @@ function alone.update(q,tick)
     return
   end
   if not q.wave then
-    for id,wave in pairs(waves.state().records) do
+    for id,wave in pairs(wave_registry.state().records) do
       if id~=q.witness then q.wave,q.units=wave,wave.group.members end
     end
     if not q.wave and now<q.m.opened+600 then return end
@@ -1363,14 +1365,14 @@ function alone.update(q,tick)
   end
   if not q.m.ended then
     if q.wave.inside then q.m.inside=q.m.inside or now end
-    if waves.state().records[q.wave.id] then return end
+    if wave_registry.state().records[q.wave.id] then return end
     q.m.ended,q.m.phase=now,q.wave.phase
     expect(q,q.m.inside and not q.goal.valid,'the clutch did not get in and destroy the target')
     return
   end
   -- The next clutch hatches and waits.
   local row=storage.fed_cycle.bases[q.base.id]
-  expect(q,not next(waves.state().records),'the next clutch left alone')
+  expect(q,not next(wave_registry.state().records),'the next clutch left alone')
   if #q.failures>0 then return finish(q) end
   if not (row.clutch and row.clutch.ready) or now<q.m.ended+WAITS then return end
   q.m.next=#brood.free(q.base.id,true)
@@ -1427,7 +1429,7 @@ function razed.update(q,tick)
     if e.valid then standing[#standing+1]=OUTPOST[i][1]..' '..round(e.health) end
   end
   if #standing==0 then q.m.razed=q.m.razed or tick-q.start end
-  if waves.state().records[wave.id] then return end
+  if wave_registry.state().records[wave.id] then return end
   for _,u in ipairs(q.units) do living=living+(u.valid and 1 or 0) end
   q.m.ended,q.m.living=tick-q.start,living
   q.m.went=wave.aside
@@ -1485,7 +1487,7 @@ function line.update(q,tick)
     m.inside={tick=tick-q.start,x=round(wave.inside.position.x-q.o.x),y=round(wave.inside.position.y-q.o.y),
       at=round(wave.group.position.x-q.o.x),slots=wave.slots,sent=wave.dispatch_slots}
   end
-  if waves.state().records[wave.id] then return end
+  if wave_registry.state().records[wave.id] then return end
   local standing,living={},0
   for i,e in ipairs(q.town) do
     if e.valid then standing[#standing+1]=TOWN[i][1]..' '..round(e.health) end
@@ -1562,7 +1564,7 @@ function round_end.update(q,tick)
       end
     end
   end
-  if q.target.valid and waves.state().records[wave.id] and tick-q.start<round_end.limit-1 then return end
+  if q.target.valid and wave_registry.state().records[wave.id] and tick-q.start<round_end.limit-1 then return end
   local hurt=0
   for _,e in ipairs(q.line) do
     if not e.valid or e.health<e.max_health then hurt=hurt+1 end
@@ -1635,7 +1637,7 @@ function trap.update(q,tick)
   for _,u in ipairs(q.goal.valid and q.units or {}) do
     if u.valid then row.near=math.min(row.near,math.sqrt((u.position.x-q.o.x-GAP)^2+(u.position.y-q.o.y)^2)) end
   end
-  if waves.state().records[wave.id] then return end
+  if wave_registry.state().records[wave.id] then return end
   local n=#q.m.waves
   row.near,row.ended,row.phase,row.razed,row.traps=round(row.near),tick-q.start,wave.phase,not q.goal.valid,#(book.traps or {})
   expect(q,#(book.traps or {})==(n<2 and 0 or 1),'after wave '..n..' the base knows '..#(book.traps or {})..' traps')
@@ -1646,7 +1648,8 @@ function trap.update(q,tick)
     expect(q,row.phase=='done' and #book.cards==0,'wave '..n..' did not come home with its notes')
   end
   if n==TRAPPED then
-    q.m.trap={lost=round(book.traps[1].lost),old=tick-book.traps[1].seen}
+    local known=(book.traps or {})[1]
+    q.m.trap=known and {lost=round(known.lost),old=tick-known.seen}
     return finish(q)
   end
   for _,u in ipairs(q.units) do
@@ -1688,10 +1691,10 @@ function far.update(q,tick)
     q.m.staging={x=round(wave.corridor.staging.x-q.o.x),y=round(wave.corridor.staging.y-q.o.y)}
   end
   if not q.goal.valid and not q.m.razed then q.m.razed=tick-q.start end
-  if waves.state().records[wave.id] then return end
-  q.m.near,q.m.ended,q.m.phase,q.m.stale=round(q.m.near),tick-q.start,wave.phase,waves.state().released.stale
+  if wave_registry.state().records[wave.id] then return end
+  q.m.near,q.m.ended,q.m.phase,q.m.stale=round(q.m.near),tick-q.start,wave.phase,wave_registry.state().released.stale
   expect(q,q.m.razed and not q.m.stale,'the wave did not get to the target')
-  expect(q,q.m.patience and q.m.patience>waves.stale_ticks,'its order had no longer time: '..tostring(q.m.patience))
+  expect(q,q.m.patience and q.m.patience>wave_steps.stale_ticks,'its order had no longer time: '..tostring(q.m.patience))
   -- Its line keeps the 24 tiles. The group cuts the first corner by some 3, and a unit walks
   -- 5 beside it; straight on they would meet the trap itself.
   expect(q,q.m.near>traps.radius/2,'it came as near as '..q.m.near..' to the trap')
@@ -1703,7 +1706,8 @@ end
 
 -- A closed wall with two turrets well behind it. The first wave opens it and comes home. The
 -- next one is sent through that hole, comes in there, and destroys what was built
--- inside since. Then the wall is closed again: the third sees it and goes on without it.
+-- inside since. Then the wall is closed again: the third plans without the hole from when it
+-- sees that. From its staging point it may not see it yet and leave for it.
 -- The target lies under both turrets, or 6 tiles farther on where they do not reach: then a
 -- way round them is under no fire, but nobody saw it open, and it would end at the wall.
 local hole={limit=40000,goal=202}
@@ -1762,7 +1766,7 @@ function hole.update(q,tick)
   if wave.inside and not row.inside then
     row.inside={x=round(wave.inside.position.x-q.o.x),y=round(wave.inside.position.y-q.o.y),tick=tick-q.start}
   end
-  if wave.way and not row.way then row.way=round(wave.way.position.y-q.o.y) end
+  if wave.way and not row.way then row.way,row.sent=round(wave.way.position.y-q.o.y),tick-q.start end
   if #q.m.waves==3 and not row.saw then
     local shut=true
     for _,b in ipairs(holes(q,book.breaches)) do shut=shut and intel.closed(notes.of(wave),b)~=nil end
@@ -1773,7 +1777,7 @@ function hole.update(q,tick)
       end
     end
   end
-  if waves.state().records[wave.id] then return end
+  if wave_registry.state().records[wave.id] then return end
   local n=#q.m.waves
   row.ended,row.phase,row.razed,row.fell=tick-q.start,wave.phase,not q.goal.valid,q.walls-#walls_of(q)
   expect(q,row.razed and wave.phase=='done','wave '..n..' ended as '..wave.phase..' with the target '..(row.razed and 'gone' or 'standing'))
@@ -1792,7 +1796,7 @@ function hole.update(q,tick)
     end
     q.closed=tick
   else
-    expect(q,row.saw and row.offered==0 and not row.way,'the third wave plans with a hole it saw closed')
+    expect(q,row.saw and row.offered==0 and (not row.way or row.sent<row.saw),'the third wave plans with a hole it saw closed')
     expect(q,row.fell>0,'the third wave came in without a hole')
     for _,b in ipairs(holes(q,book.breaches)) do expect(q,b.tick>q.closed,'the base still knows the hole that was closed') end
     return finish(q)
@@ -1852,7 +1856,7 @@ function staged.update(q,tick)
     row.inside=wave.inside and {x=round(wave.inside.position.x-q.o.x),y=round(wave.inside.position.y-q.o.y),
       beside=wave.inside.beside,slots=wave.inside.slots}
   end
-  if waves.state().records[wave.id] then return end
+  if wave_registry.state().records[wave.id] then return end
   row.ended,row.phase,row.razed=tick-q.start,wave.phase,not q.goal.valid
   row.traps,row.lost_ways,row.fell=#(book.traps or {}),#(book.lost_ways or {}),q.walls-#walls_of(q)
   expect(q,row.left and row.left.x>LINE+3,'wave '..n..' did not leave from behind the wall')
@@ -1908,7 +1912,7 @@ function held.update(q,tick)
     expect(q,wave.phase=='dispatched' and q.goal.valid,'the wave is '..wave.phase..' as it fights on at the target')
     q.goal.destroy()
   end
-  if waves.state().records[wave.id] then return end
+  if wave_registry.state().records[wave.id] then return end
   local living=0
   for _,u in ipairs(q.units) do living=living+(u.valid and 1 or 0) end
   q.m.ended,q.m.phase,q.m.living=tick-q.start,wave.phase,living
@@ -1941,7 +1945,7 @@ end
 -- The called clutch, from the update after its call on.
 local function called(q,tick)
   if q.clutch then return q.clutch end
-  for _,wave in pairs(waves.state().records) do
+  for _,wave in pairs(wave_registry.state().records) do
     if wave.clutch then q.clutch=wave end
   end
   if q.clutch then
@@ -1964,7 +1968,7 @@ function joined.update(q,tick)
   if clutch.phase=='holding' then q.m.clutch_holds=q.m.clutch_holds or tick-q.start end
   if clutch.phase~='merged' and native.phase~='merged' and tick-q.start<5900 then return end
   local rows,units={},0
-  for id,wave in pairs(waves.state().records) do
+  for id,wave in pairs(wave_registry.state().records) do
     rows[#rows+1]={id=id,phase=wave.phase,members=table_size(wave.members),group=#wave.group.members,slots=wave.slots}
     units=units+#wave.group.members
     expect(q,wave.phase=='dispatched','a half of the joined wave does not go')
@@ -1999,7 +2003,7 @@ function returned.update(q,tick)
     local d=((unit.position.x-q.o.x)^2+(unit.position.y-q.o.y)^2)^.5
     q.m.farthest=math.max(q.m.farthest,round(d))
   end
-  expect(q,clutch.phase=='done' and not clutch.group.valid and next(waves.state().records)==nil,'the clutch is still a wave')
+  expect(q,clutch.phase=='done' and not clutch.group.valid and next(wave_registry.state().records)==nil,'the clutch is still a wave')
   expect(q,row.clutch.ready==q.ready,'the wait of the clutch began anew')
   expect(q,q.m.farthest<=32,'a unit of the clutch waits '..q.m.farthest..' tiles from its nest')
   local wave=adopted(q,'fed-swarm-biter-1',5,tick)
@@ -2047,7 +2051,7 @@ local function ends_next(q,tick)
   local list={}
   for i=1,SIZE do list[i]=row[1]=='chain' and i>3 and 'small-spitter' or 'small-biter' end
   local group=group_at(q.s,at(q.o,32,0),list)
-  local wave=waves.register(group,q.base,tick)
+  local wave=wave_registry.register(group,q.base,tick)
   wave.phase,wave.dispatch_slots,wave.sent='dispatched',wave.slots,true
   wave.target={kind='sector',sector='loss:'..row[1],goal=at(q.o,90,0)}
   wave.steps={orders.leg(wave,at(q.o,90,0),'none')}
@@ -2055,7 +2059,7 @@ local function ends_next(q,tick)
   q.units=group.members
   for _,u in ipairs(q.units) do q.own[u.unit_number]=true end
   if row[1]=='chain' then chain.split(storage.fed_waves,wave,tick) end
-  waves.advance(wave,tick)
+  wave_steps.advance(wave,tick)
 end
 
 -- The group goes, and the next check forms it anew.
@@ -2078,17 +2082,17 @@ function ends.update(q,tick)
   elseif (age==90 or age==150 and name=='twice') and deaths<SIZE then
     local joined=0
     for _,u in ipairs(q.units) do joined=joined+(u.valid and u.commandable.parent_group==wave.group and 1 or 0) end
-    expect(q,waves.state().records[wave.id]==wave and wave.group.valid and joined==SIZE-deaths and wave.slots==SIZE-deaths,
+    expect(q,wave_registry.state().records[wave.id]==wave and wave.group.valid and joined==SIZE-deaths and wave.slots==SIZE-deaths,
       name..': '..joined..' units stand in the new group')
     expect(q,wave.group.command and wave.group.state==defines.group_state.moving,name..': the new group does not walk')
     expect(q,wave.phase==(age==150 and 'home' or 'dispatched'),name..': the wave is '..wave.phase)
-  elseif age>=60 and not waves.state().records[wave.id] or age==1500 then
+  elseif age>=60 and not wave_registry.state().records[wave.id] or age==1500 then
     local living=0
     for _,u in ipairs(q.units) do living=living+(u.valid and 1 or 0) end
     local outcomes=waves.status().cycle.outcomes
     local loss=losses.count(storage.fed_combat,q.base,'loss:'..name,tick)
     q.m[name]={events=q.trace,living=living,outcomes=outcomes,loss=round(loss),far=round(q.far),ended=age}
-    expect(q,not waves.state().records[wave.id],name..': the wave kept its record')
+    expect(q,not wave_registry.state().records[wave.id],name..': the wave kept its record')
     expect(q,living==SIZE-deaths,name..': '..living..' units live')
     if living>0 then expect(q,(q.far>80)==(name~='twice'),name..': the wave came to '..round(q.far)..' of 90') end
     q.before=q.before or {}

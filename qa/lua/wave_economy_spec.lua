@@ -1,6 +1,7 @@
 package.path='mod/?.lua;'..package.path
 table_size=function(t) local size=0 for _ in pairs(t) do size=size+1 end return size end
 local budget=require('campaign.wave_budget')
+local live=dofile('qa/lua/live_object.lua')
 local rules=budget.rules{difficulty='nightmare',economy={start_credits=12,credit_cap=180,income=2,
   pollution_income=12,loss_income=8,active_limit=180,recruit_max=60,max_fronts=3}}
 local poor=budget.rules{difficulty='hard',economy={start_credits=2,credit_cap=20,income=3,
@@ -22,6 +23,18 @@ do
   assert(s.peak_tick==65,"a destroyed facility must count even immediately after a scratch")
 end
 
+-- Impacts add up to one attack while no more than 600 ticks lie between them.
+do
+  local pacing={dynamic_pauses=true,recovery_ticks=1800}
+  local function paused(gap)
+    local s=budget.new(0,rules)
+    for i=1,3 do budget.pressure(s,1000+i*gap,pacing,1) end
+    return s.peak_tick~=nil
+  end
+  assert(paused(600) and not paused(601),'hits of different attacks started the pause, or those of one did not')
+end
+print('PASS only the hits of one attack start the pause')
+
 -- The settings are the base values and the difficulty scales them, as the table of the
 -- economy says: income, pollution income and bank, what the brood may hold (never above the
 -- limit of active animals), the least size of a clutch, how long it waits alone, whether a
@@ -40,11 +53,11 @@ do
   assert(of('easy',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 false 36000 false 1',of('easy',given()))
   assert(of('medium',given())=='2 12 180 8 12 180 60 96 8 0.5 0.5 false 36000 false 1',of('medium',given()))
   assert(of('hard',given())=='3 18 270 8 12 180 60 144 12 0.75 1.25 true 3600 true 1',of('hard',given()))
-  assert(of('nightmare',given())=='8 36 360 8 12 180 60 180 16 1 1 true 1200 true 3',of('nightmare',given()))
+  assert(of('nightmare',given())=='8 36 360 8 12 180 60 180 16 1 1.6 true 1200 true 3',of('nightmare',given()))
   local own={income=5,pollution_income=0,credit_cap=101,active_limit=40,max_fronts=2}
   assert(of('medium',given(own))=='5 0 101 8 12 40 60 40 8 0.5 0.5 false 36000 false 1',of('medium',given(own)))
   assert(of('hard',given(own))=='7 0 151 8 12 40 60 40 12 0.75 1.25 true 3600 true 1',of('hard',given(own)))
-  assert(of('nightmare',given(own))=='20 0 202 8 12 40 60 40 16 1 1 true 1200 true 2',of('nightmare',given(own)))
+  assert(of('nightmare',given(own))=='20 0 202 8 12 40 60 40 16 1 1.6 true 1200 true 2',of('nightmare',given(own)))
   assert(budget.rules{difficulty='nightmare',economy=given{active_limit=300}}.brood_stock==300,'the limit of active animals does not raise the brood')
   -- Scouts and a small clutch keep their places whatever the limit.
   for _,level in ipairs{'medium','nightmare'} do
@@ -54,12 +67,12 @@ do
   -- Without attacks on a clean factory a clutch waits for a native group as on Medium.
   for _,row in ipairs{{'hard',3600},{'nightmare',1200}} do
     for setting,ticks in pairs{off=36000,scouts=36000,['scouts-and-attacks']=row[2]} do
-      assert(budget.rules{difficulty=row[1],exploring=setting}.alone_ticks==ticks,row[1]..' with '..setting..': the wait alone')
+      assert(budget.rules{difficulty=row[1],exploring=setting,economy={}}.alone_ticks==ticks,row[1]..' with '..setting..': the wait alone')
     end
   end
   -- The setting of exploring is a ceiling over the difficulty.
   local function explores(level,setting)
-    local r=budget.rules{difficulty=level,exploring=setting}
+    local r=budget.rules{difficulty=level,exploring=setting,economy={}}
     return (r.roam and r.roam.tiles..'/'..r.roam.after or '-')..' '..tostring(r.own_cycle)
   end
   for _,row in ipairs{{'easy','- false','- false','- false'},{'medium','- false','192/216000 false','192/216000 false'},
@@ -69,7 +82,7 @@ do
     end
   end
   for level,radius in pairs{hard=144,nightmare=320} do
-    assert(budget.rules{difficulty=level}.relay_radius==radius,level..': a messenger walks another way')
+    assert(budget.rules{difficulty=level,economy={}}.relay_radius==radius,level..': a messenger walks another way')
   end
 end
 print('PASS the difficulty scales the settings of the economy')
@@ -105,9 +118,9 @@ do
 end
 print('PASS the colony rests longer after a blow of several bases')
 
-local enemy, pollute={},100
+local enemy, pollute={get_evolution_factor=function() return 0 end},100
 storage={}
-game={forces={enemy=enemy}}
+game={forces={enemy=enemy},map_settings={unit_group={max_unit_group_size=200}}}
 local registry={nests={},index={}}
 local guards={}
 local calls=0
@@ -162,8 +175,8 @@ local function small_network(overlap)
     if (i==1 or i==9) and not local_guards[x] then
       local_guards[x]={}
       for j=1,7 do
-        local_guards[x][j]={valid=true,active=true,name='small-biter',unit_number=100*i+j,
-          force=enemy,surface=map,position={x=x,y=1},ai_settings={join_attacks=true},commandable={}}
+        local_guards[x][j]=live('LuaEntity',{valid=true,active=true,name='small-biter',unit_number=100*i+j,
+          force=enemy,surface=map,position={x=x,y=1},ai_settings={join_attacks=true},commandable={}})
       end
     end
   end
@@ -176,7 +189,7 @@ end
 assert(small_network(true).maturity==0,'overlapping samples counted the same seven animals twice')
 for _,change in ipairs{'destroyed nest','dead units','deployed units','left the nest','expired'} do
   local bank,sites,units=small_network(false)
-  assert(bank.maturity==3,'two independently seen native groups did not contribute eight surplus animals')
+  assert(bank.maturity==5,'two independently seen native groups did not contribute ten surplus animals')
   local tick=5400
   if change=='destroyed nest' then sites.nests[1].nest.valid=false
   elseif change=='expired' then tick=36000
@@ -294,6 +307,40 @@ do
 end
 print('PASS a colony without its nests grows poor')
 
+-- What nests report comes in by steps: a plume over them raises the income by a quarter of the
+-- full smoke in each period, and a lost nest pays a quarter of the loss income, once.
+do
+  local function incomes(before,sites,periods)
+    local bank=budget.new(0,rules)
+    before(bank)
+    local list={}
+    for period=1,periods do
+      advance(bank,rules,period*1800,sites)
+      list[period]=bank.last_income
+    end
+    return table.concat(list,' ')
+  end
+  local quiet={name='nauvis',find_entities_filtered=function() return {} end,get_pollution=function() return 100 end,
+    is_chunk_generated=surface.is_chunk_generated,get_tile=surface.get_tile}
+  local function nest(id,x)
+    return {id=id,nest={valid=true,active=true,name='biter-spawner',unit_number=id,force=enemy,surface=quiet,position={x=x,y=0}}}
+  end
+  local smoke=incomes(function() end,{nests={nest(1,0)},index={[1]=1}},5)
+  assert(smoke=='17 26 35 44 44','the income in smoke: '..smoke)
+  quiet.get_pollution=function() return 0 end
+  local pair={nests={nest(1,0),nest(2,30)},index={[1]=1,[2]=2}}
+  local lost=incomes(function(bank) assert(budget.nest_lost(bank,pair,pair.nests[1].nest,100,rules)) end,{nests={},index={}},2)
+  assert(lost=='10 8','the income after a lost nest: '..lost)
+  -- A nest without a neighbour was seen dying only if it was attacked within the last 360 ticks.
+  local function seen(age)
+    local lone={nests={nest(1,0)},index={[1]=1}}
+    lone.alarm={nest=lone.nests[1].nest,tick=1000-age}
+    return budget.nest_lost(budget.new(0,rules),lone,lone.nests[1].nest,1000,rules)
+  end
+  assert(seen(360) and not seen(361),'an old alarm proves the loss of a nest, or a fresh one does not')
+end
+print('PASS smoke and lost nests raise the income by steps')
+
 local legacy=budget.new(0)
 legacy.booked[7]=true;legacy.credits=4;legacy.spent=5
 budget.release_missing(legacy,{[7]=3})
@@ -358,7 +405,7 @@ print('PASS evolving wave bank, bounded local evidence, three funded fronts, rea
 -- Lane B retired the siege trial (T16): no wave rule, live setting or
 -- planner filter of it is left in the lane A files.
 do
-  assert(budget.rules{difficulty='hard',siege_trial=true}.siege_trial==nil,'the wave rules still carry the siege trial')
+  assert(budget.rules{difficulty='hard',siege_trial=true,economy={}}.siege_trial==nil,'the wave rules still carry the siege trial')
   for path,word in pairs{['mod/control.lua']='fed-siege-trial',['mod/campaign/operation_planner.lua']='incubate'} do
     local file=assert(io.open(path,'r'))
     local source=file:read('*a')
@@ -379,7 +426,7 @@ do
   for name,row in pairs(declared) do settings.global[name]={value=row.default_value} end
   storage={enemy_director={},fed_host_options={}}
   assert(require('campaign.map_rules').get().feints==nil,'the map rules read fed-feints')
-  assert(budget.rules{difficulty='nightmare',feints=true}.feint==nil,'the wave rules still carry feints')
+  assert(budget.rules{difficulty='nightmare',feints=true,economy={}}.feint==nil,'the wave rules still carry feints')
   for _,path in ipairs{'mod/control.lua','mod/interface/director_panel.lua','mod/locale/en/enemy-director.cfg'} do
     local file=assert(io.open(path,'r'))
     local source=file:read('*a')

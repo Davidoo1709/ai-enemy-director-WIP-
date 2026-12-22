@@ -9,10 +9,9 @@ package.loaded["inference.map_session"]={
   assign=function() end,
   finished=function(...) reports[#reports+1]={...} end
 }
-local fair_worms={["small-worm-turret"]=true}
-package.loaded["campaign.brood_technology"]={allowed=function() return fair_worms end}
+local evolution=0.1
 local colonies = require("campaign.colonies")
-local force = {get_evolution_factor=function() return 0.1 end}
+local force = {get_evolution_factor=function() return evolution end}
 local player = {}
 force.get_friend=function(other) return other==force end
 force.get_cease_fire=function() return false end
@@ -49,7 +48,7 @@ local function world()
   w.can_place_entity=function(q) return not w.block and #w.find_entities_filtered{type={"unit-spawner","turret","mining-drill"},position=q.position,radius=4}==0 end
   w.create_entity=function(q)
     if not w.can_place_entity(q) then return end
-    return w.entity(q.name,q.name=="small-worm-turret" and "turret" or "unit-spawner",q.position.x,q.position.y,q.force)
+    return w.entity(q.name,q.name:find("worm") and "turret" or "unit-spawner",q.position.x,q.position.y,q.force)
   end
   function w.create_unit_group(q)
     w.serial=w.serial+1
@@ -143,44 +142,52 @@ do
   assert(colonies.raid_allowed(disputed,60),"unattributed settlers also make matching ambiguous")
 end
 do
-  -- The nest's own chunk reads 0 where its spawner absorbs the plume; the
-  -- neighbouring chunk carries it (ruling R0).
-  local w=world(); local a=w.nest(0,0);w.units(a,9)
-  w.get_pollution=function(p) return math.floor(p.x/32)==1 and math.floor(p.y/32)==0 and 50 or 0 end
-  for _,tick in ipairs{0,600,1200} do colonies.sample(a,tick) end
-  assert(job(a,1300,"guard"),"the plume next to the nest did not stress it")
-end
-do
-  -- Ruling R13: the colony sample shares the nest's air read of its tick.
-  local w=world(); local a=w.nest(0,0)
-  local reads=0
-  w.get_pollution=function() reads=reads+1 return 0 end
-  require("field.contact_map").air(a,7)
-  colonies.sample(a,7)
-  assert(reads==9,"the colony sample read the nest air again in its tick: "..reads)
-end
-do
+  -- A nest in smoke keeps its units: they defend it where they stand, and no party that
+  -- ignores its attackers holds a front (ECON-1). Without an outpost it has no job at all.
   local w=world(); local a=w.nest(0,0);w.units(a,9)
   w.pollution=50
-  for _,tick in ipairs{0,600,1200} do colonies.sample(a,tick) end
-  local sentry=assert(job(a,1300,"guard"),"sustained exposure")
-  local id=assert(colonies.launch(sentry,rules,1300))
-  local g=colonies.active_groups()[1]
-  move(g,sentry.destination)
-  assert(colonies.update(1320,rules)[id],"watches must cost a live group")
-  w.pollution=0
-  for _,tick in ipairs{1800,2400,3000} do colonies.sample(a,tick);colonies.update(tick,rules) end
-  move(g,a.position);colonies.update(3030,rules)
-  assert(not colonies.active_groups()[1],"clean production releases guard after confirmed homecoming")
+  for tick=0,12000,600 do
+    colonies.sample(a,tick)
+    assert(#colonies.propose({},a,tick,rules)==0,"a nest in smoke sent its units away at tick "..tick)
+  end
+end
+-- A guard or a nest role that a save of 0.33 still runs ends at once: its units are free, and
+-- so are its nest and its front.
+for _,name in ipairs{"guard","brood","lookout","rally"} do
+  local w=world();local a=w.nest(0,0);w.units(a,9);w.native(a,45,0,100)
+  local id=assert(colonies.launch(assert(job(a,300,"supply")),rules,300))
+  local m=storage.fed_colonies.missions[id]
+  local party=m.group.members
+  m.spec={job=name,kind="colony",nest=a,destination={x=0,y=9},limit=3,min_count=1}
+  assert(not colonies.update(315,rules)[id] and not m.group.valid,name.." of an old save goes on")
+  for _,u in ipairs(party) do assert(not u.commandable.parent_group,name.." of an old save kept a unit") end
+  storage.fed_colonies.sites[storage.fed_colonies.sites[a.unit_number].children[1]].incoming=nil
+  assert(job(a,500,"supply"),"the nest of an old "..name.." has no job any more")
+end
+do
+  -- What the bank bought for an attack goes with no colony job (ECON-6), though it has the
+  -- lowest unit numbers. The nest keeps one of its own units.
+  local w=world();local n=w.nest(0,0)
+  local clutch=w.units(n,8);local own=w.units(n,3)
+  storage.fed_brood={stock={}}
+  for _,u in ipairs(clutch) do
+    u.commandable.spawner=nil
+    storage.fed_brood.stock[u.unit_number]={unit=u,origin=n.unit_number,home=n,clutch=true}
+  end
+  w.native(n,45,0,100)
+  assert(colonies.launch(assert(job(n,300,"supply")),rules,300))
+  local party=colonies.active_groups()[1].members
+  assert(#party==2 and party[1]==own[1] and party[2]==own[2],"a convoy took units of the clutch")
+  colonies.suspend()
+  own[1].destroy();own[2].destroy()
+  assert(not colonies.valid(job(n,600,"supply"),600,rules) and not colonies.launch(job(n,600,"supply"),rules,600),
+    "a nest with one unit of its own sent a convoy")
 end
 do
   local w=world();local n=w.nest(0,0);w.units(n,12)
   local attacker=w.entity("car","car",-8,0,player)
   for _,t in ipairs{5,80,160} do colonies.on_damage{entity=n,cause=attacker,tick=t,final_damage_amount=10} end
-  fair_worms["small-worm-turret"]=nil
-  assert(not job(n,240,"fortify"),"threat alone cannot authorize a worm")
-  fair_worms["small-worm-turret"]=true
-  local s=assert(job(n,240,"fortify"));assert(s.destination.x<0 and s.worm=="small-worm-turret")
+  local s=assert(job(n,240,"fortify"));assert(s.destination.x<0)
   assert(colonies.launch(s,rules,240));local g=colonies.active_groups()[1]
   move(g,s.destination);colonies.update(255,rules)
   assert(#w.find_entities_filtered{type="turret"}==0,"construction takes time")
@@ -330,21 +337,18 @@ do
   move(g,{x=30,y=0});colonies.update(1215,rules)
   assert(g.command==way,"a wounded party that withdraws turned back")
 end
-do
+-- The worm is the one of the evolution at which it is built, whatever the player can build
+-- against it (ECON-7).
+for _,case in ipairs{{0.1,"small"},{0.29,"small"},{0.3,"medium"},{0.4,"medium"},{0.6,"big"},{0.95,"behemoth"}} do
+  evolution=0.1
   local w=world();local a=w.nest(0,0);w.units(a,12);local u=w.entity("car","car",12,0,player)
   for _,t in ipairs{5,90,165} do colonies.on_damage{entity=a,cause=u,tick=t,final_damage_amount=3} end
   local s=assert(job(a,300,"fortify"));assert(s.destination.x>0)
   colonies.launch(s,rules,300);local g=colonies.active_groups()[1];move(g,s.destination)
-  colonies.update(315,rules);colonies.update(915,rules)
-  assert(#w.find_entities_filtered{type="turret",name="small-worm-turret"}==1)
+  colonies.update(315,rules);evolution=case[1];colonies.update(915,rules)
+  local built=w.find_entities_filtered{type="turret"}
+  assert(#built==1 and built[1].name==case[2].."-worm-turret","the worm at evolution "..case[1])
   assert(not g.members[1].valid and not g.members[2].valid,"builders paid the cost")
-  local child=w.native(a,48,0,1000)
-  assert(child.valid);move(g,a.position);colonies.update(1020,rules)
-  local brood=assert(job(a,4000,"brood"));assert(colonies.launch(brood,rules,4000))
-  g=colonies.active_groups()[1];move(g,brood.destination);colonies.update(4020,rules)
-  assert(colonies.garrison(a)==2)
-  colonies.update(5000,rules);move(g,a.position);colonies.update(5015,rules)
-  colonies.sample(a,12000);assert(colonies.garrison(a)==0)
 end
 do
   local w=world()
@@ -405,9 +409,8 @@ end
 do
   local w=world();local mother=w.nest(0,0);w.units(mother,10)
   local child=w.native(mother,50,0,50)
-  local watch=w.nest(0,200);w.units(watch,10);w.pollution=50
-  for _,t in ipairs{0,600,1200} do colonies.sample(watch,t) end
-  assert(colonies.launch(assert(job(watch,1300,"guard")),rules,1300))
+  local watch=w.nest(0,200);w.units(watch,10);w.native(watch,50,200,60)
+  assert(colonies.launch(assert(job(watch,1300,"supply")),rules,1300))
   local id=colonies.active_groups()[1].unique_id
   local sites=require("campaign.colony_sites")
   local st=sites.state()
@@ -463,5 +466,5 @@ do
   assert(not colonies.launch(spec,gated,300) and #colonies.active_groups()==0,'a gated offer recruited a colony party')
   assert(colonies.launch(spec,rules,300),'the open offer still launches the job')
 end
-print("PASS colony settlement, live supplies, alternate supplier, map rules, warnings, guards, rail crossings, competition, roles, a spent convoy that turns home and large maps")
+print("PASS colony settlement, live supplies, alternate supplier, map rules, warnings, rail crossings, competition, jobs of old saves, units of a clutch, a spent convoy that turns home and large maps")
 return true

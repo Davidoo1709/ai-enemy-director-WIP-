@@ -3,6 +3,7 @@
 -- walks home along its own leg endpoints. Every read lies inside its vision.
 local intel=require("field.intelligence")
 local trail=require("field.trail")
+local trail_legs=require("field.trail_legs")
 local deadlines=require("field.deadlines")
 local function point(x,y) return {x=x,y=y or 0} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
@@ -298,16 +299,16 @@ do
 end
 print("PASS a nest with scent beside it starts its trail toward the polluted chunk")
 
--- The best-reading probe lies on water: the best ground probe is chosen.
+-- The best-reading probe lies in ground nobody can stand on: the best ground probe is chosen.
 do
   local s,u,op=fixture()
   u.position=point(100)
   local readings={[-60]=12,[-30]=14,[0]=13,[30]=20,[60]=11}
   local function angle(p) return math.floor(math.deg(math.atan2(p.y-u.position.y,p.x-u.position.x))+.5) end
   air=function(p) if near(p,u.position) then return 10 end return readings[angle(p)] end
-  water=function(p) return not near(p,u.position) and angle(p)==30 end
+  water=function(p) return not near(p,u.position) and math.abs(angle(p)-30)<=8 end
   observer=u
-  local p,reason=trail.plan_leg(op.field_notes,u)
+  local p,reason=trail_legs.plan_leg(op.field_notes,u)
   observer=nil
   local t=op.field_notes.trail
   assert(p and not reason and t.heading==330,"The scout did not take the best ground probe")
@@ -365,11 +366,11 @@ do
       end
     end
     observer=u
-    local p=trail.plan_leg(notes,u,32,case.probing)
+    local p=trail_legs.plan_leg(notes,u,32,case.probing)
     assert(p and t.heading==(case.line and 270 or 300) and t.out==2,"No detour beside the turret")
     u.position=p
     local reason
-    p,reason=trail.plan_leg(notes,u,32,case.probing)
+    p,reason=trail_legs.plan_leg(notes,u,32,case.probing)
     observer=nil
     if not case.probing then assert(not p and reason=="no_gain","A march without a gain went on")
     elseif case.line then assert(not p and reason=="blocked" and t.out==2,"A line was not met from the end of the detour")
@@ -386,11 +387,11 @@ do
   t.turrets={{id=1,position=point(148),reach=18},{id=2,position=point(148,-16),reach=18},{id=3,position=point(148,16),reach=18}}
   t.aside,t.leaving={heading=0,mean=point(1),way=270,past=point(148)},true
   observer=u
-  assert(trail.plan_leg(notes,u,32,true),"A scout on its way out of a margin probed")
+  assert(trail_legs.plan_leg(notes,u,32,true),"A scout on its way out of a margin probed")
   t.turrets,t.aside,t.leaving,t.out,t.led={},nil,nil,13,8
-  assert(trail.plan_leg(notes,u,32,true),"Legs the trail was led on ended the trip")
+  assert(trail_legs.plan_leg(notes,u,32,true),"Legs the trail was led on ended the trip")
   t.out,t.led=13,1
-  local p,reason=trail.plan_leg(notes,u,32,true)
+  local p,reason=trail_legs.plan_leg(notes,u,32,true)
   observer=nil
   assert(not p and reason=="budget","The trail followed the pollution for more than twelve legs")
 end
@@ -543,7 +544,7 @@ local function world(difficulty)
   local f=fixture2()
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,
     entity={['small-biter']={collision_mask={layers={player=true}}},['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
-  storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
+  storage.fed_compatibility=require('compat.rules').describe({})
   f.map.is_chunk_generated=function() return true end
   f.map.get_pollution=function(p) return math.max(0,p.x+50) end
   local nest=f.entity('unit-spawner','biter-spawner',0,0,f.enemy)
@@ -957,8 +958,8 @@ do
   assert(id,'the trail did not launch')
   local reasons={}
   bridge.finished=function(_,_,_,_,_,summary) reasons[#reasons+1]=summary end
-  w.nest.valid=false
   require('field.bases').remove(w.s,w.nest.unit_number)
+  w.nest.valid=false
   assert(not missions.update(w.s,230,w.rules)[id] and not w.s.missions[id],'the trip outlived its base')
   assert(reasons[1]:find('origin unavailable',1,true),'the trip did not end as origin unavailable')
   assert(storage.fed_funnel.by_kind.recon_failed.trail==1 and not storage.fed_funnel.recon_lost,'the ended trip counted as a loss')

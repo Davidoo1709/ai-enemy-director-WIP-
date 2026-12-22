@@ -229,7 +229,7 @@ do
   assert(not s.index[stranger.unit_number])
   -- Inside the refusal window further births and hits refuse without a sweep.
   local dead=nests[300]
-  local base=bases.of(s,dead).id
+  local base,id=bases.of(s,dead).id,dead.unit_number
   dead.valid=false
   for tick=0,59 do
     game.tick=tick
@@ -243,7 +243,7 @@ do
   -- The first insert after the window sweeps again and frees the dead entry.
   game.tick=60
   combat.on_spawned{entity=stranger}
-  assert(s.index[stranger.unit_number] and not s.index[dead.unit_number],'a dead entry was not evicted')
+  assert(s.index[stranger.unit_number] and not s.index[id],'a dead entry was not evicted')
   assert(not s.bases[base],'the evicted dead nest stayed in its base')
   consistent(s)
 end
@@ -254,7 +254,7 @@ do
   local _,s,spawn=world()
   local registry=require('field.nest_registry')
   local budget=require('campaign.wave_budget')
-  local rules=budget.rules{difficulty='medium'}
+  local rules=budget.rules{difficulty='medium',economy={}}
   local bank=budget.new(0,rules)
   local nests={}
   for i=1,LIMIT do nests[i]=spawn(i) end
@@ -282,7 +282,7 @@ end
 do
   local _,s,spawn=world()
   local budget=require('campaign.wave_budget')
-  storage.fed_director=budget.new(0,budget.rules{difficulty='medium'})
+  storage.fed_director=budget.new(0,budget.rules{difficulty='medium',economy={}})
   local polluted=spawn(1)
   for i=2,LIMIT do spawn(i) end
   storage.fed_director.scent={{id=polluted.unit_number,value=50,tick=0}}

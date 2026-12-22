@@ -6,6 +6,8 @@ local watch = require('interface.front_watch')
 local budget = require('campaign.wave_budget')
 local brood = require('campaign.brood')
 local player_notice = require('interface.player_notice')
+local funnel = require('field.funnel')
+local waves = require('campaign.waves')
 
 local ui = {}
 local open_name = 'enemy_director_open'
@@ -23,6 +25,7 @@ local live_fields = {
   { key = 'fed-difficulty', field = 'difficulty', values = {'easy', 'medium', 'hard', 'nightmare'} },
   { key = 'fed-native-map-pacing', field = 'native_map_pacing' },
   { key = 'fed-dynamic-pauses', field = 'dynamic_pauses' },
+  { key = 'fed-exploring', field = 'exploring', values = {'off', 'scouts', 'scouts-and-attacks'} },
   { key = 'fed-experience', field = 'experience' },
   { key = 'fed-reference-mode', field = 'reference' }
 }
@@ -77,19 +80,22 @@ local function update_fields(section, fields, snapshot, can_edit, reason)
 end
 
 -- "Recon: 2 out, 5 home, 1 lost · scouts 3 of minimum 4 · trails ended: budget 4, blocked 2, water 3"
-local function recon_caption(director, snapshot, stock)
-  local funnel = director.funnel or {}
-  return {'fed-campaign.recon', director.active_recon or 0, funnel.recon_returned or 0, funnel.recon_lost or 0,
-    stock.scouts, budget.rules(snapshot).scout_minimum,
-    funnel.trail_end_budget or 0, funnel.trail_end_blocked or 0, funnel.trail_end_water or 0}
+local function recon_caption(account, rules, stock)
+  local counts = funnel.status()
+  return {'fed-campaign.recon', table_size(account.recon_booked), counts.recon_returned, counts.recon_lost,
+    stock.scouts, rules.scout_minimum, counts.trail_end_budget, counts.trail_end_blocked, counts.trail_end_water}
 end
 
 -- The release reasons are open-ended keys, so the line sums them.
-local function waves_caption(director)
-  local waves = director.waves or {}
+local function waves_caption()
+  local counts = waves.status()
   local released = 0
-  for _, count in pairs(waves.released or {}) do released = released + count end
-  return {'fed-campaign.waves', waves.commanded or 0, waves.holding or 0, waves.engaged or 0, waves.breaches or 0, released}
+  for _, count in pairs(counts.released) do released = released + count end
+  return {'fed-campaign.waves', counts.commanded, counts.holding, counts.engaged, counts.breaches, released}
+end
+
+local function contact_caption(contact)
+  return {'enemy-director.echo', contact.x, contact.y, contact.direction or '–', math.floor((game.tick-contact.tick)/60)}
 end
 
 local function update_panel(player, panel, snapshot, status)
@@ -115,18 +121,18 @@ local function update_panel(player, panel, snapshot, status)
   panel.host_test.enabled=player.admin
   local campaign=panel.fed_campaign_status
   local recon=panel.fed_recon_status
-  local waves=panel.fed_waves_status
+  local commanded=panel.fed_waves_status
   campaign.visible=player.admin and snapshot.enabled
   recon.visible=campaign.visible
-  waves.visible=campaign.visible
+  commanded.visible=campaign.visible
   local account=storage.fed_director
   if campaign.visible and account then
     local stock=brood.status(nil,nil,game.tick,true)
-    campaign.caption={'fed-campaign.status',account.credits,budget.cap(account,budget.rules(snapshot)),
+    local rules=budget.rules(snapshot)
+    campaign.caption={'fed-campaign.status',account.credits,budget.cap(account,rules),
       budget.active_units(account),stock.queued}
-    local director=remote.call('factorio-enemy-director','status')
-    recon.caption=recon_caption(director,snapshot,stock)
-    waves.caption=waves_caption(director)
+    recon.caption=recon_caption(account,rules,stock)
+    commanded.caption=waves_caption()
   end
   local echoes=panel.fed_echoes
   if not echoes then
@@ -136,10 +142,12 @@ local function update_panel(player, panel, snapshot, status)
   local pages=math.max(1,math.ceil(#contacts/3))
   local page=math.max(1,math.min(pages,echoes.tags.page or 1))
   local first,last=(page-1)*3+1,math.min(page*3,#contacts)
+  -- New rows only for other contacts or claims: a button that is made anew under the
+  -- player's cursor loses the click.
   local frame={tostring(page),tostring(#contacts)}
   for i=first,last do
     local e=contacts[i]
-    frame[#frame+1]=table.concat({e.id,e.x,e.y,math.floor((game.tick-e.tick)/60),e.direction or '',e.owner or 0,e.action or ''},'/')
+    frame[#frame+1]=table.concat({e.id,e.owner or 0,e.action or ''},'/')
   end
   local fingerprint=table.concat(frame,'|')
   if echoes.tags.signature~=fingerprint then
@@ -153,8 +161,8 @@ local function update_panel(player, panel, snapshot, status)
     end
     for i=first,last do
       local e=contacts[i]
-      local row=echoes.add{type='flow',direction='horizontal'}
-      row.add{type='label',caption={'enemy-director.echo',e.x,e.y,e.direction or '–',math.floor((game.tick-e.tick)/60)}}
+      local row=echoes.add{type='flow',name='contact_'..i,direction='horizontal'}
+      row.add{type='label',name='sighting',caption=contact_caption(e)}
       if e.owner then
         local owner=game.get_player(e.owner)
         row.add{type='label',caption={'enemy-director.echo-'..e.action,owner and owner.name or '?'}}
@@ -165,6 +173,8 @@ local function update_panel(player, panel, snapshot, status)
         end
       end
     end
+  else
+    for i=first,last do echoes['contact_'..i].sighting.caption=contact_caption(contacts[i]) end
   end
 
   if not panel[export_name] then
@@ -179,7 +189,8 @@ local function update_panel(player, panel, snapshot, status)
 end
 
 local function current_panel(panel)
-  return panel.host_detail and panel.live_rules and panel.live_rules.fields['fed-native-map-pacing'] and panel.fed_waves_status
+  local fields = panel.live_rules and panel.live_rules.fields
+  return panel.host_detail and fields and fields['fed-native-map-pacing'] and fields['fed-exploring'] and panel.fed_waves_status
 end
 
 function ui.sync(player, status)
@@ -289,7 +300,7 @@ function ui.changed(event, status)
           value = element.state
         end
         if value ~= nil and value ~= settings.global[field.key].value then
-          settings.global[field.key] = {value = value}
+          world.change(field.key, value)
         end
       end
       update_panel(player, panel, world.get(), status)

@@ -9,7 +9,7 @@ local HOLE={x=170,y=0}
 local placed={}
 -- A wall of the player at each place, {x, y} from the hole, turned by the angle.
 local function walls(list,degrees,kind)
-  for _,e in ipairs(placed) do f.bury(e) end
+  for _,e in ipairs(placed) do e.valid=false end
   placed={}
   local r=math.rad(degrees or 0)
   for i,q in ipairs(list) do

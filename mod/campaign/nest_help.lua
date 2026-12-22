@@ -13,12 +13,18 @@
 --   some sends none for 1,800 ticks, and one that had none to spare is asked again after 300,
 --   when the others have had their turn. A call lasts 1,800 ticks, and its donors and units
 --   are bounded in all.
---   One wave that gathers at home comes too (waves.defend_home).
+--   One wave that gathers at home comes too (wave_home.defend_home).
+-- * No way through guns. A nest sends nobody whose straight way to the fight enters the reach
+--   of a turret that the bases around know as standing: a few units at a time would die there
+--   and never reach the nest under attack. The turrets at the fight are what they come for:
+--   those whose reach holds the fight, and those of the same line, whose reach meets that of
+--   one of them.
 -- * What it costs. No credit and no front: they are idle units, and they go home again. The
 --   pace of the attacks does not change by it.
 -- * No feeding. Nobody goes to a fight when the bases around have lately lost half as many as
---   would come in its sector or in one beside it (campaign.death_memory). What helpers lost
---   is filed in its sector when they leave the fight.
+--   would come in its sector or in one beside it, of those who came to help a nest there
+--   (campaign.death_memory): what an attack lost next door says nothing about a fight at home.
+--   What helpers lost is filed in its sector when they leave the fight.
 -- * The party. The units of one donor are a group of their own in s.helpers, by its
 --   unique_id, pledged to it while it stands. It goes all the way to the fight, though that
 --   may be over by then: whoever destroys one nest is often at the next one. There it attacks
@@ -33,13 +39,13 @@ local recruitment=require('field.recruitment')
 local contacts=require('field.contact_map')
 local bases=require('field.bases')
 local arrival=require('field.arrival')
+local turret_cover=require('field.turret_cover')
 local deadlines=require('field.deadlines')
 local retry=require('field.command_retry')
 local ordered=require('field.ordered')
 local funnel=require('field.funnel')
-local colonies=require('campaign.colonies')
 local deaths=require('campaign.death_memory')
-local waves=require('campaign.waves')
+local wave_home=require('campaign.wave_home')
 local help={call_ticks=1800}
 
 local CALL_TICKS=help.call_ticks
@@ -57,7 +63,8 @@ local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
 -- The registry entries of the nests that may be asked now, the nearest to the fight first
 -- (ties to the lower unit number). Those that were asked since the call began come after all
--- others, so that many empty nests nearby do not hide a full one.
+-- others, the longest ago first, so that many nests nearby that are empty or behind guns do
+-- not hide a full one.
 local function donors(s,around,at,call,tick)
   local rows={}
   for _,base in ipairs(around) do
@@ -65,12 +72,12 @@ local function donors(s,around,at,call,tick)
       local n=e.nest
       if contacts.is_nest(n) and n.active and not (e.alarmed and tick-e.alarmed<=HIT_TICKS)
           and not (e.helps_from and tick<e.helps_from) then
-        rows[#rows+1]={entry=e,d=distance(n.position,at),asked=e.asked~=nil and e.asked>=call.from}
+        rows[#rows+1]={entry=e,d=distance(n.position,at),asked=e.asked and e.asked>=call.from and e.asked or -1}
       end
     end
   end
   table.sort(rows,function(a,b)
-    if a.asked~=b.asked then return b.asked end
+    if a.asked~=b.asked then return a.asked<b.asked end
     if a.d~=b.d then return a.d<b.d end
     return a.entry.id<b.entry.id
   end)
@@ -117,17 +124,70 @@ local function call_of(fight,tick)
   return fight.call
 end
 
--- The most that died in one of the nine sectors around the fight as the bases around it know:
--- a fight that moves on by one nest has not left the killing ground.
+-- The most helpers that died in one of the nine sectors around the fight as the bases around
+-- it know: a fight that moves on by one nest has not left the killing ground.
 local function lost(s,around,at,tick)
   local most=0
   for dx=-32,32,32 do
     for dy=-32,32,32 do
       local sector=contacts.sector{x=at.x+dx,y=at.y+dy}
-      for _,base in ipairs(around) do most=math.max(most,deaths.count(s,base.id,sector,tick)) end
+      for _,base in ipairs(around) do most=math.max(most,deaths.count_help(s,base.id,sector,tick)) end
     end
   end
   return most
+end
+
+-- The turrets the bases around know as standing, by the latest that any of them heard.
+local function standing(around)
+  local rows,by_id={},{}
+  for _,base in ipairs(around) do
+    for _,d in ipairs(base.book.defenses or {}) do
+      local row=by_id[d.id]
+      if not row then
+        row={heard=-1}
+        rows[#rows+1],by_id[d.id]=row,row
+      end
+      local heard=math.max(d.seen,d.destroyed or 0,d.unconfirmed or 0)
+      if heard>row.heard or heard==row.heard and not bases.standing(d) then row.heard,row.turret=heard,d end
+    end
+  end
+  local list={}
+  for _,row in ipairs(rows) do
+    if bases.standing(row.turret) then list[#list+1]=row.turret end
+  end
+  return list
+end
+
+-- Whether the straight way from a place to the fight is free of guns, as a function that joins
+-- the books of the bases around at its first question: most decisions ask none.
+local function ways(around,at)
+  local turrets
+  local holding,there={},{}
+  -- The turret stands at the fight: it reaches it, or its reach meets that of one that does.
+  local function at_fight(t)
+    if there[t.id]==nil then
+      there[t.id]=false
+      for _,h in ipairs(holding) do
+        if distance(h.position,t.position)<(h.reach+t.reach)^2 then
+          there[t.id]=true
+          break
+        end
+      end
+    end
+    return there[t.id]
+  end
+  return function(from)
+    if not turrets then
+      turrets=standing(around)
+      for _,t in ipairs(turrets) do
+        if distance(t.position,at)<turret_cover.reach2(t) then holding[#holding+1]=t end
+      end
+    end
+    for _,t in ipairs(turret_cover.near_walk(turrets,{from,at},0)) do
+      if not at_fight(t) then return false end
+    end
+    return true
+  end
 end
 
 -- Too many died there for so many to come.
@@ -145,21 +205,24 @@ local function answer(s,base,fight,looks,tick,rules,commanding)
   local limit,call=rules.help,call_of(fight,tick)
   local around=bases.near(s,base,limit.radius)
   local dead=lost(s,around,fight.at,tick)
-  if commanding and not call.wave and waves.defend_home(base,around,fight,dead,tick) then
+  if commanding and not call.wave and wave_home.defend_home(base,around,fight,dead,tick) then
     call.wave=true
     funnel.count('help_waves')
   end
   local open=limit.units-call.units
   if open<1 or call.donors>=limit.donors or refused(call,dead,open) then return looks end
-  local going,spare={},0
+  local going,spare,free={},0,ways(around,fight.at)
   for _,row in ipairs(donors(s,around,fight.at,call,tick)) do
     if looks<1 or spare>=open or call.donors+#going>=limit.donors then break end
     looks=looks-1
     local nest=row.entry.nest
-    local garrison=(rules.reserve and 3 or 2)+colonies.garrison(nest)
+    local garrison=rules.reserve and 3 or 2
     local units=recruitment.capacity(nest,open-spare,garrison,nil,true)
-    row.entry.asked,row.entry.helps_from=tick,tick+EMPTY_TICKS
-    if units>0 then
+    row.entry.asked=tick
+    if units<1 then row.entry.helps_from=tick+EMPTY_TICKS
+    -- Behind guns only its turn in this call is over: its way to another fight may be free.
+    elseif free(nest.position) then
+      row.entry.helps_from=tick+EMPTY_TICKS
       going[#going+1]={entry=row.entry,units=units,garrison=garrison}
       spare=spare+units
     end
@@ -208,7 +271,9 @@ end
 
 -- The party has left the fight: the attacked base learns whom it cost.
 local function file_deaths(s,party,tick)
-  if party.phase=='help' and party.deaths>0 then deaths.record(s,party.base,party.sector,nil,party.deaths,tick) end
+  if party.phase~='help' or party.deaths<1 then return end
+  deaths.record(s,party.base,party.sector,nil,party.deaths,tick)
+  deaths.record_help(s,party.base,party.sector,party.deaths,tick)
 end
 
 local function finish(s,party,tick)

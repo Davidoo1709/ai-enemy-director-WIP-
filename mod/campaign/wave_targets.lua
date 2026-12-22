@@ -8,22 +8,29 @@
 --    old cards included. It is flagged when every one of its cards lies
 --    more than 64 tiles from every card outside it and every defense
 --    sighting the book holds (destroyed turrets are still knowledge), and
---    none lies inside a seen turret's reach. The flag is computed on read
---    (targets.outpost), so a turret seen there later clears it. A sector
+--    none lies inside a seen turret's reach or was seen with guns over it
+--    (card.guns: the book may not know the turrets themselves). The flag is
+--    computed on read (targets.outpost), so a turret seen there later clears
+--    it. A sector
 --    holding a card of a flagged outpost holds only cards of that outpost,
---    so its card carries the flag. An outpost goes first while the decayed
---    deaths in its sector are fewer than half the slots of the wave
---    choosing; among outposts the sector order of step 3 holds. With more
---    deaths it ranks as a sector, where its deaths already weigh, and so
---    does a lured card.
+--    so its card carries the flag. An outpost goes first while no seen turret
+--    fires on the walk to it that step 3 counts, for one behind a line is
+--    guarded by that, and while the decayed deaths in its sector are fewer
+--    than half the slots of the wave choosing; among outposts the sector
+--    order of step 3 holds. Otherwise it ranks as a sector, where its turrets
+--    and deaths already weigh, and so does a lured card.
 -- 3. The weakest witnessed sector. Among the base's cards seen within 36,000
 --    ticks, every 32-tile sector (contacts.sector) is represented by its card
 --    of the highest purpose rank, then nearest the base anchor, then the lowest
---    id. Its score is the seen turrets whose reach the walk from the anchor to
---    that card enters (trail.exposure over the book's defense sightings not
---    marked destroyed) + 0.5 x the sector's recent deaths (death memory), or the
---    slots lost in the traps the walk enters when those are more. The walk is the straight
---    one, or the way round (field/route) where fewer turrets fire on that: a card behind the
+--    id. Its score is the fire of the seen turrets whose reach the walk from the anchor to
+--    that card enters (turret_cover.near_walk over the book's defense sightings not
+--    marked destroyed), each by its damage a second in gun turrets, from 0.5 to 4
+--    (turret_fire.weight), + 0.5 x the sector's recent deaths (death memory), or the
+--    slots lost in the traps the walk enters when those are more. The dead of another sector
+--    count here too, by the share of the turrets on this walk that fire on the walk there as
+--    well, where that is more: a line that beat a wave is as deadly one sector further
+--    along. The walk is the straight
+--    one, or the way round (field/route) where less fire falls on that: a card behind the
 --    open end of a line counts none of its turrets. The traps of the straight walk count
 --    either way. One search from the anchor answers for all the cards of the base, and only
 --    where a turret fires on a straight walk. - 2
@@ -31,9 +38,10 @@
 --    card was seen through, or a breach the book holds as a weak point
 --    within 24 tiles of the walk, neither a trap (ruling T37-12). The lowest score goes
 --    first; ties go to the higher purpose rank, the nearer goal, the lower card id. A
---    lured card (5.7.6: alone and unguarded near a spot where a unit found nothing
---    else, targets.lured) comes after every other: it stands for its sector, and is a
---    target, only when nothing else is left. A sector a wave of the base could not walk
+--    lured card (5.7.6: unguarded, with at most two others beside it, near a spot where a
+--    wave found no more, targets.lured) comes after every other: it stands for its sector, and is a
+--    target, only when nothing else is left, one that stands alone where a wave found
+--    nothing else after the others. A sector a wave of the base could not walk
 --    to, or attacked without headway, in the last 18,000 ticks comes last of all
 --    (rulings T37-2 and T37-15): no path is checked in advance.
 -- 4. No witnessed target (no current card, or no base): the wave marches the
@@ -50,12 +58,14 @@
 -- keeps or turns both alike.
 -- Arguments named base are base ids.
 local bases=require('field.bases')
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
+local line_notes=require('field.line_notes')
 local contacts=require('field.contact_map')
 local deaths=require('campaign.death_memory')
 local breach=require('field.breach')
 local traps=require('field.traps')
 local route=require('field.route')
+local fire=require('campaign.turret_fire')
 local targets={card_ticks=36000,unreachable_ticks=18000,death_weight=0.5,weak_point=2,outpost_gap=64,outpost_chain=32}
 
 local CARD_TICKS,DEATH_WEIGHT,WEAK_POINT=targets.card_ticks,targets.death_weight,targets.weak_point
@@ -81,7 +91,8 @@ function targets.seen(s,base_id)
   return base and standing(base.book) or {}
 end
 
--- The book's cards that may be decoys, as a set of ids (contacts.lured).
+-- The book's cards that may be decoys, as a set of ids, and those of them that stand alone
+-- where a wave found nothing else (contacts.lured).
 function targets.lured(book,tick) return contacts.lured(book.cards or {},bases.lures(book,tick)) end
 
 -- The card's outpost: the book's cards chained to it within 32 tiles, one
@@ -125,23 +136,26 @@ local function outpost(book,card,tick,turrets)
     end
   end
   for _,c in ipairs(list) do
-    if trail.in_reach(turrets,c.position) then return false end
+    if (c.guns or 0)>0 or turret_cover.in_reach(turrets,c.position) then return false end
   end
   return true
 end
 
 -- A new weaker outpost (5.2.8): the card is current, every card of its
 -- outpost lies more than 64 tiles from every card outside the outpost and
--- every defense sighting of the book, and no seen turret covers any of them.
+-- every defense sighting of the book, no seen turret covers any of them, and none
+-- was seen with guns over it. Whether turrets fire on the way there is for the caller to ask (seen_turrets).
 -- The seen turrets are the book's, or for a wave those it counts as standing.
 function targets.outpost(book,card,tick,seen) return outpost(book,card,tick,seen or standing(book)) end
 
 -- The order of the sectors: those out of reach last, before them the lured
--- cards, then lower score, higher purpose rank, nearer goal, lower card id. Rows
--- carry unreachable, lured, score (nil while unscored), rank, distance, card.
+-- cards, those that stand alone after the others, then lower score, higher purpose rank, nearer goal,
+-- lower card id. Rows carry unreachable, lured, alone, score (0 while unscored), rank,
+-- distance, card.
 local function before(a,b)
   if a.unreachable~=b.unreachable then return b.unreachable end
   if a.lured~=b.lured then return b.lured end
+  if a.alone~=b.alone then return b.alone end
   if a.score~=b.score then return a.score<b.score end
   if a.rank~=b.rank then return a.rank>b.rank end
   if a.distance~=b.distance then return a.distance<b.distance end
@@ -164,12 +178,12 @@ end
 
 -- Each sector's representative card among the base's current cards, by sector.
 local function representatives(base,tick)
-  local rows,lured={},targets.lured(base.book,tick)
+  local rows,lured,alone={},targets.lured(base.book,tick)
   for _,card in ipairs(base.book.cards or {}) do
     if current(card,tick) then
       local sector=contacts.sector(card.position)
-      local row={card=card,sector=sector,lured=lured[card.id] or false,unreachable=unreachable(base.book,sector,tick),
-        score=0,rank=card.purpose_rank or 0,distance=distance(base.anchor,card.position)}
+      local row={card=card,sector=sector,lured=lured[card.id] or false,alone=alone[card.id] or false,
+        unreachable=unreachable(base.book,sector,tick),score=0,rank=card.purpose_rank or 0,distance=distance(base.anchor,card.position)}
       local old=rows[sector]
       if not old or before(row,old) then rows[sector]=row end
     end
@@ -177,14 +191,15 @@ local function representatives(base,tick)
   return rows
 end
 
--- A current card of the base that a wave may attack now, neither a possible decoy nor out of
--- reach, the nearest of the highest rank, or nil. It weighs no defence, so it is cheap enough
--- to be asked again and again.
+-- A current card of the base that a wave may attack now, neither a possible decoy that stands
+-- alone nor out of reach, the nearest of the highest rank, or nil. A few buildings side by side
+-- may be a small factory: a base that knows nothing else goes on attacking them, down to the
+-- last one. It weighs no defence, so it is cheap enough to be asked again and again.
 function targets.known(s,base_id,tick)
   local base=bases.get(s,base_id)
   local best
   for _,row in pairs(base and representatives(base,tick) or {}) do
-    if not row.lured and not row.unreachable and (not best or before(row,best)) then best=row end
+    if not row.alone and not row.unreachable and (not best or before(row,best)) then best=row end
   end
   return best and best.card
 end
@@ -206,17 +221,54 @@ local function ways(base,rows,turrets)
   end
 end
 
-local function score(s,base,row,turrets,tick,way)
+-- The turrets that fire on the walk. The list asks it for every card and turret of the
+-- base, so it takes the reading that works the distance out in place.
+local function firing(turrets,walk) return turret_cover.near_walk(turrets,walk,0) end
+
+-- The fire of the turrets of a list in gun turrets as the book knows it at the tick, as a function
+-- that reads each kind of turret once.
+function targets.firepower(book,tick)
+  local weights={}
+  return function(guns)
+    local total=0
+    for _,t in ipairs(guns) do
+      weights[t.name]=weights[t.name] or fire.weight(book,t.name,tick)
+      total=total+weights[t.name]
+    end
+    return total
+  end
+end
+
+-- What the base knows of the way to the row's card: the turrets that fire on it (guns) and
+-- their fire (power), the dead
+-- of its sector, the slots lost in the traps on it, and whether a weak point leads there.
+local function survey(s,base,row,turrets,tick,way,power)
   local card,book,walk=row.card,base.book,{base.anchor,row.card.position}
-  local seen,lost=trail.exposure(turrets,walk),(traps.exposure(book,walk))
-  local round=seen>0 and way(card)
-  local fewer=round and trail.exposure(turrets,round)
-  if fewer and fewer<seen then row.way,seen,lost=round,fewer,math.max(lost,(traps.exposure(book,round))) end
-  local dead=deaths.count(s,base.id,row.sector,tick)
-  local gap=card.weak_point and trail.find_weak_point(book.weak_points or {},card.weak_point)
-  local weak=gap and not traps.at(book,gap.position) or breach.weak_points(book,base.anchor,card.position,tick)[1]
-  row.seen,row.dead,row.loss=seen,dead,math.max(dead,lost)
-  row.score=seen+DEATH_WEIGHT*row.loss-(weak and WEAK_POINT or 0)
+  local guns,lost=firing(turrets,walk),(traps.exposure(book,walk))
+  local round=guns[1] and way(card)
+  local fewer=round and firing(turrets,round)
+  if fewer and power(fewer)<power(guns) then row.way,guns,lost=round,fewer,math.max(lost,(traps.exposure(book,round))) end
+  local gap=card.weak_point and line_notes.find_weak_point(book.weak_points or {},card.weak_point)
+  row.weak=gap and not traps.at(book,gap.position) or breach.weak_points(book,base.anchor,card.position,tick)[1]
+  row.power=power(guns)
+  row.guns,row.lost,row.dead=guns,lost,deaths.count(s,base.id,row.sector,tick)
+end
+
+-- The most dead that the turrets on the row's walk have to their name at another sector: those of
+-- that sector, by the share of these turrets that fire on the walk there as well.
+local function shared(rows,row)
+  local own,most={},0
+  for _,t in ipairs(row.guns) do own[t.id]=true end
+  for _,other in pairs(rows) do
+    if other~=row and other.dead>0 then
+      local both=0
+      for _,t in ipairs(other.guns) do
+        if own[t.id] then both=both+1 end
+      end
+      if both>0 then most=math.max(most,other.dead*both/#row.guns) end
+    end
+  end
+  return most
 end
 
 -- The losses at an outpost and in the traps on the way there leave it open to a wave of
@@ -224,27 +276,47 @@ end
 local function open(loss,slots) return 2*loss<slots end
 
 -- The base's targets in the default order for a wave of the given slots:
--- an outpost keeps first place while the decayed deaths in its sector, or the slots lost
--- in the traps on the way, are fewer than half the slots. Without slots no wave
--- chooses, and the order is that of the sectors alone.
+-- an outpost keeps first place while no turret fires on the way there and the decayed
+-- deaths in its sector, or the slots lost in the traps on the way, are fewer than half the
+-- slots. Without slots no wave chooses, and the order is that of the sectors alone.
 function targets.candidates(s,base_id,tick,slots)
   local base=bases.get(s,base_id)
   if not base then return {} end
   local turrets=standing(base.book)
   local rows,found={},representatives(base,tick)
-  local way=ways(base,found,turrets)
+  local way,power=ways(base,found,turrets),targets.firepower(base.book,tick)
+  for _,row in pairs(found) do survey(s,base,row,turrets,tick,way,power) end
   for _,row in pairs(found) do
-    score(s,base,row,turrets,tick,way)
-    row.first=slots~=nil and not (row.lured or row.unreachable) and open(row.loss,slots) and outpost(base.book,row.card,tick,turrets)
+    row.loss=math.max(row.dead,row.lost,shared(found,row))
+    row.score=row.power+DEATH_WEIGHT*row.loss-(row.weak and WEAK_POINT or 0)
+    row.first=slots~=nil and not (row.lured or row.unreachable) and not row.guns[1] and open(row.loss,slots)
+      and outpost(base.book,row.card,tick,turrets)
     rows[#rows+1]=row
   end
   table.sort(rows,ahead)
   local list={}
   for i,row in ipairs(rows) do
     list[i]={kind='sector',card=row.card,sector=row.sector,goal=point(row.card.position),score=row.score,
-      seen_turrets=row.seen,deaths=row.dead,loss=row.loss,way=row.way,last=row.unreachable and 'unreachable' or row.lured and 'lured' or nil}
+      seen_turrets=#row.guns,deaths=row.dead,loss=row.loss,way=row.way,last=row.unreachable and 'unreachable' or row.lured and 'lured' or nil}
   end
   return list
+end
+
+-- The candidates of the wave's base for its slots, worked out now. The wave keeps its last
+-- list, for the decisions of the same tick and the support report's row (wave_log), which
+-- drops it: wave.weighed={tick, slots, list}.
+function targets.weigh(s,wave,tick)
+  local list=targets.candidates(s,wave.base,tick,wave.slots)
+  wave.weighed={tick=tick,slots=wave.slots,list=list}
+  return list
+end
+
+-- The same where one decision asks again: the list the wave keeps from this tick, else a new
+-- one.
+function targets.weighed(s,wave,tick)
+  local kept=wave.weighed
+  if kept and kept.tick==tick and kept.slots==wave.slots then return kept.list end
+  return targets.weigh(s,wave,tick)
 end
 
 -- The wave's target under the wave rules: a breach in reach, the first
@@ -252,7 +324,7 @@ end
 function targets.choose(s,wave,tick,rules)
   local entry=breach.open_near(s,wave.base,wave.group.position,tick,rules)
   if entry then return {kind='breach',entry=entry.id,sector=contacts.sector(entry.position),goal=point(entry.position)} end
-  return targets.candidates(s,wave.base,tick,wave.slots)[1] or {kind='trail'}
+  return targets.weigh(s,wave,tick)[1] or {kind='trail'}
 end
 
 return targets

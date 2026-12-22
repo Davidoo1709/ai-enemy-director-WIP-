@@ -17,12 +17,17 @@ static class Program
         {
             string data=args[Array.IndexOf(args,"--data")+1];
             using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(45));
-            using var running=new EnemyDirector.Shared.HostControl(data,typeof(Program).Assembly.Location,stop);
             Directory.CreateDirectory(data);
+            string behaviour=Path.Combine(data,"fixture.behaviour"), kind=File.Exists(behaviour) ? File.ReadAllText(behaviour) : "";
+            if (kind=="before 0.34") { OldHost(data,stop.Token); return; }
+            using var running=new EnemyDirector.Shared.HostControl(data,typeof(Program).Assembly.Location,stop);
+            if (kind!="") await Task.Delay(2000);
+            if (kind=="fails late") Environment.Exit(5);
             string ready=Path.Combine(data,"fixture.pid");
             File.WriteAllLines(ready+".tmp",[Environment.ProcessId.ToString(),typeof(Program).Assembly.Location, args.Contains("--legacy-rcon-port") ? "rcon" : "udp",
-                args.Contains("--model-mode") ? args[Array.IndexOf(args,"--model-mode")+1] : "none"]);
+                args.Contains("--model-mode") ? args[Array.IndexOf(args,"--model-mode")+1] : "none", args[Array.IndexOf(args,"--device")+1]]);
             File.Move(ready+".tmp",ready,true);
+            running.Ready();
             try { await Task.Delay(Timeout.Infinite,stop.Token); } catch(OperationCanceledException) { }
             return;
         }
@@ -49,10 +54,7 @@ static class Program
             var second = LocalGameLink.Prepare(privateDir,ordinary);
             Check(second==connection && File.ReadAllText(second.KeyFile).Trim()==secret &&
                 File.ReadAllText(second.Config).Contains("keep=1"),"repeated launch preserves private game settings");
-            var early21 = LocalGameLink.Prepare(privateDir,ordinary,"2.1");
-            Check(early21.Config!=connection.Config && File.ReadAllText(early21.KeyFile).Trim()!=secret,
-                "early 2.1 gets a separate private config and key");
-            var secretAcl = new FileInfo(early21.KeyFile).GetAccessControl();
+            var secretAcl = new FileInfo(connection.KeyFile).GetAccessControl();
             var user = WindowsIdentity.GetCurrent().User!;
             Check(secretAcl.GetAccessRules(true,true,typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
                 .All(rule=>rule.AccessControlType!=AccessControlType.Allow || rule.IdentityReference.Equals(user)),
@@ -61,12 +63,78 @@ static class Program
             await Install(scratch);
             await RetiredBackend(scratch);
             await UpdateChecks.RunAsync(scratch);
+            Ports();
             await ShortcutLaunch(scratch,false);
             await ShortcutLaunch(scratch,true);
             await StalledDownload(scratch);
             Console.WriteLine("PASS managed payload pins and repair, legacy slot migration and rollback, engine update with retired backend, updates from two models and from Laya alone, cleaning of old bundles and downloads, broken download, full disk, verified launch paths, portable setup copies, receipt recovery, device rebinding, stalled HTTP and resumed downloads.");
         }
         finally { Directory.Delete(scratch,true); }
+    }
+    // A host before 0.34 has these two events and never says that it is ready. Its names must stay as they are.
+    static void OldHost(string data,CancellationToken stop)
+    {
+        static string Key(string path) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())));
+        var scope=new NamedWaitHandleOptions { CurrentUserOnly=true, CurrentSessionOnly=true };
+        using var stopEvent=new EventWaitHandle(false,EventResetMode.ManualReset,"FactorioEnemyDirector-Stop-"+Key(data),scope);
+        using var running=new EventWaitHandle(false,EventResetMode.ManualReset,"FactorioEnemyDirector-Running-"+Key(data)+"-"+Key(typeof(Program).Assembly.Location),scope);
+        WaitHandle.WaitAny([stopEvent,stop.WaitHandle]);
+    }
+    // Setup reports a start only once the host listens, however long that takes, and a failure also when it comes late.
+    static void HostReadiness(Installation kit,int port)
+    {
+        string behaviour=Path.Combine(kit.Data,"fixture.behaviour"), pid=Path.Combine(kit.Data,"fixture.pid");
+        TimeSpan Start(string kind)
+        {
+            kit.StopHost();
+            File.Delete(pid);
+            File.WriteAllText(behaviour,kind);
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            kit.StartHost(hostPort:port);
+            return clock.Elapsed;
+        }
+        try
+        {
+            Start("slow");
+            Check(File.Exists(pid),"setup waits for a host that needs two seconds to listen");
+            Check(Refused(()=>Start("fails late"))?.Contains("exited with code 5")==true,"a host that fails after two seconds has not started");
+            Check(Start("before 0.34")<TimeSpan.FromSeconds(8),"a host before 0.34 is not waited for");
+        }
+        finally { kit.StopHost(); File.Delete(behaviour); File.Delete(pid); }
+    }
+    static int FreePort(bool tcp=false)
+    {
+        using var probe=new Socket(AddressFamily.InterNetwork,tcp ? SocketType.Stream : SocketType.Dgram,tcp ? ProtocolType.Tcp : ProtocolType.Udp);
+        probe.Bind(new IPEndPoint(IPAddress.Loopback,0));
+        return ((IPEndPoint)probe.LocalEndPoint!).Port;
+    }
+    static string? Refused(Action start)
+    {
+        try { start(); return null; } catch (IOException e) { return e.Message; }
+    }
+    static void Ports()
+    {
+        int free=FreePort();
+        LocalPorts.RequireHost(free);
+        LocalPorts.RequireGame(true,free,FreePort(tcp:true));
+        foreach (var address in new[]{IPAddress.Loopback,IPAddress.Any})
+        {
+            using var udp=new Socket(AddressFamily.InterNetwork,SocketType.Dgram,ProtocolType.Udp){ExclusiveAddressUse=true};
+            udp.Bind(new IPEndPoint(address,0));
+            int held=((IPEndPoint)udp.LocalEndPoint!).Port;
+            string taken=$"UDP port {held}, which the model host needs, is in use by another program";
+            Check(Refused(()=>LocalPorts.RequireHost(held))?.StartsWith(taken)==true,"a taken host port is named, held on "+address);
+            Check(Refused(()=>LocalPorts.RequireGame(false,held,free))?.StartsWith(taken.Replace("the model host","Factorio"))==true,"a taken game port is named");
+        }
+        using var tcp=new TcpListener(IPAddress.Loopback,0);
+        tcp.Start();
+        int console=((IPEndPoint)tcp.LocalEndpoint).Port;
+        Check(Refused(()=>LocalPorts.RequireGame(true,free,console))?.StartsWith($"TCP port {console}, which Factorio needs")==true,"a taken console port is named");
+        LocalPorts.RequireGame(false,free,console);
+        Check(LocalPorts.Refusal(LocalPorts.Game,ProtocolType.Udp,"Factorio",true).EndsWith("protocol=udp startport=61344 numberofports=2") &&
+            LocalPorts.Refusal(LocalGameLink.Port,ProtocolType.Tcp,"Factorio",true).EndsWith("protocol=tcp startport=61346 numberofports=1") &&
+            LocalPorts.Refusal(50000,ProtocolType.Udp,"the model host",true).EndsWith("protocol=udp startport=50000 numberofports=1"),
+            "a port that Windows reserved comes with the command that keeps it");
     }
     static async Task ShortcutLaunch(string temp,bool nativeUdp)
     {
@@ -92,8 +160,12 @@ static class Program
         File.WriteAllText(Path.Combine(older,"receipt.json"),JsonSerializer.Serialize(new Receipt("fixture-cpu-x-y",[new("llama.dll",new string('0',64),3)])));
         if (nativeUdp) UpdateChecks.Works(kit,relative);
         var pid=Path.Combine(kit.Data,"fixture.pid");
-        if (nativeUdp) kit.RememberLaunch(false,61344,"2.1",Path.Combine(temp,"fresh 2.1 mods"));
-        var first=kit.StartHost();
+        int port=FreePort();
+        if (nativeUdp) kit.RememberLaunch(false,port,Path.Combine(temp,"fresh 2.1 mods"));
+        using (new UdpClient(new IPEndPoint(IPAddress.Loopback,port)))
+            Check(Refused(()=>kit.StartHost(hostPort:port))?.Contains("UDP port "+port)==true && !File.Exists(pid),"no host is started for a port that is taken");
+        if (nativeUdp) HostReadiness(kit,port);
+        var first=kit.StartHost(hostPort:nativeUdp ? null : port);
         Check(SpinWait.SpinUntil(()=>File.Exists(pid),TimeSpan.FromSeconds(15)),"managed fixture started");
         var readiness=File.ReadAllLines(pid);
         using var process=System.Diagnostics.Process.GetProcessById(int.Parse(readiness[0]));
@@ -112,7 +184,22 @@ static class Program
             Check(next.ModDirectory==mods && next.Config==first.Config &&
                 !process.HasExited && Installation.SteamStart("steam.exe",next.ModDirectory,next.Config).ArgumentList.Contains(mods),
                 "shortcut reuses the selected Steam mod directory and host without restarting its process");
-            kit.RememberLaunch(nativeUdp,61344,nativeUdp ? "2.0" : "2.1",mods);
+            // A new graphics card gets a new device. The host that runs since the sign-in still has the old one.
+            string started=Path.Combine(kit.Root,"host-start.json");
+            var state=kit.Read()!;
+            File.WriteAllText(Path.Combine(kit.Root,"active.json"),JsonSerializer.Serialize(state with { Current=state.Current with { Device="Vulkan1" } }));
+            new Installation(kit.Root).StartHost();
+            var rebound=File.ReadAllLines(pid);
+            Check(process.WaitForExit(15000) && rebound[4]=="Vulkan1","a running host is replaced when its device is not the verified one");
+            new Installation(kit.Root).StartHost();
+            Check(File.ReadAllLines(pid)[0]==rebound[0],"the host with the verified device keeps running");
+            // The file of an earlier release does not name the device.
+            var fields=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(started))!.AsObject();
+            Check(fields.Remove("Device"),"the device of the running host is on record");
+            File.WriteAllText(started,fields.ToJsonString());
+            new Installation(kit.Root).StartHost();
+            Check(File.ReadAllLines(pid)[0]!=rebound[0],"a host with an unknown device is replaced");
+            kit.RememberLaunch(nativeUdp,port,mods);
             var switched=new Installation(kit.Root).StartHost();
             Check(process.WaitForExit(15000) && (switched.Config!=null)==nativeUdp &&
                 SpinWait.SpinUntil(()=>File.ReadAllLines(pid)[2]==(nativeUdp ? "rcon" : "udp"),TimeSpan.FromSeconds(15)),
@@ -128,14 +215,14 @@ static class Program
     {
         var kit=new Installation(Path.Combine(temp,"fresh 2.1 shortcut"));
         string mods=Path.Combine(temp,"factorio 2.1 mods");
-        kit.RememberLaunch(false,61344,"2.1",mods);
+        kit.RememberLaunch(false,61344,mods);
         Check(kit.SelectedModDirectory()==mods && !File.Exists(Path.Combine(kit.Root,"host-start.json")),
             "fresh install-only 2.1 stores a selection before a host is started");
         var selection=kit.PreferredLaunch();
         Check(!selection!.LegacyRcon && selection.ModDirectory==mods,"2.1 shortcut selects native UDP");
-        kit.RememberLaunch(true,61344,"2.0",mods);
-        Check(kit.PreferredLaunch() is {LegacyRcon:true,LegacySeries:"2.0"},"2.0 selects RCON after 2.1");
-        kit.RememberLaunch(false,61344,"2.1",mods);
+        kit.RememberLaunch(true,61344,mods);
+        Check(kit.PreferredLaunch() is {LegacyRcon:true},"2.0 selects RCON after 2.1");
+        kit.RememberLaunch(false,61344,mods);
         Check(!kit.PreferredLaunch()!.LegacyRcon,"2.1 selects native UDP after 2.0");
     }
 
@@ -261,9 +348,27 @@ static class Program
         dynamic refreshed=shell.CreateShortcut(legacyLink);
         string args=(string)refreshed.Arguments;
         Check(string.Equals((string)refreshed.TargetPath,hostLaunch.FileName,StringComparison.OrdinalIgnoreCase) &&
-            args.Contains("EnemyDirector.Setup.dll\" --start-host --root \""+kit.Root+"\"") &&
+            args.EndsWith("EnemyDirector.Setup.dll\" --start-host --root \""+kit.Root+"\" --window") &&
             File.ReadAllBytes(otherLink).SequenceEqual(before),
             "existing autostart link now runs managed setup while preserving other installations");
+        // Windows can protect the desktop. The update goes on without the shortcut, but the player hears of it.
+        var guarded=Directory.CreateDirectory(Path.Combine(temp,"guarded shortcuts")).FullName;
+        string guardedLink=Path.Combine(guarded,"Factorio with Enemy Director.lnk");
+        dynamic stale=shell.CreateShortcut(guardedLink);
+        stale.TargetPath=legacyExe;
+        stale.WorkingDirectory=kit.Root;
+        stale.Save();
+        File.SetAttributes(guardedLink,FileAttributes.ReadOnly);
+        List<string> notices=[];
+        kit.RefreshShortcutAt(false,guarded,source,new UpdateChecks.Reports(notices));
+        bool refused=false;
+        try { kit.UpdateShortcutAt(false,false,guarded,source); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { refused=true; }
+        File.SetAttributes(guardedLink,FileAttributes.Normal);
+        Check(notices is [{ } notice] && notice.Contains("desktop shortcut"),"a shortcut that cannot be written does not stop the update");
+        Check(refused,"a shortcut that the player asked for still fails with its reason");
+        kit.RefreshShortcutAt(false,guarded,source,new UpdateChecks.Reports(notices));
+        dynamic renewed=shell.CreateShortcut(guardedLink);
+        Check(notices.Count==1 && ((string)renewed.Arguments).Contains("--play --root"),"the next run updates it");
         kit.UpdateShortcutAt(false,false,shortcuts,source);
         dynamic desktop=shell.CreateShortcut(Path.Combine(shortcuts,"Factorio with Enemy Director.lnk"));
         Check(((string)desktop.Arguments).Contains("EnemyDirector.Setup.dll\" --play --root"),"desktop launch uses the installed setup DLL");
@@ -342,6 +447,11 @@ static class Program
             await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 "+text+"\r\nETag: \"same\"\r\nConnection: close\r\n\r\n"+(resume ? "def" : "abc")),stop.Token);
             if(!resume) await Task.Delay(650,stop.Token);
         }
+        // A server that takes the request and never answers.
+        var silent=listener.AcceptTcpClientAsync(stop.Token);
+        try {await cache.EnsureAsync(a,null,false,null,stop.Token); throw new Exception("a silent server delivered a file");}
+        catch(TimeoutException e) {Check(e.Message.StartsWith("Download stalled for fixture"),"a server that never answers is named");}
+        (await silent).Dispose();
         var first=Feed(false);
         bool timeout=false;
         try {await cache.EnsureAsync(a,null,false,null,stop.Token);}

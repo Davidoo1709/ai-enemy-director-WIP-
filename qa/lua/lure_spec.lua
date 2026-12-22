@@ -1,14 +1,19 @@
 -- The look extension by difficulty (spec 5.7.5) and the decoy lure (5.7.6): a
 -- trail scout does not turn home for a building that may be a decoy, a wave
--- that finds only that building marks its spot, and the base ranks a lone
+-- that finds only that building and at most two others marks its spot, and the base ranks a lone
 -- unguarded card near such a spot below every other card.
 local intel=require("field.intelligence")
 local trail=require("field.trail")
+local trip_caution=require("field.trip_caution")
+local trail_legs=require("field.trail_legs")
+local perimeter=require("field.perimeter")
 local deadlines=require("field.deadlines")
 local bases=require("field.bases")
 local contacts=require("field.contact_map")
 local funnel=require("field.funnel")
 local notes=require("campaign.wave_notes")
+local targets=require("campaign.wave_targets")
+function table_size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local function point(x,y) return {x=x,y=y or 0} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function near(a,b) return dist(a,b)<1e-6 end
@@ -108,10 +113,10 @@ do
     scene()
     local op,u,t=leave()
     reach(op,u,1)
-    trail.sight(op.field_notes,{{id=1,position=point(70,40),reach=18}})
+    trip_caution.sight(op.field_notes,{{id=1,position=point(70,40),reach=18}})
     op.field_notes.weak_points={{id='70,0',position=point(70),span=30,seen=1}}
     t.filed={['70,0']={ground=true,far=point(1)}}
-    local p=trail.perimeter_step(op.field_notes,u,2)
+    local p=perimeter.step(op.field_notes,u,2)
     assert(near(p,point(70)) and t.walk.kind=='look',"The scout does not walk to look through the gap")
     t.goal,op.destination=p,p
     u.position=point(40)
@@ -195,9 +200,9 @@ do
   scene()
   local op,u,t=leave()
   t.out,t.walk=6,{kind='step'}
-  assert(trail.halfway(t,false),"A probe after the sixth leg is not halfway")
+  assert(trail_legs.halfway(t,false),"A probe after the sixth leg is not halfway")
   t.walk={kind='leg'}
-  assert(not trail.halfway(t,false),"The sixth leg counts before it is walked")
+  assert(not trail_legs.halfway(t,false),"The sixth leg counts before it is walked")
 end
 -- Rank 4 is worth the way home at once, and so are three objectives within 24
 -- tiles of each other's middle one, whatever the other two are.
@@ -225,7 +230,7 @@ do
     local end_of,op,u,t=judged(1,function(x) gun(x+38,0) end)
     units={}
     build(60,0)
-    trail.sight(op.field_notes,{{id=900,position=point(75,0),reach=18}})
+    trip_caution.sight(op.field_notes,{{id=900,position=point(75,0),reach=18}})
     op.destination=point(40)
     t.goal=point(40)
     u.position=point(38)
@@ -331,8 +336,8 @@ do
   report(wave,110)
   equal(book.lures and #book.lures,1,"lures where a decoy was built again")
 end
--- Anything else within 24 tiles of it, seen at any time on the way, makes it
--- none; so do an empty spot, a crowded view, another phase and a wave
+-- A turret or three other buildings within 24 tiles of it, seen at any time on the way, make
+-- it none; so do an empty spot, a crowded view, another phase and a wave
 -- without a card.
 do
   local function marks(build,phase,far)
@@ -351,10 +356,11 @@ do
     return book.lures and #book.lures or 0
   end
   equal(marks(function() end),1,"lures at a lone building")
-  equal(marks(function() pole(300,24) end),0,"lures with a pole 24 tiles off")
-  equal(marks(function() pole(300,24.5) end),1,"lures with a pole farther off")
+  equal(marks(function() pole(300,2) pole(300,24) end),1,"lures at three buildings")
+  equal(marks(function() pole(300,2) pole(302,0) pole(300,24) end),0,"lures at four buildings")
+  equal(marks(function() pole(300,2) pole(302,0) pole(300,24.5) end),1,"lures with the fourth building farther off")
   equal(marks(function() gun(310,0) end),0,"lures with a gun beside it")
-  equal(marks(function() pole(280,0) end,nil,'razed'),0,"lures where the wave razed the rest")
+  equal(marks(function() for y=-1,1 do pole(280,y) end end,nil,'razed'),0,"lures where the wave razed the rest")
   equal(marks(function() gun(280,0) end,nil,'razed'),0,"lures where the wave razed the gun")
   equal(marks(function() gun(280,0) gun(266,0) end,nil,'one'),0,"lures where the wave razed the near gun")
   equal(marks(function() for i=1,64 do gun(265,i/16) end end),0,"lures in a view too full of guns")
@@ -372,10 +378,10 @@ do
   book.cards={card_of(e),card_of(other)}
   local wave,u=wave_at(290,0,book.cards[1])
   look(wave,u,290,0,100)
-  pole(310,0)
+  for y=-1,1 do pole(310,y) end
   look(wave,u,295,0,110)
   report(wave,120)
-  assert(not book.lures,"A building with another beside it was marked")
+  assert(not book.lures,"A building with three others beside it was marked")
   wave.target={kind='sector',card=card_of(other),sector='x'}
   look(wave,u,290,200,130)
   report(wave,140)
@@ -444,7 +450,7 @@ do
   equal(#wave.notes.cards,24,"cards of the merged notes")
   for _,c in ipairs(wave.notes.cards) do assert(c.position.x>300,"The merged notes kept the decoy for a better card") end
 end
-print("PASS a wave that finds only the building it was sent to marks a lure")
+print("PASS a wave that finds a few unguarded buildings where it was sent marks a lure")
 
 -- The book holds the 16 newest lures, one per spot, for 36,000 ticks.
 do
@@ -482,8 +488,9 @@ do
   equal(order({card(1,100,32),plain,hit},lure),'2 3 1',"order with a lure 32 tiles off")
   equal(order({card(1,100,32.5),plain,hit},lure),'1 2 3',"order with a lure farther off")
   equal(order({card(1,100,0,{guns=1}),plain,hit},lure),'1 2 3',"order of a guarded card")
-  equal(order({card(1,100,0),card(4,100,24),plain},lure),'1 4 2',"order of two cards that stand together")
-  equal(order({card(1,100,0),card(4,100,24.5),plain},lure),'2 1 4',"order of two lone cards")
+  equal(order({card(1,100,0),card(4,100,2),card(5,100,24),plain},lure),'2 1 4 5',"order of three cards that stand together")
+  equal(order({card(1,100,0),card(4,100,2),card(5,100,4),card(6,100,24),plain},lure),'1 4 5 6 2',"order of four cards that stand together")
+  equal(order({card(1,100,0),card(4,100,2),card(5,100,4),card(6,100,24.5),plain},lure),'4 5 2 1 6',"order with the fourth card farther off")
   equal(order({card(1,100,0),card(4,100,30),plain,hit},{lure[1],{position=point(900),seen=1}}),'2 3 1 4',"order with two lures")
 end
 -- The notebook drops it first and offers its search last; a trip keeps it last.
@@ -539,3 +546,49 @@ do
   equal(wave.notes.cards[1].kind,'electric-pole',"the first card of a wave near a lure")
 end
 print("PASS a lone unguarded card near a lure ranks below every other card")
+
+-- A base that knows only a small factory goes on attacking it after a wave that found no more
+-- there, down to the last building, but not a building that stood alone from the start
+-- (targets.known: on Hard and Nightmare a base without such a card buys no clutch).
+do
+  -- What the base may attack once a wave has seen the buildings and told of them.
+  local function left(build,after)
+    local book=scene()
+    local e=plant(300,0)
+    build(e)
+    for i,unit in ipairs(units) do book.cards=book.cards or {} book.cards[i]=card_of(unit) end
+    local wave,u=wave_at(290,0,book.cards[1])
+    look(wave,u,290,0,100)
+    report(wave,110)
+    equal(#book.lures,1,"lures at the small factory")
+    if after then after(book) end
+    local card=targets.known(s,bases.of(s,n).id,120)
+    return card and card.id==e.unit_number,book
+  end
+  local function company() plant(300,12) end
+  local function razed(book) table.remove(book.cards,2) end
+  assert(left(company),"a wave at a factory of two buildings ended the attacks on it")
+  assert(left(company,razed),"the last building of a factory was taken for a lone decoy")
+  assert(not left(function() end),"a lone decoy is a target at once")
+  assert(left(function() end,function(book) table.insert(book.cards,card_of(plant(300,12))) end),
+    "a decoy that got company is still a lone one")
+  -- A lure of a wave that stopped short of the base goes the way of a merge.
+  assert(left(company,function(book)
+    local wave=wave_at(20,0)
+    wave.notes={cards={},defenses={},breaches={},deaths={},repair={},lures=book.lures}
+    book.lures=nil
+    local host=wave_at(20,0)
+    notes.absorb(s,host,wave)
+    report(host,115)
+    equal(book.lures and #book.lures,1,"lures after a merge")
+    razed(book)
+  end),"a merge forgot that the lure had company")
+  -- Of a lone decoy and such a factory a wave takes the factory, whatever their worth.
+  local _,book=left(company)
+  bases.note_lure(book,point(-300),100)
+  local lone=card_of(arsenal(-300,0))
+  lone.purpose_rank=5
+  table.insert(book.cards,1,lone)
+  equal(targets.candidates(s,bases.of(s,n).id,120,16)[1].card.id,book.cards[2].id,"first of a lone decoy and a small factory")
+end
+print("PASS a small factory stays a target of its base when a wave found no more there")

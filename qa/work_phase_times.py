@@ -1,7 +1,7 @@
-"""Measure the Director's own script time in each slot of a supplied save (Linux or WSL).
+"""Measure the Director's own script time in a supplied save (Linux or WSL): each slot, and the event handlers between them.
 
 The save runs on a headless server as fast as the machine can, with the game mod and no inference host. The mod's
-profiler writes the time of each slot to the log. Run it on a quiet machine, the times are those of the machine.
+profiler writes to the log the time of each slot and that of the event handlers since the slot before. Run it on a quiet machine, the times are those of the machine.
 Never distributes the input save. Pass an output directory outside the public source.
 """
 import argparse
@@ -29,6 +29,7 @@ script.on_event(defines.events.on_tick,function(event)
 end)
 """
 SLOT = re.compile(r'work phase (\d) tick (\d+) Duration: ([\d.]+)ms')
+HANDLERS = re.compile(r'event handlers until tick (\d+) Duration: ([\d.]+)ms')
 
 
 def summarize(times):
@@ -39,13 +40,16 @@ def summarize(times):
 
 
 def slots(log, ticks):
-    """The times of each phase, from a log that holds every slot of the run."""
+    """The times of each phase and those of the event handlers before each slot, from a log that holds every slot of the run."""
     phases = {phase: [] for phase in range(4)}
     for phase, _, time in SLOT.findall(log):
         phases[int(phase)].append(float(time))
     if abs(sum(map(len, phases.values())) - ticks / 15) > 1:
         raise ValueError('The log does not hold every slot of the run')
-    return phases
+    handlers = {tick: float(time) for tick, time in HANDLERS.findall(log)}
+    if handlers.keys() != {tick for _, tick, _ in SLOT.findall(log)}:
+        raise ValueError('The log does not hold the event handlers of every slot')
+    return phases, list(handlers.values())
 
 
 def main():
@@ -81,11 +85,13 @@ def main():
             log = native_server(command, save, server, temp / 'run.log', 'PHASES-FINISHED', seconds=3600)
         finally:
             shutil.copyfile(temp / 'run.log', args.output / 'run.log')
-    phases = slots(log, args.ticks)
+    phases, handlers = slots(log, args.ticks)
     status = json.loads(re.search(r'PHASE-STATUS (.*)', log)[1])
     every = [time for times in phases.values() for time in times]
     result = dict(engine=version, mod_sha256=sha(args.package), save_sha256=sha(args.save), ticks=args.ticks,
-                  mean_ms_per_tick=round(sum(every) / args.ticks, 4), all=summarize(every),
+                  mean_ms_per_tick=round(sum(every) / args.ticks, 4),
+                  event_handlers_ms_per_tick=round(sum(handlers) / args.ticks, 4), all=summarize(every),
+                  event_handlers=summarize(handlers),
                   phases={phase: summarize(times) for phase, times in phases.items()}, work=status['work'])
     write_json(args.output / 'result.json', result)
     print(json.dumps(result, indent=2))

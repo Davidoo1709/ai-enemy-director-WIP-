@@ -4,7 +4,8 @@
 -- Only engine services are simulated; control.lua wires the real modules.
 package.path='mod/?.lua;'..package.path
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
-local nth,init,iface,logged,profilers={},nil,nil,{},0
+local nth,init,iface,logged,profilers,handlers={},nil,nil,{},0,{}
+local clock=0
 commands={add_command=function() end}
 defines={events=setmetatable({},{__index=function(_,k) return k end}),entity_status={working=1},
   command={attack=1,go_to_location=2,wander=3,compound=4,attack_area=5,stop=9},
@@ -12,18 +13,24 @@ defines={events=setmetatable({},{__index=function(_,k) return k end}),entity_sta
   behavior_result={fail=1,success=2,deleted=3},
   group_state={gathering=0,moving=1,attacking_distraction=2,attacking_target=3,finished=4}}
 script={active_mods={base='2.1.25'},on_init=function(f) init=f end,on_configuration_changed=function() end,
-  on_event=function() end,on_nth_tick=function(n,f) nth[n]=f end,
+  on_event=function(events,f)
+    for _,event in ipairs(type(events)=='table' and events or {events}) do handlers[event]=f end
+  end,on_nth_tick=function(n,f) nth[n]=f end,
   register_on_object_destroyed=function(object) return object.unique_id end}
 remote={add_interface=function(_,i) iface=i end}
 package.preload['mod-gui']=function() return {} end
-settings={global={}}
+settings={global={},startup={}}
 data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
 dofile('mod/settings.lua')
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={}}
 helpers={table_to_json=function() return '' end,json_to_table=function() end,send_udp=function() end,recv_udp=function() end,
-  create_profiler=function()
+  -- The clock moves only where a case moves it.
+  create_profiler=function(stopped)
     profilers=profilers+1
-    return {running=true,stop=function() end,tell=function() return 'Duration: '..profilers..'ms' end}
+    local p={total=0,since=not stopped and clock or nil}
+    p.stop=function() p.total,p.since=p.total+clock-p.since,nil end
+    p.add=function(other) p.total=p.total+other.total end
+    return p
   end}
 log=function(line) logged[#logged+1]=line end
 local enemy={get_friend=function() return false end,get_cease_fire=function() return false end,
@@ -81,15 +88,17 @@ local function nest(id,x)
 end
 local function wave(id,x)
   local waves=require('campaign.waves')
+  local wave_registry=require('campaign.wave_registry')
+  local wave_steps=require('campaign.wave_steps')
   local g={unique_id=id,valid=true,position={x=x,y=0},surface=surface,force=enemy,state=defines.group_state.moving}
   local u={unit_number=id*10,valid=true,type='unit',name='small-biter',position={x=x,y=0},surface=surface,force=enemy,health=15,
     prototype={speed=0.2,vision_distance=30,attack_parameters={range=1,cooldown=0},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},commandable={parent_group=g}}
   g.members={u}
   g.set_command=function(c) g.command=c end
   g.destroy=function() g.valid,g.command=false,nil end
-  local w=waves.register(g,nil,game.tick)
+  local w=wave_registry.register(g,nil,game.tick)
   w.steps={{type='go_to',destination={x=x-400,y=0},radius=8,distraction='none'}}
-  waves.advance(w,game.tick)
+  wave_steps.advance(w,game.tick)
   return w,g
 end
 
@@ -232,6 +241,10 @@ do
   -- A front not confirmed for 600 ticks is watched no more, also when shed.
   run(game.tick+660)
   assert(next(s.watch_nests)==nil,'an old front stayed watched')
+  -- Neither is one whose nest left the registry.
+  s.watch_nests[9999]=game.tick
+  run(game.tick+60)
+  assert(next(s.watch_nests)==nil,'a front without a nest stayed watched')
   print('PASS nests are observed by count: eight per slot, and at most 32 watched fronts in phase 1')
 end
 
@@ -320,10 +333,11 @@ end
 do
   boot()
   local waves,chain=require('campaign.waves'),require('campaign.wave_chain')
+  local wave_registry=require('campaign.wave_registry')
   local w,g=wave(1,50)
   local _,behind=wave(2,40)
-  waves.state().records[2]=nil
-  waves.state().groups[2]=1
+  wave_registry.state().records[2]=nil
+  wave_registry.state().groups[2]=1
   w.members[20]=true
   w.support={id=2,group=behind,followed=0,failed=1000000,issued=behind.command.type}
   w.focus={id=7,name='gun-turret',position={x=60,y=0},surface=1,tick=0}
@@ -356,7 +370,7 @@ do
   assert(over(480,64)==3,'a marching chain did not follow every 120 ticks')
   -- A focused turret that is gone ends the attack, with no follow step.
   alone.focus.id=8
-  assert(over(15,2)==0 and not waves.state().records[3],'the wave without a turret went on')
+  assert(over(15,2)==0 and not wave_registry.state().records[3],'the wave without a turret went on')
   print('PASS the follow steps of the focus watch are counted with those of phase 3')
 end
 
@@ -423,7 +437,7 @@ local function game_of(before)
     if i<=3 then
       w.phase,w.hold_deadline,w.hold_from='holding',60*i,nil
       w.steps={{type='stop',ticks=600,distraction='none'},{type='go_to',destination={x=-90,y=0},radius=8,distraction='none'}}
-      require('campaign.waves').advance(w,0)
+      require('campaign.wave_steps').advance(w,0)
     else w.phase,w.sent,w.dispatch_slots,g.state='dispatched',true,1,defines.group_state.attacking_target end
     -- The breach does not call this one.
     if i==4 then w.redirected=0 end
@@ -446,19 +460,52 @@ do
     'the game decided nothing: no wave went to the breach or left its staging point')
   local measured,on=game_of(function(tick) if tick==15 then iface.profile_phases(true) end end)
   assert(on==true and measured==plain,'the profiler changed a decision')
-  assert(#logged==40 and profilers==40,#logged..' of 40 slots were logged')
-  for i,line in ipairs(logged) do
-    local tick=i*15
-    assert(type(line)=='table' and line[1]=='' and line[3]==math.floor(tick/15)%4 and line[5]==tick and line[#line].tell,
+  assert(#logged==80,#logged..' lines for 40 slots were logged')
+  for i=1,40 do
+    local line,events,tick=logged[2*i-1],logged[2*i],i*15
+    assert(line[1]=='' and line[3]==math.floor(tick/15)%4 and line[5]==tick and line[#line].total,
       'the log line of tick '..tick..' lacks its phase, its tick or its time')
+    assert(events[1]=='' and events[3]==tick and events[#events].total,'the handlers of tick '..tick..' have no line')
   end
   -- Switched on and off in the middle: only those slots are logged.
   logged={}
   local part,last=game_of(function(tick)
     if tick==300 then iface.profile_phases(true) elseif tick==360 then iface.profile_phases(false) end
   end)
-  assert(last==nil and part==plain and #logged==4,#logged..' of 4 slots were logged between on and off')
-  print('PASS the phase profiler logs one line per slot while on, and changes no decision')
+  assert(last==nil and part==plain and #logged==8,#logged..' lines for 4 slots were logged between on and off')
+  -- What the events cost between two slots is in the line of the next slot, each event once:
+  -- one that an order of a handler raises belongs to that handler.
+  boot()
+  local missions=require('field.missions')
+  local died=missions.defense_died
+  local function costly(ms,within)
+    missions.defense_died=function()
+      clock=clock+ms
+      if within then costly(1) end
+    end
+    handlers.on_entity_died{tick=game.tick,entity={type='wall',valid=true,force={},surface=surface,position={x=0,y=0}}}
+  end
+  local function told() return logged[#logged][#logged[#logged]].total end
+  profilers=0
+  costly(5)
+  assert(profilers==0,'an event was measured unasked')
+  iface.profile_phases(true)
+  costly(5) costly(2)
+  run(15)
+  assert(told()==7,'the handlers took 7 ms, the log says '..told())
+  costly(3,true)
+  run(30)
+  assert(told()==4,'an event inside a handler was counted '..told()..' ms')
+  run(45)
+  assert(told()==0,'the time of old events came again')
+  costly(5)
+  iface.profile_phases(false)
+  iface.profile_phases(true)
+  run(60)
+  assert(told()==0,'the time before the profiler went off came again')
+  missions.defense_died=died
+  iface.profile_phases(false)
+  print('PASS the phase profiler logs each slot and the events before it while on, and changes no decision')
 end
 
 -- A save loaded in the middle of a cycle goes on where it was: the phase
@@ -473,6 +520,6 @@ do
   game_of(function(tick)
     if tick==15 then iface.profile_phases(true) elseif tick==75 then load_control() end
   end)
-  assert(#logged==40,'the profiler flag was lost with the load')
+  assert(#logged==80,'the profiler flag was lost with the load')
   print('PASS a save loaded in the middle of a cycle goes on')
 end

@@ -22,6 +22,8 @@ script.register_on_object_destroyed=function(object) return object.unique_id end
 prototypes.mod_data={['fed-roles']={data={units={['fed-tank-biter-3']={slots=10}}}}}
 
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
 local breach=require('field.breach')
 local targets=require('campaign.wave_targets')
 local notes=require('campaign.wave_notes')
@@ -84,12 +86,12 @@ local function vanilla(x,y,count,name) return group_of(units(x,y,count,name),x,y
 local function wave_at(x,y,count,base_id,o)
   o=o or {}
   local g=vanilla(x,y,count,o.name)
-  local w=waves.register(g,base_id,o.tick or 0)
+  local w=wave_registry.register(g,base_id,o.tick or 0)
   w.phase,w.sent=o.phase or 'dispatched',o.phase==nil or nil
   w.dispatch_slots=o.dispatch_slots or (w.phase=='dispatched' and w.slots or nil)
   w.staging,w.target=o.staging,o.target
   w.steps,w.step={{type='attack_area',destination={x=x,y=y},radius=16,distraction='by_enemy'}},1
-  waves.advance(w,o.tick or 0)
+  wave_steps.advance(w,o.tick or 0)
   return w,g
 end
 local function complete(g,tick,result)
@@ -124,7 +126,7 @@ local function sector_score(sector,tick)
   end
 end
 local function rules(difficulty) return {difficulty=difficulty or 'medium'} end
-local function difficulty(name) settings.global['fed-difficulty'].value=name end
+local function difficulty(name) require('campaign.map_rules').change('fed-difficulty',name) end
 local function attack(g,radius,distraction,x,y)
   local c=g.command
   return c.type==defines.command.attack_area and c.radius==radius and c.distraction==defines.distraction[distraction]
@@ -168,7 +170,7 @@ local function cross(wave,g,tick)
   end
 end
 local function reset()
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   storage.fed_breaches,storage.fed_cycle=nil,nil
   gone={}
   difficulty('medium')
@@ -184,13 +186,14 @@ do
   local w=wave_at(-30,0,5,base.id)
   local t,n1,n2,far=turret(10,0),turret(10,8),turret(10,-15),turret(10,40)
   saw(w,{t,n1,n2,far})
+  local dead=t.unit_number
   local entry=assert(kill(t,100,w.group.members[1]),'a turret killed by a wave member is no breach')
   assert(entry.position.x==10 and entry.position.y==0 and entry.tick==100 and entry.type=='ammo-turret' and entry.wave==w.id)
   assert(#entry.turrets==2 and entry.turrets[1].id==n1.unit_number and entry.turrets[2].id==n2.unit_number,
     'the entry does not tell the witness\'s seen turrets around the breach')
   local own=notes.of(w)
   for _,d in ipairs(own.defenses) do
-    assert((d.id==t.unit_number)==(d.destroyed==100),'the witness did not mark the dead turret destroyed')
+    assert((d.id==dead)==(d.destroyed==100),'the witness did not mark the dead turret destroyed')
   end
   assert(#own.breaches==1 and own.breaches[1].position.x==10 and own.breaches[1].tick==100,'the witness did not note the breach')
 end
@@ -286,6 +289,17 @@ do
     kill(turret(i*100+5,500),0,w.group.members[1])
   end
   assert(#breach.state().queue==16,'the breach queue holds '..#breach.state().queue..' entries')
+  assert(breach.state().queue[1].id==1,'an entry that has not called yet lost its place')
+  -- Entries whose call is over make room, the oldest first, but not the one that still calls.
+  local queue=breach.state().queue
+  for i=1,3 do queue[i].called=60 end
+  breach.state().calls={entry=queue[1].id,waves={1}}
+  local calling,oldest,next_one=queue[1],queue[2],queue[3]
+  local late=wave_at(1900,500,2,1019)
+  kill(turret(1905,500),60,late.group.members[1])
+  assert(#queue==16 and queue[16].wave==late.id,'a hole calls nobody while the calls before it are over')
+  assert(queue[1]==calling and queue[2]==next_one and breach.entry(oldest.id)==nil,'the wrong entry made room')
+  assert(queue[3].called==nil)
   reset()
   local a=wave_at(0,0,3,base.id)
   local b=wave_at(0,300,3,base.id+1)
@@ -309,6 +323,24 @@ do
   assert(not next(called),'the call of a base that calls no more is held for good')
 end
 print('PASS the queue holds 16 entries, processes one per 60 ticks, and a base calls once per 600 ticks')
+
+-- An artillery turret that stood beside the hole as it opened is not one rebuilt there
+-- (INTEL-9).
+do
+  reset()
+  local w=wave_at(0,0,5,base.id)
+  local t=turret(10,0)
+  local gun=f.entity('artillery-turret','artillery-turret',12,0,f.player)
+  saw(w,{t})
+  kill(t,100,w.group.members[1])
+  local book=base.book
+  book.breaches,book.defenses={notes.of(w).breaches[1]},{{id=gun.unit_number,name='artillery-turret',type='artillery-turret',
+    position={x=12,y=0},reach=0,seen=200}}
+  assert(#breach.weak_points(book,{x=-200,y=0},{x=30,y=0},300)==1,'a standing artillery turret closed the hole beside it')
+  book.breaches,book.defenses=nil,{}
+  gun.valid=false
+end
+print('PASS a turret that stood beside a hole does not close it')
 
 -- A wave is redirected at most once per 1,800 ticks, and an entry calls all of them
 -- (ruling WS-1), the nearest first.
@@ -364,7 +396,7 @@ do
   breach.state().calls={entry=saved.entry,waves={table.unpack(saved.waves)}}
   local other=wave_at(0,1000,3,base.id+1)
   assert(kill(turret(5,1000),61,other.group.members[1]))
-  waves.dissolve(list[5],'disabled')
+  wave_steps.dissolve(list[5],'disabled')
   list[6].release_due='bound'
   move(list[7].group,0,400)
   list[8].inside={position={x=5,y=0},tick=70,slots=2}
@@ -445,7 +477,7 @@ do
     storage.fed_cycle={bases={[base.id]={wave=clutch.id}},bought=0,alone=0,ended={},outcomes={}}
     local entry=kill(turret(5,0),0,witness.group.members[1])
     if o.gone then g.valid=false end
-    waves.field(60,budget.rules{difficulty='medium'})
+    waves.field(60,budget.rules{difficulty='medium',economy={}})
     assert(w.phase=='breach' and w.breach.entry==entry.id,'the wave was not called')
     return clutch,g,entry
   end
@@ -855,7 +887,7 @@ print('PASS the turret a wave came for is no goal behind the line')
 do
   local function done(o)
     reset()
-    waves.state().looked=nil
+    wave_registry.state().looked=nil
     local w,g=wave_at(0,0,8,not o.baseless and base.id or nil,{target={kind='trail',goal={x=10,y=0},sector='x'},staging={x=-30,y=0}})
     if not o.called then breach.state().called[base.id],w.called=90,90 end
     if o.called or not o.known then kill(turret(10,0),100,g.members[1]) end
@@ -878,7 +910,7 @@ do
     move(g,30,0)
     w.inside=nil
     complete(g,400)
-    if o.baseless then assert(not waves.state().records[w.id] or w.phase=='home')
+    if o.baseless then assert(not wave_registry.state().records[w.id] or w.phase=='home')
     else assert(w.phase=='home','a wave goes in again and again') end
   end
   for why,o in pairs{inside={inside=true},called={called=true},far={x=-15},trap={trap=true}} do
@@ -940,13 +972,14 @@ do
   reset()
   local w,wg=wave_at(0,0,3,base.id,{dispatch_slots=6,staging={x=-20,y=0}})
   local t,right,left1,left2=turret(10,0),turret(10,8),turret(10,-15),turret(12,-20)
+  local dead=t.unit_number
   saw(w,{t,right,left1,left2})
   local entry=kill(t,100,w.group.members[1])
   w.slots,w.dispatch_slots=6,12
   -- With 10,8 the only turret standing in its notes, the push goes through one reach.
   local function standing(list)
     for _,d in ipairs(notes.of(w).defenses) do
-      if d.id~=t.unit_number then d.destroyed=not list[d.id] and 1 or nil end
+      if d.id~=dead then d.destroyed=not list[d.id] and 1 or nil end
     end
   end
   standing{[right.unit_number]=true}
@@ -1117,7 +1150,7 @@ do
   local g=vanilla(-195,0,3)
   game.tick=200
   waves.on_gathered{group=g,tick=200}
-  local joined=waves.state().records[g.unique_id]
+  local joined=wave_registry.state().records[g.unique_id]
   assert(joined.target.kind=='breach' and joined.target.entry==entry.id and joined.phase=='breach',
     'a wave adopted in reach of a breach did not join it')
   assert(attack(g,12,'by_damage',-140,8) and joined.sent and joined.dispatch_slots==3,
@@ -1153,7 +1186,7 @@ do
   assert(h.phase=='breach' and h.sent and h.dispatch_slots==80 and attack(hg,12,'by_damage',10,8),
     'a holding wave did not leave for the breach as its dispatch')
   local second
-  for _,other in pairs(waves.state().records) do if other.half_of==h.id then second=other end end
+  for _,other in pairs(wave_registry.state().records) do if other.half_of==h.id then second=other end end
   assert(second and second.phase=='breach' and second.breach and second.breach.point.x==10 and second.breach.done[n1.unit_number]
     and second.breach.done~=h.breach.done,'the split half did not share the breach')
   assert(second.breach_sector==require('field.contact_map').sector{x=10,y=0} and second.breach_sector==h.breach_sector,'the losses of the split half count elsewhere')

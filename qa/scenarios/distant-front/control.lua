@@ -6,14 +6,14 @@
 -- (ruling R1): the plume rises from the chunks next to the front nests toward the radar.
 local combat=require("field.engagements")
 local waves=require("campaign.waves")
+local wave_registry=require("campaign.wave_registry")
 local adoption=require("campaign.wave_adoption")
 local VIEW=36
 local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 
 -- The factory's plume: the three chunks in front of the front nest's chunk toward the
 -- radar, two chunk rows wide, the first next to that chunk. The fixture keeps each at
--- least at its reading. A light plume: no chunk reaches the 20 at which a colony feels
--- stressed, so no colony moves.
+-- least at its reading.
 local function plume(center,d)
   local cx,cy=math.floor(center.x/32),math.floor(center.y/32)
   local cells={}
@@ -88,7 +88,7 @@ local function gather(qa,tick)
   adoption.eligible=function() return true end
   waves.on_gathered{group=group,tick=tick}
   adoption.eligible=eligible
-  return assert(waves.state().records[group.unique_id],"the product did not take the group over")
+  return assert(wave_registry.state().records[group.unique_id],"the product did not take the group over")
 end
 
 script.on_nth_tick(1,function(e)
@@ -162,7 +162,7 @@ script.on_nth_tick(1,function(e)
     local trips,list={},{}
     for id,t in pairs(s.missions or {}) do trips[id]={type=t.spec.kind,stage=t.field_notes.stage,
       at=t.scout.valid and t.scout.position,target=t.destination} end
-    for id,w in pairs(waves.state().records) do list[#list+1]={phase=w.phase,base=w.base,target=w.target and w.target.kind,card=w.target and w.target.card and w.target.card.name} end
+    for id,w in pairs(wave_registry.state().records) do list[#list+1]={phase=w.phase,base=w.base,target=w.target and w.target.kind,card=w.target and w.target.card and w.target.card.name} end
     error("distant timeout "..helpers.table_to_json{carried=qa.carried,delivered=qa.delivered,gathered=qa.gathered,left=qa.left,out=qa.out,
       trips=trips,waves=list})
   end

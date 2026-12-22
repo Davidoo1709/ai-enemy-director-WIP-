@@ -169,7 +169,7 @@ end
 -- The trail scout has two legs behind it, carries one card and knows a gun
 -- turret, a gap in a line and an artillery turret, whose 0.20 reach keeps the
 -- scout from every leg.
-local carried=card(5002,60,30,TICK-120)
+local carried=card(5002,60,60,TICK-120)
 carried.delivered=nil
 local scout_group=party({scout},64,0,at(96))
 local scout_id=scout_group.unique_id
@@ -313,8 +313,8 @@ local save={f=f,nth=nth,handlers=handlers,fielded=fielded,at=at,group_of=group_o
 -- What died with the save is gone, and the mod starts on the save and hears of
 -- its new version.
 function save.load()
-  f.bury(gone)
-  save.dead_id,save.lost_unit=f.bury(dead),f.bury(lost)
+  save.dead_id,save.lost_unit=dead.unit_number,lost.unit_number
+  for _,e in ipairs{gone,dead,lost} do e.valid=false end
   storage.fed_brood.stock_size=size
   dofile('mod/control.lua')
   configure()

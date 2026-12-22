@@ -4,6 +4,7 @@
 -- turret margin; with no land leading on it ends there and reports the water.
 local intel=require("field.intelligence")
 local trail=require("field.trail")
+local trail_legs=require("field.trail_legs")
 local deadlines=require("field.deadlines")
 local bases=require("field.bases")
 local notes=require("campaign.wave_notes")
@@ -442,7 +443,7 @@ do
   for _,row in ipairs{{8,'32@330'},{8.1,'32@0'}} do
     t.failed={point(u.position.x+32+row[1])}
     t.flat=0
-    local p=trail.plan_leg(op.field_notes,u)
+    local p=trail_legs.plan_leg(op.field_notes,u)
     op.destination=p
     equal(walk(op,u),row[2],"the leg with a failed end "..row[1].." tiles on")
     t.out,t.heading,t.mean=1,0,point(1)

@@ -38,25 +38,18 @@ assert(not weapons.arc(gun,{x=0,y=0},0,{x=0,y=-20}),'a normal gun reaches beyond
 assert(weapons.arc(gun,{x=0,y=0},0,{x=0,y=-20},1.3),'the quality range multiplier was lost')
 print('PASS only vanilla weapon classes, with the generic reading')
 
--- The profile signature still isolates memory across any mod change.
+-- The profile names no mod at all.
 assert(rules.REVISION=='0.30','the rules revision was not raised for Phase 2')
-local vanilla={base='2.1.25',['factorio-enemy-director']='0.30.21'}
-local plain=rules.describe(vanilla,{})
+local plain=rules.describe({})
 assert(plain.integrations==nil and plain.partners==nil,'the profile still lists combat-mod partners')
-local mods={base='2.1.25',['factorio-enemy-director']='0.30.21',bobwarfare='3.0.3'}
-local with=rules.describe(mods,{})
-mods.bobwarfare='3.0.4'
-local updated=rules.describe(mods,{})
-assert(with.signature~=plain.signature and updated.signature~=with.signature,'a mod change kept the memory profile')
-assert(rules.describe({['factorio-enemy-director']='0.30.20',base='2.1.25'},{}).signature==plain.signature,
-  'a packaging-only upgrade changed the memory profile')
+script.active_mods={base='2.1.25'}
+assert(rules.describe({}).signature==plain.signature,'a mod that changes nothing changed the memory profile')
+script.active_mods=combat_mods
 
 -- A save from 0.20 forgets its trials and weapon knowledge once, and keeps
 -- its witnessed cards with their dates.
-for _,stored in ipairs{'0.20','0.7.3'} do
-  rules.REVISION=stored
-  local old=rules.describe(vanilla,{})
-  rules.REVISION='0.30'
+do
+  local old={signature='p1-8e46460f',integrations={},profiles={}}
   local card={id=12,name='radar',kind='radar',seen=23,delivered=40,position={x=55,y=2},front='G1L0F0W0',risk=2,guns=1}
   local book={cards={card},defenses={{id=5,reach=18,seen=20}},weak_points={{id='1,1',seen=20}},
     returning_hits={{id=7,seen=21,profile=old.signature}},routes={{shape='old'}},approved={shape='old'},
@@ -67,17 +60,16 @@ for _,stored in ipairs{'0.20','0.7.3'} do
   storage={fed_generation=4,fed_compatibility=old,fed_brood_trials={fronts={west={trials=2}}},fed_brood_observations={},
     fed_turret_fire={active={},claims={}},fed_combat={operations={[42]=op},missions={},nests={},
     bases={{id=1,anchor={x=0,y=0},surface=1,members={},book=book}}}}
-  local current=rules.describe(vanilla,{})
-  assert(current.signature~=old.signature,'revision '..stored..' and 0.30 share a memory profile')
-  assert(rules.install(current,true),'a save of revision '..stored..' kept its old rules')
+  local current=rules.describe({})
+  assert(rules.install(current,true),'a save of 0.20 kept its old rules')
   assert(storage.fed_generation==5 and not storage.fed_brood_trials and not storage.fed_brood_observations
-    and not storage.fed_turret_fire,'revision '..stored..': trials or turret memory survived')
-  assert(not op.battle.source_class,'revision '..stored..': a running defense kept its weapon evidence')
+    and not storage.fed_turret_fire,'trials or turret memory survived')
+  assert(not op.battle.source_class,'a running defense kept its weapon evidence')
   assert(not book.weak_points and #book.defenses==0 and not book.returning_hits and not book.routes and not book.approved and not book.industry
-    and not book.danger.turret_seen and #book.lost_routes==1,'revision '..stored..': weapon knowledge survived')
+    and not book.danger.turret_seen and #book.lost_routes==1,'weapon knowledge survived')
   assert(#book.cards==1 and book.cards[1]==card and card.seen==23 and card.delivered==40 and card.position.x==55
-    and not card.front and not card.risk and not card.guns,'revision '..stored..': a card or its date was lost')
-  assert(not rules.install(rules.describe(vanilla,{}),true) and storage.fed_generation==5,'the 0.30 reset ran twice')
+    and not card.front and not card.risk and not card.guns,'a card or its date was lost')
+  assert(not rules.install(rules.describe({}),true) and storage.fed_generation==5,'the 0.30 reset ran twice')
 end
 storage={}
 print('PASS a pre-0.30 save forgets trials and weapon knowledge once and keeps dated cards')

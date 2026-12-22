@@ -32,7 +32,7 @@ local OPERATION_TICKS = 3600
 
 function engagements.state()
   if not storage.fed_combat then
-    storage.fed_combat = {nests={}, index={}, scan=1, offer=1, operations={}, alarms=0}
+    storage.fed_combat = {nests={}, index={}, offer=1, operations={}, alarms=0}
   end
   return storage.fed_combat
 end
@@ -300,28 +300,18 @@ local function observe_nest(s,tick,model_missions)
       end
     end
   end
-  if #s.nests > 0 then
-    local e = s.nests[s.scan]
-    s.scan = s.scan%#s.nests+1
-    if observations.is_nest(e.nest) and e.nest.active then
-      e.targets = observations.structures(e.nest,tick)
+  if #s.nests > 0 and model_missions and work.phase(tick)==1 then
+    local entry=s.new_origin and s.nests[s.index[s.new_origin] or 0]
+    if entry and not s.last_industry_priority then
+      s.new_origin=nil
+      s.last_industry_priority=true
     else
-      e.targets = {}
+      local slot=s.industry_scan or 1
+      entry=s.nests[slot]
+      s.industry_scan=slot%#s.nests+1
+      s.last_industry_priority=nil
     end
-    if model_missions and work.phase(tick)==1 then
-      local entry=s.new_origin and s.nests[s.index[s.new_origin] or 0]
-      if entry and not s.last_industry_priority then
-        s.new_origin=nil
-        s.last_industry_priority=true
-      else
-        -- This once-per-second cursor must advance independently of the radar scan.
-        local slot=s.industry_scan or 1
-        entry=s.nests[slot]
-        s.industry_scan=slot%#s.nests+1
-        s.last_industry_priority=nil
-      end
-      origin_reports.inspect(s,entry,tick)
-    end
+    origin_reports.inspect(s,entry,tick)
   end
 end
 
@@ -497,10 +487,9 @@ end
 
 function engagements.status()
   local s = storage.fed_combat
-  local result = {operations={},observed_structures=0,alarms=s and s.alarms or 0,
+  local result = {operations={},alarms=s and s.alarms or 0,
     paid_objective_hits=s and s.paid_objective_hits or 0}
   if not s then return result end
-  for _, e in ipairs(s.nests) do result.observed_structures=result.observed_structures+#e.targets end
   for _, op in pairs(s.operations) do
     result.operations[#result.operations+1] = {
       id=op.id, generation=op.generation, phase=op.primary_end and "escort_return" or op.phase, target_id=op.target_id,

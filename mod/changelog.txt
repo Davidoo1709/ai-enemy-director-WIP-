@@ -1,4 +1,136 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.34.21
+Date: 2026-12-22
+  Features:
+    - Scouts step round trees, rocks and cliffs on their way along your wall. One tree could end
+      the walk before, and the base never learned of the open end behind it.
+    - Bases keep what they know when Factorio or a mod is updated. They forget turrets, gaps and
+      line ends only when turrets, enemy units, walls or this mod's startup settings changed.
+    - Scouts report buildings and turrets that are gone, so no wave goes to an empty place.
+    - Bases learn how hard your ammunition hits, and the next wave expects it.
+    - On Hard and Nightmare, a messenger between two bases also brings the turrets it knows of,
+      goes to the next base when it cannot get through, and tells no base the same thing twice.
+  Balancing:
+    - Waves break the front row of a line first, in the order of their way, and no longer run
+      past it to the turrets behind. Of several ways they take the one on which most survive.
+    - A line that beat a wave stays a bad place to attack, also a few tiles further along where
+      the same turrets fire.
+    - Turrets count by their damage. A flamethrower turret weighs more than a gun turret.
+    - A wave that attacks a line head-on fights everything around its goal. Only one that came
+      round the line or through a gap holds back near turrets.
+    - Hard and Nightmare colonies with few nests are no longer poorer than those of Medium. The
+      bank always has room for the price of one whole wave.
+    - On Nightmare, a base that attacks alone saves for about a whole wave.
+    - On Easy and Medium, waiting groups leave room for a base that has found a target.
+    - Colonies build worms by evolution, as the base game does: medium from 0.3, big from 0.5 and
+      behemoth from 0.9. They were always small. (Hard and Nightmare)
+    - A wave too weak for its target takes another one only when the way there is free or it can
+      win there. A site behind your line no longer counts as an open outpost.
+    - Up to three unguarded buildings side by side can be known as a decoy, not only one.
+    - Two bases without a target no longer stop the joint strikes of the others on Nightmare.
+  Changes:
+    - A hole where you fought in person stays a trap only until a unit has looked at the whole
+      place and seen no turret.
+    - Units that come to help a nest no longer walk through turrets their base knows, and an
+      attack that failed nearby no longer keeps them at home.
+    - The setting Maximum animals per front no longer changes what a colony earns.
+  Bugfixes:
+    - Destroyed nests gave up no place in the list of 512, so living nests were forgotten in long
+      games. A running save is put right as well.
+    - Units of a polluted nest no longer stand guard while they are shot. They fight back.
+    - A full notebook forgot old turrets that still stood and took their line for open. It now
+      holds 256 instead of 128 and drops fallen ones first.
+    - A wave called to a hole on its walk no longer drops its order after a short time.
+    - A wave on a long way round no longer turns back before it reaches its gathering place.
+    - A hole through which a wave came in stays known as open, also when turrets fell behind it.
+    - A scout that a closed wall holds no longer stands there until its time runs out.
+    - Colony jobs no longer take units that were bought for an attack.
+    - A gun that shells a nest becomes a target also when the base knows many buildings.
+    - Reactors and generators of fusion power count as power. (Space Age)
+  Gui:
+    - Without the model the panel says Running on its own rules, not Waiting for host.
+    - The panel has a row for Exploring beyond your pollution, and its contact buttons no longer
+      lose a click.
+    - A Swarm sensor puts its signal right after a blueprint was pasted over it.
+    - Enemy variants that you add to a turret's priorities go behind the last one of your own.
+  Ease of use:
+    - Windows host: a start that fails says why, in the window and in data/last-error.txt, for
+      example a port that another program uses or that Windows has reserved.
+    - Windows host: the host report lists the newest errors. A new graphics card restarts the
+      host. On the CPU it skips questions that it cannot answer in time.
+  Info:
+    - The script does less work for each hit in a large fight, and bases, waves and messengers
+      no longer work out the same lists several times.
+    - In 32 test wars, Nightmare destroys a quarter more than in 0.33 and twice as much as the
+      base game. The gains on Medium and Hard are within chance.
+    - Tested with Factorio 2.0.77, 2.1.25 and 2.1.28.
+---------------------------------------------------------------------------------------------------
+Version: 0.34.20
+Date: 2026-12-22
+  Features:
+    - Scouts step round trees, rocks and cliffs on their way along your wall. One tree could end
+      the walk before, and the base never learned of the open end behind it.
+    - Bases keep what they know when Factorio or a mod is updated. They forget turrets, gaps and
+      line ends only when turrets, enemy units, walls or this mod's startup settings changed.
+    - Scouts report buildings and turrets that are gone, so no wave goes to an empty place.
+    - Bases learn how hard your ammunition hits, and the next wave expects it.
+    - On Hard and Nightmare, a messenger between two bases also brings the turrets it knows of,
+      goes to the next base when it cannot get through, and tells no base the same thing twice.
+  Balancing:
+    - Waves break the front row of a line first, in the order of their way, and no longer run
+      past it to the turrets behind. Of several ways they take the one on which most survive.
+    - A line that beat a wave stays a bad place to attack, also a few tiles further along where
+      the same turrets fire.
+    - Turrets count by their damage. A flamethrower turret weighs more than a gun turret.
+    - A wave that attacks a line head-on fights everything around its goal. Only one that came
+      round the line or through a gap holds back near turrets.
+    - Hard and Nightmare colonies with few nests are no longer poorer than those of Medium. The
+      bank always has room for the price of one whole wave.
+    - On Nightmare, a base that attacks alone saves for about a whole wave.
+    - On Easy and Medium, waiting groups leave room for a base that has found a target.
+    - Colonies build worms by evolution, as the base game does: medium from 0.3, big from 0.5 and
+      behemoth from 0.9. They were always small. (Hard and Nightmare)
+    - A wave too weak for its target takes another one only when the way there is free or it can
+      win there. A site behind your line no longer counts as an open outpost.
+    - Up to three unguarded buildings side by side can be known as a decoy, not only one.
+    - Two bases without a target no longer stop the joint strikes of the others on Nightmare.
+  Changes:
+    - A hole where you fought in person stays a trap only until a unit has looked at the whole
+      place and seen no turret.
+    - Units that come to help a nest no longer walk through turrets their base knows, and an
+      attack that failed nearby no longer keeps them at home.
+    - The setting Maximum animals per front no longer changes what a colony earns.
+  Bugfixes:
+    - Destroyed nests gave up no place in the list of 512, so living nests were forgotten in long
+      games. A running save is put right as well.
+    - Units of a polluted nest no longer stand guard while they are shot. They fight back.
+    - A full notebook forgot old turrets that still stood and took their line for open. It now
+      holds 256 instead of 128 and drops fallen ones first.
+    - A wave called to a hole on its walk no longer drops its order after a short time.
+    - A wave on a long way round no longer turns back before it reaches its gathering place.
+    - A hole through which a wave came in stays known as open, also when turrets fell behind it.
+    - A scout that a closed wall holds no longer stands there until its time runs out.
+    - Colony jobs no longer take units that were bought for an attack.
+    - A gun that shells a nest becomes a target also when the base knows many buildings.
+    - Reactors and generators of fusion power count as power. (Space Age)
+  Gui:
+    - Without the model the panel says Running on its own rules, not Waiting for host.
+    - The panel has a row for Exploring beyond your pollution, and its contact buttons no longer
+      lose a click.
+    - A Swarm sensor puts its signal right after a blueprint was pasted over it.
+    - Enemy variants that you add to a turret's priorities go behind the last one of your own.
+  Ease of use:
+    - Windows host: a start that fails says why, in the window and in data/last-error.txt, for
+      example a port that another program uses or that Windows has reserved.
+    - Windows host: the host report lists the newest errors. A new graphics card restarts the
+      host. On the CPU it skips questions that it cannot answer in time.
+  Info:
+    - The script does less work for each hit in a large fight, and bases, waves and messengers
+      no longer work out the same lists several times.
+    - In 32 test wars, Nightmare destroys a quarter more than in 0.33 and twice as much as the
+      base game. The gains on Medium and Hard are within chance.
+    - Tested with Factorio 2.0.77, 2.1.25 and 2.1.28.
+---------------------------------------------------------------------------------------------------
 Version: 0.33.21
 Date: 2026-12-19
   Features:
@@ -20,8 +152,9 @@ Date: 2026-12-19
   Balancing:
     - Hard and Nightmare colonies earn and save more, buy clutches only for a target they know
       and attack without a native group. Medium and Easy are unchanged.
-    - Nightmare waves grow up to 112 units instead of 80. Waves wait at home for 3 minutes at
-      most on Hard and 2 on Nightmare, instead of 4.5 and 6.
+    - Nightmare waves grow up to 112 places instead of 80. On Factorio 2.1 a big animal takes two
+      places and a behemoth three, on 2.0 every animal takes one.
+    - Waves wait at home for 3 minutes at most on Hard and 2 on Nightmare, instead of 4.5 and 6.
     - On Nightmare, bases up to 320 tiles apart tell each other what their scouts found.
     - On Nightmare, several bases can save and strike together, each from its own side. After
       such a strike the colony rests for a minute.
@@ -55,8 +188,9 @@ Date: 2026-12-19
   Balancing:
     - Hard and Nightmare colonies earn and save more, buy clutches only for a target they know
       and attack without a native group. Medium and Easy are unchanged.
-    - Nightmare waves grow up to 112 units instead of 80. Waves wait at home for 3 minutes at
-      most on Hard and 2 on Nightmare, instead of 4.5 and 6.
+    - Nightmare waves grow up to 112 places instead of 80. On Factorio 2.1 a big animal takes two
+      places and a behemoth three, on 2.0 every animal takes one.
+    - Waves wait at home for 3 minutes at most on Hard and 2 on Nightmare, instead of 4.5 and 6.
     - On Nightmare, bases up to 320 tiles apart tell each other what their scouts found.
     - On Nightmare, several bases can save and strike together, each from its own side. After
       such a strike the colony rests for a minute.

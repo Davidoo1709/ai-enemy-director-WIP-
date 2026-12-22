@@ -6,7 +6,7 @@
 --   approach from the base anchor to the sector's target card (wave_targets:
 --   its representative card, seen within 36,000 ticks):
 --   - turrets: the book's defense sightings that no survivor saw destroyed
---     and whose reach that walk enters (trail.exposure), by class of the
+--     and whose reach that walk enters (turret_cover.exposure), by class of the
 --     generic reading (compat.weapons); exposure is their number. Vanilla
 --     artillery covers no walk.
 --   - walls: a wall or gate seen at a current card of the sector.
@@ -45,7 +45,7 @@ local tech=require('campaign.brood_technology')
 local units=require('campaign.brood_units')
 local bases=require('field.bases')
 local contacts=require('field.contact_map')
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
 local weapons=require('compat.weapons')
 local composition={}
 
@@ -82,7 +82,7 @@ function composition.approach(s,home,target,turrets,tick)
   local p={turrets={},exposure=0,walls=false,water=false,
     deaths=deaths.count(s,home.id,sector,tick),kills=deaths.by_type(s,home.id,sector,tick)}
   for _,d in ipairs(turrets) do
-    if trail.exposure({d},path)==1 then
+    if turret_cover.exposure({d},path)==1 then
       local class=class_of(d)
       p.turrets[class]=(p.turrets[class] or 0)+1
       p.exposure=p.exposure+1

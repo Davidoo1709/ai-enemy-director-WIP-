@@ -23,6 +23,8 @@ table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
 dofile('qa/lua/roles_fixture.lua').install(prototypes)
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
 local adoption=require('campaign.wave_adoption')
 local engagements=require('field.engagements')
 local registry=require('field.nest_registry')
@@ -101,9 +103,9 @@ do
   end
   local wave=gathered(g,10)
   assert(wave and wave.group==g and table_size(wave.members)==2 and wave.adopted==10,'an eligible group was not adopted')
-  settings.global['fed-reference-mode'].value=true
+  require('campaign.map_rules').change('fed-reference-mode',true)
   assert(not gathered(vanilla{unit(home)},11),'reference mode adopted a group')
-  settings.global['fed-reference-mode'].value=false
+  require('campaign.map_rules').change('fed-reference-mode',false)
   assert(not gathered(vanilla({unit(home)},{command=defines.command.build_base}),12),'an expansion party was adopted')
 end
 print('PASS a gathered vanilla group is adopted only when every condition holds')
@@ -199,14 +201,14 @@ do
   local escort,scout=unit(home),unit(home,'fed-scout-biter-1')
   local party=f.map.create_unit_group{position={x=5,y=0},force=f.enemy}
   s.missions={[party.unique_id]={id=party.unique_id,group=party,recruits={[escort.unit_number]=true}}}
-  settings.global['fed-reference-mode'].value=true
+  require('campaign.map_rules').change('fed-reference-mode',true)
   local gathering=vanilla{unit(home)}
   for _,u in ipairs{escort,scout} do
     gathering.add_member(u)
     waves.unit_added{group=gathering,unit=u,tick=35}
     assert(u.commandable.parent_group==gathering and u.commandable.command==nil,'reference mode moved a unit')
   end
-  settings.global['fed-reference-mode'].value=false
+  require('campaign.map_rules').change('fed-reference-mode',false)
   s.missions={}
 end
 print('PASS the recon guard stays off while the Director does not command')
@@ -251,7 +253,7 @@ do
   local function base_id(i) return bases.of(s,nests[i]).id end
   game.tick=20000
   gathered(vanilla({unit(nests[1])},{spawner=nests[1],position=nests[1].position}),game.tick)
-  assert(waves.state().records[next_group].base==base_id(1))
+  assert(wave_registry.state().records[next_group].base==base_id(1))
   s.missions={[1]={base=base_id(2)}}
   table.insert(bases.get(s,base_id(3)).book.cards,{id=77,seen=game.tick-100})
   local function arrive(x)
@@ -267,7 +269,7 @@ do
   assert(not s.index[nests[5].unit_number] and s.index[nests[1].unit_number])
   -- The protected entries the walk passed moved behind the newest entry, so
   -- the wave's base goes in its turn, within one pass over the queue.
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   s.missions={}
   local inserts=0
   while s.index[nests[1].unit_number] and inserts<registry.limit do

@@ -38,7 +38,7 @@ raw.item.press={type="item",name="press",stack_size=50,place_result="press"}
 raw.recipe.press={type="recipe",name="press",ingredients={},results={{type="item",name="press",amount=1}}}
 raw.recipe["laser-turret"].categories={"pressing","crafting"}
 raw.recipe["flamethrower-turret"].categories={"pressing"}
--- A worm, and a launcher whose rounds may only target worms.
+-- A worm, which is outside the fairness rule, and a launcher whose rounds may only target worms.
 raw.turret={["small-worm-turret"]={name="small-worm-turret",attack_parameters={range=20}}}
 raw.item["worm-launcher"]={type="item",name="worm-launcher",stack_size=50,place_result="worm-launcher"}
 raw.ammo["worm-round"]={type="ammo",name="worm-round",stack_size=200,ammo_category="worm",
@@ -63,6 +63,7 @@ for name,row in pairs(roles.units) do
   if fights then fighting=fighting+1 end
 end
 equal(fighting,35,"fighting role units: 7 roles x 5 tiers")
+assert(not countered["small-worm-turret"],"a worm is in the supply graph")
 for _,old in ipairs{"fed-reserve-spitter","fed-runner-biter","fed-armored-biter","fed-siege-spitter","fed-siege-ii-spitter"} do
   assert(not countered[old],old.." is a retired unit")
 end
@@ -190,12 +191,11 @@ local unarmed=human(1)
 game.players={{force=unarmed}}
 a=allowed()
 for _,branch in ipairs{"tank-1","swarm-1","artillery-1","runner-3","spitter-1","spitter-4"} do assert(not a[branch],branch.." without a counter") end
-assert(not a["small-worm-turret"],"nor a worm")
+assert(a["small-worm-turret"]==nil,"the fairness rule speaks of a worm")
 
--- A defender that can hurt only worms gets worms but no role units.
+-- A defender that can hurt only worms gets no role units.
 game.players={{force=human(1,"worm-launcher","worm-round")}}
 a=allowed()
-assert(a["small-worm-turret"],"the launcher outranges the worm")
 assert(not a["tank-1"],"worm-only rounds do not arm the defender")
 
 -- Every hostile force must hold the counter: a second team without lasers
