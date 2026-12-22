@@ -4,17 +4,22 @@ package.path='mod/?.lua;'..package.path
 local f=dofile('qa/lua/front_fixture.lua')()
 local dig=require('field.dig')
 
--- A map of the rows, a character for a tile: # a wall of the player, G a gate, n a wall of nobody, ~ water,
--- C a cliff, a the start and b the goal. The first tile lies at (100, -40).
+-- A map of the rows, a character for a tile: # a wall of the player, G a gate, H a hard wall, S a building of 3
+-- by 3 tiles by its upper left one, F one of 2 by 2, X what nobody can hurt, ~ water, C a cliff, a the start
+-- and b the goal. The first tile lies at (100, -40).
 local X,Y=100,-40
+local KINDS={['#']={'wall',1,40},G={'gate',1,40},H={'wall',1,120},S={'solar-panel',3,30},F={'furnace',2,20},X={'wall',1}}
+local LAYERS,FORCES={player=true},{f.player}
 local function surface_of(rows)
-  local walls,water,cliffs,from,to={},{},{},nil,nil
+  local built,water,cliffs,from,to={},{},{},nil,nil
   for j,line in ipairs(rows) do
     for i=1,#line do
       local c,p=line:sub(i,i),{x=X+i-.5,y=Y+j-.5}
-      if c=='#' or c=='G' or c=='n' then
-        walls[#walls+1]={valid=true,unit_number=j*1000+i,type=c=='G' and 'gate' or 'wall',name='w',position=p,
-          force=c=='n' and game.forces.neutral or f.player}
+      local kind=KINDS[c]
+      if kind then
+        local off=(kind[2]-1)/2
+        built[#built+1]={valid=true,unit_number=j*1000+i,type=kind[1],name=kind[1]..(kind[3] or ''),position={x=p.x+off,y=p.y+off},
+          prototype={is_building=true,tile_width=kind[2],tile_height=kind[2],price=kind[3]}}
       elseif c=='~' then water[#water+1]={position={x=X+i-1,y=Y+j-1}}
       elseif c=='C' then
         cliffs[#cliffs+1]={bounding_box={left_top={x=p.x-.4,y=p.y-.4},right_bottom={x=p.x+.4,y=p.y+.4}}}
@@ -32,26 +37,23 @@ local function surface_of(rows)
     end
     return found
   end
-  local function find(q)
-    if q.type=='cliff' then return within(cliffs,q.area) end
-    local kinds,list={},{}
-    for _,kind in ipairs(q.type) do kinds[kind]=true end
-    for _,e in ipairs(within(walls,q.area)) do
-      if kinds[e.type] then list[#list+1]=e end
-    end
-    return list
-  end
-  local surface={find_entities_filtered=find,
+  local surface={find_entities_filtered=function(q)
+      if q.type=='cliff' then return within(cliffs,q.area) end
+      assert(q.collision_mask==LAYERS and q.force==FORCES and not q.type,'it asks for other things than what stands in the way')
+      return within(built,q.area)
+    end,
+    count_tiles_filtered=function(q) return #within(water,q.area)>0 and 1 or 0 end,
     find_tiles_filtered=function(q) assert(q.collision_mask=='water_tile') return within(water,q.area) end}
   return surface,from,to,function() return asked end
 end
--- The tiles of the walls on the way, column and row of the map; nil without a way.
-local function way(rows,wide)
+local function price(proto) return proto.price end
+-- The upper left tiles of the buildings on the way, column and row of the map; nil without a way.
+local function way(rows,wide,shut)
   local surface,from,to=surface_of(rows)
-  local walls=dig.walls(surface,from,to,wide)
-  if not walls then return end
+  local list=dig.way(surface,from,to,{layers=LAYERS,forces=FORCES,price=price,wide=wide,shut=shut,apart=8})
+  if not list then return end
   local names={}
-  for i,e in ipairs(walls) do names[i]=math.floor(e.position.x-X)+1 ..','..math.floor(e.position.y-Y)+1 end
+  for i,e in ipairs(list) do names[i]=e.unit_number%1000 ..','..math.floor(e.unit_number/1000) end
   return table.concat(names,' ')
 end
 
@@ -74,9 +76,8 @@ local function tall(rows,below)
   for _=1,40 do list[#list+1]=below or rows[#rows] end
   return list
 end
--- A gate is a wall like another, and one of nobody is none.
+-- A gate is a wall like another.
 assert(way(tall{'.#.','aGb','.#.'})=='2,42','a gate')
-assert(way(tall{'.n.','anb','.n.'})=='','a wall that nobody owns')
 -- Nothing in the way: no wall, however many stand beside it.
 assert(way(tall{'.#.','a.b','.#.'})=='','an open way')
 print('PASS a group tears down the walls on its way in, in their order')
@@ -84,14 +85,14 @@ print('PASS a group tears down the walls on its way in, in their order')
 -- The outer line ends near by: it goes round that end and through the one behind.
 assert(way(tall({'.#.#...','a#.#.b.','.#.#...'},'...#...')):find('^4,%d+$'),'the thinnest place')
 -- A wall costs as much as 40 tiles of way: it walks round one that ends 15 tiles off, and not
--- round one that ends 25 tiles off.
+-- round one that ends 21 tiles off.
 local function ending(n)
   local rows={'.#.','a#b'}
   for _=1,n do rows[#rows+1]='.#.' end
   return tall(rows,'...')
 end
 assert(way(ending(15))=='','a wall that ends 15 tiles off is torn down')
-assert(way(ending(25))=='2,42','a wall that ends 25 tiles off is walked round')
+assert(way(ending(21))=='2,42','a wall that ends 21 tiles off is walked round')
 print('PASS it goes in where the line is thinnest, and round an end that is near')
 
 -- A group that walks needs three tiles: it takes the walls beside its way as well, in each
@@ -103,7 +104,7 @@ assert(way(tall{'.#.','...','a.b','...','.#.'},true)=='','a hole of three tiles'
 -- Beside water one wall is missing at most, and what cannot fall does not count.
 assert(way(tall({'.#.','a.b','.~.'},'.~.'),true)=='2,41','a hole beside water')
 -- It walks round an end for three walls where it would not for one, and along a wall beside it.
-assert(way(ending(25),true)=='','a group tears down three walls instead of a walk of 50 tiles')
+assert(way(ending(21),true)=='','a group tears down three walls instead of a walk of 42 tiles')
 print('PASS a group that walks goes in through three tiles')
 
 -- Water and cliffs are closed.
@@ -114,8 +115,60 @@ for _,tile in ipairs{'~','C'} do
 end
 -- The end of a row of tiles does not touch the start of the next one.
 for _,line in ipairs{'#a~b.','#b~a.'} do assert(way(tall{'#.~..',line,'#.~..'})==nil,'a way out of the box at one side and in at the other') end
--- Too far apart for the box, and at its edge.
-local surface,_,_,asked=surface_of{'#'}
-assert(dig.walls(surface,{x=100,y=0},{x=164,y=0})==nil and dig.walls(surface,{x=100,y=0},{x=100,y=-64})==nil and asked()==0,'a search beyond the box')
-assert(#dig.walls(surface,{x=100,y=0},{x=163,y=0})==0 and asked()==1,'without a wall it looks for no water')
-print('PASS water, cliffs and the edge of its box end the search')
+-- Whatever stands in the way counts, once however many tiles it has, and the fastest way wins:
+-- a panel for 30 before a wall for 40, and that before a hard one for 120.
+local function line(rows,n) local list={} for i=1,n do list[i]=rows[(i-1)%#rows+1] end return list end
+local solid=line({'.S...','.....','.....'},84)
+solid[41]='aS..b' solid[42]='.....'
+assert(way(solid)=='2,40' or way(solid)=='2,43' or way(solid)=='2,41','a line of panels: '..tostring(way(solid)))
+local mixed_line=line({'.H.'},84)
+mixed_line[42],mixed_line[45]='aHb','.#.'
+assert(way(mixed_line)=='2,45','a group goes through hard walls beside a weak one: '..way(mixed_line))
+-- What it cannot hurt is closed, and no group gets by right beside it.
+local proof=line({'.X.'},84)
+proof[42]='aXb'
+assert(way(proof)==nil,'a way through what nobody can hurt')
+proof[44]='.#.'
+assert(way(proof)=='2,44' and way(proof,true)==nil,'one wall between what nobody can hurt')
+for y=44,46 do proof[y]='.#.' end
+assert(way(proof,true)=='2,45 2,44 2,46','three walls between what nobody can hurt: '..tostring(way(proof,true)))
+-- Two furnaces leave room for four tiles, one of them and the gap beside it for three.
+local furnaces=line({'.F..','....'},84)
+furnaces[42]='a..b'
+assert(select(2,way(furnaces,true):gsub(',',''))==2,'a group between furnaces: '..way(furnaces,true))
+-- A way that failed is kept away from: 8 tiles, by its side.
+local long=line({'.#.'},84)
+long[42]='a#b'
+assert(way(long)=='2,42')
+local second=way(long,false,{{x=X+1.5,y=Y+41.5}})
+assert(second=='2,33' or second=='2,51','the second way in lies at '..tostring(second))
+print('PASS every building in the way counts for what it takes to tear it down')
+
+-- The goal is often a point on the way: in a building, that is not in the way, and on closed ground
+-- the way leads to the open tile nearest to it.
+assert(way(tall{'.#...','a#.Sb','.#...'})=='2,42','the case')
+local inside=tall{'.#...','a#.S.','.#...'}
+do
+  local surface,from=surface_of(inside)
+  local list=dig.way(surface,from,{x=from.x+4,y=from.y+1},{layers=LAYERS,forces=FORCES,price=price})
+  assert(#list==1 and list[1].type=='wall','it tears down what it goes to')
+end
+for _,tile in ipairs{'~','C'} do
+  local shore=tall{'.#....','a#.'..tile:rep(3),'.#....'}
+  local surface,from=surface_of(shore)
+  local list=dig.way(surface,from,{x=from.x+4,y=from.y},{layers=LAYERS,forces=FORCES,price=price})
+  assert(list and #list==1,'a goal on '..tile..' ends the search')
+end
+local flood={}
+for i=1,90 do flood[i]=('~'):rep(60) end
+flood[42]=('~'):rep(20)..'#'..('~'):rep(39)
+local surface=surface_of(flood)
+assert(dig.way(surface,{x=X+10.5,y=Y+41.5},{x=X+30.5,y=Y+41.5},{layers=LAYERS,forces=FORCES,price=price})==nil,'a way in a box of water')
+-- The search ends where nothing stands in the box, and takes any two places 28 tiles apart.
+local empty,_,_,asked=surface_of{'a'}
+assert(#dig.way(empty,{x=100,y=0},{x=128,y=0},{layers=LAYERS,forces=FORCES,price=price})==0 and asked()==1,'without a building it looks for no water')
+for _,at in ipairs{{28,0},{0,28},{19.8,-19.8},{-28,0}} do
+  local far=surface_of{'#'}
+  assert(dig.way(far,{x=100.9,y=-39.1},{x=100.9+at[1],y=-39.1+at[2]},{layers=LAYERS,forces=FORCES,price=price}),'no way over 28 tiles')
+end
+print('PASS a goal in a building, in water or on a cliff has its way too')

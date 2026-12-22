@@ -256,6 +256,7 @@ function observations.role(kind)
   return objectives[kind] and 'defense' or 'infrastructure'
 end
 
+-- The forces that the unit fights.
 local function hostile_forces(observer)
   local forces={}
   for _,force in pairs(game.forces) do
@@ -264,6 +265,8 @@ local function hostile_forces(observer)
   end
   return forces
 end
+
+observations.hostile_forces=hostile_forces
 
 function observations.infrastructure(observer,radius)
   local types=weapons.other_building_types()

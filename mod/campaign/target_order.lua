@@ -259,6 +259,35 @@ local function resisted(hits,resistances)
   return total
 end
 
+-- How long the units need to tear a building down, as a function of its prototype: the ticks, nil
+-- for one they cannot hurt. Biters need room beside it: 12 get at a wall of one tile, and 8 more at
+-- each tile a building is larger (30 small biters: 300 ticks for a wall, as measured); spitters
+-- all shoot.
+function order.felling(members)
+  local kinds,list={},{}
+  for _,unit in ipairs(members) do
+    local kind=kinds[unit.name]
+    if not kind then
+      kind={attack=member_attack(unit),ranged=units.role(unit.name)=='ranged',count=0}
+      kinds[unit.name]=kind
+      list[#list+1]=kind
+    end
+    kind.count=kind.count+1
+  end
+  return function(proto)
+    local health=proto.get_max_health()
+    local near,far,biters=0,0,0
+    for _,kind in ipairs(list) do
+      local a=kind.attack
+      local dps=a and a.cooldown>0 and kind.count*resisted(a.hits,proto.resistances)*60/a.cooldown or 0
+      if kind.ranged then far=far+dps else near,biters=near+dps,biters+kind.count end
+    end
+    local room=4+4*(proto.tile_width+proto.tile_height)
+    local dps=far+near*math.min(1,room/math.max(1,biters))
+    return health and dps>0 and health/dps*60 or nil
+  end
+end
+
 local function repair_rate(held,class,tick)
   local row=fire.observed(held,'repair',class,tick)
   return row and row.rate or 0

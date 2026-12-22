@@ -1,119 +1,196 @@
--- The way into a closed line: which walls a group tears down to get from where it stands to
--- a place behind them.
+-- The way into a closed line: what a group tears down to get from where it stands to a place
+-- behind it.
 --
 -- The engine finds that way too, but it asks for a path for every unit, and before it goes
--- through a wall it looks at all the ground around the factory. Until then the units stand
--- before the wall, 300 to 600 ticks on a small map and longer on a large one, under the fire
+-- through a line it looks at all the ground around the factory. Until then the units stand
+-- before it, 300 to 600 ticks on a small map and longer on a large one, under the fire
 -- of the turrets behind it. An attack on an area starts at once, but there every unit tears at
--- another wall and no way in comes of it.
+-- something else and no way in comes of it.
 --
--- So the search here is a small one: the tiles of a box of at most 64 by 64 around the two
--- places, from tile to tile across their sides. A wall or gate of the player costs as much as
--- a walk of 40 tiles, which is about what a group needs to tear it down. So the way goes round
--- the end of a wall near by, and through a line where it is thinnest. Water and cliffs
--- are closed.
+-- So the search here is a small one: the tiles of a box of 48 by 48 around the two places, from
+-- tile to tile across their sides. Every building of the player that the units collide with is
+-- in the way, walls and gates like a row of solar panels; what they walk over, belts and
+-- rails, is not. A building costs as many tiles as the group could walk in the time it
+-- takes to tear it down, which the caller knows, and what it cannot hurt is closed, like water
+-- and cliffs. So the way is the fastest one: round the end of a line near by, and through it
+-- where it is weakest.
 --
 -- A group that walks, or attacks an area, goes through a hole of 3 tiles at once, and stands
 -- before one of 1 or 2 tiles as before a closed line (2.1.28), while units that attack one
 -- thing find their way through a single tile each. So the way of a group (wide) takes down the
--- walls beside it as well, wherever it is narrower than 3 tiles between two walls, or a wall
+-- buildings beside it as well, wherever it is narrower than 3 tiles between two of them, or one
 -- and ground that is closed.
 --
--- Costs are whole numbers and equal ones are taken in the order of the tiles, so
+-- The place to go to may lie in a building or on closed ground, since it is often only a point on the
+-- way: that building stands in no way, and from closed ground the search goes to the nearest
+-- open tile. Costs are whole numbers and equal ones are taken in the order of the tiles, so
 -- every peer finds the same way.
-local contacts=require('field.contact_map')
-local dig={side=64,wall=40}
+local dig={side=48}
 
-local SIDE,WALL=dig.side,dig.wall
-local WALLS={'wall','gate'}
+local SIDE=dig.side
+local TILES=SIDE*SIDE
 
--- The tiles of the box around the two places, as {x, y} of its first one; nil when they lie
--- too far apart for it.
-local function box_of(from,to)
-  if math.abs(from.x-to.x)>=SIDE or math.abs(from.y-to.y)>=SIDE then return end
-  return math.floor((from.x+to.x-SIDE)/2),math.floor((from.y+to.y-SIDE)/2)
+-- The open tile nearest to the one, itself if it is one: by the rings around it.
+local function open_at(k,closed)
+  local cx,cy=k%SIDE,math.floor(k/SIDE)
+  for r=0,SIDE-1 do
+    local best,nearest
+    for y=math.max(0,cy-r),math.min(SIDE-1,cy+r) do
+      local step=math.abs(y-cy)==r and 1 or 2*r
+      for x=cx-r,cx+r,step do
+        local n=y*SIDE+x
+        if x>=0 and x<SIDE and not closed[n] then
+          local d=(x-cx)^2+(y-cy)^2
+          if not best or d<nearest then best,nearest=n,d end
+        end
+      end
+    end
+    if best then return best end
+  end
 end
 
--- The walls that a group at the one place tears down on its cheapest way to the other, as
--- entities in the order it comes to them; none where the way is open. With wide the way of a
--- group that walks. Nil when there is no way within the box.
-function dig.walls(surface,from,to,wide)
-  local left,top=box_of(from,to)
-  if not left then return end
-  -- The number of the tile at the place, in rows of SIDE tiles; nil outside the box.
-  local function tile(x,y)
-    x,y=math.floor(x)-left,math.floor(y)-top
-    if x>=0 and y>=0 and x<SIDE and y<SIDE then return y*SIDE+x end
-  end
+-- The buildings that a group at the one place tears down on its fastest way to the other, at
+-- most 28 tiles away, as entities in the order it comes to them; none where the way is open, nil
+-- when there is none within the box. about = {layers=the collision layers of the units, forces=
+-- those they fight, price(prototype)=what such a building costs in tiles, or nil, wide=true for a
+-- group that walks, shut=places from which the way keeps the distance apart}.
+function dig.way(surface,from,to,about)
+  local wide,shut=about.wide,about.shut or {}
+  local left,top=math.floor((from.x+to.x-SIDE)/2),math.floor((from.y+to.y-SIDE)/2)
   local area={{left,top},{left+SIDE,top+SIDE}}
-  local walls,closed={},{}
-  for _,e in ipairs(surface.find_entities_filtered{area=area,type=WALLS}) do
-    local k=contacts.player_defense(e) and tile(e.position.x,e.position.y)
-    if k then
-      walls[k]=e
-      -- What stands beside a wall at the edge of the box is not known.
-      local x,y=k%SIDE,math.floor(k/SIDE)
-      if wide and (x==0 or y==0 or x==SIDE-1 or y==SIDE-1) then closed[k]=true end
+  -- Each tile's building as its place in the list, and which tiles are closed.
+  local list,costs,owner,closed,fixed={},{},{},{},{}
+  local start=(math.floor(from.y)-top)*SIDE+math.floor(from.x)-left
+  local goal=(math.floor(to.y)-top)*SIDE+math.floor(to.x)-left
+  -- There may be a thousand, of a few kinds: what the kind says is read once.
+  local kinds={}
+  for _,e in ipairs(surface.find_entities_filtered{area=area,force=about.forces,collision_mask=about.layers}) do
+    local name=e.name
+    local kind=kinds[name]
+    if kind==nil then
+      local proto=e.prototype
+      kind=proto.is_building and {w=proto.tile_width,h=proto.tile_height,cost=about.price(proto)} or false
+      kinds[name]=kind
+    end
+    if kind then
+      local p,w,h,cost=e.position,kind.w,kind.h,kind.cost
+      if w~=h then w,h=e.tile_width,e.tile_height end
+      for _,q in ipairs(shut) do
+        if (p.x-q.x)^2+(p.y-q.y)^2<=about.apart^2 then cost=nil end
+      end
+      local x1,y1=math.floor(p.x-w/2+.5)-left,math.floor(p.y-h/2+.5)-top
+      local i=#list+1
+      list[i],costs[i],fixed[i]=e,cost or 0,not cost
+      for y=math.max(0,y1),math.min(SIDE-1,y1+h-1) do
+        for x=math.max(0,x1),math.min(SIDE-1,x1+w-1) do
+          local k=y*SIDE+x
+          owner[k]=i
+          -- What stands beside a building at the edge of the box is not known.
+          if not cost or wide and (x==0 or y==0 or x==SIDE-1 or y==SIDE-1) then closed[k]=true end
+        end
+      end
     end
   end
-  if not next(walls) then return {} end
-  for _,t in ipairs(surface.find_tiles_filtered{area=area,collision_mask='water_tile'}) do
-    closed[tile(t.position.x,t.position.y)]=true
+  if not list[1] then return {} end
+  local inside=owner[goal]
+  if inside then
+    for k,i in pairs(owner) do
+      if i==inside then owner[k],closed[k]=nil,nil end
+    end
+  end
+  if surface.count_tiles_filtered{area=area,collision_mask='water_tile',limit=1}>0 then
+    for _,t in ipairs(surface.find_tiles_filtered{area=area,collision_mask='water_tile'}) do
+      closed[(t.position.y-top)*SIDE+t.position.x-left]=true
+    end
   end
   for _,e in ipairs(surface.find_entities_filtered{area=area,type='cliff'}) do
     local b=e.bounding_box
-    for x=math.floor(b.left_top.x),math.ceil(b.right_bottom.x)-1 do
-      for y=math.floor(b.left_top.y),math.ceil(b.right_bottom.y)-1 do
-        local k=tile(x,y)
-        if k then closed[k]=true end
+    for y=math.max(top,math.floor(b.left_top.y)),math.min(top+SIDE,math.ceil(b.right_bottom.y))-1 do
+      for x=math.max(left,math.floor(b.left_top.x)),math.min(left+SIDE,math.ceil(b.right_bottom.x))-1 do
+        closed[(y-top)*SIDE+x-left]=true
       end
     end
   end
-  -- The nearest tile that is not free on one side of the tile, within 2.
-  local function side(k,step)
+  goal=open_at(goal,closed)
+  if not goal then return end
+
+  -- The nearest tile on one side that stays in the way once the building of the tile is gone,
+  -- within 2, and how far it is.
+  local function side(k,step,own)
+    local column=k%SIDE
     for d=1,2 do
-      local x=k%SIDE+(math.abs(step)==1 and d*step or 0)
       local n=k+d*step
-      if x<0 or x>=SIDE or n<0 or n>=SIDE*SIDE then return end
-      if walls[n] or closed[n] then return n end
+      if n<0 or n>=TILES or (step==1 or step==-1) and (column+d*step<0 or column+d*step>=SIDE) then return end
+      if closed[n] or owner[n] and owner[n]~=own then return n,d end
     end
   end
-  -- The tiles whose walls must fall for the way over the tile, its own first.
-  local function narrow(k)
-    local list={walls[k] and k or nil}
-    for _,step in ipairs(wide and {1,SIDE} or {}) do
-      local a,b=side(k,-step),side(k,step)
-      if a and b then
-        if walls[a] then list[#list+1]=a end
-        if walls[b] then list[#list+1]=b end
+  -- What must fall for the way over the tile, its own building first, and false where nothing
+  -- must. A group does not get past a building that stays right beside it: closed.
+  local falls={}
+  local function what_falls(k)
+    local own=owner[k]
+    local found=own and {own} or false
+    if wide then
+      for step=1,SIDE,SIDE-1 do
+        local a,da=side(k,-step,own)
+        local b,db=side(k,step,own)
+        if a and b and da+db<4 then
+          for i=1,2 do
+            local n=i==1 and da==1 and a or i==2 and db==1 and b
+            local building=n and owner[n]
+            if building and fixed[building] then closed[k]=true
+            elseif building then
+              found=found or {}
+              found[#found+1]=building
+            end
+          end
+        end
       end
     end
-    return list
+    falls[k]=found
+    return found
   end
-  local start,goal=tile(from.x,from.y),tile(to.x,to.y)
-  local gx,gy=goal%SIDE,math.floor(goal/SIDE)
-  local function rest(k) return math.abs(k%SIDE-gx)+math.abs(math.floor(k/SIDE)-gy) end
+  -- What the buildings that fall for one tile cost, less those that fall for the tile before it.
+  local NONE={}
+  local function toll(new,old)
+    local sum=0
+    old=old or NONE
+    for i=1,#new do
+      local b=new[i]
+      if b~=old[1] and b~=old[2] and b~=old[3] and b~=old[4] and b~=old[5] then sum=sum+costs[b] end
+    end
+    return sum
+  end
+
   -- The tiles wait in lists by what the way through them costs at least; the newest of a list
   -- comes first.
+  local gx,gy=goal%SIDE,math.floor(goal/SIDE)
   local cost,reached,done={[start]=0},{},{}
-  local at,waiting=rest(start),1
-  local lists={[at]={start}}
+  local at=math.abs(start%SIDE-gx)+math.abs(math.floor(start/SIDE)-gy)
+  local lists,waiting={[at]={start}},1
+  what_falls(start)
+  local steps={1,-1,SIDE,-SIDE}
   while waiting>0 and not done[goal] do
-    local list=lists[at]
-    while list and list[1] and not done[goal] do
-      local k=table.remove(list)
+    local row=lists[at]
+    while row and row[1] do
+      local k=row[#row]
+      row[#row]=nil
       waiting=waiting-1
       if not done[k] then
         done[k]=true
-        local column=k%SIDE
-        for _,n in ipairs{column<SIDE-1 and k+1 or false,column>0 and k-1 or false,k+SIDE,k-SIDE} do
-          if n and n>=0 and n<SIDE*SIDE and not done[n] and not closed[n] then
-            local c=cost[k]+1+WALL*#narrow(n)
-            if not cost[n] or c<cost[n] then
+        if k==goal then break end
+        local column,spent=k%SIDE,cost[k]
+        for i=1,4 do
+          local n=k+steps[i]
+          if n>=0 and n<TILES and not (i==1 and column==SIDE-1 or i==2 and column==0) and not done[n] and not closed[n] then
+            local fall=falls[n]
+            if fall==nil then fall=what_falls(n) end
+            local c=spent+1+(fall and toll(fall,falls[k]) or 0)
+            if not closed[n] and (not cost[n] or c<cost[n]) then
               cost[n],reached[n]=c,k
-              local f=c+rest(n)
-              lists[f]=lists[f] or {}
-              table.insert(lists[f],n)
+              local f=c+math.abs(n%SIDE-gx)+math.abs(math.floor(n/SIDE)-gy)
+              local next_row=lists[f]
+              if next_row then next_row[#next_row+1]=n else lists[f]={n} end
               waiting=waiting+1
             end
           end
@@ -124,12 +201,12 @@ function dig.walls(surface,from,to,wide)
     at=at+1
   end
   if not done[goal] then return end
-  local cells,k={},goal
-  while k do cells[#cells+1],k=k,reached[k] end
+  local tiles,k={},goal
+  while k do tiles[#tiles+1],k=k,reached[k] end
   local way,taken={},{}
-  for i=#cells,1,-1 do
-    for _,n in ipairs(narrow(cells[i])) do
-      if not taken[n] then way[#way+1],taken[n]=walls[n],true end
+  for i=#tiles,1,-1 do
+    for _,b in ipairs(falls[tiles[i]] or {}) do
+      if not taken[b] then way[#way+1],taken[b]=list[b],true end
     end
   end
   return way

@@ -1524,7 +1524,7 @@ do
   wave.completed=900
   for tick=915,915+3600+30,15 do
     wave.group.state=defines.group_state.attacking_target
-    wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=77,type='wall',prototype={}},final_damage_amount=1,final_health=5000-tick,tick=tick}
+    wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=77,type='wall',position={x=180,y=0},prototype={}},final_damage_amount=1,final_health=5000-tick,tick=tick}
     waves.poll(tick,{})
   end
   assert(wave.group~=new and not new.valid and wave.step==2 and at(wave.group.command,240) and #wave.group.members==#units,
@@ -1551,7 +1551,7 @@ do
     end
   end
   local function hit(unit,id,kind,tick)
-    wave_watch.hit{cause=unit,entity={valid=true,unit_number=id,type=kind,prototype={}},final_damage_amount=5,final_health=100-tick/1000,tick=tick}
+    wave_watch.hit{cause=unit,entity={valid=true,unit_number=id,type=kind,position={x=200,y=0},prototype={}},final_damage_amount=5,final_health=100-tick/1000,tick=tick}
   end
   -- The wave fights in every slot of the time; each(tick) comes before the slot.
   local function fights(wave,from,to,each)
@@ -1625,15 +1625,21 @@ do
   for tick=315,375,15 do wave_dig.watch(wave,tick) end
   assert(wave.group~=g and digging(wave.group),'a front that something distracts got the order')
   -- Without a wall on the way it waits for the engine, and asks once in 300 ticks.
-  local walls,asked=require('field.dig').walls,{}
-  require('field.dig').walls=function(...) asked[#asked+1]=game.tick return walls(...) end
+  local search,asked=require('field.dig').way,{}
+  require('field.dig').way=function(...) asked[#asked+1]=game.tick return search(...) end
   local function count_searches(wave,from,to)
     asked={}
     fights(wave,from,to,function(tick) game.tick=tick end)
     return table.concat(asked,' ')
   end
+  -- Not for ever under fire: something holds it that it does not know, and it attacks the area.
   wave,g=before_walls()
+  base.book.defenses={}
   assert(count_searches(wave,315,990)=='375 675 975' and wave.group==g,'searches at '..table.concat(asked,' '))
+  wave,g=before_walls()
+  assert(count_searches(wave,315,570)=='375' and wave.group==g)
+  assert(count_searches(wave,585,990)=='585' and wave.group~=g and wave.group.command.type==C.attack_area
+    and wave.group.command.destination.x==190,'under fire before an open way: '..table.concat(asked,' ')..' '..wave.group.command.type)
   -- One wave looks in a slot.
   wave,g=before_walls()
   local other=wave_registry.register(mixed(170,0,4,0),base.id,300)
@@ -1678,7 +1684,7 @@ do
   wave.steps[wave.step]={type='attack',target_id=turret_id}
   for tick=315,615,15 do wave_dig.watch(wave,tick) end
   assert(wave.group==g,'an attack of an older save, which does not say where')
-  require('field.dig').walls=walls
+  require('field.dig').way=search
   print('PASS it looks for the way in only where it stands still, and seldom')
 
   -- The spitters of a front that is no chain do not count for its biters, only for themselves.
@@ -1965,6 +1971,9 @@ do
   wave.steps={{type='go_to',destination={x=150,y=0},radius=8,distraction='by_damage'}}
   wave_steps.advance(wave,900)
   fights(wave,915,975)
+  assert(wave.group.command.type==C.attack and wave.group.command.target==tower and wave.met,'it does not turn on the turret')
+  -- One search a slot: the way to it comes in the next.
+  fights(wave,990,990)
   names={}
   for _,step in ipairs(wave.steps) do names[#names+1]=step.dig and 'dig' or step.type..' '..(step.target_id or step.destination.x) end
   assert(table.concat(names,', ')=='dig, attack '..tower.unit_number..', go_to 150','under fire it does '..table.concat(names,', '))
@@ -1974,7 +1983,7 @@ do
   wave_steps.advance(wave,1300)
   g=wave.group
   for tick=1315,1375,15 do wave_dig.watch(wave,tick) end
-  assert(wave.dug==1360 and #wave.steps==1 and wave.group==g,'it goes at the same turret twice')
+  assert(wave.breakin.open==1 and #wave.steps==1 and wave.group==g,'it goes at the same turret twice')
   -- A turret nobody sees stand, or none in reach: it goes on as it was.
   tower.valid,far.valid=false,false
   wave.steps,wave.step={{type='go_to',destination={x=150,y=0},radius=8,distraction='by_damage'}},1

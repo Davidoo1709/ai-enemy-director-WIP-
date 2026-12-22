@@ -1939,7 +1939,7 @@ print('PASS a wave that is inside goes on to the end')
 do
   local D=defines.group_state
   local function hit(g,id,health,tick,kind)
-    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=id,type=kind or 'container',prototype={}},final_damage_amount=5,final_health=health,tick=tick}
+    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=id,type=kind or 'container',position={x=200,y=0},prototype={}},final_damage_amount=5,final_health=health,tick=tick}
   end
   -- The wave fights on in every slot from one tick to the other; each(tick) comes first.
   local function fights(g,from,to,each)
@@ -2600,11 +2600,11 @@ do
       -- A fight that is called off goes on in a new group.
       wave.group.state=D.attacking_target
       health=health-by
-      wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=id,type=id%2==0 and 'wall' or 'gate',prototype={}},
+      wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=id,type=id%2==0 and 'wall' or 'gate',position={x=180,y=0},prototype={}},
         final_damage_amount=by,final_health=health,tick=tick}
       if health<=0 then health,id,fell=350,id+1,fell+1 end
       if kind and tick==3000 then
-        wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=6000,type=kind,prototype={}},final_damage_amount=10,final_health=50,tick=tick}
+        wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=6000,type=kind,position={x=180,y=0},prototype={}},final_damage_amount=10,final_health=50,tick=tick}
       end
       waves.poll(tick,{})
       if not first and wave.step>1 then first=tick end

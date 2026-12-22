@@ -33,7 +33,8 @@ return function()
   local function entity(kind,name,x,y,force)
     sequence=sequence+1
     local u={unit_number=sequence,name=name,type=kind,valid=true,active=true,health=100,max_health=100,
-      surface=map,position={x=x,y=y},force=force,prototype={vision_distance=32,speed=.2,collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},destructible=true}
+      surface=map,position={x=x,y=y},force=force,tile_width=1,tile_height=1,prototype={vision_distance=32,speed=.2,collision_mask={layers={player=true}},tile_width=1,tile_height=1,
+      get_max_health=function() return 100 end,collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},destructible=true}
     -- Spawners carry the spawning area and radius base-game spawners report
     -- on 2.1.25 (data/base/prototypes/entity/enemies.lua).
     -- A unit has an attack range; what it deals a spec says.
@@ -73,7 +74,8 @@ return function()
       return (p.x-q.position.x)^2+(p.y-q.position.y)^2<=q.radius^2
     end
     for _,u in ipairs(world) do
-      if u.valid and (not q.type or kinds[u.type]) and (not q.force or forces[u.force]) and inside(u.position) then
+      -- With a collision mask the buildings that units run into.
+      if u.valid and (not q.collision_mask or u.prototype.is_building) and (not q.type or kinds[u.type]) and (not q.force or forces[u.force]) and inside(u.position) then
         found[#found+1]=u
         if #found==q.limit then break end
       end
