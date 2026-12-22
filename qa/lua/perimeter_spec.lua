@@ -35,7 +35,7 @@ do
   end
 end
 local surface={name="nauvis",index=1,count_tiles_filtered=function() return 0 end,is_chunk_generated=function() return true end,
-  get_tile=function() return {collides_with=function() return false end} end}
+  get_tile=function(x,y) return {collides_with=function(layer) return layer=='water_tile' and water~=nil and water(point(x,y)) end} end}
 surface.get_pollution=function(p) watched(p) return air(p) end
 surface.entity_prototype_collides=function(name,p)
   watched(p)

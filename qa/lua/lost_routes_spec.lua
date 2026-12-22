@@ -271,7 +271,7 @@ do
       walls[i]=point(scout.position.x+32*math.cos(r),scout.position.y+32*math.sin(r))
     end
     w.f.map.entity_prototype_collides=function(_,p)
-      for _,wall in ipairs(walls) do if (p.x-wall.x)^2+(p.y-wall.y)^2<1 then return true end end
+      for _,wall in ipairs(walls) do if (p.x-wall.x)^2+(p.y-wall.y)^2<25 then return true end end
       return false
     end
     local offer=w.offer(600)

@@ -41,6 +41,8 @@ local turns={0,-30,30,-60,60,-90,90}
 -- heading, for at most four legs of the trip. The ends 30 degrees beside a leg
 -- of 32 tiles lie 16 tiles beside its end.
 local shore_turns,max_shores,shore_width={60,90,120},4,16
+-- What stands on a point the scout walks to is passed by at most 4 tiles beside it.
+local beside_reach=4
 -- Legs that end within 8 tiles of each other lead to the same place.
 local same_end=8
 -- Three walks home in a row that bring the scout less than 4 tiles nearer than
@@ -105,17 +107,40 @@ local function water(unit,p)
     and unit.surface.get_tile(math.floor(p.x),math.floor(p.y)).collides_with('water_tile')
 end
 
--- A point the scout sees from where it stands and can stand on.
-local function standing(unit,p)
-  return dist2(unit.position,p)<=units.sight(unit)^2 and ground(unit,p)
+-- A point the scout sees from where it stands, and one it can stand on as well.
+local function in_sight(unit,p) return dist2(unit.position,p)<=units.sight(unit)^2+slack end
+local function standing(unit,p) return in_sight(unit,p) and ground(unit,p) end
+
+-- Where the scout walks to for a point: the point itself, or where a tree, a rock, a cliff
+-- or a building stands on it the nearest free place beside it that passes the test, if
+-- given. Nil out of the scout's sight, and in water, which has a shore to follow.
+local beside={}
+for y=-beside_reach,beside_reach do
+  for x=-beside_reach,beside_reach do
+    if x*x+y*y<=beside_reach^2 and (x~=0 or y~=0) then beside[#beside+1]={x=x,y=y} end
+  end
+end
+table.sort(beside,function(a,b)
+  local da,db=dot(a,a),dot(b,b)
+  if da~=db then return da<db end
+  return a.y<b.y or a.y==b.y and a.x<b.x
+end)
+local function footing(unit,p,test)
+  if not in_sight(unit,p) then return end
+  if ground(unit,p) then return (not test or test(p)) and p or nil end
+  if water(unit,p) then return end
+  for _,off in ipairs(beside) do
+    local q={x=p.x+off.x,y=p.y+off.y}
+    if standing(unit,q) and (not test or test(q)) then return q end
+  end
 end
 
--- The probe point one leg out and its pollution, where the scout can stand.
+-- The probe point one leg out, or the footing beside it, and its pollution.
 -- A leg is 32 tiles unless the caller gives a shorter one: a prober reads
 -- pollution only inside its own sight.
 local function probe(unit,heading,length)
-  local p=toward(unit.position,heading,length)
-  if ground(unit,p) then return p,unit.surface.get_pollution(p) end
+  local p=footing(unit,toward(unit.position,heading,length))
+  if p then return p,unit.surface.get_pollution(p) end
 end
 
 -- The scout could not walk a leg to there on this trip: across water its end is
@@ -244,8 +269,10 @@ end
 local function turned(t,unit,heading,length,allowed,retreat)
   local function walk(turn)
     local h=(heading+turn)%360
-    local p=toward(unit.position,h,length)
-    if allowed(h,p) and ground(unit,p) and clear(t,unit.position,p,retreat) then return p,h end
+    local p=footing(unit,toward(unit.position,h,length),function(p)
+      return allowed(h,p) and clear(t,unit.position,p,retreat)
+    end)
+    if p then return p,h end
   end
   local p,h=walk(0)
   if p then return p,h end
@@ -693,7 +720,7 @@ end
 -- plain walk. From there the trip plans its way anew, by what it sees.
 function trail.forget_reaches(t)
   t.turrets,t.reopened={},true
-  t.perimeter,t.revisit,t.round,t.gone,t.resume,t.aside,t.filed=nil,nil,nil,nil,nil,nil,nil
+  t.perimeter,t.revisit,t.round,t.gone,t.resume,t.aside,t.filed,t.stops=nil,nil,nil,nil,nil,nil,nil,nil
   if t.walk and t.walk.kind~='leg' then t.walk=nil end
 end
 
@@ -1213,7 +1240,7 @@ local function sweep(notes,probe,anchor,unit,tick)
         if trail.file_weak_point(notes.weak_points,row,weak_guard) then
           t.filed=t.filed or {}
           local stands
-          if seen then stands=ground(unit,mid) end
+          if seen then stands=footing(unit,mid)~=nil end
           t.filed[row.id]={ground=stands,far=far}
           if stands~=false then probe.last_step=probe.last_step or probe.steps+steps_past_gap end
         end
@@ -1273,15 +1300,19 @@ local function walkable(t,from,unit,p)
 end
 
 -- Where the line bends away, or the scout drifted toward it, the straight walk to a
--- station cuts too near: the station moves out from the line a tile at a time until
--- the walk keeps reach + 8.
-local function moved_out(t,from,unit,p,normal)
-  for _=0,bends do
-    if not standing(unit,p) then return end
-    if walkable(t,from,unit,p) then return p end
-    p={x=p.x+normal.x,y=p.y+normal.y}
+-- station cuts too near, and trees, rocks, cliffs or a pond can cover it: the station moves
+-- out from the line a tile at a time until there is footing and the walk keeps reach + 8.
+-- With outside the place itself lies out of every margin too.
+local function moved_out(t,from,unit,station,normal,outside)
+  local function fits(p) return walkable(t,from,unit,p) and not (outside and inside(t,p)) end
+  for out=0,bends do
+    local p=footing(unit,{x=station.x+out*normal.x,y=station.y+out*normal.y},fits)
+    if p then return p end
   end
 end
+
+-- Something other than water stands on a point in the scout's sight.
+local function obstructed(unit,p) return in_sight(unit,p) and not ground(unit,p) and not water(unit,p) end
 
 -- The scout's views of the current side: where it stood at each full
 -- inspection and turret read since the side began.
@@ -1334,9 +1365,11 @@ local function next_step(t,probe,unit)
   if probe.steps>=(probe.last_step or steps_per_side) or seen_out(t,probe,unit) then return end
   local from=origin(probe,unit)
   local f=local_frame(t,probe,from)
-  local p=station(t,f,(frame(f,from))+step)
-  p=moved_out(t,from,unit,p,f.normal)
-  if not p or not near_side(t,probe,p) then return end
+  local goal=station(t,f,(frame(f,from))+step)
+  local p=moved_out(t,from,unit,goal,f.normal)
+  probe.obstructed=not p and obstructed(unit,goal)
+  if not p then return end
+  if not near_side(t,probe,p) then return end
   if #probe.path==0 then probe.path[1],probe.start_dir,probe.start_side=point(from),f.axis,probe.side end
   probe.started=true
   t.walk={kind='step',dir=probe.dir}
@@ -1347,19 +1380,26 @@ end
 -- The scout settles at its own station: out of every seen turret's reach + 8
 -- and within 8 tiles of reach + 8 from the line, judged where the next walk
 -- starts. Every such walk after the first back-out counts as one of the
--- side's steps. False when the scout must move but cannot.
+-- side's steps. False when the scout must move but cannot; one outside the margins whose
+-- station is covered goes on from where it stands.
 local function align(t,probe,unit)
   local from=origin(probe,unit)
   local f=local_frame(t,probe,from)
   local own=station(t,f,(frame(f,from)))
   if not inside(t,from) and dist2(from,own)<=aligned^2 then return end
   local counted=probe.started
-  if counted and probe.steps>=(probe.last_step or steps_per_side) or not (standing(unit,own) and walkable(t,from,unit,own))
-      or not near_side(t,probe,own) then return false end
+  if counted and probe.steps>=(probe.last_step or steps_per_side) then return false end
+  local p
+  if obstructed(unit,own) then
+    if not inside(t,from) then return end
+    p=moved_out(t,from,unit,own,f.normal,true)
+    probe.obstructed=not p
+  elseif standing(unit,own) and walkable(t,from,unit,own) then p=own end
+  if not (p and near_side(t,probe,p)) then return false end
   if counted then probe.steps=probe.steps+1 end
   probe.started=true
   t.walk={kind='align',counted=counted}
-  return own
+  return p
 end
 
 -- Back along the first side's stations to where the probe began.
@@ -1384,11 +1424,14 @@ end
 
 -- Where a later trip goes on along the side: the scout's station, or the one level with
 -- the last turret once the scout is past it. From there the next scout sees that turret
--- itself, and what it only heard of ends no line.
-local function stop_at(t,probe,unit)
-  local p,d,last=origin(probe,unit),probe.dir,last_seen(t,probe)
-  local past=last and math.max(0,dot(p,d)-dot(last.position,d)) or 0
-  return {position={x=p.x-past*d.x,y=p.y-past*d.y},dir={x=d.x,y=d.y},side=probe.side}
+-- itself, and what it only heard of ends no line. Nil for a trip that was sent to go on
+-- there and came no farther.
+local function side_stop(t,probe,unit,tick)
+  local from,d,last=origin(probe,unit),probe.dir,last_seen(t,probe)
+  local past=last and math.max(0,dot(from,d)-dot(last.position,d)) or 0
+  local p={x=from.x-past*d.x,y=from.y-past*d.y}
+  if probe.resumed and dist2(probe.resumed,p)<step^2 then return end
+  return {position=p,dir={x=d.x,y=d.y},side=probe.side,seen=tick}
 end
 
 -- A side is over. Where the scout has seen the line out past a turret it saw itself, and no
@@ -1424,33 +1467,38 @@ end
 
 -- The walk on along the line: settling at the station first, then the next
 -- step; when a side is over, round the end of the line if it ends there, else
--- back past the probe's start to the other side.
-local function advance(notes,probe,unit)
+-- back past the probe's start to the other side. Where trees, rocks or cliffs ended the
+-- side the trip keeps the place: a later one may find a way by.
+local function advance(notes,probe,unit,tick)
   local t=notes.trail
   if probe.back then return walk_back(t,probe,unit) end
   local p=align(t,probe,unit)
   if p==nil then p=next_step(t,probe,unit) end
   p=p or side_over(notes,probe,unit)
   if p then return p end
+  local stop=probe.obstructed and side_stop(t,probe,unit,tick)
+  if stop then t.stops=t.stops or {} t.stops[#t.stops+1]=stop end
   if probe.switched or probe.resumed then return end
   probe.switched,probe.side,probe.steps,probe.dir=true,-probe.side,0,{x=-probe.dir.x,y=-probe.dir.y}
-  probe.views,probe.last_step={},nil
+  probe.views,probe.last_step,probe.obstructed={},nil,nil
   view(probe,unit.position)
   if #probe.path>1 then
     probe.back=#probe.path
     return walk_back(t,probe,unit)
   end
   probe.at=nil
-  return advance(notes,probe,unit)
+  return advance(notes,probe,unit,tick)
 end
 
--- The first filed stretch the scout can walk to from outside every seen
--- turret's reach + 8, keeping it on the straight way from the planned start
--- and from where it stands.
+-- Where the scout looks through the first filed stretch it can walk to from
+-- outside every seen turret's reach + 8, keeping it on the straight way from the
+-- planned start and from where it stands: the stretch's middle, or the footing beside it.
 local function look_target(notes,t,unit,from)
   if inside(t,from) then return end
+  local function clear_walk(p) return clear(t,from,p) and clear(t,unit.position,p,true) end
   for _,w in ipairs(notes.weak_points) do
-    if lookable(t,w) and clear(t,from,w.position) and clear(t,unit.position,w.position,true) then return w end
+    local p=lookable(t,w) and (footing(unit,w.position,clear_walk) or clear_walk(w.position) and w.position)
+    if p then return point(p) end
   end
 end
 
@@ -1480,16 +1528,16 @@ function trail.perimeter_step(notes,unit,tick,over,extensions)
   survey(notes,unit)
   local result=#notes.weak_points>0 and 'weak_point' or 'perimeter'
   if probe.looked then return nil,over and 'budget' or result end
-  local w=look_target(notes,t,unit,from)
+  local look=look_target(notes,t,unit,from)
   local granted=t.extensions or t.extended and 1 or 0
-  if over and (not w or granted>=extensions) then return nil,'budget' end
-  if w then
+  if over and (not look or granted>=extensions) then return nil,'budget' end
+  if look then
     t.walk={kind='look'}
-    if not over then return point(w.position),result end
+    if not over then return look,result end
     t.extensions,t.extended=granted+1,tick
-    return point(w.position),'look_extension'
+    return look,'look_extension'
   end
-  return advance(notes,probe,unit),result
+  return advance(notes,probe,unit,tick),result
 end
 
 -- The straight way from a to b keeps reach + 8 tiles from every seen turret.
@@ -1697,29 +1745,28 @@ function trail.finish(op,reason)
   wave_log.trail(op,reason,game.tick)
 end
 
--- Where the budget ends a walk along a line, the places from which its sides go on: the
--- side the scout has not followed yet first, then the one it was on, if a trip sent to go
--- on there came farther. On the way round an end, or on the trail behind it, that is the
+-- Where the budget ends a walk along a line, the trip keeps the places from which its
+-- sides go on: the side the scout has not followed yet first, then the one it was on
+-- (side_stop). On the way round an end, or on the trail behind it, that is the
 -- place beside the end, unless the trip was sent there itself: it would come no farther
 -- again.
-local function stops(t,unit,tick)
-  local list={}
+local function keep_stops(t,unit,tick)
+  local list=t.stops or {}
+  t.stops=list
   local probe=t.perimeter
   if not probe then
-    if t.gone and not t.gone.seen then list[1]=t.gone end
-  else
-    if not probe.resumed and (probe.back or not probe.switched) then
-      local start=probe.start_dir or probe.dir
-      list[1]={position=point(probe.path[1] or unit.position),dir={x=-start.x,y=-start.y},
-        side=probe.back and probe.side or -probe.side}
+    if t.gone and not t.gone.seen then
+      t.gone.seen=tick
+      list[#list+1]=t.gone
     end
-    if not probe.back then
-      local stop=stop_at(t,probe,unit)
-      if not probe.resumed or dist2(probe.resumed,stop.position)>=step^2 then list[#list+1]=stop end
-    end
+    return
   end
-  for _,stop in ipairs(list) do stop.seen=tick end
-  return list
+  if not probe.resumed and (probe.back or not probe.switched) then
+    local start=probe.start_dir or probe.dir
+    list[#list+1]={position=point(probe.path[1] or unit.position),dir={x=-start.x,y=-start.y},
+      side=probe.back and probe.side or -probe.side,seen=tick}
+  end
+  if not probe.back then list[#list+1]=side_stop(t,probe,unit,tick) end
 end
 
 -- The book takes over where the trip's walk along a line stopped, behind what it still
@@ -1824,7 +1871,7 @@ function trail.step(s,op,unit,tick,arrived,rules)
   local over=spent(op,t,unit,tick)
   if #t.turrets==0 then t.perimeter=nil end
   if over and not t.perimeter then
-    t.stops=stops(t,unit,tick)
+    keep_stops(t,unit,tick)
     return trail.return_home(s,op,unit,'budget')
   end
   local p,reason,ahead
@@ -1839,7 +1886,7 @@ function trail.step(s,op,unit,tick,arrived,rules)
     p,reason=trail.perimeter_step(notes,unit,tick,over,look and look.times or 0)
   end
   if not p then
-    if reason=='budget' then t.stops=stops(t,unit,tick) end
+    if reason=='budget' then keep_stops(t,unit,tick) end
     return trail.return_home(s,op,unit,reason)
   end
   if reason=='look_extension' then
