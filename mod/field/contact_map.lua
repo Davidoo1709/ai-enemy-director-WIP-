@@ -348,23 +348,27 @@ function observations.standing_at(dead,unit)
   return near
 end
 
--- Objectives within 24 tiles of each other stand together. A lone building may
--- be a decoy (spec 5.7.6): a spot where a wave found nothing else is a lure.
+-- Objectives within 24 tiles of each other stand together. A building with at most
+-- two others beside it may be a decoy (spec 5.7.6): a spot where a wave found no more
+-- is a lure.
 local together,lure_radius=24,32
+observations.decoys=2
 function observations.together(a,b) return distance2(a,b)<=together^2 end
 
--- The cards, by id, that stand alone and unguarded within 32 tiles of a lure.
+-- The cards, by id, that stand unguarded, with at most two others beside them, within 32
+-- tiles of a lure.
 function observations.lured(cards,lures)
-  local function lone(card)
+  local function few(card)
+    local others=0
     for _,other in ipairs(cards) do
-      if other~=card and observations.together(card.position,other.position) then return false end
+      if other~=card and observations.together(card.position,other.position) then others=others+1 end
     end
-    return true
+    return others<=observations.decoys
   end
   local set={}
   for _,lure in ipairs(lures) do
     for _,card in ipairs(cards) do
-      if not set[card.id] and card.guns==0 and distance2(card.position,lure.position)<=lure_radius^2 and lone(card) then
+      if not set[card.id] and card.guns==0 and distance2(card.position,lure.position)<=lure_radius^2 and few(card) then
         set[card.id]=true
       end
     end

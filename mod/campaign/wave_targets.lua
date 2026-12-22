@@ -8,14 +8,17 @@
 --    old cards included. It is flagged when every one of its cards lies
 --    more than 64 tiles from every card outside it and every defense
 --    sighting the book holds (destroyed turrets are still knowledge), and
---    none lies inside a seen turret's reach. The flag is computed on read
---    (targets.outpost), so a turret seen there later clears it. A sector
+--    none lies inside a seen turret's reach or was seen with guns over it
+--    (card.guns: the book may not know the turrets themselves). The flag is
+--    computed on read (targets.outpost), so a turret seen there later clears
+--    it. A sector
 --    holding a card of a flagged outpost holds only cards of that outpost,
---    so its card carries the flag. An outpost goes first while the decayed
---    deaths in its sector are fewer than half the slots of the wave
---    choosing; among outposts the sector order of step 3 holds. With more
---    deaths it ranks as a sector, where its deaths already weigh, and so
---    does a lured card.
+--    so its card carries the flag. An outpost goes first while no seen turret
+--    fires on the walk to it that step 3 counts, for one behind a line is
+--    guarded by that, and while the decayed deaths in its sector are fewer
+--    than half the slots of the wave choosing; among outposts the sector
+--    order of step 3 holds. Otherwise it ranks as a sector, where its turrets
+--    and deaths already weigh, and so does a lured card.
 -- 3. The weakest witnessed sector. Among the base's cards seen within 36,000
 --    ticks, every 32-tile sector (contacts.sector) is represented by its card
 --    of the highest purpose rank, then nearest the base anchor, then the lowest
@@ -31,8 +34,8 @@
 --    card was seen through, or a breach the book holds as a weak point
 --    within 24 tiles of the walk, neither a trap (ruling T37-12). The lowest score goes
 --    first; ties go to the higher purpose rank, the nearer goal, the lower card id. A
---    lured card (5.7.6: alone and unguarded near a spot where a unit found nothing
---    else, targets.lured) comes after every other: it stands for its sector, and is a
+--    lured card (5.7.6: unguarded, with at most two others beside it, near a spot where a
+--    wave found no more, targets.lured) comes after every other: it stands for its sector, and is a
 --    target, only when nothing else is left. A sector a wave of the base could not walk
 --    to, or attacked without headway, in the last 18,000 ticks comes last of all
 --    (rulings T37-2 and T37-15): no path is checked in advance.
@@ -125,14 +128,15 @@ local function outpost(book,card,tick,turrets)
     end
   end
   for _,c in ipairs(list) do
-    if trail.in_reach(turrets,c.position) then return false end
+    if (c.guns or 0)>0 or trail.in_reach(turrets,c.position) then return false end
   end
   return true
 end
 
 -- A new weaker outpost (5.2.8): the card is current, every card of its
 -- outpost lies more than 64 tiles from every card outside the outpost and
--- every defense sighting of the book, and no seen turret covers any of them.
+-- every defense sighting of the book, no seen turret covers any of them, and none
+-- was seen with guns over it. Whether turrets fire on the way there is for the caller to ask (seen_turrets).
 -- The seen turrets are the book's, or for a wave those it counts as standing.
 function targets.outpost(book,card,tick,seen) return outpost(book,card,tick,seen or standing(book)) end
 
@@ -224,9 +228,9 @@ end
 local function open(loss,slots) return 2*loss<slots end
 
 -- The base's targets in the default order for a wave of the given slots:
--- an outpost keeps first place while the decayed deaths in its sector, or the slots lost
--- in the traps on the way, are fewer than half the slots. Without slots no wave
--- chooses, and the order is that of the sectors alone.
+-- an outpost keeps first place while no turret fires on the way there and the decayed
+-- deaths in its sector, or the slots lost in the traps on the way, are fewer than half the
+-- slots. Without slots no wave chooses, and the order is that of the sectors alone.
 function targets.candidates(s,base_id,tick,slots)
   local base=bases.get(s,base_id)
   if not base then return {} end
@@ -235,7 +239,8 @@ function targets.candidates(s,base_id,tick,slots)
   local way=ways(base,found,turrets)
   for _,row in pairs(found) do
     score(s,base,row,turrets,tick,way)
-    row.first=slots~=nil and not (row.lured or row.unreachable) and open(row.loss,slots) and outpost(base.book,row.card,tick,turrets)
+    row.first=slots~=nil and not (row.lured or row.unreachable) and row.seen==0 and open(row.loss,slots)
+      and outpost(base.book,row.card,tick,turrets)
     rows[#rows+1]=row
   end
   table.sort(rows,ahead)
@@ -247,12 +252,29 @@ function targets.candidates(s,base_id,tick,slots)
   return list
 end
 
+-- The candidates of the wave's base for its slots, worked out now. A wave that was not sent
+-- keeps them until the support report has its row (wave_log):
+-- wave.weighed={tick, slots, list}.
+function targets.weigh(s,wave,tick)
+  local list=targets.candidates(s,wave.base,tick,wave.slots)
+  if not wave.sent then wave.weighed={tick=tick,slots=wave.slots,list=list} end
+  return list
+end
+
+-- The same where one decision asks again: the list the wave keeps from this tick, else a new
+-- one.
+function targets.weighed(s,wave,tick)
+  local kept=wave.weighed
+  if kept and kept.tick==tick and kept.slots==wave.slots then return kept.list end
+  return targets.weigh(s,wave,tick)
+end
+
 -- The wave's target under the wave rules: a breach in reach, the first
 -- candidate of its base for the wave's slots, or the pollution trail.
 function targets.choose(s,wave,tick,rules)
   local entry=breach.open_near(s,wave.base,wave.group.position,tick,rules)
   if entry then return {kind='breach',entry=entry.id,sector=contacts.sector(entry.position),goal=point(entry.position)} end
-  return targets.candidates(s,wave.base,tick,wave.slots)[1] or {kind='trail'}
+  return targets.weigh(s,wave,tick)[1] or {kind='trail'}
 end
 
 return targets

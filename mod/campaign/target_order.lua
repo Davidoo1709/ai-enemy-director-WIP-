@@ -50,7 +50,9 @@
 -- * Damage taken: each seen turret fires at its class's observed rate
 --   (book.fire, damage per second before its victims' resistances, while the
 --   base has one of the last 36,000 ticks), else at the prior from its
---   prototype's attack with the first ammunition of its category by name. It
+--   prototype's attack with the first ammunition of its category by name. Resistances
+--   take their part of each hit, so the hits of the prior are scaled to the mean hit
+--   observed with the rate (book.fire hit): the ammunition loaded may hit harder. It
 --   fires while the walk is inside its own reach, and on, while it covers the
 --   corridor, until it dies in focus order (a turret outside the set until the
 --   set is dead).
@@ -417,11 +419,26 @@ local function raw(hits)
   return total
 end
 
--- The rate the book or notes hold for the class in the field, or nil: none, or
+-- The row with the rate the book or notes hold for the class in the field, or nil: none, or
 -- one that expired (ruling T37-5).
-local function rate(held,field,class,tick)
+local function observed(held,field,class,tick)
   local row=held[field] and held[field][class]
-  return row and tick-row.tick<=bases.memory_ticks and row.rate or nil
+  return row and tick-row.tick<=bases.memory_ticks and row or nil
+end
+
+local function repair_rate(held,class,tick)
+  local row=observed(held,'repair',class,tick)
+  return row and row.rate or 0
+end
+
+-- The hits of a volley at the mean damage of a hit as observed, in the shares of the types
+-- they have.
+local function scaled(hits,mean)
+  local total=raw(hits)
+  if total==0 then return hits end
+  local list={}
+  for i,hit in ipairs(hits) do list[i]={amount=hit.amount*mean*#hits/total,type=hit.type} end
+  return list
 end
 
 -- What one piece of work reads of the wave once, and no longer than that: the seen
@@ -494,13 +511,13 @@ local function gun_of(view,t)
     if a and a.cooldown>0 then gun.dps=gun.dps+#kind.units*resisted(a.hits,proto.resistances)*60/a.cooldown end
   end
   local class=weapons.profile(proto,t.name,t.type).class
-  gun.repair=math.max(rate(view.book,'repair',class,view.tick) or 0,rate(view.own,'repair',class,view.tick) or 0)
-  local a=turret_attack(t.name,proto)
+  gun.repair=math.max(repair_rate(view.book,class,view.tick),repair_rate(view.own,class,view.tick))
+  local a,fire=turret_attack(t.name,proto),observed(view.book,'fire',class,view.tick)
   gun.hits=a and a.hits or {}
+  if fire and fire.hit then gun.hits=scaled(gun.hits,fire.hit) end
   gun.raw=raw(gun.hits)
-  local observed=rate(view.book,'fire',class,view.tick)
-  gun.known=observed~=nil or a~=nil and a.prior_known
-  gun.per_second=observed or (a and a.cooldown>0 and gun.raw*60/a.cooldown or 0)
+  gun.known=fire~=nil or a~=nil and a.prior_known
+  gun.per_second=fire and fire.rate or (a and a.cooldown>0 and gun.raw*60/a.cooldown or 0)
   return gun
 end
 
@@ -952,9 +969,9 @@ local function straight(wave,target)
 end
 
 -- The peripheral strike (point 4): of the base's next candidates for the
--- wave's slots besides its own target (at most 3), the first whose
--- objective no seen turret covers and whose way enters no trap, else the first the wave
--- wins with at least a medium chance on the straight walk from where it stands. A lured
+-- wave's slots besides its own target (at most 3), the first whose straight way from
+-- where the wave stands and whose surroundings no seen turret covers and whose way enters
+-- no trap, else the first the wave wins on that way with at least a medium chance. A lured
 -- card, which the candidates hold last, only when it wins nowhere else, and a sector no
 -- wave could walk to never. nil when none. Returns {target, corridor}.
 function order.peripheral(s,wave,tick)
@@ -963,12 +980,12 @@ function order.peripheral(s,wave,tick)
   local view=view_of(s,wave,tick)
   local own=wave.target and wave.target.card
   local tried,beaten=0
-  for _,t in ipairs(targets.candidates(s,wave.base,tick,wave.slots)) do
+  for _,t in ipairs(targets.weighed(s,wave,tick)) do
     if not (own and t.card.id==own.id) then
       tried=tried+1
       if tried>PERIPHERAL or t.last=='unreachable' or t.last and beaten then break end
       local c=order.refresh(s,wave,straight(wave,t),tick,view)
-      if not trail.in_reach(view.seen,t.goal) and trapped(base,wave,c.path)==0 then return {target=t,corridor=c} end
+      if #c.set==0 and trapped(base,wave,c.path)==0 then return {target=t,corridor=c} end
       if not beaten and c.estimate.band~='low' then beaten={target=t,corridor=c} end
     end
   end

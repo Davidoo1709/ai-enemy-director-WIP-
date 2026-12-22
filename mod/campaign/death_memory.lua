@@ -9,6 +9,8 @@
 -- holds each sector's values as of its tick; reads decay them to the asked tick.
 -- looked is when a scout last looked there (or a probe left for it and was
 -- lost): a loss recorded later is open, and calls for a probe (intelligence).
+-- book.help_deaths holds rows of the same shape, with no damage types: what those lost who
+-- came to help a nest under attack (nest_help), which counts among the deaths as well.
 local bases=require('field.bases')
 local ordered=require('field.ordered')
 -- A decayed rest below least counts as no recent loss.
@@ -18,11 +20,12 @@ local HALF,LIMIT=deaths.half_life,deaths.limit
 
 local function factor(row,tick) return 0.5^((tick-row.tick)/HALF) end
 
-local function memory(s,base_id)
+-- The rows of the base's list (deaths or help_deaths) to write to.
+local function memory(s,base_id,list)
   local base=bases.get(s,base_id)
   if not base then return end
-  base.book.deaths=base.book.deaths or {}
-  return base.book.deaths
+  base.book[list]=base.book[list] or {}
+  return base.book[list]
 end
 
 local function oldest(rows)
@@ -33,10 +36,7 @@ local function oldest(rows)
   return key
 end
 
--- Adds amount deaths in the sector at the tick; damage_type may be nil when
--- the base does not know how they died (a loss record).
-function deaths.record(s,base_id,sector,damage_type,amount,tick)
-  local rows=memory(s,base_id)
+local function add(rows,sector,damage_type,amount,tick)
   if not rows then return end
   local row=rows[sector]
   if row then
@@ -53,11 +53,23 @@ function deaths.record(s,base_id,sector,damage_type,amount,tick)
   if damage_type then row.by_type[damage_type]=(row.by_type[damage_type] or 0)+amount end
 end
 
-function deaths.count(s,base_id,sector,tick)
+-- Adds amount deaths in the sector at the tick; damage_type may be nil when
+-- the base does not know how they died (a loss record).
+function deaths.record(s,base_id,sector,damage_type,amount,tick)
+  add(memory(s,base_id,'deaths'),sector,damage_type,amount,tick)
+end
+
+-- So many of the recorded deaths were of units that came to help a nest there.
+function deaths.record_help(s,base_id,sector,amount,tick) add(memory(s,base_id,'help_deaths'),sector,nil,amount,tick) end
+
+local function count(s,base_id,list,sector,tick)
   local base=bases.get(s,base_id)
-  local row=base and base.book.deaths and base.book.deaths[sector]
+  local row=base and base.book[list] and base.book[list][sector]
   return row and row.count*factor(row,tick) or 0
 end
+
+function deaths.count(s,base_id,sector,tick) return count(s,base_id,'deaths',sector,tick) end
+function deaths.count_help(s,base_id,sector,tick) return count(s,base_id,'help_deaths',sector,tick) end
 
 function deaths.by_type(s,base_id,sector,tick)
   local base=bases.get(s,base_id)
