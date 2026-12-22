@@ -2049,6 +2049,13 @@ do
   wave_steps.advance(wave,310)
   for tick=315,600,15 do wave_dig.watch(wave,tick) end
   assert(wave.group==g and wave.group.command.type==C.go_to_location,'a wave on its way home attacks the area')
+  -- Nor does one on a trail march, whose legs the trail gives.
+  wave,g=before_walls(180)
+  wave.march,wave.breakin={},{shut={},failed=2,open=0,barred=true}
+  wave.steps,wave.step={{type='go_to',destination={x=200,y=0},radius=8,distraction='by_damage'}},1
+  wave_steps.advance(wave,310)
+  for tick=315,600,15 do wave_dig.watch(wave,tick) end
+  assert(wave.group==g and wave.group.command.type==C.go_to_location,'a march attacks the area at the end of its leg')
   -- Walls alone for 3,600 ticks end the way in and its order at once: that one counts as stale.
   wave,g=before_walls(180)
   fights(wave,315,375)

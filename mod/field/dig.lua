@@ -115,28 +115,29 @@ function dig.way(surface,from,to,about)
   if not goal then return end
 
   -- The nearest tile on one side that stays in the way once the building of the tile is gone,
-  -- within 2. What lies right beside a tile at the edge of the box is not known and counts as
-  -- such a tile (-1).
+  -- within 2, and how far it is. What lies right beside a tile at the edge of the box is not known
+  -- and counts as such a tile (-1).
   local function side(k,step,own)
     local column=k%SIDE
     for d=1,2 do
       local n=k+d*step
-      if n<0 or n>=TILES or (step==1 or step==-1) and (column+d*step<0 or column+d*step>=SIDE) then return d==1 and -1 or nil end
-      if closed[n] or owner[n] and owner[n]~=own then return n end
+      if n<0 or n>=TILES or (step==1 or step==-1) and (column+d*step<0 or column+d*step>=SIDE) then return d==1 and -1 or nil,d end
+      if closed[n] or owner[n] and owner[n]~=own then return n,d end
     end
   end
   -- What must fall for the way over the tile, its own building first, and false where nothing
-  -- must. Between two things less than 4 tiles apart a group needs both gone; where one would do, the
-  -- way over the tile of that one costs less. One that stays closes the tile.
+  -- must. With less than 3 tiles between two things, those right beside the tile fall. One that
+  -- stays closes the tile.
   local falls={}
   local function what_falls(k)
     local own=owner[k]
     local found=own and {own} or false
     if wide then
       for step=1,SIDE,SIDE-1 do
-        local a,b=side(k,-step,own),side(k,step,own)
+        local a,da=side(k,-step,own)
+        local b,db=side(k,step,own)
         for i=1,a and b and 2 or 0 do
-          local building=owner[i==1 and a or b]
+          local building=i==1 and da==1 and owner[a] or i==2 and db==1 and owner[b]
           if building and fixed[building] then closed[k]=true
           elseif building then
             found=found or {}

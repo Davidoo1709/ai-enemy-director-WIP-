@@ -33,8 +33,8 @@ local function surface_of(rows)
     local found={}
     for _,e in ipairs(list) do
       -- The engine gives what reaches into the area as well.
-      local p,r=e.position or e.bounding_box.left_top,e.prototype and e.prototype.tile_width/2 or 0
-      if p.x+r>area[1][1] and p.x-r<area[2][1] and p.y+r>area[1][2] and p.y-r<area[2][2] then found[#found+1]=e end
+      local p,r=e.position or e.bounding_box.left_top,e.prototype and e.prototype.tile_width/2-.01 or 0
+      if p.x+r>=area[1][1] and p.x-r<area[2][1] and p.y+r>=area[1][2] and p.y-r<area[2][2] then found[#found+1]=e end
     end
     return found
   end
@@ -141,6 +141,21 @@ assert(way(furnaces)=='2,41' and select(2,way(furnaces,true):gsub(',',''))==2,'a
 local edge=line({'.#.'},84)
 edge[42],edge[65]='a#b','...'
 assert(select(2,way(edge,true):gsub(',',''))==3,'it goes for a gap it sees one side of: '..way(edge,true))
+-- One that is longer than wide lies as it was built: across the way here, which leaves no gap.
+local pumps=line({'...'},84)
+pumps[42]='a.b'
+do
+  local surface,from,to=surface_of(pumps)
+  local list={}
+  for y=1,84 do
+    list[y]={valid=true,unit_number=y,type='pump',name='pump',position={x=X+1.5,y=Y+y},tile_width=1,tile_height=2,
+      prototype={is_building=true,tile_width=2,tile_height=1,price=40}}
+  end
+  for y=84,1,-1 do if y%2==0 then table.remove(list,y) end end
+  surface.find_entities_filtered=function(q) return q.type=='cliff' and {} or list end
+  local found=dig.way(surface,from,to,{layers=LAYERS,forces=FORCES,price=price})
+  assert(#found==1,'a line of turned pumps: '..#found)
+end
 -- A way that failed is kept away from: 8 tiles, by its side.
 local long=line({'.#.'},84)
 long[42]='a#b'
