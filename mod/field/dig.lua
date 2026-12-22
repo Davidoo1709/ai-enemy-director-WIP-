@@ -11,9 +11,14 @@
 -- tile to tile across their sides. Every building of the player that the units collide with is
 -- in the way, walls and gates like a row of solar panels; what they walk over, belts and
 -- rails, is not. A building costs as many tiles as the group could walk in the time it
--- takes to tear it down, which the caller knows, and what it cannot hurt, or not in the time of
--- 1,000 tiles, is closed, like water and cliffs. So the way is the fastest one: round the end of a line near by, and through it
--- where it is weakest.
+-- takes to tear down what is left of it, which the caller knows, and what it cannot hurt, or not in the time of
+-- 200 tiles, 1,000 ticks and more, is closed, like water and cliffs. So the way is the fastest one: round the end of a
+-- line near by, and through it where it is weakest.
+--
+-- The work of one search has an end: after 1,300 tiles where a building has to fall there is no way. A field of
+-- panels 28 tiles deep stays below that. What is lost is a way through ground built all over with small buildings of
+-- many kinds, or round a goal nobody can get at; there an attack on the area, where every unit finds something to
+-- tear down, does as well.
 --
 -- A group that walks, or attacks an area, goes through a hole of 3 tiles at once, and stands
 -- before one of 1 or 2 tiles as before a closed line (2.1.28), while units that attack one
@@ -25,12 +30,12 @@
 -- way: that building stands in no way, and instead of closed ground the search goes to an open
 -- tile near it. Costs are whole numbers and equal ones are taken in the order of the tiles, so
 -- every peer finds the same way.
-local dig={side=48,most=1000}
+local dig={side=48,most=200,work=1300}
 
-local SIDE,MOST=dig.side,dig.most
+local SIDE,MOST,WORK=dig.side,dig.most,dig.work
 local TILES=SIDE*SIDE
 
--- The price in whole tiles, nil for more than 1,000: the search counts up to what a way costs, and a
+-- The price in whole tiles, nil for more than 200: the search counts up to what a way costs, and a
 -- mod's wall may have any health.
 local function in_tiles(price) return price and price<=MOST and math.max(1,math.ceil(price)) or nil end
 
@@ -49,7 +54,7 @@ end
 -- The buildings that a group at the one place tears down on its fastest way to the other, at
 -- most 28 tiles away, as entities in the order it comes to them; none where the way is open, nil
 -- when there is none within the box. about = {layers=the collision layers of the units, forces=
--- those they fight, price(prototype)=what such a building costs in tiles, or nil, wide=true for a
+-- those they fight, price(prototype, quality)=what such a building costs in tiles while it is whole, or nil, wide=true for a
 -- group that walks, shut=places from which the way keeps the distance apart}.
 function dig.way(surface,from,to,about)
   local wide,shut=about.wide,about.shut or {}
@@ -62,15 +67,16 @@ function dig.way(surface,from,to,about)
   -- There may be a thousand, of a few kinds: what the kind says is read once.
   local kinds={}
   for _,e in ipairs(surface.find_entities_filtered{area=area,force=about.forces,collision_mask=about.layers}) do
-    local name=e.name
+    local quality=e.quality
+    local name=e.name..' '..quality.name
     local kind=kinds[name]
     if kind==nil then
       local proto=e.prototype
-      kind=proto.is_building and {w=proto.tile_width,h=proto.tile_height,cost=in_tiles(about.price(proto))} or false
+      kind=proto.is_building and {w=proto.tile_width,h=proto.tile_height,price=about.price(proto,quality)} or false
       kinds[name]=kind
     end
     if kind then
-      local p,w,h,cost=e.position,kind.w,kind.h,kind.cost
+      local p,w,h,cost=e.position,kind.w,kind.h,in_tiles(kind.price and kind.price*e.get_health_ratio())
       if w~=h then w,h=e.tile_width,e.tile_height end
       for _,q in ipairs(shut) do
         if (p.x-q.x)^2+(p.y-q.y)^2<=about.apart^2 then cost=nil end
@@ -125,7 +131,7 @@ function dig.way(surface,from,to,about)
   -- What must fall for the way over the tile, its own building first, and false where nothing
   -- must. With less than 3 tiles between two things, those right beside the tile fall. One that
   -- stays closes the tile.
-  local falls={}
+  local falls,work={},0
   local function what_falls(k)
     local own=owner[k]
     local found=own and {own} or false
@@ -144,6 +150,7 @@ function dig.way(surface,from,to,about)
       end
     end
     falls[k]=found
+    if found then work=work+1 end
     return found
   end
   -- What the buildings that fall for one tile cost, less those that fall for the tile before it.
@@ -166,7 +173,7 @@ function dig.way(surface,from,to,about)
   local lists,waiting={[at]={start}},1
   what_falls(start)
   local steps={1,-1,SIDE,-SIDE}
-  while waiting>0 and not done[goal] do
+  while waiting>0 and work<WORK and not done[goal] do
     local row=lists[at]
     while row and row[1] do
       local k=row[#row]

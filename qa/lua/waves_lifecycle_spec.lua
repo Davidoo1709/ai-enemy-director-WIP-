@@ -36,6 +36,7 @@ dofile('mod/settings.lua')
 storage.enemy_director={enabled=true,recruitment='free-units',surface_scope='nauvis',initialized_tick=0}
 storage.fed_host_options={}
 surface.find_entities_filtered=function() return {} end
+surface.count_entities_filtered=function() return 0 end
 local waves=require('campaign.waves')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
