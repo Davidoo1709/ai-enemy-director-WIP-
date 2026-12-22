@@ -1,5 +1,6 @@
 -- What a wave does that is too weak for its target (update 0.34): it leaves its plan only for
--- a target whose way is open or that it can win.
+-- a target whose way is open or that it can win. One decision works out the candidates of its
+-- base once.
 package.path='mod/?.lua;'..package.path
 local f=dofile('qa/lua/front_fixture.lua')()
 settings={global={}}
@@ -81,3 +82,53 @@ do
   assert(chosen.kind=='peripheral' and chosen.target.card.id==3,'the wave did not take the target whose way is open')
 end
 print('PASS a weak wave leaves its plan only for a target whose way is open or that it wins')
+
+-- The plan and the question of a wave at its staging point ask for the same candidates.
+do
+  local decisions=require('campaign.wave_decisions')
+  local work,calls=targets.candidates,0
+  targets.candidates=function(...)
+    calls=calls+1
+    return work(...)
+  end
+  local function asked(what,count)
+    assert(calls==count,what..': worked out '..calls..' times instead of '..count)
+    calls=0
+  end
+  local own,other=panel(1,185,0,1),panel(3,-200,100)
+  book.cards,book.defenses,book.fire={own,other},line(true),{gun={rate=420,tick=0}}
+  local wave=wave_at(110,0,24,own)
+  wave.id,wave.phase,wave.hold_from,wave.hold_deadline=900,'holding',0,5000
+  wave.target.sector=require('field.contact_map').sector(own.position)
+  storage.fed_waves={records={[900]=wave}}
+  storage.fed_link={roles={operation='ready',tactic='ready'},session='s',world='w',seq=0,pending={},host_port=10}
+  local staged=decisions.at_staging(s,wave,10)
+  assert(staged.staged and wave.plan=='peripheral' and decisions.status().defaulted.wave==1,
+    'the case needs a wave that weighs a peripheral strike and has its menu drawn')
+  asked('one decision at the staging point',1)
+  assert(#wave.weighed.list==2,'the wave does not keep what it weighed')
+  -- What it keeps holds for the tick and the slots it was worked out for.
+  order.peripheral(s,wave,10)
+  asked('the same tick',0)
+  wave.slots=23
+  order.peripheral(s,wave,10)
+  asked('other slots',1)
+  order.peripheral(s,wave,11)
+  asked('the next tick',1)
+  -- Whoever chooses a target reads the book as it is now.
+  wave.group.position={x=0,y=0}
+  book.cards={other}
+  local rules={call_radius=0}
+  assert(targets.choose(s,wave,11,rules).card.id==3,'the wave chose a target its base does not know any more')
+  asked('a new target',1)
+  -- A wave that was sent has its row in the report and keeps nothing.
+  wave.sent,wave.weighed=true,nil
+  order.peripheral(s,wave,12)
+  assert(not wave.weighed,'a wave that was sent keeps the candidates')
+  asked('a wave that was sent',1)
+  local row={id=902,members={},slots=1,weighed={list={}}}
+  require('campaign.wave_log').sent(row,nil,{},{},nil,12)
+  assert(not row.weighed,'a logged wave keeps the candidates')
+  targets.candidates=work
+end
+print('PASS one decision of a wave works out the candidates of its base once')

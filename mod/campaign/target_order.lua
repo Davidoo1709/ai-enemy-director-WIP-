@@ -963,7 +963,7 @@ function order.peripheral(s,wave,tick)
   local view=view_of(s,wave,tick)
   local own=wave.target and wave.target.card
   local tried,beaten=0
-  for _,t in ipairs(targets.candidates(s,wave.base,tick,wave.slots)) do
+  for _,t in ipairs(targets.weighed(s,wave,tick)) do
     if not (own and t.card.id==own.id) then
       tried=tried+1
       if tried>PERIPHERAL or t.last=='unreachable' or t.last and beaten then break end

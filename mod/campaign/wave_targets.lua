@@ -250,12 +250,29 @@ function targets.candidates(s,base_id,tick,slots)
   return list
 end
 
+-- The candidates of the wave's base for its slots, worked out now. A wave that was not sent
+-- keeps them until the support report has its row (wave_log):
+-- wave.weighed={tick, slots, list}.
+function targets.weigh(s,wave,tick)
+  local list=targets.candidates(s,wave.base,tick,wave.slots)
+  if not wave.sent then wave.weighed={tick=tick,slots=wave.slots,list=list} end
+  return list
+end
+
+-- The same where one decision asks again: the list the wave keeps from this tick, else a new
+-- one.
+function targets.weighed(s,wave,tick)
+  local kept=wave.weighed
+  if kept and kept.tick==tick and kept.slots==wave.slots then return kept.list end
+  return targets.weigh(s,wave,tick)
+end
+
 -- The wave's target under the wave rules: a breach in reach, the first
 -- candidate of its base for the wave's slots, or the pollution trail.
 function targets.choose(s,wave,tick,rules)
   local entry=breach.open_near(s,wave.base,wave.group.position,tick,rules)
   if entry then return {kind='breach',entry=entry.id,sector=contacts.sector(entry.position),goal=point(entry.position)} end
-  return targets.candidates(s,wave.base,tick,wave.slots)[1] or {kind='trail'}
+  return targets.weigh(s,wave,tick)[1] or {kind='trail'}
 end
 
 return targets
