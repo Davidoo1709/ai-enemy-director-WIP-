@@ -1816,6 +1816,7 @@ do
     raise_walls(180)
     wave,g=marching(true)
     wave_registry.state().dug=nil
+    base.book.defenses={}
     move(g,175)
     wave.march={}
     wave.steps,wave.step={{type='go_to',destination={x=200,y=0},radius=8,distraction='by_damage'}},1
@@ -1828,4 +1829,114 @@ do
   end
   raise_walls()
   print('PASS a trail march goes on through a closed line')
+
+  -- A wave that has not been sent meets a line on its walk to the staging point: in the reach of a
+  -- turret, or before a wall, it leaves for its target from where it stands, out of whatever distracts
+  -- it. Where neither is, it waits for the engine's way.
+  local function walking(x,defenses)
+    reset()
+    wave_registry.state().dug=nil
+    book({{id=50,name='assembling-machine-1',kind='assembling-machine',position={x=240,y=0},seen=0,purpose_rank=3}},defenses)
+    local g=mixed(5,0,8,4)
+    local wave=gathered(g,0)
+    assert(wave.phase=='staging' and near(wave.staging.x,200),'the wave stages at '..wave.staging.x)
+    move(g,x)
+    for tick=15,75,15 do
+      g.state=G.attacking_distraction
+      wave_dig.watch(wave,tick)
+    end
+    return wave,g
+  end
+  local function log_of(wave)
+    local names={}
+    for _,row in ipairs(require('campaign.wave_log').rows().waves) do
+      if row.id==wave.id then for i,event in ipairs(row.events or {}) do names[i]=event.what end end
+    end
+    return table.concat(names,' ')
+  end
+  wave,g=walking(175)
+  assert(wave.phase=='staging' and wave.group==g,'it leaves where nothing holds it')
+  raise_walls(180)
+  wave,g=walking(175)
+  assert(wave.phase=='dispatched' and wave.sent and wave.group~=g and wave.support and log_of(wave)=='met','it stands before the wall in phase '..wave.phase..' '..log_of(wave))
+  -- It looks for the way in as soon as it stands there again.
+  assert(not wave.dug and not wave.arrival and wave.aim==wave.target)
+  raise_walls()
+  wave,g=walking(175)
+  wave.notes={cards={},defenses={turret(10,190,0,true),turret(11,230,0,true)},breaches={}}
+  for tick=90,390,15 do
+    if wave.phase=='staging' then wave_dig.watch(wave,tick) end
+  end
+  assert(wave.phase=='dispatched' and wave.group~=g,'it stands in the reach of a turret in phase '..wave.phase)
+  -- It walks to no staging point any more: the turrets on its way first, then its target.
+  local names={}
+  for _,step in ipairs(wave.steps) do if step.type~='stop' then names[#names+1]=step.type..' '..(step.target_id or step.destination.x) end end
+  assert(table.concat(names,', ')=='attack 10, attack 11, attack_area 240','its plan is '..table.concat(names,', '))
+  assert(wave.plan=='suppress' and wave.corridor.path[1].x==175)
+  -- A called clutch goes as a wave of its own.
+  raise_walls(180)
+  reset()
+  wave_registry.state().dug=nil
+  book({{id=50,name='assembling-machine-1',kind='assembling-machine',position={x=240,y=0},seen=0,purpose_rank=3}})
+  g=mixed(5,0,12,0)
+  wave=gathered(g,0)
+  wave.clutch={bought=0}
+  move(g,175)
+  for tick=15,75,15 do wave_dig.watch(wave,tick) end
+  assert(wave.phase=='dispatched' and not wave.clutch,'a clutch waits before the wall')
+  -- A wave whose march found a line, or that starts in the reach of a turret, stages nowhere.
+  raise_walls()
+  for _,x in ipairs{60,170} do
+    reset()
+    book({{id=50,name='assembling-machine-1',kind='assembling-machine',position={x=240,y=0},seen=0,purpose_rank=3}},{turret(10,186,0,true)})
+    g=mixed(x,0,8,0)
+    wave=wave_registry.register(g,base.id,0)
+    wave.phase,wave.sent,wave.march='dispatched',true,{turrets={}}
+    require('campaign.wave_dispatch').march(wave,{target={kind='sector',card=base.book.cards[1],sector='nauvis/7,0',goal={x=240,y=0}}},900)
+    assert((wave.phase=='staging')==(x==60) and not wave.march,x..': the march led to phase '..wave.phase)
+  end
+  -- One on a march in the reach of a turret ends the march there, and one that nobody fires at goes on.
+  for _,fired in ipairs{true,false} do
+    reset()
+    wave_registry.state().dug=nil
+    book({},fired and {turret(10,186,0,true)} or {})
+    g=mixed(170,0,8,0)
+    wave=wave_registry.register(g,base.id,0)
+    wave.phase,wave.sent='dispatched',true
+    wave.steps={{type='go_to',destination={x=170,y=-40},radius=8,distraction='by_damage'}}
+    wave_steps.advance(wave,900)
+    wave.march={}
+    local own=notes.of(wave)
+    own.defenses,own.scanned=fired and {turret(10,186,0)} or {},975
+    for tick=915,975,15 do wave_dig.watch(wave,tick) end
+    assert((wave.march==nil)==fired and (not fired or wave.target.goal.x==186),'a march '..(fired and 'stands under fire' or 'ends where nobody fires'))
+  end
+
+  -- A wave that was sent, whose way is open and who stands in the reach of a turret, goes at the
+  -- nearest one that reaches it, through the walls before that, and then on.
+  raise_walls(180)
+  reset()
+  wave_registry.state().dug=nil
+  local tower=f.entity('ammo-turret','gun-turret',190,0,f.player)
+  local far=f.entity('ammo-turret','gun-turret',190,6,f.player)
+  tower.prototype.is_building,far.prototype.is_building=true,true
+  book({},{turret(far.unit_number,190,6),turret(tower.unit_number,190,0)})
+  g=mixed(175,0,8,0)
+  wave=wave_registry.register(g,base.id,0)
+  wave.phase,wave.sent='dispatched',true
+  wave.steps={{type='go_to',destination={x=150,y=0},radius=8,distraction='by_damage'}}
+  wave_steps.advance(wave,900)
+  fights(wave,915,975)
+  names={}
+  for _,step in ipairs(wave.steps) do names[#names+1]=step.dig and 'dig' or step.type..' '..(step.target_id or step.destination.x) end
+  assert(table.concat(names,', ')=='dig, attack '..tower.unit_number..', go_to 150','under fire it does '..table.concat(names,', '))
+  -- A turret nobody sees stand, or none in reach: it goes on as it was.
+  tower.valid,far.valid=false,false
+  wave.steps,wave.step={{type='go_to',destination={x=150,y=0},radius=8,distraction='by_damage'}},1
+  wave_steps.advance(wave,1500)
+  g=wave.group
+  for tick=1515,1575,15 do wave_dig.watch(wave,tick) end
+  assert(#wave.steps==1 and wave.group==g,'it goes at a turret that is gone')
+  raise_walls()
+  print('PASS no wave stands under fire before a line, whatever its phase')
 end

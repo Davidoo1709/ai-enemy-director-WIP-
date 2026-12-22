@@ -1289,10 +1289,10 @@ do
   local searched=0
   route.find=function(...) searched=searched+1 return find(...) end
   local open=staging.corridors(s,base.id,{x=330,y=130},'small-biter',seen,9)
-  assert(open.direct.exposure==0 and open.direct.staging.x==330 and not open.around and searched==0)
+  assert(open.direct.exposure==0 and math.abs(dist(open.direct.staging,{x=330,y=130})-40)<1e-6 and not open.around and searched==0)
   -- Where the goal alone is covered, the way round is no clearer.
   open=staging.corridors(s,base.id,{x=200,y=0},'small-biter',{gun(1,200,0)},9)
-  assert(searched==1 and not open.around and open.direct.staging.x==170,'a way round that is no clearer was kept')
+  assert(searched==1 and not open.around and open.direct.staging.x==160,'a way round that is no clearer was kept')
   -- A walk outside the reach whose edge lies inside is no free way.
   open=staging.corridors(s,base.id,{x=200,y=0},'small-biter',{gun(1,100,22)},9)
   assert(open.direct.exposure==0 and #open.direct.near==1 and open.around and #open.around.near==0,'the group is led past a reach its edge comes into')
