@@ -10,6 +10,7 @@ local registry=require('field.nest_registry')
 local trail=require('field.trail')
 local turret_cover=require('field.turret_cover')
 local lost_routes=require('field.lost_routes')
+local dead_ends=require('field.dead_ends')
 local line_notes=require('field.line_notes')
 local trip_caution=require('field.trip_caution')
 local trail_legs=require('field.trail_legs')
@@ -38,7 +39,7 @@ local kept_vanished=32
 intel.trip_cards,intel.trip_defenses=trip_cards,trip_defenses
 -- Dated notebook lists keep their newest records within these limits.
 local dated={{'defenses',book_defenses},{'visits',12},{'radars',8},{'overdue_scouts',4},
-  {'weak_points',8},{'line_ends',line_notes.kept_ends},{'lost_routes',8}}
+  {'weak_points',8},{'line_ends',line_notes.kept_ends},{'lost_routes',8},{'dead_ends',dead_ends.kept}}
 local kept={}
 for _,list in ipairs(dated) do kept[list[1]]=list[2] end
 local directions = {{x=1,y=0},{x=0,y=1},{x=-1,y=0},{x=0,y=-1}}
@@ -1232,6 +1233,7 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
   end
   if route then
     line_notes.file_stops(book,notes)
+    dead_ends.file(book,notes,tick)
     reason=string.format("Trail of %d legs ended (%s). %s",#route.legs,route.ended,reason)
   end
   return {outcome="success",reason=reason}

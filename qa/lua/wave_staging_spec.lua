@@ -888,6 +888,29 @@ do
 end
 print('PASS a cardless wave among its nests marches toward the polluted chunk beside them')
 
+-- A march that ends without anything to attack is a dead end for its base (field.dead_ends): the next wave, like the
+-- next scout, takes another heading and goes on without a gain. One whose base knows a turret ends at that.
+do
+  local trail=require('campaign.wave_trail')
+  local haze=f.map.get_pollution
+  reset()
+  book({})
+  f.map.get_pollution=function(p) return p.x>0 and p.x<=40 and p.y>-5 and p.y<5 and 9 or 1 end
+  local wave=gathered(vanilla(5,0,3),0)
+  assert(wave.march and wave.march.trail.sent.heading==0 and not wave.march.trail.roam,'the case')
+  wave.march.deadline=100
+  local over=trail.step(s,wave,100)
+  assert(over.home and #base.book.dead_ends==1 and base.book.dead_ends[1].heading==0 and base.book.dead_ends[1].seen==100,'the base does not mind where its march came to nothing')
+  local again=trail.begin(s,wave,200)
+  assert(again.position and wave.march.trail.sent.heading==180 and wave.march.trail.roam,'the next march takes the same way')
+  book({},{gun(10,-60,0)})
+  wave.march.deadline=300
+  local other=trail.step(s,wave,300)
+  assert(other.target and #base.book.dead_ends==1,'a march that ends at a turret is a dead end')
+  f.map.get_pollution,base.book.dead_ends=haze,nil
+end
+print('PASS a march that comes to nothing sends the next one elsewhere')
+
 -- A wave falling under 1 slot inside the call radius delivers before it
 -- dissolves.
 do
