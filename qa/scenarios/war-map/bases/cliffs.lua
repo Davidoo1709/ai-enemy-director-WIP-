@@ -2,7 +2,7 @@
 -- eastern one is walled twice and well armed, the northern one only guarded by
 -- guns in the open, and somewhere in the south or west the cliffs leave a narrow
 -- gap that nobody closed.
-local blocks=require('kit.blocks')
+local districts=require('kit.districts')
 local lines=require('kit.lines')
 local grid=require('kit.grid')
 local new_land=require('kit.land')
@@ -42,33 +42,7 @@ end
 local function draw(s)
   local land=new_land()
   local gap=bowl(s,land)
-  land.lake(s,{x=-4,y=27,rx=6,ry=4},1)
-  blocks.mine(s.at(-46,-24),gear,land,'iron-ore',3,2500)
-  lines.belt(s,gear.belt,{{-25,-24},{-21,-24},{-21,-22},{-19,-22}})
-  blocks.smelter(s.at(-17,-20,1),gear,5)
-  blocks.mine(s.at(-46,22),gear,land,'copper-ore',3,2500)
-  lines.belt(s,gear.belt,{{-25,22},{-24,22},{-24,21},{-19,21}})
-  blocks.smelter(s.at(-18,20,3),gear,5)
-  -- Coal: west to the iron, round the rows to the boilers and the copper.
-  blocks.mine(s.at(34,-27,2),gear,land,'coal',2,2500)
-  s.put('fast-splitter',19,-29,{direction='west'})
-  lines.belt(s,gear.belt,{{18,-29},{-12,-29},{-12,-22},{-17,-22}})
-  lines.belt(s,gear.belt,{{18,-28},{17,-28},{17,-20},{38,-20},{38,21}})
-  s.put('fast-splitter',37,22,{direction='south'})
-  lines.belt(s,gear.belt,{{37,23},{37,29},{25,29}})
-  lines.belt(s,gear.belt,{{38,23},{38,33},{-12,33},{-12,21},{-17,21}})
-  blocks.steam(s.at(4,26),gear,3,'west')
-  blocks.pump(s.at(4,27,1),0,0)
-  lines.belt(s,gear.belt,{{-18,-8},{-18,-1}})
-  lines.belt(s,gear.belt,{{-18,7},{-18,1}})
-  lines.belt(s,gear.belt,{{-18,0},{26,0}})
-  blocks.depot(s.at(27,0),gear,1)
-  blocks.science(s.at(-12,0),gear)
-  blocks.row(s.at(-12,1,2,true),gear,{{recipe='firearm-magazine',feed=true,out='chest'},{recipe='copper-cable',feed=true,pass='>'},
-    {recipe='electronic-circuit',feed=true,out='chest'},{recipe='iron-gear-wheel',feed=true,out='chest'},{recipe='pipe',feed=true,out='chest'}})
-  s.put('roboport',30,8)
-  s.put('storage-chest',34,8,{role='stock'})
-  s.put('radar',-30,-6)
+  districts.works(s,gear,land)
   line(s)
   grid(s,gear.pole)
   return {places={{name='main',x=0,y=0,outline={{-60,-44},{60,-44},{60,44},{-60,44}},

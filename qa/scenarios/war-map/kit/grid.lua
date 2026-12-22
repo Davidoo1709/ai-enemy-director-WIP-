@@ -13,12 +13,14 @@ local WORTH=6
 
 local function apart(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 
-return function(base,pole)
+-- from: the first building it looks at, so that a part of a base gets a grid of its own.
+return function(base,pole,from)
+  from=from or 1
   local s=base.world
   local reach=wires[pole]
   local poles={}
-  for _,row in ipairs(s.rows) do
-    if wires[row.name] then poles[#poles+1]=row end
+  for n=from,#s.rows do
+    if wires[s.rows[n].name] then poles[#poles+1]=s.rows[n] end
   end
 
   local function supplied(row,by)
@@ -43,13 +45,27 @@ return function(base,pole)
     return poles[#poles]
   end
 
+  -- The poles by squares of the ground, so that only the near ones are asked.
+  local SQUARE=12
+  local squares={}
+  local function square(x,y) return math.floor(x/SQUARE)*10000+math.floor(y/SQUARE) end
+  local function enter(p)
+    local at=square(p.x,p.y)
+    squares[at]=squares[at] or {}
+    table.insert(squares[at],p)
+  end
+  for _,p in ipairs(poles) do enter(p) end
+
   -- Who has no pole yet. A new one goes where it serves the most of them, near another pole.
   local dark={}
-  for _,row in ipairs(s.rows) do
+  for n=from,#s.rows do
+    local row=s.rows[n]
     if USERS[row.name] then
       local reached=false
-      for _,by in ipairs(poles) do
-        if supplied(row,by) then reached=true break end
+      for a=-1,1 do
+        for b=-1,1 do
+          for _,by in ipairs(squares[square(row.x+a*SQUARE,row.y+b*SQUARE)] or {}) do reached=reached or supplied(row,by) end
+        end
       end
       if not reached then dark[#dark+1]=row end
     end
@@ -72,47 +88,36 @@ return function(base,pole)
     dark=left
   end
 
-  -- Networks by their first pole.
-  local net={}
-  local function root(i)
-    while net[i]~=i do i=net[i] end
-    return i
-  end
-  local function join(i)
-    net[i]=i
-    for k=1,i-1 do
-      if apart(poles[i],poles[k])<=math.min(wires[poles[i].name].wire,wires[poles[k].name].wire) then
-        local a,b=root(i),root(k)
-        net[math.max(a,b)]=math.min(a,b)
-      end
+  -- From the first pole on the network takes the one that lies the shortest way
+  -- beyond a wire, and where that is farther than a wire it goes there by new poles.
+  local beyond,nearest={},{}
+  local open={}
+  for i=2,#poles do open[#open+1],beyond[poles[i]]=poles[i],math.huge end
+  local function joins(p)
+    for _,other in ipairs(open) do
+      local far=apart(p,other)-math.min(wires[p.name].wire,wires[other.name].wire)
+      if far<beyond[other] then beyond[other],nearest[other]=far,p end
     end
   end
-  for i=1,#poles do join(i) end
-  while true do
-    -- The nearest two poles of the first network and another one.
-    local least,from,to
-    for i=1,#poles do
-      if root(i)==1 then
-        for k=1,#poles do
-          if root(k)~=1 then
-            local far=apart(poles[i],poles[k])
-            if not least or far<least then least,from,to=far,i,k end
-          end
-        end
-      end
+  if poles[1] then joins(poles[1]) end
+  while open[1] do
+    local index=1
+    for i=2,#open do
+      if beyond[open[i]]<beyond[open[index]] then index=i end
     end
-    if not least then return end
-    local at,goal=poles[from],poles[to]
-    while apart(at,goal)>math.min(reach.wire,wires[goal.name].wire) do
-      local wire=math.min(reach.wire,wires[at.name].wire)
-      -- Straight on rather than askew.
+    local goal=table.remove(open,index)
+    local at=nearest[goal]
+    while apart(at,goal)>math.min(wires[at.name].wire,wires[goal.name].wire) do
       local last=at
+      local wire=math.min(reach.wire,wires[last.name].wire)
+      -- Straight on rather than askew.
       at=best(last,wire,function(p)
         if apart(p,last)>wire then return end
         return apart(p,goal)+.2*math.min(math.abs(p.x-last.x),math.abs(p.y-last.y))
       end)
       assert(apart(at,goal)<apart(last,goal)-1,'no way for poles from '..last.x..','..last.y..' to '..goal.x..','..goal.y)
-      join(#poles)
+      joins(at)
     end
+    joins(goal)
   end
 end

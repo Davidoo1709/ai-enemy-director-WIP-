@@ -157,5 +157,8 @@ local function check(name,seeds)
   assert(n==(base.turns==false and 1 or seeds>=32 and 8 or n),name..' lies in '..n..' ways only')
 end
 
+-- All eight ways come up within 32 seeds. The two greatest take their time to draw.
 for _,name in ipairs{'classic','starter','frontier','corner','woods','cliffs','lakes','outposts'} do check(name,32) end
+check('fortress',8)
+check('large',2)
 print('PASS the bases of the war map have power, no loose inserter and lie in every way')

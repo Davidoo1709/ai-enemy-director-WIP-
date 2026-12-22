@@ -58,10 +58,16 @@ function world.research(force,wanted)
   end
   for _,name in ipairs(wanted.known) do names[#names+1]=name end
   for _,name in ipairs(names) do force.technologies[name].researched=true end
-  if wanted.next then force.research_queue=wanted.next end
   -- Before there are robots the game keeps no ghosts, but a player remembers what
   -- stood where: they are his notes for the next visit (player.visit).
   force.create_ghost_on_entity_death=true
+end
+
+-- The labs never run out of work: what they have finished they begin again.
+function world.study(force,wanted)
+  if not wanted.next or #force.research_queue>0 then return end
+  for _,name in ipairs(wanted.next) do force.technologies[name].researched=false end
+  force.research_queue=wanted.next
 end
 
 local MARGIN=8

@@ -88,7 +88,8 @@ local function tile(s,i,j)
   return math.floor(x),math.floor(y)
 end
 
-return function()
+-- narrow: ore lies only where the drills are, so that mines of several ores can stand close together.
+return function(narrow)
   local land={water={},ore={},cliffs={},trees={}}
   local ores={}
 
@@ -109,6 +110,13 @@ return function()
       ores[x..','..y]=true
       land.ore[#land.ore+1]={name=name,x=x+.5,y=y+.5,amount=math.floor(amount*math.min(1,.3+deep/8))}
     end)
+  end
+
+  -- The ore of a mine of so many pairs of drills (blocks.mine).
+  function land.field(s,name,pairs,amount)
+    local last=7*pairs
+    if narrow then land.patch(s,name,{{-2,-5},{last+2,-5},{last+2,6},{-2,6}},amount)
+    else land.patch(s,name,{x=last/2,y=.5,rx=4.6*pairs+4,ry=9},amount) end
   end
 
   -- The wells of an oil field, each under its pumpjack.

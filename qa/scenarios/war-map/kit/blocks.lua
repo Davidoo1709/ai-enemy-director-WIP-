@@ -9,7 +9,7 @@ local WIDTH={['stone-furnace']=2,['steel-furnace']=2,['electric-furnace']=3}
 -- Electric drills in pairs on both sides of a belt, a pole in the middle of each pair.
 -- The belt leaves at tile 7*pairs.
 function blocks.mine(s,gear,land,ore,pairs,amount)
-  land.patch(s,ore,{x=3.5*pairs,y=.5,rx=4.6*pairs+4,ry=9},amount)
+  land.field(s,ore,pairs,amount)
   for k=0,pairs-1 do
     for _,i in ipairs{7*k,7*k+4} do
       s.put('electric-mining-drill',i,-3,{direction='south'})
@@ -170,16 +170,16 @@ function blocks.depot(s,gear,n)
   s.put(gear.pole,n,1)
 end
 
--- Solar panels and accumulators around a substation, 18 by 18 tiles. A pole in
--- the north and in the south stands where a panel would, for the wire out.
+-- Solar panels and accumulators around a substation, 18 by 18 tiles. On each side
+-- a pole stands where a panel would, for the wire out.
 function blocks.solar(s,gear)
   s.put('substation',8,8)
-  s.put(gear.pole,8,1)
-  s.put(gear.pole,9,16)
+  for _,p in ipairs{{8,1},{16,8},{9,16},{1,9}} do s.put(gear.pole,p[1],p[2]) end
   for a=0,5 do
     for b=0,5 do
       local middle=a>=2 and a<=3 and b>=2 and b<=3
-      if not middle and not (a==2 and b==0) and not (a==3 and b==5) then s.put('solar-panel',3*a,3*b) end
+      local wire=a==2 and b==0 or a==5 and b==2 or a==3 and b==5 or a==0 and b==3
+      if not middle and not wire then s.put('solar-panel',3*a,3*b) end
     end
   end
   for a=0,2 do

@@ -67,6 +67,7 @@ script.on_nth_tick(60,function(event)
   measure.watch(q.record,s,event.tick)
   if event.tick%600==0 then
     if config.quiet then haze(s) end
+    world.study(game.forces.player,base.research)
     player.trains(q,s)
     player.visit(q,s,event.tick)
     player.walk_line(q,s)
