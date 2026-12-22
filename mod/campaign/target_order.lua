@@ -715,7 +715,7 @@ end
 
 -- Whether the one estimated corridor goes before the other: killable first, then by
 -- what it costs, then the one on which the group comes near fewer turrets, then the one whose
--- last leg leads over much barer ground. Nil when they are alike.
+-- last leg leads over barer ground by a step. Nil when they are alike.
 function order.ahead(a,b)
   local ka,kb=a.estimate.killable,b.estimate.killable
   if ka~=kb then return ka end
@@ -725,8 +725,8 @@ function order.ahead(a,b)
   if #a.near~=#b.near then return #a.near<#b.near end
   -- Direct ones and flanks tell what their last leg takes through the woods.
   if a.slow and b.slow then
-    if staging.barer(a,b) then return true end
-    if staging.barer(b,a) then return false end
+    local wa,wb=staging.wooded(a),staging.wooded(b)
+    if wa~=wb then return wa<wb end
   end
 end
 
