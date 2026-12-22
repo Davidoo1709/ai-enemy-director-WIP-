@@ -24,6 +24,8 @@
 --   blind   its losses when the base knows no turret of it
 --   corner  a wave at two closed wall lines, and that none of it stands about under fire
 --   corner_blind  the same with more spitters, of a base that knows no turret
+--   corner_stage  the same with biters alone, that meet the line before they are sent
+--   corner_march  the same with a wave on a trail march
 --   trap    a gap with hidden guns that kills two waves, and the waves after them
 --   far     a trap near the nest and the target far behind it
 --   hole    a wall a wave opens, the next wave, and the one after it is closed
@@ -1011,7 +1013,7 @@ variants.moves=moves
 
 function moves.setup(q)
   q.o={x=4000,y=4000}
-  q.s=prepare(q.o,-64,-64,224,64)
+  q.s=prepare(q.o,-64,-96,224,96)
   base_with_card(q,192)
   q.wave=adopted(q,'medium-biter',10,game.tick)
 end
@@ -1039,8 +1041,9 @@ function moves.update(q,tick)
   expect(q,wave.phase=='holding' and wave.restaged==1,'the wave is '..wave.phase..' after it moved')
   expect(q,q.from.x~=wave.staging.x,'the wave kept its staging point')
   expect(q,q.m.distance>=30,'the wave stages '..q.m.distance..' tiles from the turret')
-  -- The engine stops a group within a tile of where it should.
-  expect(q,q.m.off<=2,'the wave holds '..q.m.off..' tiles from its staging point')
+  -- The engine leads a group along eight headings and stops it where it comes by near enough.
+  q.m.clear=away(wave.group.position,turret.position)
+  expect(q,q.m.off<=16 and q.m.clear>=30,'the wave holds '..q.m.off..' tiles from its staging point and '..q.m.clear..' from the turret')
   expect(q,turret.valid,'the wave fought the turret')
   finish(q)
 end
@@ -1241,8 +1244,7 @@ end
 
 -- The best target of a base lies on an island: its first wave finds no way
 -- there and comes home whole, and the next takes the target it can walk to. With
--- no turret seen there the wave stages at the target; with one it stages on the
--- shore, and its strike finds no way.
+-- a turret seen there or without one it stages on the shore, and its strike finds no way.
 local function cut_off(name)
   local row={limit=30000}
   variants[name]=row
@@ -1271,7 +1273,7 @@ local function cut_off(name)
     q.m.ended,q.m.living=tick-q.start,living
     expect(q,living==#q.units and wave.phase=='done',living..' of '..#q.units..' units live, the wave ended as '..wave.phase)
     expect(q,(q.m.results.fail or 0)>=3,'the order to the island did not fail')
-    expect(q,(phases[2]=='dispatched')==(name=='fort'),'the wave was '..phases[2]..' after it staged')
+    expect(q,phases[2]=='dispatched','the wave was '..phases[2]..' after it staged')
     expect(q,q.base.book.unreachable and q.base.book.unreachable[wave.target.sector],'the base does not know that the sector is out of reach')
     local next_card=adopted(q,'medium-biter',16,tick).target.card
     expect(q,next_card and next_card.id==q.other.unit_number,'the next wave does not go for the target it can walk to')
@@ -1604,12 +1606,19 @@ end
 -- all units together, that they are in the reach of a loaded turret and for 120 ticks have neither moved
 -- a tile nor hit anything. A biter within 4 tiles of a wall that is being torn down
 -- waits for its turn there.
+-- Two more waves are of biters alone, whose base knows no turret: one that walks to its staging
+-- point (corner_stage), and one that knows no building either and marches toward the pollution
+-- (corner_march). Nobody in them shoots over the wall, and as they meet the line they have not been sent, or
+-- walk past it.
 -- On 0.34 the first wave stands about for 79 seconds and needs twice as long, and after 8,000
 -- ticks the second tears at the walls all over with two turrets and half the mine standing.
 local corner={limit=8000,nest={200,20},mix={['small-biter']=22,['medium-biter']=8,['small-spitter']=22,['medium-spitter']=8}}
 variants.corner=corner
 variants.corner_blind=setmetatable({blind=true,nest={200,-40},
   mix={['small-biter']=12,['medium-biter']=4,['small-spitter']=36,['medium-spitter']=8}},{__index=corner})
+local BITERS={['small-biter']=40,['medium-biter']=20,['small-spitter']=0,['medium-spitter']=0}
+variants.corner_stage=setmetatable({blind=true,nest={200,-40},mix=BITERS},{__index=corner})
+variants.corner_march=setmetatable({blind=true,march=true,nest={200,20},mix=BITERS},{__index=corner})
 -- The first and the last tile of each straight piece of wall.
 local CORNER={{30,10,30,36},{3,10,29,10},{3,-40,3,9},{28,12,28,48},{1,12,27,12},{1,-40,1,11},{13,48,27,48},{13,49,13,90},
   {-90,-40,0,-40},{-90,-39,-90,90},{-89,90,12,90}}
@@ -1643,6 +1652,12 @@ function corner.setup(q)
     q.mine[i]=drill
     book.cards[i]={id=drill.unit_number,name=drill.name,kind=drill.type,position={x=drill.position.x,y=drill.position.y},
       seen=game.tick,purpose_rank=3,hops=0}
+  end
+  if row.march then
+    book.cards={}
+    for x=-112,304,32 do
+      for y=-112,112,32 do q.s.pollute(at(q.o,x,y),math.max(1,400-1.5*math.max(math.abs(x-10),math.abs(y-20)))) end
+    end
   end
   local list={}
   for _,name in ipairs{'small-biter','medium-biter','small-spitter','medium-spitter'} do

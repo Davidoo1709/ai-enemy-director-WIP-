@@ -1661,8 +1661,14 @@ do
   wave.waiting=nil
   failed(wave,470)
   assert(wave.phase=='home' and wave.group.valid,'a wall it cannot tear down ends its way home')
-  fall(digging(wave.group) or placed[71],wave.group,540)
-  assert(wave.group.command.type==C.go_to_location and wave.group.command.destination.x==200,'it forgot its way home')
+  -- A group that walks needs a hole of three tiles.
+  wave_steps.advance(wave,530)
+  local fell=0
+  while digging(wave.group) do
+    fell=fell+1
+    fall(digging(wave.group),wave.group,540+fell)
+  end
+  assert(fell==3 and wave.group.command.type==C.go_to_location and wave.group.command.destination.x==200,'it forgot its way home')
   -- A wave of an older save does not know when it got its order.
   wave,g=before_walls(180)
   wave.ordered,wave.issued=nil,C.attack_area
@@ -1823,7 +1829,9 @@ do
     wave_steps.advance(wave,900)
     fights(wave,915,975)
     assert(digging(wave.group) and wave.march,'a march stands before the wall')
-    if fails then require('campaign.wave_completion').give_up(wave,1000) else fall(digging(wave.group),wave.group,1000) end
+    while digging(wave.group) do
+      if fails then require('campaign.wave_completion').give_up(wave,1000) else fall(digging(wave.group),wave.group,1000) end
+    end
     assert(wave.group.command.type==C.go_to_location and wave.group.command.destination.x==200 and wave.march
       and not wave.march.deadline,'the march forgot its leg')
   end

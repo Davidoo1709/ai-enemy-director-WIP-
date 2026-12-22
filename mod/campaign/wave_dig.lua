@@ -80,10 +80,9 @@ end
 local function instead(wave,step,unit,torn)
   local s,goal=storage.fed_combat,orders.goal(step)
   -- An attack of an older save does not say where.
-  local walls=goal and dig.walls(unit.surface,unit.position,ahead(unit.position,goal))
-  local rest
-  if walls and (walls[1] or torn) then rest=orders.instead(s,wave,step)
-  else
+  local rest=goal and orders.instead(s,wave,step)
+  local walls=goal and dig.walls(unit.surface,unit.position,ahead(unit.position,goal),not (rest[1] and rest[1].type=='attack'))
+  if not (walls and (walls[1] or torn)) then
     local turret=shooter(wave,unit)
     rest=turret and orders.against(wave,turret) or {}
     if not rest[1] then return end
@@ -101,7 +100,7 @@ local function sets_out(wave,unit,tick)
   local fired=shooter(wave,unit)~=nil
   if not fired then
     if wave.march then return false end
-    local walls=dig.walls(unit.surface,unit.position,ahead(unit.position,orders.goal(wave.steps[wave.step])))
+    local walls=dig.walls(unit.surface,unit.position,ahead(unit.position,orders.goal(wave.steps[wave.step])),true)
     if not (walls and walls[1]) then return false end
   end
   wave.dug=nil
