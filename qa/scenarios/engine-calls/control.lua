@@ -1752,7 +1752,7 @@ variants.corner_solid=of_panels({CORNER_OUTER,CORNER_INNER},29.5,10.5,46.5,2.5)
 -- medium biters and spitters comes from the east, and its base knows the mine but no turret. Units do
 -- not fell a wood, they squeeze through at an eighth of their pace: straight on, most of the wave dies between the
 -- trees before the guns. It goes for the cleared side.
--- Before the woods counted in its plans 16 units were left on 2.1.28 and 6 on 2.0.77, now 37 and 28.
+-- Before the woods counted in its plans 16 units were left on 2.1.28 and 6 on 2.0.77, now 31 and 28.
 local woods={limit=9000}
 variants.woods=woods
 local WOODS_HALF,WOODS_CLEARED,WOODS_TREES=30,14,{'tree-02','tree-03','tree-04','tree-08'}
