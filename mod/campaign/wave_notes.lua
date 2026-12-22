@@ -25,8 +25,8 @@
 --     water={[sector]={seen=tick}}|nil, -- as in the book, below
 --     unreachable={[sector]={seen=tick}}|nil, -- as in the book, below
 --     firing={[turret id]={from, last, till}}|nil, -- the turrets firing on it now
---     spot={id, position, found, company, single=tick, told}|nil, -- what it found
---                                 -- where its target's card sent it (judge)
+--     spot={id, position, found, others={[id]=true}, company, single=tick, told}|nil,
+--                                 -- what it found where its target's card sent it (judge)
 --     lures={{position, seen}}|nil,  -- lures of earlier spots and merged waves,
 --                                 -- until the base is told of them
 --     scanned=tick}               -- the last scan (one scan per tick)
@@ -57,7 +57,7 @@
 --                                         -- the building (intelligence.forget_cards),
 --                                         -- the 32 newest
 --   book.lures = {{position, seen}}       -- spots where a wave found only the
---                                         -- single building it was sent to
+--                                         -- building it was sent to and at most two more
 --                                         -- (bases.note_lure), the 16 newest
 --   book.deaths                           -- death_memory.lua
 --   book.traps, book.lost_ways            -- traps.lua
@@ -79,6 +79,8 @@ local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
 -- class has a rate from 300 ticks of fire on, all its turrets together. The
 -- notes follow at most 64 turrets at once.
 local FIRE_PAUSE,FIRE_TICKS,FIRING=60,300,64
+-- So many other buildings beside the one a wave was sent to may still be decoys.
+local DECOYS=2
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
@@ -187,10 +189,11 @@ end
 
 -- The decoy lure (spec 5.7.6): a wave on its way from staging to its target's
 -- card judges the spot. It is a lure when the wave saw a building there, stood
--- within half its sight of it, and saw no other objective and no turret within
--- 24 tiles of it on the whole way. An objective on the spot itself is that
--- building: a decoy may have been built again. A target the wave goes on to says
--- nothing: it may have razed the others itself. A crowded scan proves nothing.
+-- within half its sight of it, and saw no turret and at most two other objectives
+-- within 24 tiles of it on the whole way: a few cheap buildings side by side are
+-- as good a decoy as one. An objective on the spot itself is that building: a
+-- decoy may have been built again. A target the wave goes on to says nothing: it
+-- may have razed the others itself. A crowded scan proves nothing.
 local function judge(wave,own,unit,cards,defenses,tick)
   local target=wave.phase=='dispatched' and wave.target
   local card=target and target.kind~='further' and target.card
@@ -202,8 +205,12 @@ local function judge(wave,own,unit,cards,defenses,tick)
   local spot=own.spot
   for _,e in ipairs(cards) do
     if contacts.on_spot(e.position,spot.position) then spot.found=true
-    elseif contacts.together(e.position,spot.position) then spot.company=true end
+    elseif contacts.together(e.position,spot.position) then
+      spot.others=spot.others or {}
+      spot.others[e.id]=true
+    end
   end
+  spot.company=spot.company or table_size(spot.others or {})>DECOYS
   for _,d in ipairs(defenses) do spot.company=spot.company or contacts.together(d.position,spot.position) end
   if spot.found and not defenses.crowded
       and distance(unit.position,spot.position)<=(units.sight(unit)/2)^2 then spot.single=tick end
