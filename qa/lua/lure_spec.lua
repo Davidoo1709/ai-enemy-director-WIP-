@@ -567,6 +567,8 @@ do
   assert(left(company),"a wave at a factory of two buildings ended the attacks on it")
   assert(left(company,razed),"the last building of a factory was taken for a lone decoy")
   assert(not left(function() end),"a lone decoy is a target at once")
+  assert(left(function() end,function(book) table.insert(book.cards,card_of(plant(300,12))) end),
+    "a decoy that got company is still a lone one")
   -- A lure of a wave that stopped short of the base goes the way of a merge.
   assert(left(company,function(book)
     local wave=wave_at(20,0)
