@@ -16,7 +16,7 @@ table_size = function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local gui=dofile('qa/lua/gui_fixture.lua')
 local buttons=gui(nil,{})
 package.preload['mod-gui']=function() return {get_button_flow=function() return buttons end} end
-settings={global={}}
+settings={global={},startup={}}
 data={extend=function(_,entries) for _,v in ipairs(entries) do settings.global[v.name]={value=v.default_value} end end}
 dofile('mod/settings.lua')
 local enemy = {get_friend=function() return false end,get_cease_fire=function() return false end}

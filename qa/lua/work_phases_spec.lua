@@ -16,7 +16,7 @@ script={active_mods={base='2.1.25'},on_init=function(f) init=f end,on_configurat
   register_on_object_destroyed=function(object) return object.unique_id end}
 remote={add_interface=function(_,i) iface=i end}
 package.preload['mod-gui']=function() return {} end
-settings={global={}}
+settings={global={},startup={}}
 data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
 dofile('mod/settings.lua')
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={}}

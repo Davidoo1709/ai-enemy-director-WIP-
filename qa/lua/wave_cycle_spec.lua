@@ -41,7 +41,7 @@ prototypes.entity['small-biter'].speed=.2
 prototypes.entity['big-biter']={speed=.15}
 -- The census reads whether a scout can walk away from a nest in the haze.
 prototypes.entity['fed-scout-biter-1']={collision_mask={layers={player=true}}}
-storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
+storage.fed_compatibility=require('compat.rules').describe({})
 
 local SMALL={unit='small-biter',spawn_points={{evolution_factor=0,weight=.3},{evolution_factor=.6,weight=0}}}
 local BIG={unit='big-biter',spawn_points={{evolution_factor=.5,weight=0},{evolution_factor=1,weight=.4}}}

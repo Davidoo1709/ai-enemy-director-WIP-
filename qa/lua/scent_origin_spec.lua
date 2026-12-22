@@ -15,7 +15,7 @@ local options={difficulty='medium',experience=false,economy={start_credits=40,cr
 local function world(levels,place)
   local f=fixture()
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,entity={['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
-  storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
+  storage.fed_compatibility=require('compat.rules').describe({})
   local air={}
   f.map.get_pollution=function(p) return air[p.x] or 0 end
   local nests={}

@@ -12,7 +12,7 @@ commands={add_command=function(name,_,f) command_handlers[name]=f end}
 local player={index=1,admin=true,valid=true,gui={screen=gui_fixture(nil,{},1)}}
 local guest={index=2,admin=true,valid=true,gui={screen=gui_fixture(nil,{},2)}}
 package.preload['mod-gui']=function() return {get_button_flow=function() return {enemy_director_open=true} end} end
-settings={global={}}
+settings={global={},startup={}}
 data={extend=function(_,rows) for _,r in ipairs(rows) do settings.global[r.name]={value=r.default_value} end end}
 dofile(module_dir..'/settings.lua')
 game={tick=0,map_settings={unit_group={min_group_radius=5,max_group_radius=30},path_finder={general_entity_collision_penalty=10}},connected_players={player},get_player=function(i) return i==1 and player or guest end,

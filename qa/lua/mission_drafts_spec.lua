@@ -47,7 +47,7 @@ local function scene()
   tried,held={},{}
   local f=fixture()
   prototypes={item={},get_entity_filtered=function() return {} end}
-  storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
+  storage.fed_compatibility=require('compat.rules').describe({})
   local nest=f.entity('unit-spawner','biter-spawner',0,0,f.enemy)
   JOB='colony:'..nest.unit_number..':expand:1'
   combat.on_spawned{spawner=nest}
