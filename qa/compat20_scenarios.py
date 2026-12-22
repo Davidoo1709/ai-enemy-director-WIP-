@@ -133,11 +133,13 @@ def mod_list(folder, *, qa=None, active=True, dlc=False, pin=None):
     write_json(folder/'mod-list.json', {'mods':entries})
 
 
-# The modules a scenario keeps beside its control.lua.
+# The modules a scenario keeps beside its control.lua, in folders of its own too.
 def stage_scenario_modules(scenario, mod):
-    for path in scenario.glob('*.lua'):
+    for path in scenario.rglob('*.lua'):
         if path.name not in ('control.lua', 'data.lua'):
-            shutil.copyfile(path, mod/path.name)
+            target = mod/path.relative_to(scenario)
+            target.parent.mkdir(exist_ok=True)
+            shutil.copyfile(path, target)
 
 
 def stage_scenario_prototypes(scenario, mods, qa_name, series):

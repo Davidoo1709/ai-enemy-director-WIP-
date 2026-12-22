@@ -14,16 +14,21 @@ LINE = {"stone-wall", "gun-turret", "laser-turret"}
 
 def factory(sides):
     """The plan of the test factory with the given kind of defence on each side, as qa/scenarios/war-map lays it out."""
-    plan = runtime().execute((ROOT / "qa/scenarios/war-map/plan.lua").read_text(encoding="utf-8"))
+    lua = runtime()
+    lua.execute(f"package.path='{(ROOT / 'qa/scenarios/war-map').as_posix()}/?.lua;'..package.path")
+    draw, base = lua.eval("require('plan').draw"), lua.eval("require('bases.classic')")
     for first in range(1, 5):
         for second in range(1, 4):
             for third in (1, 2):
                 # The plan shuffles the kinds with its first three numbers; the rest moves only what lies outside.
                 draws = iter((first, second, third))
-                drawn = plan.draw(lambda low, high=None: next(draws, low if high is not None else 1))
+                drawn = draw(base, lambda low, high=None: next(draws, low if high is not None else 1))
                 if dict(drawn.places[1].kinds) == sides:
+                    half = drawn.places[1].half
                     rows = [plain(row) for row in drawn.buildings.values()]
-                    return plan.MAIN, plain(plan.POND), [row for row in rows if max(abs(row["x"]), abs(row["y"])) < plan.MAIN + 3]
+                    water = [(tile.x, tile.y) for tile in drawn.water.values()]
+                    pond = min(water), tuple(edge + 1 for edge in max(water))
+                    return half, pond, [row for row in rows if max(abs(row["x"]), abs(row["y"])) < half + 3]
     raise ValueError(f"The plan has no such sides: {sides}")
 
 
