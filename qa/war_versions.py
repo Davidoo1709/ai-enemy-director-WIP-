@@ -7,6 +7,8 @@ difficulty, the old version first. FOLDER holds the arm `base`: the difficulty i
 game has one series, and the picture shows it as one line across all difficulties. It may be a folder that holds
 other arms too.
 
+--map NAME takes the runs on another base of the map than the classic one (qa/war_runs.py --base).
+
 All series must have played the same seeds from the same start saves, with one engine, one scene and one length. The
 intervals are those of qa/war_figures.py. docs/publication/figures/charts.py draws the picture from the file.
 """
@@ -28,9 +30,9 @@ MEASURES = dict(
 )
 
 
-def series(folder, arm, level=None):
-    """The engine of a folder and the rows of its arm by seed. A series of the mod must be on the level."""
-    found = [(engine, rows) for (engine, name), rows in arms.load([folder]).items() if name == arm]
+def series(folder, arm, level=None, ground=arms.CLASSIC):
+    """The engine of a folder and the rows of its arm on that base by seed. A series of the mod must be on the level."""
+    found = [(engine, rows) for (engine, name), rows in arms.load([folder], ground).items() if name == arm]
     if len(found) != 1:
         raise ValueError(f'{folder} must hold runs of the arm {arm} on one engine, not on {len(found)}')
     (engine, rows), = found
@@ -47,13 +49,13 @@ def measure(engine, rows):
                        between=[round(end, 2) for end in figures.spread(runs, of, fmean)]) for name, of in MEASURES.items()}
 
 
-def collect(base, folders):
-    """base: the folder of the base game. folders: {level: (old, new)}."""
-    engine, first = series(base, 'base')
+def collect(base, folders, ground=arms.CLASSIC):
+    """base: the folder of the base game. folders: {level: (old, new)}. ground: the base of the map."""
+    engine, first = series(base, 'base', ground=ground)
     ticks, = {row['ticks'] for row in first.values()}
     levels, versions = {}, set()
     for level, pair in folders.items():
-        both = [series(folder, 'alone', level) for folder in pair]
+        both = [series(folder, 'alone', level, ground) for folder in pair]
         for folder, (_, rows) in zip(pair, both):
             if rows.keys() != first.keys():
                 raise ValueError(f'{folder} and {base} differ in their seeds')
@@ -74,10 +76,11 @@ def main():
     parser.add_argument('--base', required=True, metavar='FOLDER')
     for level in LEVELS:
         parser.add_argument(f'--{level}', nargs=2, required=True, metavar=('OLD', 'NEW'))
+    parser.add_argument('--map', default=arms.CLASSIC, metavar='NAME', help='The base of the map whose runs are taken')
     parser.add_argument('--output', type=Path, default=OUTPUT)
     args = parser.parse_args()
     try:
-        result = collect(args.base, {level: getattr(args, level) for level in LEVELS})
+        result = collect(args.base, {level: getattr(args, level) for level in LEVELS}, args.map)
     except ValueError as error:
         parser.exit(1, f'{parser.prog}: {error}\n')
     args.output.write_text(json.dumps(result, indent=1) + '\n', encoding='utf-8', newline='\n')

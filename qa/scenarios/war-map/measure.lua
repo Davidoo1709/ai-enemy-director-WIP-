@@ -2,7 +2,9 @@
 -- so the same code measures the base game and every arm with the mod. Buildings
 -- the scripted player puts up or takes away are not counted, only those that
 -- the enemy force destroyed.
-local plan=require('plan')
+local area=require('area')
+local idle=require('idle')
+local turn=require('kit.turn')
 local measure={}
 
 local CLASS={['ammo-turret']='turrets',['electric-turret']='turrets',['fluid-turret']='turrets',['artillery-turret']='turrets',
@@ -46,10 +48,7 @@ local FRONT=32
 local function zone(q,position)
   for _,place in ipairs(q.places) do
     local dx,dy=position.x-q.origin.x-place.x,position.y-q.origin.y-place.y
-    if math.max(math.abs(dx),math.abs(dy))<place.half+FRONT then
-      local side=math.abs(dx)>math.abs(dy) and (dx>0 and 'east' or 'west') or (dy>0 and 'south' or 'north')
-      return place,side
-    end
+    if area.depth(place,dx,dy)>-FRONT then return place,area.side(place,dx,dy) end
   end
 end
 
@@ -63,12 +62,13 @@ local function nest_of(q,position)
 end
 
 -- The place whose line an enemy unit has behind it: it stands deeper than the
--- last row of turrets. Within the wall is every building of a place.
+-- last row of turrets, or `line` tiles deep where the place says so. Within the
+-- wall is every building of a place.
 local LINE=9
-local function within(q,position,depth)
+local function within(q,position,line)
   for _,place in ipairs(q.places) do
     local dx,dy=position.x-q.origin.x-place.x,position.y-q.origin.y-place.y
-    if math.max(math.abs(dx),math.abs(dy))<place.half-depth then return place end
+    if area.depth(place,dx,dy)>(line and (place.line or LINE) or 0) then return place end
   end
 end
 
@@ -82,7 +82,7 @@ end
 function measure.new(s,q,tick,ticks)
   local kinds={}
   for _,place in ipairs(q.places) do
-    for _,side in ipairs(plan.ORDER) do kinds[place.name..'-'..side]=place.kinds[side] end
+    for _,side in ipairs(turn.ORDER) do kinds[place.name..'-'..side]=place.kinds[side] end
   end
   return {seed=s.map_gen_settings.seed,start=tick,ticks=ticks,mods=script.active_mods,sides=kinds,
     places=q.places,nests=q.nests,
@@ -90,7 +90,7 @@ function measure.new(s,q,tick,ticks)
     inside={units=0,places={},buildings=0,value=0,class={},
       main={buildings=0,value=0,class={}},outposts={buildings=0,value=0,class={}}},
     hits={damage=0},aliens={lost=0,health=0,name={},by={},where={},nests=0,worms=0},
-    groups={},member={},behind={},losses={},samples={}}
+    groups={},member={},behind={},losses={},samples={},idle=idle.new()}
 end
 
 local function working(s)
@@ -119,8 +119,35 @@ function measure.sample(r,s,tick)
     working=working(s),evolution=game.forces.enemy.get_evolution_factor(s),pollution=s.get_total_pollution(),director=bank()}
 end
 
+-- The attacks, a wave that a script divided counted once: those sent, those that
+-- hurt a building, and those that got behind the line.
+local function attacks(r)
+  local sent,hit,inside={},{},{}
+  for id,g in pairs(r.groups) do
+    local whole=g.part_of or id
+    sent[whole]=g.sent and true or sent[whole]
+    hit[whole]=g.damage and true or hit[whole]
+    inside[whole]=g.inside and true or inside[whole]
+  end
+  return {sent=table_size(sent),hit=table_size(hit),inside=table_size(inside)}
+end
+
+-- The mod's own count of its scouts.
+local function scouts(d)
+  local f=d.funnel
+  return {out=d.active_recon,sent=f.recon_launched,home=f.recon_returned,late=f.recon_timeout,lost=f.recon_lost,failed=f.recon_failed}
+end
+
+-- Every second.
+function measure.watch(r,s,tick)
+  if not r.finished then idle.sample(r.idle,s,tick) end
+end
+
 function measure.finish(r,s)
   r.finished=true
+  r.attacks=attacks(r)
+  r.idle=idle.result(r.idle)
+  r.aliens.before_first=r.aliens.before_first or r.aliens.lost
   r.member,r.behind=nil,nil
   r.values={}
   for name in pairs(r.destroyed.name) do r.values[name]=raw(prototypes.entity[name].items_to_place_this[1].name) end
@@ -135,7 +162,10 @@ function measure.finish(r,s)
   r.groups=groups
   r.added=storage.war.player.placed
   local director=remote.interfaces['factorio-enemy-director']
-  if director then r.director=remote.call('factorio-enemy-director','status') end
+  if director then
+    r.director=remote.call('factorio-enemy-director','status')
+    r.scouts=scouts(r.director)
+  end
   helpers.write_file('war.json',helpers.table_to_json(r),false,0)
   log('WAR-RUN-FINISHED '..r.start+r.ticks)
 end
@@ -150,7 +180,7 @@ end
 -- that a script divided counts as the one group it was.
 local function broken(q,r,unit,tick)
   if not unit or not unit.valid or unit.type~='unit' or unit.force.name~='enemy' then return end
-  local place=within(q,unit.position,LINE)
+  local place=within(q,unit.position,true)
   local last=r.behind[unit.unit_number]
   if not place or last==place.name then return end
   r.behind[unit.unit_number]=place.name
@@ -171,6 +201,7 @@ local function damaged(q,r,event,attacked)
   if not event.force or event.force.name~='enemy' or event.final_damage_amount<=0 then return end
   r.hits.damage=r.hits.damage+event.final_damage_amount
   r.hits.first=r.hits.first or event.tick-r.start
+  if event.cause and event.cause.valid and event.cause.type=='unit' then idle.fights(r.idle,event.cause,event.tick) end
   broken(q,r,event.cause,event.tick)
   local g=group_of(r,event.cause)
   local place,side=zone(q,target.position)
@@ -186,12 +217,13 @@ local function building_died(q,r,event,target)
   local class,worth,at=CLASS[target.type] or 'other',value(target),where(q,target.position)
   r.destroyed.total=r.destroyed.total+1
   r.destroyed.first=r.destroyed.first or event.tick-r.start
+  r.aliens.before_first=r.aliens.before_first or r.aliens.lost
   count(r.destroyed.class,class)
   count(r.destroyed.name,target.name)
   count(r.destroyed.place,at)
   r.value.total=r.value.total+worth
   count(r.value.class,class,worth)
-  local place=class~='turrets' and class~='walls' and within(q,target.position,0)
+  local place=class~='turrets' and class~='walls' and within(q,target.position)
   if place then
     -- The same loss, in the total of all places and in that of its own kind of place.
     for _,inside in ipairs{r.inside,place.name=='main' and r.inside.main or r.inside.outposts} do

@@ -138,6 +138,33 @@ class CompareTests(unittest.TestCase):
                                                        faults=1, median=4, p95=9)})
         self.assertIn('| 2.1.25 model | 2 | 6 | 4 | 2 | 2 | 4 of 6 | 2 | 4 (9) | 1 |', compare.asked_text(result))
 
+    def test_each_base_is_loaded_by_itself(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for base, value in ((None, 10), ('corner', 500)):
+                for seed in (1, 2, 3):
+                    given = {'base': base} if base else {}
+                    (Path(folder)/f'{base}-{seed}.json').write_text(json.dumps(row(seed, value, **given)))
+            self.assertEqual(compare.bases([folder]), ['classic', 'corner'])
+            values = {base: {r['run']['value']['total'] for r in compare.load([folder], base)['2.1.25', 'base'].values()}
+                      for base in ('classic', 'corner')}
+            self.assertEqual(values, dict(classic={10}, corner={500}))
+
+    def test_how_the_enemy_went_about_it_is_the_mean_of_the_runs(self):
+        def told(seed, first, idle, **more):
+            result = row(seed, 10)
+            result['run'] |= dict(attacks=dict(sent=4, hit=3, inside=1), idle=dict(seconds=idle, packs=1, longest=9),
+                                  hits=dict(damage=1, **({'first': first} if first else {})), **more)
+            result['run']['aliens']['before_first'] = seed
+            return result
+        scouts = dict(scouts=dict(home=6, lost=2))
+        runs = {('2.1.28', 'base'): {1: told(1, 900, 30), 2: told(2, None, 50), 3: row(3, 10)},
+                ('2.1.28', 'alone'): {1: told(1, 700, 0, **scouts), 2: told(2, 800, 5, **scouts)}}
+        ways = compare.conduct(runs)
+        self.assertEqual(ways['2.1.28 base'], dict(runs=2, sent=4, hit=3, inside=1, first=900, before=1.5, idle=40, packs=1))
+        self.assertEqual((ways['2.1.28 alone']['first'], ways['2.1.28 alone']['scouts_home']), (750, 6))
+        self.assertIn('| 2.1.28 base | 2 | 4.0 | 3.0 | 1.0 | 900 | 1.5 | 40.0 | 1.0 | - | - |', compare.conduct_text(ways))
+        self.assertEqual(compare.conduct({('2.1.28', 'base'): {1: row(1, 10)}}), {})
+
     def test_results_without_the_split_by_place_are_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             old = row(1, 100)
@@ -168,7 +195,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(enabled, {'base', 'war-map'} | ({war_runs.PRODUCT} if given else set()))
             self.assertEqual(any(war_runs.PRODUCT in path.name for path in mods.iterdir()), bool(given))
             self.assertEqual((mods/'mod-settings.dat').exists(), bool(given))
-            self.assertEqual((mods/'war-map_1.0.0/config.lua').read_text(), 'return {ticks=600,speed=1000}\n')
+            self.assertEqual((mods/'war-map_1.0.0/config.lua').read_text(), "return {base='classic',ticks=600,speed=1000}\n")
         self.assertFalse(war_runs.ARMS['base'].director)
         self.assertTrue(war_runs.ARMS['alone'].director)
 
@@ -178,7 +205,7 @@ class RunnerTests(unittest.TestCase):
             mods.mkdir()
             war_runs.install(mods, '2.1', 600, 1000, **given)
             enabled = {m['name'] for m in json.loads((mods/'mod-list.json').read_bytes())['mods'] if m['enabled']}
-            return mods, enabled, {p.name: p.read_bytes() for p in (mods/'war-map_1.0.0').iterdir()}
+            return mods, enabled, {p.name: p.read_bytes() for p in (mods/'war-map_1.0.0').rglob('*.lua')}
         whole, enabled, files = scene('whole')
         self.assertEqual((enabled, len(list(whole.iterdir()))), ({'base', 'war-map'}, 2))
         few, enabled, same = scene('few', nests=8)
@@ -195,6 +222,36 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.play(['alone'], nests=12), ['alone'])
         self.assertEqual(self.play(['alone']), ['alone'])
         self.assertNotIn('nests', json.loads((self.root/'2.1.25-alone-0004.json').read_bytes()))
+
+    def test_a_base_is_told_in_the_scene_the_inputs_and_the_name_of_a_run(self):
+        mods = self.root/'mods'
+        mods.mkdir()
+        war_runs.install(mods, '2.1', 600, 1000, base='corner', options=['quiet'])
+        self.assertEqual((mods/'war-map_1.0.0/config.lua').read_text(), "return {base='corner',ticks=600,speed=1000,quiet=true}\n")
+        self.assertTrue((mods/'war-map_1.0.0/bases/corner.lua').is_file() and (mods/'war-map_1.0.0/kit/site.lua').is_file())
+        self.assertEqual(self.play(['base'], base='corner'), ['base'])
+        self.assertEqual(json.loads((self.root/'2.1.25-corner-base-0004.json').read_bytes())['base'], 'corner')
+        self.assertEqual(self.play(['base']), ['base'])
+        self.assertNotIn('base', json.loads((self.root/'2.1.25-base-0004.json').read_bytes()))
+
+    def test_the_bases_to_play(self):
+        self.assertEqual(war_runs.chosen(None), ['classic'])
+        self.assertEqual(war_runs.chosen(['corner', 'classic', 'corner']), ['corner', 'classic'])
+        self.assertEqual(war_runs.chosen(['all']), [base for base in war_runs.BASES if base != 'large'])
+
+    def test_work_at_another_base_leaves_the_runs_of_a_base_valid(self):
+        scene = self.root/'scene'
+        (scene/'bases').mkdir(parents=True)
+        (scene/'plan.lua').write_text('plan')
+        for name in ('classic', 'corner'):
+            (scene/f'bases/{name}.lua').write_text(name)
+        with mock.patch.object(war_runs, 'SCENE', scene):
+            before = [war_runs.scene_digest(base) for base in ('classic', 'corner')]
+            (scene/'bases/corner.lua').write_text('changed')
+            after = [war_runs.scene_digest(base) for base in ('classic', 'corner')]
+            self.assertEqual((before[0] == after[0], before[1] == after[1]), (True, False))
+            (scene/'plan.lua').write_text('changed')
+            self.assertNotEqual(war_runs.scene_digest('classic'), after[0])
 
     def test_one_game_while_the_quiet_file_exists(self):
         marker = self.root/'quiet'

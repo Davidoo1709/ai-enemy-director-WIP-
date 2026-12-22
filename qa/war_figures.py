@@ -34,6 +34,9 @@ TEXTS = [ROOT / path for path in (
     'mod/changelog.txt')]
 MARKER = re.compile(r'\[\[(\w+)\]\]')
 
+# What makes up a line of defence.
+LINE = ('stone-wall', 'gate', 'gun-turret', 'laser-turret', 'flamethrower-turret')
+
 NAMES = dict(base='Base game', alone='Mod alone', model='Mod with the model')
 PAIRS = (('base', 'alone'), ('base', 'model'), ('alone', 'model'))
 # What the figure shows of a run, and whether of all runs together or as the mean of a run.
@@ -74,14 +77,25 @@ def spread(runs, of, total):
     return [drawn[round(p*(arms.DRAWS-1))] for p in arms.BOUNDS]
 
 
+def enclosed(corners, x, y):
+    """Whether the outline of corners goes round the spot."""
+    inside = False
+    for (x1, y1), (x2, y2) in zip(corners[-1:]+corners, corners):
+        if (y1 > y) != (y2 > y) and x < x1+(y-y1)*(x2-x1)/(y2-y1):
+            inside = not inside
+    return inside
+
+
 def within(run, x, y):
-    return any(max(abs(x+.5-place['x']), abs(y+.5-place['y'])) < place['half'] for place in run['places'])
+    """Whether a tile lies in a place: a square around its middle, or an outline."""
+    return any(max(abs(x+.5-place['x']), abs(y+.5-place['y'])) < place['half'] if 'half' in place
+               else enclosed(place['outline'], x+.5-place['x'], y+.5-place['y']) for place in run['places'])
 
 
 def lost_inside(run):
     """The losses within the walls, turrets and walls not counted, as (tick, value, place in the list)."""
     rows = [(tick, run['values'][name]) for tick, name, x, y, _ in run['losses']
-            if name not in ('stone-wall', 'gun-turret', 'laser-turret') and within(run, x, y)]
+            if name not in LINE and within(run, x, y)]
     if not isclose(sum(value for _, value in rows), run['inside']['value'], abs_tol=1):
         raise ValueError(f"The losses of seed {run['seed']} do not add up to the value inside")
     return rows
@@ -117,7 +131,7 @@ def breakthrough(alone, base, level):
     entered = {g['id']: g['inside']['main'] for g in run['groups'] if 'main' in g.get('inside', {})}
     first = min(entered, key=lambda group: (entered[group], group))
     near = [row for row in run['losses'] if max(abs(row[2]), abs(row[3])) < half+4]
-    plain = [row for row in near if row[1] not in ('stone-wall', 'gun-turret', 'laser-turret')
+    plain = [row for row in near if row[1] not in LINE
              and max(abs(row[2]+.5), abs(row[3]+.5)) < half]
     group = next(g for g in run['groups'] if g['id'] == first)
     return dict(
