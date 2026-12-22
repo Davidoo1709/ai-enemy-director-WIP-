@@ -62,10 +62,15 @@ local function patience(wave,step)
   return math.max(STALE,deadlines.at(deadlines.length(way),pace,0))
 end
 
+-- The walks a wave gets again while they bring it on (wave_watch.gets_on).
+local WALKS={home=true,staging=true}
+
 -- An attack step makes its turret or building the wave's focus, watched from the
 -- tick. The order's own clock starts (wave.ordered): it may come in the middle of another.
+-- wave.left is what was left of a walk home or to a staging point as the order was given.
 function wave_steps.give(wave,step,tick)
   wave.waiting,wave.turn,wave.patience,wave.ordered=nil,nil,patience(wave,step),tick
+  wave.left=WALKS[wave.phase] and orders.left(wave,wave.step) or nil
   wave.command_point,wave.target_id=order_key(step)
   wave.focus=step.type=='attack' and {id=step.target_id,name=step.name,position=step.position,surface=step.surface,tick=tick,
     distraction=step.distraction,raze=step.raze} or nil
@@ -146,8 +151,7 @@ end
 -- The wave walks home in legs without fighting, so it leaves the fight it is
 -- in and its notes arrive (ruling N-2), or is dissolved in place when no home is
 -- in reach. A trail march, a breach or a chain ends either way. It goes round the traps
--- and turrets it knows of (ruling T37-16, wave_orders.homeward), or straight. wave.left
--- is what is left of its way at the last look or completed leg. A called clutch
+-- and turrets it knows of (ruling T37-16, wave_orders.homeward), or straight. A called clutch
 -- stays one on its way back, whatever sent it, and waits at its nests again.
 function wave_steps.walk_home(wave,tick,straight)
   wave.march,wave.breach=nil,nil
@@ -159,7 +163,6 @@ function wave_steps.walk_home(wave,tick,straight)
   if not tile then return wave_steps.dissolve(wave,'home_unreachable') end
   wave.phase='home'
   wave.steps,wave.step=orders.homeward(storage.fed_combat,wave,tile,straight),1
-  wave.left=orders.left(wave,1)
   wave_steps.advance(wave,tick)
 end
 

@@ -14,6 +14,10 @@
 --   wins. The target is out for this wave, and its notes tell the base that the sector
 --   is out of reach. The wave takes its next target, and once none is left it attacks
 --   what it sees again.
+-- * Slow walks: a wave whose walk home or to its staging point has run out of time, but
+--   brought it at least 16 tiles nearer, gets the leg again. A detour round a lake or a wood
+--   takes far longer than the straight way, and a wave that is on its way gives up neither
+--   its target nor its home. Each look asks for 16 tiles more, so no walk goes on for ever.
 local bases=require('field.bases')
 local breach=require('field.breach')
 local contacts=require('field.contact_map')
@@ -41,6 +45,8 @@ local REPAIR_TICKS=300
 -- stale like a walk: after 3,600 ticks, each wall that falls put off by 300. A group that
 -- digs its way in fells them faster; one too weak for it scratches at the line for good.
 local SIEGE_TICKS,SIEGE_LOWS,WALL_TICKS=1200,64,300
+-- A walk has brought its wave on when it gained 16 tiles.
+local WALK_GAIN=16
 
 -- The engine's state of a valid group: it attacks its target or what
 -- distracted it.
@@ -48,11 +54,20 @@ function wave_watch.attacking(group)
   return group.valid and (group.state==defines.group_state.attacking_target or group.state==defines.group_state.attacking_distraction)
 end
 
--- The wave is on the last leg to its staging point and farther from it than waves merge.
+-- The wave is on the last leg to its staging point, and farther from it than waves merge and
+-- than the engine lets a group of its size end its walk.
 local function short_of_staging(wave)
   if wave.phase~='staging' or wave.steps[wave.step+1] then return false end
   local p,q=wave.group.position,wave.staging
-  return (p.x-q.x)^2+(p.y-q.y)^2>MERGE_NEAR^2
+  return (p.x-q.x)^2+(p.y-q.y)^2>math.max(MERGE_NEAR,orders.walk_radius+roster.spread(wave))^2
+end
+
+-- The walk home or to a staging point has brought the wave nearer since its order was given,
+-- and it is not there yet. A wave of an older save does not know what was left then.
+function wave_watch.gets_on(wave)
+  local walks=wave.phase=='home' or wave.phase=='staging' and (wave.steps[wave.step+1] or short_of_staging(wave))
+  if not walks or wave.release_due then return false end
+  return not wave.left or orders.left(wave,wave.step)<=wave.left-WALK_GAIN
 end
 
 -- The wave's order is stale: it goes on without it, and after the second in a row home,
