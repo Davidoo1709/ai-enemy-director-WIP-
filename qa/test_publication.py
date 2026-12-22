@@ -13,7 +13,7 @@ import war_figures as figures
 ROOT = Path(__file__).resolve().parents[1]
 GALLERY = ROOT / 'docs/publication/gallery'
 DOCUMENTS = [path for path in figures.TEXTS if path.suffix == '.md'] + [ROOT / 'runtime/README.md']
-PROJECT = 'https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/'
+PROJECT = 'https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/'
 LINK = re.compile(r'\]\(([^)\s]+)\)|\bsrc="([^"]+)"')
 # What the last test series writes.
 MEASURED = {figures.RESULTS, figures.BREAKTHROUGH, GALLERY / 'comparison.png', GALLERY / 'breakthrough.png'}

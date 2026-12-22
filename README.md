@@ -141,8 +141,8 @@ Without the host program the rules answer everything. With it, Liquid d1-2B runs
 
 | Your Factorio | Mod release |
 | --- | --- |
-| 2.0.77 | [AI Enemy Director 0.34.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/tag/v0.34.20) |
-| 2.1.28 and later 2.1 patches | [AI Enemy Director 0.34.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/tag/v0.34.21) |
+| 2.0.77 | [AI Enemy Director 0.34.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.34.20) |
+| 2.1.28 and later 2.1 patches | [AI Enemy Director 0.34.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.34.21) |
 
 - **Every player** needs the game mod, on Windows or Linux. Guests get it by syncing with the server.
 - **The map** needs hostile nests on Nauvis and peaceful mode off. Base Factorio and Space Age both work.
@@ -172,7 +172,7 @@ Without the host program the rules answer everything. With it, Liquid d1-2B runs
 
 ## Feedback and development
 
-If a group surprises you, open the affected map, select **Save support report** on the tab **Model and help** and attach it to an issue with your Factorio version, mod list and what you saw. Ideas and pull requests are welcome. I used AI assistance to develop, document and test this mod. [Open an issue](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/issues/new) · [Pull requests](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/pulls)
+If a group surprises you, open the affected map, select **Save support report** on the tab **Model and help** and attach it to an issue with your Factorio version, mod list and what you saw. Ideas and pull requests are welcome. I used AI assistance to develop, document and test this mod. [Open an issue](https://github.com/Davidoo1709/ai-enemy-director-WIP-/issues/new) · [Pull requests](https://github.com/Davidoo1709/ai-enemy-director-WIP-/pulls)
 
 <details>
 <summary>Build and verify the release archives on Windows</summary>
