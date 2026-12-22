@@ -123,7 +123,7 @@ local function start(s,n,spec,tick)
   serial=serial+1
   -- Intelligence reads the mission's destination on the home leg only. This
   -- surface is free everywhere, so the walked home tile is the nest position.
-  local op={id=serial,nest=n,spec=spec,origin=n.position,started=tick,cost=1,scout=unit,destination=n.position}
+  local op={id=serial,nest=n,spec=spec,origin=n.position,started=tick,cost=1,scout=unit,group={valid=true},destination=n.position}
   assert(intel.eligible(s,spec,tick,rules),'fresh mission invalid')
   intel.begin(s,op,tick)
   return op

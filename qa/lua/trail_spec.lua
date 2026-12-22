@@ -298,14 +298,14 @@ do
 end
 print("PASS a nest with scent beside it starts its trail toward the polluted chunk")
 
--- The best-reading probe lies on water: the best ground probe is chosen.
+-- The best-reading probe lies in ground nobody can stand on: the best ground probe is chosen.
 do
   local s,u,op=fixture()
   u.position=point(100)
   local readings={[-60]=12,[-30]=14,[0]=13,[30]=20,[60]=11}
   local function angle(p) return math.floor(math.deg(math.atan2(p.y-u.position.y,p.x-u.position.x))+.5) end
   air=function(p) if near(p,u.position) then return 10 end return readings[angle(p)] end
-  water=function(p) return not near(p,u.position) and angle(p)==30 end
+  water=function(p) return not near(p,u.position) and math.abs(angle(p)-30)<=8 end
   observer=u
   local p,reason=trail.plan_leg(op.field_notes,u)
   observer=nil
