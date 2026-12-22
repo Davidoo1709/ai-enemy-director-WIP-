@@ -1,6 +1,8 @@
 # How the Director works
 
-In the base game, pollution raises attack groups, and each group walks at your factory on its own. The Director leaves the raising to the game and takes over what comes after: when a group leaves, where it strikes, what it attacks first and what the others do when it opens a hole. It uses only what the colony's own units have seen. A nest measures the pollution in the chunks around it, because a nest absorbs what reaches its own chunk, and nothing else is read from the map.
+In the base game, pollution raises attack groups, and each group walks at your factory on its own. The Director leaves the raising to the game and takes over what comes after: when a group leaves, where it strikes, what it attacks first and what the others do when it opens a hole. It uses only what the colony's own units have seen. A nest measures the pollution in the chunks around it, because a nest absorbs what reaches its own chunk. Of the rest of the map only the ground is read, water and land, and nothing that you built.
+
+![A drawn scene in seven steps: a scout walks along a turret line and reports to its nests, the colony saves and hatches a wave, the wave forms up out of reach, breaks through at one point, and the hole calls another wave.](publication/gallery/attack.png)
 
 ## A wave, step by step
 
@@ -8,17 +10,29 @@ In the base game, pollution raises attack groups, and each group walks at your f
 
 | | Easy | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: | ---: |
-| Wave size at evolution 0 | 8 | 12 | 16 | 20 |
-| Wave size at evolution 1 | 32 | 48 | 64 | 112 |
+| Wave size at evolution 0, in places | 8 | 12 | 16 | 20 |
+| Wave size at evolution 1, in places | 32 | 48 | 64 | 112 |
 | Longest wait at home | 1.5 min | 3 min | 3 min | 2 min |
+
+The size counts places, as the game's own groups do. On Factorio 2.1 a small or medium animal takes one place, a big one two and a behemoth three, so at evolution 1 a Nightmare wave has about 50 animals and a Medium one about 21. On Factorio 2.0 every animal takes one place, and the same waves have 112 and 48.
 
 An open hole in reach ends the wait at once. [Waves](../mod/campaign/waves.lua)
 
-**2. It chooses a target.** An open hole nearby comes first. Next come outposts that lie apart and have no turret cover. After that, the base looks at all areas it knows and takes the one with the fewest turrets seen on the way and the fewest recent losses. A known gap makes an area more attractive. A sighting counts for ten minutes. A base that has seen nothing sends its wave along the pollution. [Targets](../mod/campaign/wave_targets.lua)
+**2. It chooses a target.** An open hole nearby comes first. Next come outposts that lie apart, have no turret cover and can be reached without passing one. After that, the base looks at all areas it knows and takes the one with the weakest defense seen on the way and the fewest recent losses. A known gap makes an area more attractive. A building that was seen counts for ten minutes, a turret until a unit sees it gone. A base that has seen nothing sends its wave along the pollution. [Targets](../mod/campaign/wave_targets.lua)
 
-**3. It strikes one point.** The wave walks to a place just outside the reach of the turrets it knows, round the others on its way. From there it goes straight, by the left or right flank, through a known gap, or round the end of a line. It attacks the turrets that cover its way one after another and leaves the rest alone. Tough units go in front, spitters follow behind them. [Order of targets](../mod/campaign/target_order.lua) · [Front and support](../mod/campaign/wave_chain.lua)
+- **Turrets count by their damage**, compared with a gun turret: from half a one up to four. A flamethrower turret weighs more than a gun turret.
+- **Losses count for the guns that caused them.** Where the same turrets also fire on the way to the next area, the dead count there too, so a wave does not try the same line again a few tiles further along.
+- **Decoys.** Where a wave found no more than three unguarded buildings, such small sites come after all other targets for ten minutes. A base that knows nothing else still goes for two or three of them, but not for a single one.
 
-![A recorded wave on a test map: it walks from its nest round the open end of a wall with gun turrets, stays out of their reach and takes the target behind the line.](publication/gallery/round-the-end.png)
+**3. It strikes one point.** The wave walks to a place just outside the reach of the turrets it knows, round the others on its way. From there it goes straight, by the left or right flank, through a known gap, or round the end of a line. It attacks the turrets that cover its way one after another and leaves the rest alone. Biters go in front, spitters follow behind them. [Order of targets](../mod/campaign/target_order.lua) · [Front and support](../mod/campaign/wave_chain.lua)
+
+![A recorded wave on a test map: 24 biters walk from their nest round the open end of a wall with gun turrets, stay out of their reach and take the target behind the line.](publication/gallery/round-the-end.png)
+
+- **The front row first.** The wave takes the turrets in the order of its way: the one that costs it the least walking and shooting, then on from there. So it opens the front row before it goes at what stands behind it.
+- **The way that costs the least.** Of the ways it knows, the wave takes the one on which most of its units survive. If two are alike, it takes the one with less damage and less time under fire.
+- **It learns your ammunition.** Survivors report how hard your turrets hit. After a fight against piercing or uranium rounds the next wave expects them.
+- **Too weak?** Then the wave joins another one that is on its way, uses a known gap or takes another target whose way is free or which it can beat. If there is none, it attacks all the same.
+- **At the goal** a wave that came head-on fights everything around it. One that came round the end of a line or through a gap keeps its strike small enough to stay out of the fire it has just avoided.
 
 **Round the end of a line.** When its base has seen where a line of turrets ends, a wave walks round that end instead of along the outside of the line under fire. It searches a way on a grid of 16-tile cells and takes the one that enters the fewest turret reaches. A way that stays free of every reach is taken if it is no more than twice as long as the direct one. Otherwise the wave crosses where the fewest turrets fire. A wave that has set out re-plans when a turret it did not know comes into view. A hole that the base knows keeps its rank before such a way, unless the base has seen an open end of the line. [Route search](../mod/field/route.lua)
 
@@ -28,7 +42,7 @@ Two limits. A wave whose base knows nothing of a line still attacks it head-on, 
 
 ## When the line breaks
 
-**The hole.** When a turret, a wall or a gate falls in sight of a wave, the spot is recorded as a breach. The wave that opened it goes in if at least half of it is left, it has two units for each turret seen at the hole, and no more than one of them covers the way through. Otherwise it widens the hole first, towards the side with fewer turrets.
+**The hole.** When a turret, a wall or a gate falls in sight of a wave, the spot is recorded as a breach. The wave that opened it goes in if at least half of it is left, it has two places for each turret seen at the hole, and no more than one of them covers the way through. Otherwise it widens the hole first, towards the side with fewer turrets.
 
 **Through the hole.** A wave crosses a hole in a wall where the wall is open, and a gap between turrets at its middle. It forms up out from your line, on ground its biggest unit can stand on, with every unit 8 tiles outside the reach of the turrets it knows around the hole, or 48 tiles out if no place is that clear, and crosses from there. If its way along your line runs through turret fire, it first goes farther out. The group walks its centre all the way to each of these places, so its spread does not eat into the margin.
 
@@ -36,17 +50,19 @@ Two limits. A wave whose base knows nothing of a line still attacks it head-on, 
 
 **Inside.** A wave that is behind your line answers no more calls. It goes from building to building: those without turret cover first, and among them power, then factories that make ammunition, weapons or turret fuel, then other running machines. When nothing is left that it can take, it walks home.
 
-![A factory map from a test run: the line falls on one side, and the buildings behind it fall in the order in which the waves reached them.](publication/gallery/breakthrough.png)
+![The test factory from above: walls, turrets and buildings that fell lie as wrecks on orange ground, and orange ways show the order in which the buildings inside fell.](publication/gallery/breakthrough.png)
 
 **Afterwards.** The hole stays a weak point in the base's notes for ten minutes. A wave that comes home alive through it keeps it there longer. A turret rebuilt in it or a wall seen closed ends it. [Breaches](../mod/field/breach.lua)
 
 ## What a base remembers
 
 - **Deaths.** The colony counts where its units die, in squares of 32 tiles. Half of the count fades every five minutes, so a killing ground is avoided for a while.
-- **Traps.** A hole where a wave lost at least half of its units and destroyed nothing behind it is a trap. So is a hole from which a second wave did not come back. No wave is sent there any more. The base forgets a trap only when a wave comes back alive after destroying something there, or when a unit sees that its turrets are gone. [Traps](../mod/field/traps.lua)
-- **Failed mixes.** When one kind of wave fails twice in a row at a place, the base sends another kind there. [Composition](../mod/campaign/composition.lua)
+- **Traps.** A hole where a wave lost at least half of its units and destroyed nothing behind it is a trap. So is a hole from which a second wave did not come back. No wave is sent there any more. The base forgets a trap when a wave comes back alive after destroying something there, or when a unit sees that its turrets are gone. If the base knows of no turret there, as after a fight with you in person, one look at the whole place without a turret is enough. [Traps](../mod/field/traps.lua)
+- **Failed mixes.** With the role units on, a base sends another kind of wave to a place where one kind has failed twice in a row. [Composition](../mod/campaign/composition.lua)
 - **A second look.** On Medium and above, a scout can look again at a place where a wave was lost.
-- **Shared notes.** Nests within 32 tiles of the first one form a base, up to 16 nests. They share one notebook, so a report survives the nest that sent the scout. [Bases](../mod/field/bases.lua)
+- **Shared notes.** Nests within 32 tiles of the first one form a base, up to 16 nests. They share one notebook, so a report survives the nest that sent the scout. It holds up to 256 turrets. When it is full, it drops fallen turrets first, then those that stand on no way to a target. [Bases](../mod/field/bases.lua)
+- **Messengers.** On Hard and Nightmare a base sends a messenger with each fresh report to the bases around, within 144 tiles on Hard and 320 on Nightmare. It also tells of the turrets around the building. That is why a base that never sent a scout can know your factory. If a messenger does not get through, the next one goes to another base first.
+- **After an update.** The bases keep all of this when Factorio, this mod or another mod is updated. Only when turrets, the enemy's units, walls or the startup settings of this mod have changed do they forget the turrets, gaps and line ends they knew, because these were measured with the old weapons. The buildings they have seen stay known, and so do the traps unless the turrets changed. [Rules of the save](../mod/compat/rules.lua)
 
 With **Use past experience** on, a base also looks for new sites where power lines led to one before, comes back at the time of day when a machine had no power and stops searching for single radars.
 
@@ -60,11 +76,11 @@ With **Use past experience** on, a base also looks for new sites where power lin
 
 **Along your walls.** A scout plans every leg at least 8 tiles outside the reach of each turret it has seen. When no way forward is safe, it has found a defended line. It follows the line and looks for a weak point: a stretch of at least 24 tiles that no seen turret's reach comes within 8 tiles of, or a building that no seen turret covers. Between two gun turrets that means more than about 76 tiles; between two laser turrets, about 88. A scout that sees 64 turrets or more at once cannot tell where the line ends and turns home.
 
-**To the end of the line.** Where a line ends, the scout goes round it, sees the open ground behind it and files the end in its base's notes. A far end can take several trips: a trip that ran out of time notes where it stopped, and the next one goes on from there. The scouts of our tests found the ends of lines up to about 200 tiles from a nest in up to five trips. Not found: a line that a lake cuts, and a line more than about 200 tiles from every nest. A filed end expires after ten minutes, like a gap.
+**To the end of the line.** Where a line ends, the scout goes round it, sees the open ground behind it and files the end in its base's notes. When a tree, a rock, a cliff or a building stands where it wants to walk, it passes up to 4 tiles beside it. A far end can take several trips: a trip that ran out of time or was stopped by woods or cliffs notes where it was, and the next one goes on from there. The scouts of our tests found the ends of lines up to about 200 tiles from a nest in up to five trips. Not found: a line that a lake cuts, and a line more than about 200 tiles from every nest. A filed end expires after ten minutes, like a gap.
 
 **Where there is no pollution.** When no nest of the map smells any pollution, one scout at a time walks straight out from a nest, in each of eight directions in turn. Where a scout reads pollution on the way, it becomes a normal trail scout from there. It starts after 60 minutes of the map on Medium, 30 on Hard and 15 on Nightmare, and walks out 192, 288 and 384 tiles. Easy does not do it. On Hard and Nightmare, a base that learns of a factory this way attacks it. Medium only scouts. The map setting **Exploring beyond your pollution** is a ceiling above this: **Scouts and attacks** (default), **Scouts** or **Off**.
 
-**Home again.** The scout turns home when its time runs short, when it is hit or when it has seen an unguarded building worth an attack. A single cheap building does not send it home early. It reports at the nearest living nest of its base. [Scout reports](../mod/field/intelligence.lua)
+**Home again.** The scout turns home when its time runs short, when it is hit or when it has seen an unguarded building worth an attack. A single cheap building does not send it home early. It reports at the nearest living nest of its base, also which buildings and turrets it no longer found. [Scout reports](../mod/field/intelligence.lua)
 
 **Lost scouts.** A base that loses a scout avoids the direction it was sent in for five minutes. After two losses in similar directions, the next scout can come with up to four escorts.
 
@@ -73,10 +89,11 @@ With **Use past experience** on, a base also looks for new sites where power lin
 
 - **Start.** The most polluted nests with a scout in stock take turns. A nest on an island or on a shore that water closes sends no trail scouts.
 - **Direction.** At each stop the scout compares the pollution where it stands with five points 32 tiles ahead, all within its sight. Two legs without a rise end the way out. At water it follows the shore.
-- **Caution.** The scout checks its walk from where it really stands, out and home. When a new turret comes into sight, it stops and plans again. When every direction has a recent loss, it keeps 16 tiles from turret reach instead of 8.
-- **Searching a line.** It moves in steps of 16 tiles, up to eight to each side, towards more pollution first.
+- **Caution.** The scout checks its walk from where it really stands, out and home. When a new turret comes into sight, it stops and plans again. When every direction has a recent loss, it keeps 16 tiles from turret reach instead of 8, until it meets the first line.
+- **Searching a line.** It moves in steps of 16 tiles, up to 24 to each side as far as its time allows, towards more pollution first.
+- **Held up.** A scout that a closed wall or rocks hold at one spot for ten seconds gives that way up.
 
-![A scout's recorded way home: a gun turret appears 20.7 tiles from it, inside its 26-tile margin. It backs out, goes around the gun at least 27.8 tiles away and reaches its base.](publication/gallery/scout-way-home.png)
+![A scout's recorded way home: a gun turret stands beside its trail, and the scout goes round it outside its 26-tile margin.](publication/gallery/scout-way-home.png)
 
 </details>
 
@@ -90,7 +107,7 @@ A nest that is attacked defends itself with its own units. When the fight lasts,
 | Nests that send units, at most | - | 2 | 4 | 6 |
 | Units, at most | - | 8 | 16 | 32 |
 
-A wave that gathers at a base in this radius comes too, and walks back afterwards. A nest also answers a turret, artillery turret or artillery wagon that shells it from more than 36 tiles away, even though no unit sees it: that turret becomes a target of the base, one at a time for each base, for a minute after its last shot. Nobody is sent into a sector where half as many as would come have died lately. Helping costs no credits and no front. [Nest help](../mod/campaign/nest_help.lua)
+A wave that gathers at a base in this radius comes too, and walks back afterwards. A nest also answers a turret, artillery turret or artillery wagon that shells it from more than 36 tiles away, even though no unit sees it: that turret becomes a target of the base, one at a time for each base, for a minute after its last shot. A nest sends nobody whose straight way leads through the reach of a turret its bases know, unless the fight itself is there. Nobody goes to a place where half as many helpers as would come have died lately. Helping costs no credits and no front. [Nest help](../mod/campaign/nest_help.lua)
 
 Help from far away is slow: a party from 160 tiles needs well over 1,600 ticks, and a nest that falls within seconds is gone by then.
 
@@ -106,11 +123,11 @@ A colony hatches units to fill up its waves, paid from its wave credits. They ar
 
 Six more role units are ready but **off**. In our own test on 24 factories, the attacks with role units destroyed about as much as those without them. If you set **Role units** to **On** in the startup settings, the colony picks a mix for the place: against a line of turrets, for an open site, against lasers, against flamethrowers or along a shore. After two failures there it takes another one. Ordinary nests then hatch role units too, at half the share with **Reduced**.
 
-![The seven role units with their colors in five tiers, what each one does, and which damage each is strong or weak to.](publication/gallery/roles.png)
+![The seven roles as animals in their colors and true sizes, from the Small to the Nightmare tier, with what each one does and what it resists or is weak to.](publication/gallery/roles.png)
 
 - Each role has five tiers: Small, Medium, Big, Behemoth and Nightmare. They come with evolution 0, 0.2, 0.5, 0.9 and 0.95. The Nightmare tier exists only on Nightmare difficulty.
 - No resistance is above 70%, so every turret hurts every unit.
-- The artillery spitter reaches 16 to 22 tiles, less than a laser turret with its 24. A ranged unit comes only when your force can build a turret that outranges it by two tiles.
+- The artillery spitter reaches 16 to 22 tiles, less than a laser turret with its 24. A ranged unit comes only when your force can build a turret that outranges it by two tiles. This rule is for units. The worms of a colony follow evolution alone, as in the base game.
 
 [Roles](../mod/campaign/roles.lua)
 
@@ -129,27 +146,35 @@ The colony pays for the units it hatches and recruits with wave credits. Scoutin
 
 The groups that your pollution raises cost no credits and are not limited by fronts. A defence of a nest takes a front but costs no credits. The Director leads it from Medium up; on Easy the units of an attacked nest fight on their own. [Wave budget](../mod/campaign/wave_budget.lua)
 
-**The economy by difficulty.** The map settings `fed-wave-*` hold the base values, and the difficulty scales them. The table shows the factors and the result at the default settings. A colony below evolution 0.2 grows into the factors, so that the first hour is not flooded.
+**Colony jobs.** On Hard and Nightmare, where the enemy expansion of the map is on, spare units also found new nests and bring them supplies. Beside a nest that was hit again and again from one side they build a worm: a small one at first, a medium one from evolution 0.3, a big one from 0.5 and a behemoth from 0.9. These jobs take a front and credits, and they leave the units alone that were bought for an attack. [Colonies](../mod/campaign/colonies.lua)
+
+**The economy by difficulty.** The map settings `fed-wave-*` hold the base values, and the difficulty scales them. The table shows the result at the default settings.
 
 | | Easy | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: | ---: |
-| Credit income per half minute | 2 | 2 | 3 | 8 |
+| Credit income per half minute | 2 to 6 | 2 to 6 | 3 to 9 | 8 to 24 |
 | Most that pollution adds | 12 | 12 | 18 | 36 |
-| Bank | 180 | 180 | 270 | 360 |
+| Bank, at most | 180 | 180 | 270 | 360 |
 | Units hatched at most / clutches | 96 / 8 | 96 / 8 | 144 / 12 | 180 / 16 |
 | Least clutch, share of the target wave | 1/2 | 1/2 | 3/4 | all |
 | A ready clutch goes without a native group after | 10 min | 10 min | 1 min | 20 s |
 | A base buys only for a target it knows | no | no | yes | yes |
 
-On Hard and Nightmare, a base that knows a target starts a cycle of its own, saves for it and attacks without waiting for a group that your pollution raised. On Nightmare the colony saves for two bases when both wait for a clutch. Bases that are ready together set out so that they strike at about the same time, each from its own side, as many as fronts are allowed. After such a strike the colony rests for a minute instead of 30 seconds. A base that knows no target buys nothing, and its clutches stay at its nests as a reserve. On Medium and Easy nothing of this changes. [Economy](../mod/campaign/wave_budget.lua)
+**What grows, and with what.** Income and bank grow with the spare units at the nests, up to the upper values with about 60 of them. Two units at each nest do not count, on every difficulty. While a nest lives, the bank has room for the price of one wave, so a colony without spare units can save for one, too. The factors of the difficulty hold from the start. Three things grow with evolution up to 0.2, so that the first hour is not flooded: the wave size on Nightmare, the least clutch and the readiness to attack alone.
+
+**On Hard and Nightmare** a base that knows a target starts a cycle of its own, saves for it and attacks without waiting for a group that your pollution raised. A base that knows no target buys nothing, and its clutches stay at its nests as a reserve.
+
+**On Nightmare** a base buys only once the bank is full or holds 1.6 credits for each place of a wave, so a clutch that goes alone has about the size of a whole wave. When two bases wait for a clutch, the colony saves for both if the bank has the room. A ready clutch waits up to a minute while another base is still hatching, so that both can leave together. Bases that are ready together set out so that they strike at about the same time, each from its own side, as many as fronts are allowed. After such a strike the colony rests for a minute instead of 30 seconds.
+
+**On Easy and Medium** a base that knows no target may hatch a clutch, too, but it leaves room for a whole wave of a base that knows one. [Economy](../mod/campaign/wave_budget.lua)
 
 ## Rules and the model
 
-![A table of four questions: the mod's rules answer all of them, and with the host the model d1-2B may answer two.](publication/gallery/decision-roles.png)
+![Four drawn scenes with a question each: the mod's rules answer all of them, and the local model may answer two.](publication/gallery/decision-roles.png)
 
 The rules of the mod play the whole game. The Windows host adds one model, Liquid d1-2B, which is asked two questions:
 
-1. **Where does this wave strike, or does it wait?** The game asks once, when the wave stands before your defense. The list of answers holds only targets that its base has seen. Another target is on it only if the base knows of no more turrets and losses there than at the one the rule chose. A wave can wait only while another wave is on its way to it. [Wave questions](../mod/campaign/wave_decisions.lua)
+1. **Where does this wave strike, or does it wait?** The game asks once, when the wave stands before your defense. The list of answers holds only targets that its base has seen. Another target is on it only if the base knows of no stronger defense and no more losses there than at the one the rule chose. A wave can wait only while another wave is on its way to it. [Wave questions](../mod/campaign/wave_decisions.lua)
 2. **What does a group that defends a nest do?** It can go on, wait outside the fire or bring its wounded home.
 
 A wave waits five seconds for its answer at most. When an answer is late or no longer fits the situation, the rule decides. How a wave attacks, what it does at a hole, what the colony hatches, where scouts go: all of that is rules. [Reply checks](../mod/inference/map_session.lua)
