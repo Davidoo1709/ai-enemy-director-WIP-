@@ -15,11 +15,11 @@ local function bowl(s,land)
   local side=s.random(2)==1 and 'south' or 'west'
   local at=GAPS[side][s.random(#GAPS[side])]
   -- The passes: north of the middle and in the east.
-  land.cliff(s,{{-12,-44},{-60,-44},{-60,side=='west' and at or 0}},4)
   if side=='west' then
+    land.cliff(s,{{-12,-44},{-60,-44},{-60,at}},4)
     land.cliff(s,{{-60,at+12},{-60,44},{60,44},{60,12}},4)
   else
-    land.cliff(s,{{-60,8},{-60,44},{at,44}},4)
+    land.cliff(s,{{-12,-44},{-60,-44},{-60,44},{at,44}},4)
     land.cliff(s,{{at+12,44},{60,44},{60,12}},4)
   end
   land.cliff(s,{{60,-16},{60,-44},{12,-44}},4)

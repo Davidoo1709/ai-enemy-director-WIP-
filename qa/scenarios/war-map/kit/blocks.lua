@@ -20,6 +20,18 @@ function blocks.mine(s,gear,land,ore,pairs,amount)
   lines.belt(s,gear.belt,{{0,0},{7*pairs-1,0}})
 end
 
+-- What a player builds first: burner drills that drop their ore straight into a
+-- furnace, and an inserter and a chest behind it. He brings the coal by hand.
+function blocks.first(s,land,ore,n)
+  land.patch(s,ore,{x=1.5*n,y=1,rx=1.5*n+3,ry=4},900)
+  for k=0,n-1 do
+    s.put('burner-mining-drill',3*k,0,{direction='south',role='fuel'})
+    s.put('stone-furnace',3*k,2,{role='fuel'})
+    s.put('burner-inserter',3*k,4,{direction='north',role='fuel'})
+    s.put('wooden-chest',3*k,5,{role='goods'})
+  end
+end
+
 -- A furnace column of n furnaces on each side. Its belt begins at -2, where the
 -- ore comes in from the north and the coal from the south, so that each has a
 -- lane; electric furnaces need no coal. The plates leave on two belts that join
@@ -77,6 +89,23 @@ function blocks.pump(s,i,j)
   if n>j then lines.pipe(s,{{i,n-1},{i,j}}) end
 end
 
+-- A pumpjack on its well, with a piece of pipe above it: the oil comes out at
+-- one end of that piece or the other, as the base lies.
+function blocks.well(s,land,i,j)
+  land.well(s,i,j,300000)
+  s.put('pumpjack',i,j,{direction='north'})
+  lines.pipe(s,{{i,j-1},{i+2,j-1}})
+end
+
+-- Flamethrower turrets that look north, `step` tiles from one to the next, with
+-- the pipe through all of them: their oil comes in at -1, 2 or leaves at the other end.
+function blocks.flames(s,n,step)
+  for k=0,n-1 do
+    s.put('flamethrower-turret',k*step,0,{direction='north'})
+    if k<n-1 then lines.pipe(s,{{k*step+2,2},{(k+1)*step-1,2}}) end
+  end
+end
+
 -- Machines in a row south of a belt. list: {recipe=, or lab=n (so many labs one
 -- behind the other, which hand on the science); feed=true (an
 -- inserter from the belt), far=true (a long one from the belt behind it), pass='>'
@@ -108,11 +137,11 @@ function blocks.row(s,gear,list,lift)
 end
 
 -- Red and green science from a belt with iron on one lane and copper on the
--- other: 36 tiles of machines that hand on what they make, and the labs among them.
-function blocks.science(s,gear)
+-- other: 36 tiles of machines that hand on what they make, and the labs among them, three as a rule.
+function blocks.science(s,gear,labs)
   blocks.row(s,gear,{{recipe='copper-cable',feed=true,pass='>'},{recipe='electronic-circuit',feed=true,pass='>'},
     {recipe='inserter',feed=true,pass='<',out='belt'},{recipe='iron-gear-wheel',feed=true,pass='>'},
-    {recipe='transport-belt',feed=true,pass='>'},{recipe='logistic-science-pack',pass='>'},{lab=3,pass='<'},
+    {recipe='transport-belt',feed=true,pass='>'},{recipe='logistic-science-pack',pass='>'},{lab=labs or 3,pass='<'},
     {recipe='automation-science-pack',feed=true,pass='<'},{recipe='iron-gear-wheel',feed=true}},{3,6})
 end
 

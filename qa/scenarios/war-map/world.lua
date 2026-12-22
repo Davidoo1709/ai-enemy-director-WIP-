@@ -20,7 +20,8 @@ function world.terrain(s,nature,chunks)
     if name~='trees' and name~='water' then gen.autoplace_controls[name]={frequency=1,size=size,richness=1} end
   end
   gen.autoplace_controls.water={frequency=1,size=nature.water}
-  gen.cliff_settings.richness=nature.cliffs or 0
+  if nature.cliffs then gen.autoplace_controls.nauvis_cliff={frequency=1,size=nature.cliffs,richness=1}
+  else gen.cliff_settings.richness=0 end
   s.map_gen_settings=gen
   -- The enemies of the spawn's own terrain, far away, take no part.
   for _,e in ipairs(s.find_entities_filtered{force='enemy'}) do e.destroy() end
@@ -78,7 +79,10 @@ local function ground(s,drawn)
   for _,row in ipairs(drawn.cliffs) do
     assert(s.create_entity{name='cliff',position=at(row.x,row.y),cliff_orientation=row.orientation},'no room for a cliff')
   end
-  for _,row in ipairs(drawn.ore) do s.create_entity{name=row.name,position=at(row.x,row.y),amount=row.amount} end
+  for _,row in ipairs(drawn.ore) do
+    -- By itself new ore takes the cliffs beside it away.
+    s.create_entity{name=row.name,position=at(row.x,row.y),amount=row.amount,enable_cliff_removal=false}
+  end
 end
 
 local function drill_ore(s,name,p)

@@ -48,7 +48,8 @@ local function judge(q,s,state)
   local before=state.finished
   for _,e in ipairs(each(s,MACHINES)) do
     local share=(state.working[e.unit_number] or 0)/state.samples
-    local row=report.machines[e.name] or {count=0,working=0,least=SHARE[e.type]}
+    -- A pumpjack rests while its pipe is full.
+    local row=report.machines[e.name] or {count=0,working=0,least=e.name~='pumpjack' and SHARE[e.type] or nil}
     report.machines[e.name]=row
     row.count,row.working=row.count+1,row.working+share
     if before[e.unit_number] and e.products_finished==before[e.unit_number] then

@@ -135,12 +135,14 @@ return function()
     end
     local cells={}
     local function step(a,b)
-      local last=cells[#cells]
-      local before=cells[#cells-1]
-      if last and last[1]==a and last[2]==b then return end
-      -- A step back takes the last one away.
-      if before and before[1]==a and before[2]==b then cells[#cells]=nil
-      else cells[#cells+1]={a,b} end
+      -- Where the line meets itself the loop falls away.
+      for n=#cells,1,-1 do
+        if cells[n][1]==a and cells[n][2]==b then
+          while #cells>n do cells[#cells]=nil end
+          return
+        end
+      end
+      cells[#cells+1]={a,b}
     end
     for n=1,#line-1 do
       -- Half a tile inside its cell, so that a point on the edge of two is in one of them however the base is turned.

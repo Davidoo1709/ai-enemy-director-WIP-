@@ -115,6 +115,25 @@ local function inserters(rows,label)
   end
 end
 
+-- Every piece of cliff ends or joins the next one, so a line of them has no hole.
+local BACK={north='south',south='north',east='west',west='east'}
+local function cliffs(rows,label)
+  local at={}
+  for _,row in ipairs(rows) do
+    assert(not at[row.x..','..row.y],label..' has two cliffs on one spot')
+    at[row.x..','..row.y]={row.orientation:match('^(%a+)%-to%-(%a+)$')}
+  end
+  for _,row in ipairs(rows) do
+    for i,side in ipairs(at[row.x..','..row.y]) do
+      if side~='none' then
+        local out=turn.OUT[side]
+        local other=at[row.x+4*out[1]..','..row.y+4*out[2]]
+        assert(other and other[3-i]==BACK[side],label..' has a hole in its cliffs at '..row.x..','..row.y)
+      end
+    end
+  end
+end
+
 local function check(name,seeds)
   local base=require('bases.'..name)
   assert(base.evolution and base.smoke and base.research and base.player,name..' lacks a part')
@@ -125,6 +144,7 @@ local function check(name,seeds)
     ways[drawn.quarters..tostring(drawn.flip)]=true
     power(drawn.buildings,label)
     inserters(drawn.buildings,label)
+    cliffs(drawn.cliffs,label)
     assert(#drawn.nests>=3,label..' has too few enemy bases')
     for _,nest in ipairs(drawn.nests) do
       for _,row in ipairs(drawn.buildings) do
@@ -137,5 +157,5 @@ local function check(name,seeds)
   assert(n==(base.turns==false and 1 or seeds>=32 and 8 or n),name..' lies in '..n..' ways only')
 end
 
-for _,name in ipairs{'classic','corner','frontier','woods','cliffs'} do check(name,32) end
+for _,name in ipairs{'classic','starter','frontier','corner','woods','cliffs','lakes'} do check(name,32) end
 print('PASS the bases of the war map have power, no loose inserter and lie in every way')
