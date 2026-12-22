@@ -81,7 +81,7 @@ assert(storage.fed_funnel.paid_objective_hits==1 and storage.fed_combat.alarms==
 
 local exported
 remote={call=function() return {status="ready",funnel=funnel.status()} end}
-script={active_mods={base="2.1.25",director="0.11.0"},mod_name="director"}
+script={active_mods={base="2.1.28",director="0.11.0"},mod_name="director"}
 helpers={table_to_json=function(value) exported=value return "{}" end,write_file=function() end}
 local report=require("interface.support_report")
 local viewer={index=1,admin=false,print=function() end}

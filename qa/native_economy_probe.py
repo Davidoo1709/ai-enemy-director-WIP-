@@ -15,8 +15,8 @@ from uuid import uuid4
 from zipfile import ZipFile
 
 from compat20_scenarios import PRODUCT, ROOT, digest, logged, mod_list, stage, write_json
-from compat21_scenarios import CHECKED
 from engine_model_run import runtime_settings
+from engines import ENGINES
 
 FACTORS = {"map-default": 1, "easy": 1.25, "medium": 1, "hard": .8, "nightmare": .6}
 
@@ -112,7 +112,7 @@ def main():
             archive.extractall(work, filter="data")
         engine = work/"factorio"
         version = json.loads((engine/"data/base/info.json").read_bytes())["version"]
-        assert version in CHECKED[info["factorio_version"]], version
+        assert version == ENGINES[info["factorio_version"]].version, version
         banner = subprocess.check_output([engine/"bin/x64/factorio","--version"], text=True).splitlines()[0]
         report = dict(engine=banner, package=snapshot.name, sha256=digest(snapshot), seed=104729, evolution=args.evolution, ticks=ticks, cases={})
         for case in FACTORS:

@@ -18,10 +18,10 @@ from uuid import uuid4
 import zipfile
 
 from engine_model_run import runtime_settings
+from engines import ENGINES
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '2.0.77'
-ARCHIVE_SHA256 = 'c4efc11529f74d37c96933e291e0db73fd9f5aa4738913d9301b24680b3e947f'
+ENGINE = ENGINES['2.0']
 PRODUCT = 'factorio-enemy-director'
 PLAYER_CASES = {'tech-progression', 'front-instruments', 'settings', 'diagnostics', 'director-panel'}
 MAX_TICKS = {'front-instruments': 3500, 'tech-progression': 1500}
@@ -110,7 +110,7 @@ def native_server(command, save, server_settings, log, wanted, checkpoint=None, 
                     process.stdin.flush()
                     console_on_start = None
                 if (not checkpoint or checkpoint.is_file()) and wanted in current_log:
-                    # The server saves before it ends, which takes its time on a megabase.
+                    # The server saves before it ends, which takes its time on a large base.
                     process.communicate('/quit\n', timeout=300)
                     if process.returncode:
                         raise RuntimeError(f'Server shutdown {process.returncode} in {log.name}')
@@ -271,7 +271,7 @@ def run_phases(root, work, retained, package, player_save, case, config, previou
                 +'  '+variable+'.receive(event,true)\nend')
     check_module = mod/'enemy-director-qa-phase.lua'
     check_module.write_text('return false\n')
-    (mods/'mod-settings.dat').write_bytes(runtime_settings(VERSION, config.get('runtimeGlobalSettings', {}), config.get('startupSettings')))
+    (mods/'mod-settings.dat').write_bytes(runtime_settings(ENGINE.version, config.get('runtimeGlobalSettings', {}), config.get('startupSettings')))
     space_age = bool(config.get('spaceAge'))
     mod_list(mods, qa=qa_name, active=not config.get('createWithoutMod'), dlc=space_age)
     initial = world/'saves'/'initial.zip'
@@ -338,14 +338,14 @@ def combined_zip_test(root, scratch, evidence, package, next_package, dlc, mode)
         raise
     if 'Loading mod '+PRODUCT+' '+package.stem.split('_')[-1]+' ' not in log:
         raise RuntimeError('Mod resolution did not select the 2.0 edition')
-    if dlc and 'Loading mod space-age 2.0.77' not in log:
+    if dlc and f'Loading mod space-age {ENGINE.version}' not in log:
         raise RuntimeError('Space Age was not loaded')
     return dict(case=tag, variant=tag, outcome='loaded-compatible-edition')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--engine',type=Path,default=ROOT/f'out/engines/factorio-headless_linux_{VERSION}.tar.xz')
+    parser.add_argument('--engine',type=Path,default=ENGINE.path)
     parser.add_argument('--package',type=Path,default=client_package('2.0'))
     parser.add_argument('--previous-package',type=Path,action='append',default=[],
                         help='A previous 2.0 game ZIP that writes the checkpoints of migration variants; repeat for each series they name')
@@ -372,9 +372,9 @@ def main():
     evidence = args.output.resolve()/uuid4().hex
     evidence.mkdir(parents=True)
     print(evidence,flush=True)
-    snapshot = dict(engine_version=VERSION, archive_sha256=digest(args.engine), results=[], failures=[])
-    if snapshot['archive_sha256']!=ARCHIVE_SHA256:
-        raise ValueError('Unexpected official 2.0.77 archive hash')
+    snapshot = dict(engine_version=ENGINE.version, archive_sha256=digest(args.engine), results=[], failures=[])
+    if snapshot['archive_sha256']!=ENGINE.sha256:
+        raise ValueError(f'Unexpected official {ENGINE.version} archive hash')
     with tempfile.TemporaryDirectory(prefix='fed-gameplay20-') as temp:
         scratch = Path(temp)
         # Every variant installs the same bytes: the game ZIPs are copied once,

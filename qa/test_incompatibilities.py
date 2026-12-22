@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import unittest
 
+from engines import ENGINES
+
 ROOT = Path(__file__).resolve().parents[1]
 spec = spec_from_file_location("publication_archives", ROOT / "qa/publication_archives.py")
 archives = module_from_spec(spec)
@@ -14,8 +16,7 @@ STATEMENT = ("Built for clean vanilla Factorio. There is no support for other mo
              "other enemy-AI mods are incompatible.")
 # They only change what hostiles target or where expansion parties build.
 NOT_BLOCKED = ("Biters_Ignore_Infrastructure", "WePlayPeaceInOurTime", "WePlayStayOffMyLawn")
-EDITIONS = (("mod/info.json", "base >= 2.0.77"), ("packaging/Factorio-2.0.json", "base >= 2.0.77"),
-            ("packaging/Factorio-2.1.json", "base >= 2.1.25"))
+EDITIONS = (("mod/info.json", "2.0"), ("packaging/Factorio-2.0.json", "2.0"), ("packaging/Factorio-2.1.json", "2.1"))
 
 
 def manifest(path):
@@ -30,10 +31,10 @@ class IncompatibilityTests(unittest.TestCase):
         self.assertFalse(set(NOT_BLOCKED) & set(archives.INCOMPATIBLE))
 
     def test_each_edition_declares_exactly_the_list(self):
-        for path, base in EDITIONS:
+        for path, series in EDITIONS:
             with self.subTest(path):
                 dependencies = manifest(path)["dependencies"]
-                self.assertEqual(dependencies, [base] + [f"! {name}" for name in archives.INCOMPATIBLE])
+                self.assertEqual(dependencies, [f"base >= {ENGINES[series].version}"] + [f"! {name}" for name in archives.INCOMPATIBLE])
                 self.assertEqual([dep for dep in dependencies if dep.startswith(("?", "+", "(?)"))], [])
                 self.assertEqual([dep for dep in dependencies if any(name in dep for name in NOT_BLOCKED)], [])
 

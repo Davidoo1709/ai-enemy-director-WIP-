@@ -7,6 +7,8 @@ from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT / "out" / "lua-python"))
+sys.path.insert(0, str(PROJECT / "qa"))
+from engines import ENGINES
 from lupa.lua52 import LuaRuntime, lua_type
 
 # The setup of a machine that walks its tables the other way round.
@@ -28,7 +30,7 @@ def json_value(value):
 
 
 class Peer:
-    def __init__(self, server, source=None, version="2.1.25"):
+    def __init__(self, server, source=None, version=ENGINES["2.1"].version):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.g = self.lua.globals()
         self.packets = []
@@ -73,7 +75,7 @@ def ready(h, session):
 
 class ReplicaTest(unittest.TestCase):
     def test_multiplayer_transport_version_boundaries(self):
-        for version,console in (("2.0.77",True),("2.0.80",True),("2.1.25",False),("2.1.28",False)):
+        for version,console in ((ENGINES["2.0"].version,True),("2.0.80",True),(ENGINES["2.1"].version,False)):
             with self.subTest(version=version):
                 peer=Peer(True,version=version)
                 peer.g.advance(1)
@@ -271,7 +273,7 @@ class ReplicaTest(unittest.TestCase):
         g.module_dir = (PROJECT / "mod").as_posix()
         g.qa_dir = Path(__file__).parent.as_posix()
         lua.execute(f"padding={{}} for i=1,{padding} do padding[i]={{tostring(i)}} end "
-                    f"script={{active_mods={{base='2.1.25'}}}} print=function() end {setup}")
+                    f"script={{active_mods={{base='{ENGINES['2.1'].version}'}}}} print=function() end {setup}")
         lua.execute(Path(__file__).with_name(script).read_text(encoding="utf8"), name="@" + script)
         return lua
 

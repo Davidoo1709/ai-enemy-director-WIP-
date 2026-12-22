@@ -60,7 +60,7 @@ prototypes={
 defines={events={on_unit_group_created=1,on_unit_added_to_group=2,on_unit_group_finished_gathering=3,
   on_entity_damaged=4,on_entity_died=5},entity_status={working=1}}
 local handlers={}
-script={active_mods={base='2.1.25'},on_event=function(id,fn) handlers[id]=fn end}
+script={active_mods={base='2.1.28'},on_event=function(id,fn) handlers[id]=fn end}
 game={forces={enemy={get_evolution_factor=function() return .5 end}}}
 local measure=require('measure')
 

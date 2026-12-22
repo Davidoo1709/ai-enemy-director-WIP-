@@ -13,6 +13,7 @@ import subprocess
 import time
 from uuid import uuid4
 
+from engines import ENGINES
 from probe_models import MODEL, SCENES, decide as warmup, device_evidence, digest, http, worker
 if os.name == 'nt':
     import windows_test_console
@@ -38,7 +39,7 @@ def stage(folder, factorio, session, bridge_port):
         f'return {{port={bridge_port},session="{session}"}}\n', encoding="ascii")
     write_json(mod / "info.json", {"name": "live-model-qa", "version": "1.0.0",
                "title": "Private live model QA", "author": "QA", "factorio_version": "2.1",
-               "dependencies": ["base >= 2.1.25"]})
+               "dependencies": [f"base >= {ENGINES['2.1'].version}"]})
     disabled = ["quality", "space-age", "recycler", "elevated-rails"]
     write_json(mod.parent / "mod-list.json", {"mods": [
         {"name": name, "enabled": name not in disabled} for name in ["base", "live-model-qa", *disabled]]})

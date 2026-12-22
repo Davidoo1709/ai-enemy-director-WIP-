@@ -7,7 +7,7 @@ local contacts=require('field.contact_map')
 local own={get_friend=function() return false end,get_cease_fire=function() return false end}
 local player={}
 game={forces={enemy=own,player=player,neutral={}}}
-local combat_mods={base='2.1.25',['space-age']='2.1.25',bobwarfare='2.1.0',RampantArsenalFork='1.1.1',
+local combat_mods={base='2.1.28',['space-age']='2.1.28',bobwarfare='2.1.0',RampantArsenalFork='1.1.1',
   ['combat-mechanics-overhaul']='0.7.2',bobvehicleequipment='2.1.1'}
 script.active_mods=combat_mods
 
@@ -31,7 +31,7 @@ local gun=device('gun-turret','ammo-turret',18)
 assert(gun.class=='gun' and gun.known and gun.standard and gun.effect=='magazine','the vanilla gun class is gone')
 assert(device('railgun-turret','ammo-turret',40).class=='railgun' and device('tesla-turret','electric-turret',30).class=='tesla',
   'the Space Age classes are gone')
-script.active_mods={base='2.1.25'}
+script.active_mods={base='2.1.28'}
 assert(device('railgun-turret','ammo-turret',40).class=='ammo-emplacement','a railgun class without Space Age')
 script.active_mods=combat_mods
 assert(not weapons.arc(gun,{x=0,y=0},0,{x=0,y=-20}),'a normal gun reaches beyond its range')
@@ -42,7 +42,7 @@ print('PASS only vanilla weapon classes, with the generic reading')
 assert(rules.REVISION=='0.30','the rules revision was not raised for Phase 2')
 local plain=rules.describe({})
 assert(plain.integrations==nil and plain.partners==nil,'the profile still lists combat-mod partners')
-script.active_mods={base='2.1.25'}
+script.active_mods={base='2.1.28'}
 assert(rules.describe({}).signature==plain.signature,'a mod that changes nothing changed the memory profile')
 script.active_mods=combat_mods
 

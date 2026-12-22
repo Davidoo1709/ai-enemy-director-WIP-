@@ -53,7 +53,7 @@ static class LauncherChecks
         try
         {
             foreach (string name in HostFiles) File.WriteAllText(Path.Combine(Package,name),"fixture");
-            await WritePackage("2.1","2.1.25");
+            await WritePackage("2.1","2.1.28");
 
             var stopped = Launch(install.Root,mods,"-Action","Stop");
             Check(stopped is (0,"The model host is already stopped.",""),"the launcher shows the result of Stop: "+stopped);
@@ -70,7 +70,7 @@ static class LauncherChecks
             Check(Launch(install.Root,mods,"-Action","Stop").Code==0 && !File.Exists(reason),"the reason of an earlier run is gone");
 
             // The shortcut gets its transport from here: the console for 2.0, UDP for every version that the 2.1 package takes.
-            foreach (var (series,oldest) in ((string,string)[])[("2.0","2.0.77"),("2.1","2.1.25")])
+            foreach (var (series,oldest) in ((string,string)[])[("2.0","2.0.77"),("2.1","2.1.28")])
             {
                 await WritePackage(series,oldest);
                 string folder = Path.Combine(mods,series);

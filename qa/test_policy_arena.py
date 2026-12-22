@@ -15,7 +15,7 @@ class ArenaTests(unittest.TestCase):
 
     def report(self, family, rotation, mode, **overrides):
         design=specification(family,rotation)
-        row=dict(mode=mode,game='2.1.25',archive_sha256='a',scene_sha256='b',create_exit=0,game_exit=0,
+        row=dict(mode=mode,game='2.1.28',archive_sha256='a',scene_sha256='b',create_exit=0,game_exit=0,
             seed=design['seed'],family=family,rotation=rotation,split=design['split'],
             arena=dict(opening=design['opening'],start=2400,duration=1500,credit_start=12,lost=4,
                 choices=[],damage={'open':50,'covered':10},opening_hp={'covered':100,'open':100}),**overrides)

@@ -11,14 +11,17 @@ import sys
 
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "out/lua-python"))
+sys.path.insert(0, str(root / "qa"))
+from engines import ENGINES
 from lupa.lua52 import LuaRuntime
+import role_palette
 
 JOBS = min(os.cpu_count() or 1, 8)
 
 
 def run(path):
     lua = LuaRuntime()
-    lua.execute("package.path='mod/?.lua;'..package.path; script={active_mods={base='2.1.25'}}")
+    lua.execute(f"package.path='mod/?.lua;'..package.path; script={{active_mods={{base='{ENGINES['2.1'].version}'}}}}")
     lua.execute(path.read_text(encoding="utf-8"), name=path.as_posix())
 
 
@@ -44,8 +47,6 @@ def run_all():
         print("Failed: " + ", ".join(sorted(failed)), flush=True)
 
     # The role colors stay distinct (design 5.4.2), checked after the specs.
-    sys.path.insert(0, str(root / "qa"))
-    import role_palette
     return int(bool(role_palette.main([]) or failed or not specs))
 
 

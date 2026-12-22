@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from engines import ENGINES
+
 spec = spec_from_file_location("publisher", Path(__file__).resolve().parents[1] / "packaging/publish_release.py")
 publisher = module_from_spec(spec)
 spec.loader.exec_module(publisher)
@@ -72,8 +74,9 @@ class PublicationTests(unittest.TestCase):
         self.records.append(dict(tag_name=tag, draft=draft, prerelease=False,
                                  assets=[self.asset(name) for name in self.names]))
 
-    def publish(self):
-        publisher.publish("owner/repo", self.sha, self.tag[1:], self.directory, self.changelog)
+    def publish(self, series="2.1", **options):
+        publisher.publish("owner/repo", self.sha, self.tag[1:], self.directory, self.changelog,
+                          series=series, minimum=ENGINES[series].version, **options)
 
     def test_new_release_becomes_latest_after_upload(self):
         self.record("v0.8.1")
@@ -85,17 +88,15 @@ class PublicationTests(unittest.TestCase):
         self.assertIn("--latest=true", self.commands[-1])
 
     def test_legacy_track_never_claims_latest(self):
-        publisher.publish("owner/repo", self.sha, self.tag[1:], self.directory,
-                          self.changelog, series="2.0", minimum="2.0.77")
+        self.publish("2.0")
         self.assertIn("--latest=false", self.commands[-1])
-        self.assertIn("AI Enemy Director 0.8.2 — Factorio 2.0.77 (Legacy)", self.commands[1])
+        self.assertIn(f"AI Enemy Director 0.8.2 — Factorio {ENGINES['2.0'].version} (Legacy)", self.commands[1])
 
     def test_release_title_uses_the_mod_display_name(self):
-        publisher.publish("owner/repo", self.sha, self.tag[1:], self.directory,
-                          self.changelog, display_name="AI Enemy Director (WIP)")
+        self.publish(display_name="AI Enemy Director (WIP)")
         command = next(cmd for cmd in self.commands if cmd[:2] == ("release", "create"))
         self.assertEqual(command[command.index("--title") + 1],
-                         "AI Enemy Director (WIP) " + self.tag[1:] + " — Factorio 2.1.25")
+                         f"AI Enemy Director (WIP) {self.tag[1:]} — Factorio {ENGINES['2.1'].version}")
 
     def test_select_notes_for_the_requested_series(self):
         other = self.changelog.replace("0.8.2", "0.8.3").replace("New artwork.", "Other build.")

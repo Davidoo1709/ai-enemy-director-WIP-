@@ -4,7 +4,7 @@
 -- an answer. Runs from the repository root; kind names the one kind this
 -- runtime builds, since the kinds need different stubs.
 package.path='mod/?.lua;'..package.path
-script={active_mods={base='2.1.25'}}
+script={active_mods={base='2.1.28'}}
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local fixture=dofile('qa/lua/front_fixture.lua')
 local session=require('inference.map_session')

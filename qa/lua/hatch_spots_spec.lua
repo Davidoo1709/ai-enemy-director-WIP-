@@ -37,7 +37,7 @@ local surface={name="nauvis",
     return u
   end}
 
--- A 2.1.25 spawner (radius 2, spacing 1) or a 2.0.77 one (10 and 3).
+-- A 2.1.28 spawner (radius 2, spacing 1) or a 2.0.77 one (10 and 3).
 local next_number=80
 local function nest(x,spawning_radius,spacing,edge)
   next_number=next_number+1
@@ -111,7 +111,7 @@ print("PASS another nest has its own cursor")
 -- The spots come from the spawner's spawning_radius and spawning_spacing: they
 -- lie between the area's inner ring and its rim, at least one spacing apart,
 -- and the search is given the radius and the spacing.
-for _,case in ipairs{{label="2.1.25 spawner",radius=2,spacing=1,edge=3.11},
+for _,case in ipairs{{label="2.1.28 spawner",radius=2,spacing=1,edge=3.11},
     {label="2.0.77 spawner",radius=10,spacing=3,edge=3.11}} do
   reset()
   local a=nest(50,case.radius,case.spacing,case.edge)

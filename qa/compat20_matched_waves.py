@@ -8,7 +8,7 @@ import subprocess
 from uuid import uuid4
 from zipfile import ZipFile
 
-from compat21_scenarios import CHECKED
+from engines import ENGINES
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -79,7 +79,7 @@ def engine(command, logfile):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package", required=True, type=Path)
-    parser.add_argument("--exe", type=Path, required=True, help="Path to a Factorio that the release was checked on (CHECKED in compat21_scenarios.py)")
+    parser.add_argument("--exe", type=Path, required=True, help="Path to the Factorio that engines.py names for the package")
     parser.add_argument("--layout", choices=tuple(LAYOUTS), default="reference")
     args = parser.parse_args()
     folder = ROOT / "out/compat-matched-waves" / uuid4().hex[:12]
@@ -99,8 +99,8 @@ def main():
     game_data = exe.parents[2]/"data"
     base_version = json.loads((game_data/"base/info.json").read_bytes())["version"]
     series=info["factorio_version"]
-    if base_version not in CHECKED.get(series, ()):
-        parser.error(f"The {series} package was not checked on the engine {base_version}.")
+    if base_version != ENGINES[series].version:
+        parser.error(f"The {series} package is tested on Factorio {ENGINES[series].version}, not on {base_version}.")
     copyfile(package,mods/package.name)
     enabled = ["base", director, fixture]
     save_json(mods/"mod-list.json", {"mods":[{"name":name, "enabled":name in enabled} for name in

@@ -5,7 +5,7 @@
 -- the end, with sorted keys and engine objects by their ids, so two replicas
 -- can be compared. Expects module_dir and qa_dir.
 package.path=module_dir..'/?.lua;'..package.path
-script={active_mods={base='2.1.25'}}
+script={active_mods={base='2.1.28'}}
 local f=dofile(qa_dir..'/front_fixture.lua')()
 f.enemy.index=2
 f.enemy.get_evolution_factor=function() return 0 end

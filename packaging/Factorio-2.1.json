@@ -2,7 +2,7 @@
   "version": "0.34.21",
   "factorio_version": "2.1",
   "dependencies": [
-    "base >= 2.1.25",
+    "base >= 2.1.28",
     "! RampantFixed",
     "! RampantFixedNoDeathLandfillUpdated",
     "! RampantFixedNoDeathLandfill",

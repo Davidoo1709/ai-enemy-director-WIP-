@@ -95,7 +95,7 @@ It is one kind of factory at one stage of the game, and a script is no human pla
 **With the model, solo or as host on Windows x64:** back up your save, close Factorio, extract the matching host ZIP and run `Start.cmd`. It installs the mod, downloads the model (1.1 GB) with its runtime and starts Factorio through Steam. Wait for **Decision model ready** in the panel.
 
 - **Factorio 2.0.77** · [Game and Windows host 0.34.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/tag/v0.34.20)
-- **Factorio 2.1.25 and later 2.1 patches, tested up to 2.1.28** · [Game and Windows host 0.34.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/tag/v0.34.21)
+- **Factorio 2.1.28 and later 2.1 patches** · [Game and Windows host 0.34.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/tag/v0.34.21)
 
 **Updating?** Back up your save. It goes on in 0.34, but it cannot go back to an older version. If you use the host, take the new host ZIP, too.
 
