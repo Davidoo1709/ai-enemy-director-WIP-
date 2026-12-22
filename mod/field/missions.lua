@@ -14,6 +14,7 @@ local bases=require('field.bases')
 local funnel=require('field.funnel')
 local trail=require('field.trail')
 local way_home=require('field.way_home')
+local trip_caution=require('field.trip_caution')
 local budget=require('campaign.wave_budget')
 local ordered=require('field.ordered')
 local work=require('campaign.work_phases')
@@ -325,6 +326,38 @@ local function regroup(op,unit,tick)
   return true
 end
 
+-- The group re-forms around its scout. rows takes the party's old id, for the booking.
+local function reform(op,unit,tick,rows)
+  local old=op.id
+  op.group.destroy()
+  if not regroup(op,unit,tick) then return false end
+  rows[#rows+1]={old=old,op=op}
+  return true
+end
+
+-- Whether the group's centre, or the scout, is on its way into the reach of a turret the trail
+-- knows, on a walk of the scout from the one place to the other.
+local function led_astray(op,unit,from,to)
+  local t=op.field_notes and op.field_notes.trail
+  return t~=nil and from~=nil and op.group.valid and trip_caution.astray(t,{op.group.position,unit.position},from,to)
+end
+
+-- The scout stands in a wood or behind a rock while its group's centre has gone ahead: the
+-- engine never brings the two together again (2.1.28: 5,000 ticks at one tree, through five
+-- orders). It has not come 4 tiles from a spot for 240 ticks, and the centre is more than 2
+-- tiles away. A walk stands still for some 200 ticks at most, while its way is searched.
+local behind_ticks,behind_room,behind_gap=240,4,2
+local function left_behind(op,unit,tick)
+  local spot=op.spot
+  if not op.group.command or not spot or not near(spot.position,unit.position,behind_room) then
+    op.spot={position={x=unit.position.x,y=unit.position.y},tick=tick}
+    return false
+  end
+  if tick-spot.tick<behind_ticks or near(op.group.position,unit.position,behind_gap) then return false end
+  op.spot=nil
+  return true
+end
+
 function missions.update(s,tick,rules)
   local active,regrouped={},{}
   -- Trips can compete for one goal in one tick: they move by id.
@@ -333,11 +366,16 @@ function missions.update(s,tick,rules)
     local result
     local unit=op.scout
     -- A carrier the engine dropped from its party (it fell behind) is taken
-    -- back in: an alive scout is never lost while its party stands (R83).
+    -- back in: an alive scout is never lost while its party stands (R83). A group that
+    -- lost its last member is the engine's own from then on (2.1.28: is_script_driven is
+    -- false), so a lone scout gets a new one.
     if op.group.valid and unit.valid and (unit.health or 0)>0 and unit.commandable
         and not unit.commandable.parent_group then
-      op.group.add_member(unit)
-      if unit.commandable.parent_group==op.group then steady(op) end
+      if #op.group.members==0 then op.group.destroy()
+      else
+        op.group.add_member(unit)
+        if unit.commandable.parent_group==op.group then steady(op) end
+      end
     end
     if not op.group.valid and regroup(op,unit,tick) then
       regrouped[#regrouped+1]={old=id,op=op}
@@ -395,11 +433,20 @@ function missions.update(s,tick,rules)
       -- point again from where it stands, and the walk does not move it.
       local lost
       if not stop and stalled(op,unit) then
-        op.group.destroy()
-        if regroup(op,unit,tick) then
-          regrouped[#regrouped+1]={old=id,op=op}
-          if homeward(op) then walk(op,op.destination) else arrived=true end
-        else lost=true end
+        if not reform(op,unit,tick,regrouped) then lost=true
+        elseif homeward(op) then walk(op,op.destination)
+        else arrived=true end
+      -- One that the engine leads into a reach stops where its scout stands, and the trip
+      -- chooses another walk.
+      elseif not arrived and op.group.command and led_astray(op,unit,op.walk_from,op.destination) then
+        trip_caution.stray(op.field_notes.trail,unit.position,op.destination)
+        lost=not reform(op,unit,tick,regrouped)
+      elseif not arrived and left_behind(op,unit,tick) then
+        lost=not reform(op,unit,tick,regrouped)
+        if not lost then
+          retry.forget(op)
+          march(op,op.command_point)
+        end
       end
       if arrived or work.phase(tick)==2 then
         op.colony_report=colonies.observe(op.nest,unit,tick) or op.colony_report
@@ -407,7 +454,12 @@ function missions.update(s,tick,rules)
       if lost then result={outcome='failure',reason='group lost'}
       else result=intelligence.step(s,op,unit,tick,arrived,rules) end
       if result and result.position then
-        if homeward(op) then walk_home(s,op,unit) else walk(op,result.position) end
+        -- The next walk starts at the group's centre: one that stands in a reach comes back to
+        -- its scout first.
+        if led_astray(op,unit,unit.position,result.position) and not reform(op,unit,tick,regrouped) then
+          result={outcome='failure',reason='group lost'}
+        elseif homeward(op) then walk_home(s,op,unit)
+        else walk(op,result.position) end
       elseif not arrived and not result and not retry.pending(op) then
         close_distance(op,unit,tick)
       end
