@@ -751,6 +751,17 @@ do
   w.shell(wagon,600)
   local guns,others=w.known()
   assert(#guns==1 and guns[1].id==wagon.unit_number and others==11,'the gun fell out of a full book')
+  -- Also of one full of unguarded buildings, which go before it, and at the next delivery.
+  w=shelling()
+  w.labs(12,-600,0,3)
+  wagon=w.gun('artillery-wagon',260)
+  w.shell(wagon,600)
+  guns,others=w.known()
+  assert(#guns==1 and others==11,'the gun found no room beside unguarded buildings')
+  intel.file_sightings(w.s,w.nests[1],{{id=-50,name='lab',kind='lab',position={x=100,y=0},seen=700,risk=0,purpose_rank=5,guns=0,
+    hops=0,trail={}}},{},700)
+  guns,others=w.known()
+  assert(#guns==1 and others==11,'a delivery pushed the gun out')
 end
 print('PASS a base learns where fire from out of sight comes from')
 

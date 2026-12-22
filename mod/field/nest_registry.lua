@@ -12,7 +12,9 @@
 -- passes to the newest end of their queue, so a protected run is passed over
 -- once per turn instead of on every insert. The new nest takes the evicted
 -- slot in place, so the array stays dense, its length never shrinks and every
--- cursor over it stays valid.
+-- cursor over it stays valid. Before all that, and before a new slot is opened, a
+-- new nest takes the entry of one that left its base (s.cleared, bases.remove):
+-- cleared nests never cost a living one its place.
 local contacts=require('field.contact_map')
 local bases=require('field.bases')
 local budget=require('campaign.wave_budget')
@@ -114,10 +116,11 @@ local function recent_card(book,tick)
 end
 
 -- The entry to free, or nil when every entry is protected. The walk starts
--- at the least recently witnessed entry. An entry whose nest is gone is freed
--- on sight. A living entry is protected while it stands in the scent list
--- (the trail origins), or while its base has an active job, a commanded wave
--- or a card younger than report_ticks. The protected run the walk passed
+-- at the least recently witnessed entry. An entry whose nest is gone, though
+-- nobody reported its death, is freed on sight. A living entry is protected
+-- while it stands in the scent list (the trail origins), or while its base has
+-- an active job, a commanded wave or a card younger than report_ticks. The
+-- protected run the walk passed
 -- moves as one block to the newest end of its queue, so every entry is read
 -- at most once per walk and the block costs two more reads.
 local function victim(s,tick)
@@ -153,26 +156,35 @@ local function victim(s,tick)
   end
 end
 
+-- The entry of a nest that left its base, the last one first, or nil. The nest the
+-- registry forgot last may lie at the bottom of the list: it is in the index no more.
+local function cleared(s)
+  local slot=s.index[table.remove(s.cleared or {})]
+  return slot and s.nests[slot]
+end
+
 -- The nest's entry, registering it when it is unknown. Returns nil when the
 -- registry is full and nothing in it may be evicted. A refused sweep refuses
 -- every insert for REFUSAL_TICKS without sweeping again, so births and hits
--- at unknown nests stay cheap while memory is full; a dead entry then waits
--- at most that long to be freed.
+-- at unknown nests stay cheap while memory is full; the entry of a nest whose
+-- death nobody reported then waits at most that long to be freed.
 function registry.remember(s,nest,tick)
   local id=nest.unit_number
   if s.index[id] then return s.nests[s.index[id]] end
   queues(s)
-  local slot=#s.nests+1
-  if slot>LIMIT then
+  local slot,old=#s.nests+1,cleared(s)
+  if not old and slot>LIMIT then
     if s.refused_until and tick<s.refused_until then return end
-    local old=victim(s,tick)
+    old=victim(s,tick)
     if not old then
       s.refused_until=tick+REFUSAL_TICKS
       return
     end
+    bases.remove(s,old.id)
+  end
+  if old then
     slot=s.index[old.id]
     unlink(s,old)
-    bases.remove(s,old.id)
     s.index[old.id]=nil
   end
   local entry={id=id,nest=nest,targets={}}
@@ -185,12 +197,20 @@ end
 -- Second-chance eviction kept a use flag and a hand; its entries line up as
 -- never witnessed. The reconnaissance turn was kept per nest window; it is one for
 -- the map now (operation_planner), so the windows' turns go. The hits on a nest were
--- counted per nest; a fight is one of its base now (engagements.on_damage).
+-- counted per nest; a fight is one of its base now (engagements.on_damage). The nests
+-- that are gone line up to be used again: 0.33 kept their entries.
 function registry.migrate(s)
   if not s then return end
   s.replace=nil
   for _,e in ipairs(s.nests or {}) do e.used,e.recon_turn,e.damage_burst=nil,nil,nil end
   queues(s)
+  for _,e in ipairs(s.nests) do
+    if not contacts.is_nest(e.nest) then bases.remove(s,e.id) end
+  end
+  s.cleared={}
+  for _,e in ipairs(s.nests) do
+    if not contacts.is_nest(e.nest) then s.cleared[#s.cleared+1]=e.id end
+  end
 end
 
 return registry

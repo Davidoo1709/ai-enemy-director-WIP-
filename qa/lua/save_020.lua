@@ -169,7 +169,7 @@ end
 -- The trail scout has two legs behind it, carries one card and knows a gun
 -- turret, a gap in a line and an artillery turret, whose 0.20 reach keeps the
 -- scout from every leg.
-local carried=card(5002,60,30,TICK-120)
+local carried=card(5002,60,60,TICK-120)
 carried.delivered=nil
 local scout_group=party({scout},64,0,at(96))
 local scout_id=scout_group.unique_id
