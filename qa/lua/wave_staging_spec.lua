@@ -208,8 +208,8 @@ do
     and walk.distraction==defines.distraction.by_damage)
   local kill,strike=wave.steps[wave.step+1],wave.steps[wave.step+2]
   assert(kill.type=='attack' and kill.target_id==1 and kill.distraction=='none','the covering turret is not attacked first')
-  -- The reach beside the goal ends 2 tiles before it.
-  assert(strike.type=='attack_area' and strike.destination.x==200 and strike.radius==2 and strike.distraction=='by_enemy')
+  -- It comes head-on: the reach beside the goal does not hold it back.
+  assert(strike.type=='attack_area' and strike.destination.x==200 and strike.radius==16 and strike.distraction=='by_enemy')
   -- A wave that reaches its staging point after its deadline goes at once.
   local late=vanilla(5,0,3)
   local tardy=gathered(late,0)

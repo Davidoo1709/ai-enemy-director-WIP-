@@ -175,12 +175,11 @@ end
 -- The outpost of case 1: the objective (rank 3) at 200,0 and the other cards
 -- around it, whose sectors cost the base heavy losses, so the wave
 -- aims at the objective. Three turrets cover the objective: a light turret
--- (240 health) and two gun turrets; the one at 215,8 also covers the card
--- at 230,0, so it protects more.
+-- (240 health), the first on the way, and two gun turrets.
 local function outpost()
   book({card(50,200,0,3),card(53,230,0,5),card(54,240,4,5),card(52,200,40,5),card(51,160,0,5),card(55,180,-50,2),
     card(56,212,5,1),card(57,300,0,5),card(58,160,-40,1)},
-    {turret(30,'light-turret',190,-12,240),turret(20,'gun-turret',215,8),turret(10,'gun-turret',188,10)})
+    {turret(30,'light-turret',186,-12,240),turret(20,'gun-turret',188,10),turret(10,'gun-turret',215,8)})
   local own=contacts.sector({x=200,y=0})
   for _,c in ipairs(base.book.cards) do
     local sector=contacts.sector(c.position)
@@ -189,11 +188,11 @@ local function outpost()
 end
 
 -- Point 5 and point 7: the suppress option kills the set one by one in
--- focus order (shortest time to kill, then the higher protection value,
--- then the lower unit number) with per-entity attacks, distraction none,
+-- focus order (from the staging point the one it has killed first, then
+-- on from there) with per-entity attacks, distraction none,
 -- then strikes the objective (attack_area, radius 16, by_enemy). It is the
--- default: the highest destroyed value with a high win chance, ties to the
--- less time under fire, then menu order.
+-- default: the highest destroyed value, then what costs the wave less, then
+-- menu order.
 do
   reset()
   outpost()
@@ -226,12 +225,12 @@ end
 print('PASS the suppression kills the covering turrets one by one, then strikes the objective')
 
 -- The default takes a medium win chance too: under the turrets' observed
--- fire of 250 per second the suppression wins half the wave (medium), and
+-- fire of 120 per second the suppression wins half the wave (medium), and
 -- it stays the default over the peripheral strikes the base could make.
 do
   reset()
   outpost()
-  base.book.fire={[weapons.profile(prototypes.entity['gun-turret'],'gun-turret','ammo-turret').class]={rate=250,tick=0}}
+  base.book.fire={[weapons.profile(prototypes.entity['gun-turret'],'gun-turret','ammo-turret').class]={rate=120,tick=0}}
   local wave=gathered(vanilla(5,0,10),0)
   local options,default=plans(wave,100)
   assert(options.suppress.band=='medium' and default==options.suppress,'a medium win chance is not the default: '..default.kind)
@@ -339,13 +338,13 @@ end
 print('PASS a turret repaired faster than it falls is left standing and files the repair rate')
 
 -- T20-F c1: a wave plans with the units it has. Six members are too weak for
--- the outpost under 250 observed fire per second; with the six of the wave
+-- the outpost under 120 observed fire per second; with the six of the wave
 -- that merges into them, the suppression wins, although the host planned for
 -- the same turrets before. The halves of a split plan with their own size.
 do
   reset()
   outpost()
-  base.book.fire={[weapons.profile(prototypes.entity['gun-turret'],'gun-turret','ammo-turret').class]={rate=250,tick=0}}
+  base.book.fire={[weapons.profile(prototypes.entity['gun-turret'],'gun-turret','ammo-turret').class]={rate=120,tick=0}}
   local g,h=vanilla(5,0,6),vanilla(5,0,6)
   local wave=gathered(g,0)
   gathered(h,10)
@@ -467,7 +466,7 @@ do
   complete(g,3600)
   arrive(g,3700)
   before=#g.log
-  sightings[wave.id]={turret(40,'frail-turret',196,-14,120)}
+  sightings[wave.id]={turret(40,'frail-turret',180,-6,120)}
   waves.poll(3715,{})
   assert(#g.log==before+1 and g.command.target==live[40] and wave.focus.id==40,'a new first target was not attacked at once')
 end
@@ -506,12 +505,13 @@ do
   assert(#g.log==before+1 and g.command.type==defines.command.go_to_location
     and g.command.distraction==defines.distraction.by_damage,'a new turret on the corridor did not re-plan the direct strike')
   assert(ahead(wave)=='go_to 174,-46; attack 40; attack_area 200,0','the re-plan is '..ahead(wave))
-  -- A second new turret on the way to the flank keeps that walk.
+  -- A second new turret on the way to the flank keeps that walk, and dies first as the
+  -- nearer one to it.
   sightings[wave.id]={turret(41,'gun-turret',200,-12)}
   waves.poll(720,{})
-  assert(#g.log==before+1 and ahead(wave)=='go_to 174,-46; attack 40; attack 41; attack_area 200,0','the second re-plan is '..ahead(wave))
+  assert(#g.log==before+1 and ahead(wave)=='go_to 174,-46; attack 41; attack 40; attack_area 200,0','the second re-plan is '..ahead(wave))
   arrive(g,800)
-  assert(g.command.type==defines.command.attack and g.command.target==live[40] and wave.focus.id==40)
+  assert(g.command.type==defines.command.attack and g.command.target==live[41] and wave.focus.id==41)
   -- Past the flank the wave does not walk back to it.
   g,wave=open_outpost(12)
   move(g,{x=187,y=-23})
@@ -712,14 +712,14 @@ do
   arrive(g,300)
   assert(wave.phase=='dispatched' and wave.plan=='peripheral' and wave.target.card.id==70,'the wave did not take the strike')
   -- With no other target either, the default is the option with the best
-  -- win chance: the wave still attacks. Under 500 per second of observed
+  -- win chance: the wave still attacks. Under 175 per second of observed
   -- fire the suppression keeps a tenth of the wave, the unfocused strike
   -- none.
   reset()
   f.awaited()
   book({card(50,200,0,3)},
     {turret(30,'light-turret',190,-12,240),turret(20,'gun-turret',215,8),turret(10,'gun-turret',188,10)})
-  base.book.fire={[weapons.profile(prototypes.entity['gun-turret'],'gun-turret','ammo-turret').class]={rate=500,tick=0}}
+  base.book.fire={[weapons.profile(prototypes.entity['gun-turret'],'gun-turret','ammo-turret').class]={rate=175,tick=0}}
   local lone=gathered(vanilla(5,0,10),0)
   options,default,n=plans(lone,100)
   local suppress,direct=options.suppress,options.direct
@@ -781,10 +781,10 @@ do
   local own,guarded,open=card(60,200,0,3),card(71,0,-300,1,'radar'),card(72,0,300,1,'radar')
   -- A card under a gun the wave beats comes first, the uncovered card after
   -- it: the uncovered one is taken.
-  assert(peripheral({own,guarded,open},{turret(61,'heavy-turret',190,0),turret(62,'gun-turret',0,-290)},{nil,4,20})==72,
+  assert(peripheral({own,guarded,open},{turret(61,'heavy-turret',190,0),turret(62,'gun-turret',0,-290)},{nil,8,20})==72,
     'the uncovered card was not the peripheral target')
   -- Without the uncovered card, the beaten one.
-  assert(peripheral({own,guarded},{turret(61,'heavy-turret',190,0),turret(62,'gun-turret',0,-290)},{nil,4})==71,
+  assert(peripheral({own,guarded},{turret(61,'heavy-turret',190,0),turret(62,'gun-turret',0,-290)},{nil,8})==71,
     'a card under a beatable turret was not the peripheral target')
   -- Three other candidates are tried, the wave's own target not among them:
   -- two under turrets no wave survives, then the uncovered card.
@@ -795,9 +795,9 @@ end
 print('PASS the peripheral strike takes an uncovered card first, else one the wave beats, of three others')
 
 -- The default is the highest destroyed value among the options with a
--- medium or high win chance: a line of turrets no wave survives covers the
--- approach, and the corridor through the filed gap meets only the one
--- turret that covers the objective, killed first, then the gap, then the
+-- medium or high win chance: a line of heavy turrets covers the approach,
+-- and on the corridor through the filed gap the wave is under the fire of the
+-- one turret that covers the objective for a shorter time: killed first, then the gap, then the
 -- objective.
 do
   reset()
@@ -806,7 +806,7 @@ do
   book({card(90,200,0,3)},line)
   base.book.cards[1].weak_point={id='180,60',position={x=180,y=60},seen=0}
   base.book.weak_points={{id='180,60',position={x=180,y=60},span=30,seen=0}}
-  local g=vanilla(5,0,12)
+  local g=vanilla(5,0,40)
   local wave=gathered(g,0)
   local options,default=plans(wave,100)
   local breach=options.breach
@@ -820,8 +820,8 @@ do
 end
 print('PASS the default is the highest destroyed value with at least a medium win chance')
 
--- At the same value a high win chance goes before a medium one, whatever the time under
--- fire; at the same chance the shorter time decides.
+-- At the same value the way that costs the wave less goes first: the higher win chance, then
+-- fewer slots lost in traps, then less damage, whatever the time under fire, then less time.
 do
   reset()
   book({card(90,200,0,3)},{})
@@ -835,14 +835,20 @@ do
     order.corridors=corridors
     return default.kind
   end
-  local function way(band,time,value) return {band=band,time_under_fire=time,destroyed_value=value or 6} end
-  assert(chosen(way('medium',60),way('high',900))=='breach','the medium chance on the approach went first')
-  assert(chosen(way('high',900),way('medium',60))=='direct','the medium chance through the gap went first')
-  assert(chosen(way('high',900),way('high',60))=='breach' and chosen(way('medium',60),way('medium',900))=='direct',
-    'at the same chance the longer time under fire went first')
-  assert(chosen(way('medium',60,8),way('high',900))=='direct','the lower value went first')
+  local function way(win,damage,time,value,lost)
+    return {win=win,band=win>=.6 and 'high' or 'medium',prior_known=true,trapped=lost or 0,damage_taken=damage,
+      time_under_fire=time,destroyed_value=value or 6}
+  end
+  assert(chosen(way(.5,10,60),way(.9,90,900))=='breach','the medium chance on the approach went first')
+  assert(chosen(way(.9,90,900),way(.5,10,60))=='direct','the medium chance through the gap went first')
+  assert(chosen(way(.9,90,60),way(.9,10,900))=='breach' and chosen(way(.9,10,900),way(.9,90,60))=='direct',
+    'at the same chance the way with more damage went first')
+  assert(chosen(way(.9,10,900),way(.9,10,60))=='breach' and chosen(way(.5,10,60),way(.5,10,900))=='direct',
+    'at the same damage the longer time under fire went first')
+  assert(chosen(way(.9,10,60,6,3),way(.9,90,900))=='breach','the way with more slots lost in traps went first')
+  assert(chosen(way(.5,10,60,8),way(.9,10,900))=='direct','the lower value went first')
 end
-print('PASS at the same value a high win chance goes before a medium one')
+print('PASS at the same value the way that costs the wave less goes first')
 
 -- A corridor through a filed weak point that no seen turret covers is one
 -- compound order through the weak point to the goal (5.2.5), then the
@@ -937,10 +943,10 @@ do
   -- The last turret stands behind the objective: the wave pushes at the objective,
   -- not past it.
   g,wave=suppressing()
-  live[30].valid,live[10].valid=false,false
+  live[30].valid,live[20].valid=false,false
   complete(g,3750)
-  assert(wave.focus.id==20 and live[20].position.x>200)
-  fall(live[20],g,3800)
+  assert(wave.focus.id==10 and live[10].position.x>200)
+  fall(live[10],g,3800)
   complete(g,3801)
   waves.field(3930,rules)
   assert(wave.phase=='breach' and wave.breach.pushed and g.command.destination.x==200 and g.command.destination.y==0,
@@ -948,10 +954,10 @@ do
   -- The last turret of the set falls: the wave is no more in focus fire, also while
   -- its death is reported.
   g,wave=suppressing()
-  live[30].valid,live[20].valid=false,false
+  live[30].valid,live[10].valid=false,false
   complete(g,3750)
-  assert(wave.focus.id==10)
-  fall(live[10],g,3800)
+  assert(wave.focus.id==20)
+  fall(live[20],g,3800)
   complete(g,3801)
   waves.field(3930,rules)
   -- It walks its way through the hole first, then pushes.
@@ -1411,7 +1417,7 @@ do
   for left,expected in pairs{[5]=true,[2]=false} do
     goal,covered=built(200,0,9),built(200,50,5)
     g,wave=sent({goal,covered},{turret(72,'gun-turret',200,60)},5)
-    base.book.fire={[weapons.profile(prototypes.entity['gun-turret'],'gun-turret','ammo-turret').class]={rate=600,tick=0}}
+    base.book.fire={[weapons.profile(prototypes.entity['gun-turret'],'gun-turret','ammo-turret').class]={rate=200,tick=0}}
     lose(g,5-left,400)
     given=play(g,wave,900)
     assert((given:find('kill 200,60; strike 200,50',1,true)~=nil)==expected and given:find('strike 200,50',1,true),left..' members: '..given)
@@ -1465,10 +1471,10 @@ do
   goal=built(200,0,9)
   local guns={turret(91,'gun-turret',185,-45)}
   for i=1,6 do guns[i+1]=turret(91+i,'gun-turret',224,5*i-18) end
-  g,wave=sent({goal,guarded},nil,6)
+  g,wave=sent({goal,guarded},nil,8)
   notes.of(wave).defenses=guns
   given=play(g,wave,900)
-  assert(given:find('^strike 200,0; kill 200,0; kill 224,.*; strike 222,0; kill 222,0; kill 185,%-45'),'a weak wave left a building for a turret: '..given)
+  assert(given:find('^strike 200,0; kill 200,0; strike 222,0; kill 222,0; .*kill 185,%-45'),'a weak wave left a building for a turret: '..given)
 
   -- A place out of reach is set aside with what stands around it, a building out of
   -- reach alone, and no building is a goal twice, also when the wave cannot see it.
@@ -2479,7 +2485,7 @@ do
 end
 print('PASS a wave stages anew when a line its base knows goes on across its walk')
 
--- The strike at the goal keeps out of the fire beside it: its radius ends at the nearest
+-- The strike of a wave that avoided the line keeps out of the fire beside its goal: its radius ends at the nearest
 -- seen reach, but never holds less than the building and the member that comes nearest to
 -- it. A goal under fire itself is fought for with all 16 tiles, and so is one far from any.
 -- What it left standing is razed within the same radius.
@@ -2493,6 +2499,7 @@ do
     local g=vanilla(5,0,#ranges)
     for i,u in ipairs(g.members) do u.prototype.attack_parameters.range=ranges[i] end
     local wave=gathered(g,0)
+    wave.corridor={kind='weak'}
     return orders.strike_at(wave,{x=200,y=0}).radius,wave,goal
   end
   for _,case in ipairs{{{},{1},16},{{turret(1,'gun-turret',200,50)},{1},16},{{turret(1,'gun-turret',200,27)},{1},9},
@@ -2502,8 +2509,22 @@ do
     local radius=strike(case[1],case[2])
     assert(radius==case[3],'a strike of '..radius..' tiles, not '..case[3])
   end
-  -- Every strike of a plan, and what it leaves.
+  -- A wave that attacks head-on or from a flank strikes with all 16 tiles; so does not one
+  -- that came through a hole or round an end, or was called to a breach.
   local _,wave=strike({turret(1,'gun-turret',200,27)},{1,1,1})
+  local function radius(kind,field,value)
+    wave.corridor,wave.inside,wave.breach=kind and {kind=kind},nil,nil
+    if field=='avoided' then wave.corridor.avoided=value elseif field then wave[field]=value end
+    return orders.strike_at(wave,{x=200,y=0}).radius
+  end
+  for _,kind in ipairs{'direct','left','right','peripheral'} do
+    assert(radius(kind)==16,kind..': the wave holds back from the fire beside its goal')
+    assert(radius(kind,'inside',{})==9 and radius(kind,'breach',{})==9 and radius(kind,'avoided',true)==9,
+      kind..': a wave that came past the line strikes into it')
+  end
+  assert(radius()==16 and radius('around')==9 and radius('weak')==9)
+  -- Every strike of a plan, and what it leaves.
+  wave.corridor={kind='around'}
   for _,option in ipairs(order.options(s,wave,0)) do
     if option.kind~='merge' then
       local steps=orders.plan_steps(wave,option)
@@ -2519,7 +2540,27 @@ do
   contacts.look=look
   assert(looked[50] and looked[51] and not looked[52],'the wave razes what lies outside its strike')
 end
-print('PASS a strike at the goal keeps out of the reach beside it')
+-- It stays one that came past the line when it goes on to its next target.
+do
+  reset()
+  f.awaited()
+  local first,second=card(50,200,0,3),card(51,200,40,2)
+  book({first,second},{turret(1,'gun-turret',232,40)})
+  for kind,expected in pairs{around=true,direct=false} do
+    local g=vanilla(5,0,5)
+    local wave=gathered(g,0)
+    move(g,{x=200,y=0})
+    wave.phase,wave.sent,wave.inside='dispatched',true,nil
+    wave.corridor={kind=kind,path={{x=0,y=0},{x=100,y=0},{x=200,y=0}},set={}}
+    orders.give_up(wave,{raze=true,target_id=50})
+    local option=orders.further(s,wave,900)
+    assert(option and option.target.card==second,'the case needs a next target')
+    local steps=orders.take(wave,option)
+    assert(wave.corridor.kind=='peripheral' and (wave.corridor.avoided==true)==expected,kind..': the wave forgot how it came')
+    assert(steps[#steps].radius==(expected and 14 or 16),kind..': the next strike has '..steps[#steps].radius..' tiles')
+  end
+end
+print('PASS a strike keeps out of the reach beside it for a wave that avoided the fire')
 
 -- A fight at nothing but walls goes stale like a walk: after 3,600 ticks the next order
 -- follows, and the second time in a row the wave goes home. A group that digs its way in

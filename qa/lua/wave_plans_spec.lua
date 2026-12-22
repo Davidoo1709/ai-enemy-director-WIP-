@@ -174,10 +174,10 @@ local function north()
   base.book.cards[2]=card(60,0,-200,1)
   for i=1,3 do table.insert(base.book.defenses,turret(90+i,'gun-turret',-20+10*i,-190)) end
 end
--- A filed gap at 180,60 leads to the objective.
+-- A filed gap at 220,60 leads to the objective.
 local function gap()
-  base.book.cards[1].weak_point={id='180,60',position={x=180,y=60},seen=0}
-  base.book.weak_points={{id='180,60',position={x=180,y=60},span=30,seen=0}}
+  base.book.cards[1].weak_point={id='220,60',position={x=220,y=60},seen=0}
+  base.book.weak_points={{id='220,60',position={x=220,y=60},span=30,seen=0}}
 end
 -- The open question about the wave, as the host link holds it.
 local function open(wave) return link.pending['operation:wave:'..wave.id] end
@@ -211,7 +211,7 @@ do
     local wave=gathered(g,0)
     arrive(g,300)
     assert(wave.phase=='dispatched' and wave.plan=='suppress','the wave did not go on its default: '..wave.phase..' '..tostring(wave.plan))
-    assert(steps(wave):find('attack 30; attack 10; attack 20; attack_area',1,true),'the suppression is '..steps(wave))
+    assert(steps(wave):find('attack 10; attack 30; attack 20; attack_area',1,true),'the suppression is '..steps(wave))
   end
   -- While another wave of its base is on its way to it, it holds on it, whatever its
   -- size, to its deadline.

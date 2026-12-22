@@ -112,9 +112,9 @@ local function outpost()
   base.book.defenses={turret(30,'light-turret',190,-12),turret(20,'gun-turret',215,8),turret(10,'gun-turret',188,10)}
   for i=1,3 do table.insert(base.book.defenses,turret(90+i,'gun-turret',-20+10*i,-190)) end
   base.book.deaths,base.book.breaches={},nil
-  -- A filed gap at 180,60 leads to the objective.
-  base.book.cards[1].weak_point={id='180,60',position={x=180,y=60},seen=0}
-  base.book.weak_points={{id='180,60',position={x=180,y=60},span=30,seen=0}}
+  -- A filed gap at 220,60 leads to the objective.
+  base.book.cards[1].weak_point={id='220,60',position={x=220,y=60},seen=0}
+  base.book.weak_points={{id='220,60',position={x=220,y=60},span=30,seen=0}}
 end
 
 -- A wave that goes on its default plan is logged as it leaves its staging point.
