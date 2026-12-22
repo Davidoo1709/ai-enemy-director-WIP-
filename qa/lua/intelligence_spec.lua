@@ -197,7 +197,7 @@ print('PASS scout custody, real homecoming, stale positions, local reacquisition
 -- Ruling R6: a relay carries the gap its card is tied to. The receiving base files the
 -- gap with the card, so its waves can go through it; before, they had the card only.
 do
-  local trail=require('field.trail')
+  local line_notes=require('field.line_notes')
   local was=drill.valid
   s=state()
   drill.valid=true
@@ -217,7 +217,7 @@ do
   assert(filed and filed.id==gap.id and filed.span==30 and filed.seen==2990 and filed.far.x==1,
     'the receiving base did not file the gap the card is tied to')
   local t=targeted(s,b,3351,drill.unit_number)
-  assert(t and trail.find_weak_point(there.weak_points,t.card.weak_point)==filed,'the relayed card does not go through the gap')
+  assert(t and line_notes.find_weak_point(there.weak_points,t.card.weak_point)==filed,'the relayed card does not go through the gap')
   drill.valid=was
 end
 print('PASS a relay carries the gap its card is tied to')

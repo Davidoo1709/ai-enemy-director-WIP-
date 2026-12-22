@@ -8,6 +8,13 @@ local units=require('campaign.brood_units')
 local bases=require('field.bases')
 local registry=require('field.nest_registry')
 local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
+local lost_routes=require('field.lost_routes')
+local line_notes=require('field.line_notes')
+local trip_caution=require('field.trip_caution')
+local trail_legs=require('field.trail_legs')
+local perimeter=require('field.perimeter')
+local way_home=require('field.way_home')
 local brood=require('campaign.brood')
 local budget=require('campaign.wave_budget')
 local deaths=require('campaign.death_memory')
@@ -31,7 +38,7 @@ local kept_vanished=32
 intel.trip_cards,intel.trip_defenses=trip_cards,trip_defenses
 -- Dated notebook lists keep their newest records within these limits.
 local dated={{'defenses',book_defenses},{'visits',12},{'radars',8},{'overdue_scouts',4},
-  {'weak_points',8},{'line_ends',trail.kept_ends},{'lost_routes',8}}
+  {'weak_points',8},{'line_ends',line_notes.kept_ends},{'lost_routes',8}}
 local kept={}
 for _,list in ipairs(dated) do kept[list[1]]=list[2] end
 local directions = {{x=1,y=0},{x=0,y=1},{x=-1,y=0},{x=0,y=-1}}
@@ -135,7 +142,7 @@ end
 local function in_view(unit,e)
   return contacts.hostile(unit,e) and dist(unit.position,e.position)<=units.sight(unit)^2
 end
-local function away(outside_home,e) return not outside_home or dist(outside_home,e.position)>trail.near_home^2 end
+local function away(outside_home,e) return not outside_home or dist(outside_home,e.position)>trip_caution.near_home^2 end
 
 -- The turret scan from the scout's own position: every offensive turret in
 -- view becomes a dated defense sighting with the reach a walking unit meets
@@ -278,7 +285,7 @@ end
 -- A turret the base knows to stand covers the place.
 local function guarded(book,p)
   for _,d in ipairs(book.defenses) do
-    if bases.standing(d) and trail.covered({d},p) then return true end
+    if bases.standing(d) and turret_cover.covered({d},p) then return true end
   end
   return false
 end
@@ -293,7 +300,7 @@ function intel.note_open_traps(notes,book,unit,tick,defenses)
     local id=place(trap)
     open[id]=notes.open_traps and notes.open_traps[id]
     if not defenses.blind and dist(unit.position,p)<=view then
-      open[id]=not (trail.covered(defenses,p) or guarded(book,p)) and tick or nil
+      open[id]=not (turret_cover.covered(defenses,p) or guarded(book,p)) and tick or nil
     end
   end
   notes.open_traps=next(open) and open
@@ -302,7 +309,7 @@ end
 -- What a turret scan of a trip shows of what its base knows: the turrets that are gone
 -- leave the trip and are noted, the holes closed again and the traps without a turret too.
 local function confirm_defenses(notes,t,book,unit,tick,defenses)
-  if t then trail.drop_missing(t,unit,defenses) end
+  if t then trip_caution.drop_missing(t,unit,defenses) end
   for _,id in ipairs(intel.missing_defenses(book,unit,defenses)) do
     if not get(notes.gone or {},id) then note_gone(notes,id,'unconfirmed',tick) end
   end
@@ -312,7 +319,7 @@ end
 
 -- The traps a party saw without a turret leave the book, unless one it knows covers them.
 function intel.open_traps(book,notes)
-  trail.open_traps(book,function(trap) return notes.open_traps and notes.open_traps[place(trap)] end)
+  line_notes.open_traps(book,function(trap) return notes.open_traps and notes.open_traps[place(trap)] end)
 end
 
 -- Breaches reported at the base, by a wave or a scout.
@@ -333,7 +340,7 @@ function intel.defense_died(op,unit,e,tick)
   else
     note_gone(notes,e.unit_number,'destroyed',tick)
     local t=notes.trail or notes.caution
-    if t then trail.forget(t,e.unit_number) end
+    if t then trip_caution.forget(t,e.unit_number) end
   end
   table.insert(notes.breaches,1,{position=p,tick=tick,type=e.type,near=contacts.standing_at(e,unit)})
   notes.breaches=bound_breaches(notes.breaches)
@@ -359,10 +366,10 @@ local function bound_defenses(book,anchor)
   local list=book.defenses
   local over=#list-kept.defenses
   if over<=0 then return end
-  trail.open_traps(book)
+  line_notes.open_traps(book)
   local beside={}
   for _,card in ipairs(book.cards) do
-    for _,d in ipairs(trail.near_walk(list,{anchor,card.position},way_margin)) do beside[d.id]=true end
+    for _,d in ipairs(turret_cover.near_walk(list,{anchor,card.position},way_margin)) do beside[d.id]=true end
   end
   local function drop(leaves)
     for i=#list,1,-1 do
@@ -380,8 +387,8 @@ end
 
 -- New sightings close the gaps they cover and carry on the lines they belong to.
 local function settle_defenses(book,anchor)
-  trail.close_gaps(book)
-  trail.close_ends(book)
+  line_notes.close_gaps(book)
+  line_notes.close_ends(book)
   bound_defenses(book,anchor)
 end
 
@@ -423,7 +430,7 @@ end
 local function worthwhile(cards,defenses,turrets)
   local list={}
   for _,card in ipairs(defenses.blind and {} or cards) do
-    if card.guns==0 and card.purpose_rank>=3 and not (turrets and trail.in_reach(turrets,card.position)) then list[#list+1]=card end
+    if card.guns==0 and card.purpose_rank>=3 and not (turrets and turret_cover.in_reach(turrets,card.position)) then list[#list+1]=card end
   end
   return list
 end
@@ -731,7 +738,7 @@ function intel.record_loss(s,op,tick)
   local alive=unit.valid and op.group.valid and unit.commandable and unit.commandable.parent_group==op.group
   funnel.count(alive and "recon_timeout" or "recon_lost",1,v.kind)
   local t=op.field_notes and op.field_notes.trail
-  if t then trail.finish(op,alive and 'timeout' or 'lost') end
+  if t then way_home.finish(op,alive and 'timeout' or 'lost') end
   local base=bases.get(s,op.base)
   local book=base and base.book
   if not book then return end
@@ -741,7 +748,7 @@ function intel.record_loss(s,op,tick)
   local heading=sent and sent.heading or math.deg(math.atan2(goal.y-op.origin.y,goal.x-op.origin.x))%360
   probed(book,op)
   book.lost_routes=book.lost_routes or {}
-  local escorted=v.kind=='escort' or trail.escorted_near(book.lost_routes,heading,tick)
+  local escorted=v.kind=='escort' or lost_routes.escorted_near(book.lost_routes,heading,tick)
   table.insert(book.lost_routes,1,{heading=heading,sector=contacts.sector(goal),seen=tick,escorted=escorted or nil})
   if #book.lost_routes>kept.lost_routes then table.remove(book.lost_routes) end
   funnel.count("lost_routes",1,v.kind)
@@ -837,7 +844,7 @@ local function relay(s,base,book,tick,rules)
         if live(to) and not visited(report,to.unit_number) and not pursued(s,base,pursuit) then
           local v=spec(link.from,"relay",to.position,to.unit_number..":"..report.id..":"..report.seen)
           v.receiver,v.payload,v.pursuit,v.guns=to,report,pursuit,guards(book,report)
-          local gap=report.weak_point and trail.find_weak_point(book.weak_points or {},report.weak_point)
+          local gap=report.weak_point and line_notes.find_weak_point(book.weak_points or {},report.weak_point)
           if gap then v.gap=gap_copy(gap) end
           return v
         end
@@ -997,7 +1004,7 @@ function intel.propose(s,n,tick,rules,memo)
   -- along that route goes with an escort, while the nest has a unit to spare
   -- and the bank pays at least one; otherwise a lone trail avoids the route.
   if scented(s,n,tick,rules) then
-    local route=trail.lost_pair(book.lost_routes,tick)
+    local route=lost_routes.pair(book.lost_routes,tick)
     local v
     if route and (rules.recruit_limit or 0)>=1 and spare_in(spare,n,rules) then
       v=spec(n,'escort',n.position,'lost:'..route.seen)
@@ -1057,9 +1064,9 @@ function intel.begin(s,op,tick)
     -- goal inside it from outside.
     local scout=op.scout
     if book and kinds.is_recon(op.spec.kind) and scout and scout.valid then
-      local caution=trail.caution(book.defenses,book.lost_routes,tick,scout,op.spec.position,look_around(book,scout,tick).standing)
+      local caution=trip_caution.of_party(book.defenses,book.lost_routes,tick,scout,op.spec.position,look_around(book,scout,tick).standing)
       op.field_notes.caution=caution
-      local p=trail.stand_off(caution,scout.position,op.spec.position)
+      local p=trip_caution.stand_off(caution,scout.position,op.spec.position)
       if dist(p,op.spec.position)>0 then
         op.field_notes.standoff=p
         return {position=point(p)}
@@ -1070,7 +1077,7 @@ function intel.begin(s,op,tick)
   local routes=book and book.lost_routes
   -- The pair an escort leaves for is escorted once; it is marked as it leaves.
   local first,second
-  if op.spec.kind=='escort' then first,second=trail.lost_pair(routes,tick) end
+  if op.spec.kind=='escort' then first,second=lost_routes.pair(routes,tick) end
   local seen=book and look_around(book,op.scout,tick)
   local start=trail.begin(op,routes,tick,nil,book,seen)
   -- A scout that stays at home tells its base at once what it saw there; one that
@@ -1098,7 +1105,7 @@ local function deliver_relay(s,op,tick,learn)
   local held
   if v.gap and not traps.at(book,v.gap.position) then
     book.weak_points=book.weak_points or {}
-    if trail.file_weak_point(book.weak_points,gap_copy(v.gap),kept.weak_points) then held={[copy.id]=true} end
+    if line_notes.file_weak_point(book.weak_points,gap_copy(v.gap),kept.weak_points) then held={[copy.id]=true} end
   end
   if accept(book,copy,learn,base.anchor,tick,held) then registry.witness(s,to.unit_number,tick) end
   -- Without the turrets around it the building would look unguarded there. Those of a
@@ -1142,8 +1149,8 @@ local function deliver_field(s,op,book,cards,from,tick,learn,held)
   deliver_sightings(s,op.nest,book,cards,notes.defenses,from,tick,learn,op.spec.kind,held)
   for _,card in ipairs(cards) do deaths.look(book,contacts.sector(card.position),card.seen) end
   for _,row in ipairs(notes.gone or {}) do intel.mark_gone(book,row.id,row.mark,row.tick) end
-  trail.close_gaps(book)
-  trail.close_ends(book)
+  line_notes.close_gaps(book)
+  line_notes.close_ends(book)
   if notes.breaches then intel.file_breaches(book,notes.breaches) end
   intel.close_breaches(book,notes)
   intel.open_traps(book,notes)
@@ -1180,7 +1187,7 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
   end
   intel.forget_cards(book,notes.missing)
   -- A trail ties the cards it saw beyond the line to the gaps it filed.
-  trail.tie(notes)
+  line_notes.tie(notes)
   -- The base keeps the gaps a scout found, none at a trap: it looked open before.
   -- Uncovered objectives travel as cards. They go in first: a turret the trip saw later
   -- closes them. A card tied to a gap filed here stays in a full book (ruling R7).
@@ -1190,7 +1197,7 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
     for i=#notes.weak_points,1,-1 do
       local row=notes.weak_points[i]
       if row.span>0 and not traps.at(book,row.position) then
-        trail.file_weak_point(book.weak_points,row,kept.weak_points)
+        line_notes.file_weak_point(book.weak_points,row,kept.weak_points)
         filed[row]=true
       end
     end
@@ -1201,7 +1208,7 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
     for i=#notes.line_ends,1,-1 do record(book.line_ends,notes.line_ends[i],kept.line_ends) end
   end
   for _,card in ipairs(notes.cards) do
-    local w=card.weak_point and trail.find_weak_point(book.weak_points or {},card.weak_point)
+    local w=card.weak_point and line_notes.find_weak_point(book.weak_points or {},card.weak_point)
     if w and filed[w] then held[card.id]=true end
   end
   deliver_field(s,op,book,notes.cards,anchor,tick,learn,held)
@@ -1214,11 +1221,11 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
     local water=route.water
     bases.note_water(book,contacts.sector(water.position),water.seen)
     for _,card in ipairs(book.cards) do
-      if trail.meets_water(route,anchor,card.position) then bases.note_water(book,contacts.sector(card.position),water.seen) end
+      if trail_legs.meets_water(route,anchor,card.position) then bases.note_water(book,contacts.sector(card.position),water.seen) end
     end
   end
   if route then
-    trail.file_stops(book,notes)
+    line_notes.file_stops(book,notes)
     reason=string.format("Trail of %d legs ended (%s). %s",#route.legs,route.ended,reason)
   end
   return {outcome="success",reason=reason}
@@ -1300,10 +1307,10 @@ end
 -- those its base knows (confirm_defenses), and the filed gap it is on its way to.
 local function watch(notes,book,unit,defenses,tick,home)
   local t=notes.trail
-  trail.sight(notes,defenses,home)
+  trip_caution.sight(notes,defenses,home)
   confirm_defenses(notes,t,book,unit,tick,defenses)
   if not defenses.blind then trail.recheck(notes,unit,tick) end
-  trail.viewed(notes,unit)
+  perimeter.viewed(notes,unit)
 end
 
 -- The turrets in view, filed and taken over by the trail. True when the scan was full.
@@ -1342,10 +1349,10 @@ local function follow_trail(s,op,unit,tick,arrived,rules)
     watch(notes,book,unit,defenses,tick,op.nest.position)
     -- A full turret scan leaves the caution list incomplete: no leg, step or
     -- weak point can be judged from it.
-    if defenses.blind then return trail.return_home(s,op,unit,'blind') end
+    if defenses.blind then return way_home.return_home(s,op,unit,'blind') end
     local worth=worthwhile(news(book,cards,tick),defenses,t.turrets)
     if #worth>0 then
-      if trail.halfway(t,arrived,unit.position) or no_decoy(worth,seen) then return trail.return_home(s,op,unit,'objective') end
+      if trail_legs.halfway(t,arrived,unit.position) or no_decoy(worth,seen) then return way_home.return_home(s,op,unit,'objective') end
       if not t.passed_decoy then
         t.passed_decoy=true
         funnel.count('trail_end_lure_continue',1,op.spec.kind)
@@ -1354,7 +1361,7 @@ local function follow_trail(s,op,unit,tick,arrived,rules)
   elseif tick%15==0 then
     -- On the way out a full read judges nothing either; on the way home the
     -- scout only chooses among its own trail points.
-    if read_turrets(notes,book,unit,tick,op.nest.position) and notes.stage=='out' then return trail.return_home(s,op,unit,'blind') end
+    if read_turrets(notes,book,unit,tick,op.nest.position) and notes.stage=='out' then return way_home.return_home(s,op,unit,'blind') end
   end
   return trail.step(s,op,unit,tick,arrived,rules)
 end
@@ -1401,7 +1408,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
     -- The last walk may cross ground the scout has not seen.
     if not arrived then
       if tick%15==0 then read_turrets(notes,book,unit,tick,op.nest.position) end
-      local back=trail.guard_home(s,op,unit)
+      local back=way_home.guard_home(s,op,unit)
       if back then return back end
     end
   end
@@ -1437,13 +1444,13 @@ function intel.step(s,op,unit,tick,arrived,rules)
       notes.bearer=unit.unit_number
     end
     local goal=notes.next_position or v.position
-    local blocked=trail.caution_sight(caution,defenses) and not arrived
-      and not trail.clear(caution,unit.position,notes.standoff or goal)
+    local blocked=trip_caution.party_sight(caution,defenses) and not arrived
+      and not trip_caution.way_clear(caution,unit.position,notes.standoff or goal)
     confirm_defenses(notes,caution,book,unit,tick,defenses)
     local reopened=caution.reopened and notes.standoff and not (arrived and dist(unit.position,goal)<=units.sight(unit)^2)
     caution.reopened=nil
     if blocked or reopened then
-      local p=trail.stand_off(caution,unit.position,goal)
+      local p=trip_caution.stand_off(caution,unit.position,goal)
       notes.standoff=dist(p,goal)>0 and p or nil
       return {position=point(p)}
     end
@@ -1500,7 +1507,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
     if generated(unit.surface,next_pos) then
       notes.next_position,notes.standoff=next_pos,nil
       if caution then
-        local p=trail.stand_off(caution,here,next_pos)
+        local p=trip_caution.stand_off(caution,here,next_pos)
         if dist(p,next_pos)>0 then notes.standoff=p end
       end
       return {position=point(notes.standoff or next_pos)}
@@ -1516,7 +1523,7 @@ function intel.observe(s,n,tick)
   local own=readings(s,n)
   if not book or (own.observed and tick-own.observed<60) then return end
   own.observed=tick
-  trail.expire_gaps(book,tick)
+  line_notes.expire_gaps(book,tick)
   local pollution=contacts.air(n,tick)
   if pollution then
     local old=own.pollution or pollution

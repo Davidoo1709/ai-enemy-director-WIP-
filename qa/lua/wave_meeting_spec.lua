@@ -16,6 +16,7 @@ prototypes.mod_data={['fed-roles']={data={units={['small-biter']={role='biter',t
 storage.fed_link.roles.operation='off'
 
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
 local ordered=require('field.ordered')
 local budget=require('campaign.wave_budget')
 local map_rules=require('campaign.map_rules')
@@ -37,7 +38,7 @@ local function gathering(count)
     local g=f.map.create_unit_group{position=at,force=f.enemy}
     g.state=defines.group_state.moving
     for _=1,2 do g.add_member(f.guard(s.nests[i].nest,'small-biter')) end
-    list[i]=waves.register(g,bases.of(s,s.nests[i].nest).id,0)
+    list[i]=wave_registry.register(g,bases.of(s,s.nests[i].nest).id,0)
     list[i].phase,list[i].gathers='gathering',0
   end
   return list

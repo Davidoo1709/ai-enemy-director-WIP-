@@ -12,6 +12,7 @@ local intelligence=require('field.intelligence')
 local budget=require('campaign.wave_budget')
 local map_rules=require('campaign.map_rules')
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
 
 local O={x=900,y=0}
 local EVOLUTION=.5
@@ -65,7 +66,7 @@ end
 
 -- The waves that left their nests, by base.
 local function departures(q,tick)
-  for _,wave in pairs(waves.state().records) do
+  for _,wave in pairs(wave_registry.state().records) do
     if not q.seen[wave.id] then
       q.seen[wave.id]=true
       q.left[#q.left+1]={base=wave.base,tick=tick-q.full,slots=wave.slots}

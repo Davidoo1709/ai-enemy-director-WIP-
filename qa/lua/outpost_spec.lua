@@ -42,6 +42,7 @@ f.map.find_non_colliding_position=function(_,p,radius)
 end
 
 local waves=require('campaign.waves')
+local wave_steps=require('campaign.wave_steps')
 local engagements=require('field.engagements')
 local bases=require('field.bases')
 local deaths=require('campaign.death_memory')
@@ -297,7 +298,7 @@ do
     'the first order is not the walk to the outpost\'s staging point')
   book.cards={a,b}
   assert(cycle.retarget(s,wave,30)=='turned' and wave.target.card==a,'a wave kept an outpost its card left')
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
 end
 print('PASS an adopted wave stages for the outpost in the adoption tick')
 
@@ -319,7 +320,7 @@ do
   assert(deaths.count(s,base.id,contacts.sector(out.position),400)>=6,'the loss was not filed at the outpost')
   local later=gathered(vanilla(5,0,12),400)
   assert(later.target.card==a,'the next wave went back to the outpost its base lost a wave at')
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
 end
 print('PASS after a wave is wiped at the outpost the next wave chooses by the sector ranking')
 
@@ -340,7 +341,7 @@ do
     arrive(g,600)
     assert(wave.march==nil and wave.phase=='staging' and wave.target.card.id==case.card,
       'the marching wave did not turn by the default order for its slots ('..case.dead..' deaths)')
-    waves.dissolve_all('disabled')
+    wave_steps.dissolve_all('disabled')
   end
 end
 print('PASS a marching wave turns to an outpost by the default order for its slots')
@@ -362,7 +363,7 @@ do
     assert(wave.phase=='staging' and wave.target.card.id==case.card,
       'the wave did not stage for the next candidate in its default order ('..case.dead..' deaths)')
     water=function() return false end
-    waves.dissolve_all('disabled')
+    wave_steps.dissolve_all('disabled')
   end
 end
 print('PASS a target without a staging point gives way to the next candidate in the wave\'s default order')

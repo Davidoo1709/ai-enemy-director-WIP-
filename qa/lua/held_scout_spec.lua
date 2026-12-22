@@ -55,7 +55,7 @@ do
   local f,op=out("trail",28)
   f.reach(op,1)
   f.reach(op,2)
-  op.destination=require("field.trail").return_home(f.s,op,op.scout,'budget').position
+  op.destination=require("field.way_home").return_home(f.s,op,op.scout,'budget').position
   equal(op.field_notes.stage,'back',"stage")
   local result,tick=wait(f,op,15,3000)
   assert(result.position and tick==615,"A scout held on its way home waits for the deadline")

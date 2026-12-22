@@ -24,12 +24,17 @@ prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_he
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
+local wave_watch=require('campaign.wave_watch')
 local order=require('campaign.target_order')
 local orders=require('campaign.wave_orders')
 local targets=require('campaign.wave_targets')
 local notes=require('campaign.wave_notes')
 local traps=require('field.traps')
 local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
+local line_notes=require('field.line_notes')
 local breach=require('field.breach')
 local bases=require('field.bases')
 local contacts=require('field.contact_map')
@@ -103,7 +108,7 @@ local function gun(id,x,y,extra)
   return d
 end
 local function reset(cards)
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   f.awaited(12)
   for name in pairs(book) do book[name]=nil end
   book.cards,book.defenses,book.deaths=cards or {},{},{}
@@ -277,7 +282,7 @@ do
   g,wave=sent(8,5000)
   game.map_settings.unit_group.max_unit_group_size=200
   local other
-  for _,w in pairs(waves.state().records) do if w.half_of==wave.id then other=w end end
+  for _,w in pairs(wave_registry.state().records) do if w.half_of==wave.id then other=w end end
   assert(other and wave.way.slots==4 and other.way.slots==4 and other.way~=wave.way,'the split half has no way of its own')
   die(g,4,9000)
   die(other.group,4,9100)
@@ -313,7 +318,7 @@ do
   local function came_back(lost,razed,phase,dispatched,beside)
     reset()
     local g=group(500,0,8)
-    local wave=waves.register(g,base.id,0)
+    local wave=wave_registry.register(g,base.id,0)
     wave.phase,wave.dispatch_slots,wave.sent,wave.staging=phase or 'home',dispatched,true,{x=100,y=0}
     wave.steps={{type='stop',ticks=600,distraction='none'}}
     wave.inside={position={x=300,y=0},tick=100,slots=8,razed=razed,beside=beside}
@@ -330,7 +335,7 @@ do
   notes.death(wave,wave.group.members[1],nil,1)
   notes.deliver(s,wave,500)
   assert(at(book.traps)=='300,0:4','the trap was told twice: '..at(book.traps))
-  waves.dead(wave,600)
+  wave_steps.dead(wave,600)
   assert(at(book.traps)=='300,0:4' and not book.lost_ways,'a wave that told of its trap is lost in it as well')
   came_back(3)
   assert(not book.traps,'less than half its slots make a trap')
@@ -356,10 +361,10 @@ do
   -- The last of it tells in the tick it is dissolved, and is not lost beside it.
   wave,g=came_back(0,nil,'dispatched')
   wave.slots,game.tick=0.5,400
-  local slots_of=waves.slots
-  waves.slots=function() return .5 end
+  local slots_of=wave_registry.slots
+  wave_registry.slots=function() return .5 end
   die(g,7,400)
-  waves.slots=slots_of
+  wave_registry.slots=slots_of
   assert(wave.phase=='released' and #book.traps==1 and not book.lost_ways,'the last survivor told nothing')
 end
 print('PASS survivors make a hole a trap')
@@ -370,7 +375,7 @@ print('PASS survivors make a hole a trap')
 do
   local function fights(tick,razed,tells,beside)
     local g=group(80,0,8)
-    local wave=waves.register(g,base.id,tick)
+    local wave=wave_registry.register(g,base.id,tick)
     wave.phase,wave.dispatch_slots,wave.sent,wave.staging='dispatched',8,true,{x=30,y=0}
     wave.steps={{type='stop',ticks=600,distraction='none'}}
     wave.inside,wave.way={position={x=60,y=0},tick=tick,slots=8,razed=razed,beside=beside},{position={x=60,y=0},slots=8}
@@ -400,7 +405,7 @@ do
   reset()
   traps.file(book,{x=60,y=0},5,50)
   local g=group(80,0,8)
-  local wave=waves.register(g,base.id,100)
+  local wave=wave_registry.register(g,base.id,100)
   wave.phase,wave.dispatch_slots,wave.sent,wave.steps='breach',8,true,{{type='stop',ticks=600,distraction='none'}}
   wave.inside={position={x=60,y=0},tick=100,slots=8,razed=true}
   assert(notes.deliver(s,wave,200) and #book.traps==1,'a wave behind a trap ended it')
@@ -477,11 +482,11 @@ do
   local g,wave=holds()
   leaves(wave)
   assert(came_in(wave,8) and not wave.track,'a wave that held behind the hole is not inside')
-  waves.hit{entity=f.entity('assembling-machine','assembling-machine-1',205,5,f.player),cause=g.members[1],final_health=0,
+  wave_watch.hit{entity=f.entity('assembling-machine','assembling-machine-1',205,5,f.player),cause=g.members[1],final_health=0,
     final_damage_amount=50,tick=tick}
   die(g,4,tick)
   assert(wave.phase=='dispatched' and wave.inside.razed,'with half its slots a wave inside is '..wave.phase)
-  waves.release(wave,'test')
+  wave_steps.release(wave,'test')
   move(g,10,0)
   while wave.phase=='home' do
     tick=tick+15
@@ -531,7 +536,7 @@ do
   leaves(wave)
   game.map_settings.unit_group.max_unit_group_size=200
   local half
-  for _,w in pairs(waves.state().records) do half=w.half_of==wave.id and w or half end
+  for _,w in pairs(wave_registry.state().records) do half=w.half_of==wave.id and w or half end
   assert(came_in(wave,4) and came_in(half,4) and half.inside~=wave.inside,'half a wave that held behind the hole is not inside')
 
   -- It leaves for a turret: it stands behind the line, not at it.
@@ -581,7 +586,7 @@ do
     leaves(wave)
     game.map_settings.unit_group.max_unit_group_size=200
     local count=0
-    for _,w in pairs(waves.state().records) do
+    for _,w in pairs(wave_registry.state().records) do
       count=count+1
       for x=1,3 do
         move(w.group,wave.staging.x+2*x,0)
@@ -592,7 +597,7 @@ do
     assert(count==(size==6 and 2 or 1),'the wave went in '..count..' groups')
     die(g,math.ceil(#g.members/2),tick)
     for _=1,4 do poll() end
-    waves.release(wave,'test')
+    wave_steps.release(wave,'test')
     move(g,10,0)
     while wave.phase=='home' do
       tick=tick+15
@@ -651,7 +656,7 @@ do
   traps.file(book,{x=300,y=0},5,50)
   traps.lose(book,{x=600,y=0},1,5,50)
   local g=group(20,0,8)
-  local wave=waves.register(g,base.id,0)
+  local wave=wave_registry.register(g,base.id,0)
   wave.phase,wave.steps='home',{{type='stop',ticks=600,distraction='none'}}
   for _,x in ipairs{300,600} do
     wave.inside={position={x=x,y=10},tick=100,slots=8,razed=true}
@@ -663,7 +668,7 @@ do
     book.traps=nil
     traps.file(book,{x=300,y=0},5,1000)
     book.defenses=defenses
-    trail.open_traps(book)
+    line_notes.open_traps(book)
     return #book.traps==1
   end
   assert(left{} and left{gun(1,400,0,{destroyed=2000})},'a trap ended without its turrets')
@@ -731,8 +736,8 @@ do
 
   -- The calls: nobody is called to a trap its own base knows, nor by a base that knows it.
   local function called()
-    waves.dissolve_all('disabled')
-    local wave=waves.register(group(90,0,4),base.id,0)
+    wave_steps.dissolve_all('disabled')
+    local wave=wave_registry.register(group(90,0,4),base.id,0)
     wave.phase,wave.sent,wave.dispatch_slots,wave.steps='dispatched',true,4,{{type='stop',ticks=600,distraction='none'}}
     storage.fed_breaches=nil
     breach.state().queue={{id=1,position={x=100,y=0},tick=0,type='wall',base=77,near={},turrets={},waves=0,assigned={}}}
@@ -775,7 +780,7 @@ do
   -- 48 tiles of the walk lie in the trap, at a group pace of .125 per tick; 5 of 8 slots may die.
   local e=by.direct.estimate
   assert(math.abs(e.time_under_fire-384)<1e-6 and e.win==3/8 and e.band=='medium','the walk through the trap: '..e.time_under_fire..' '..e.win)
-  assert(trail.exposure({},by.direct.path)==0)
+  assert(turret_cover.exposure({},by.direct.path)==0)
   -- The flank's path leads by where the wave holds: a group that takes over on the way to
   -- the flank goes there first, one past it does not.
   assert(wave.steps[2].type=='compound' and #wave.steps[2].commands==2 and wave.corridor.path[2].x==staging)
@@ -812,7 +817,7 @@ do
   local find=f.map.find_non_colliding_position
   f.map.find_non_colliding_position=function(_,p) return math.abs(p.y)>1 and {x=p.x,y=p.y} or nil end
   traps.file(book,{x=195,y=-8},1,10)
-  wave=waves.register(group(5,0,8),base.id,0)
+  wave=wave_registry.register(group(5,0,8),base.id,0)
   wave.target={kind='sector',card=goal,goal=goal.position}
   for _,y in ipairs{-8,8} do
     book.traps={{position={x=195,y=y},seen=0,lost=5}}
@@ -866,7 +871,7 @@ do
   reset()
   local near,far=card(140,40,9),card(140,-40,1)
   book.cards={goal,near,far}
-  wave=waves.register(group(140,0,8),base.id,0)
+  wave=wave_registry.register(group(140,0,8),base.id,0)
   wave.phase,wave.sent,wave.steps='dispatched',true,{}
   local function rows() return {{target={goal=near.position,card=near}},{target={goal=far.position,card=far}}} end
   assert(order.further(s,wave,rows(),10).target.card==near)
@@ -989,11 +994,11 @@ do
     reset()
     searches=0
     local g=group(200,0,8)
-    local wave=waves.register(g,base.id,0)
+    local wave=wave_registry.register(g,base.id,0)
     wave.phase,wave.sent,wave.dispatch_slots='dispatched',true,8
     if setup then setup(wave) end
     game.tick=100
-    waves.release(wave,'stale')
+    wave_steps.release(wave,'stale')
     assert(wave.phase=='home')
     return g,wave
   end
@@ -1003,7 +1008,7 @@ do
       assert(step.type=='go_to' and step.distraction=='none')
       path[#path+1]=step.destination
     end
-    return traps.exposure(book,path)+trail.exposure(order.seen(s,wave),path)
+    return traps.exposure(book,path)+turret_cover.exposure(order.seen(s,wave),path)
   end
   local function trap() traps.file(book,{x=120,y=0},6,0) end
   local function fails(g,tick)

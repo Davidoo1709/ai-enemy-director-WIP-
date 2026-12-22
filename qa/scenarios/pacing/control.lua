@@ -1,6 +1,7 @@
 local adoption = require("campaign.wave_adoption")
 local bases = require("field.bases")
 local waves = require("campaign.waves")
+local wave_registry = require("campaign.wave_registry")
 
 local function setup()
   local surface = game.surfaces.nauvis
@@ -36,7 +37,7 @@ local function setup()
   adoption.eligible = function() return true end
   waves.on_gathered{group=group,tick=game.tick}
   adoption.eligible = eligible
-  assert(waves.state().records[group.unique_id], "the product did not adopt the group")
+  assert(wave_registry.state().records[group.unique_id], "the product did not adopt the group")
   storage.hits = 0
 end
 

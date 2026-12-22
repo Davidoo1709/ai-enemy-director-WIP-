@@ -13,7 +13,7 @@
 --   some sends none for 1,800 ticks, and one that had none to spare is asked again after 300,
 --   when the others have had their turn. A call lasts 1,800 ticks, and its donors and units
 --   are bounded in all.
---   One wave that gathers at home comes too (waves.defend_home).
+--   One wave that gathers at home comes too (wave_home.defend_home).
 -- * No way through guns. A nest sends nobody whose straight way to the fight enters the reach
 --   of a turret that the bases around know as standing, unless the fight itself lies in that
 --   reach: a few units at a time would die there and never reach the nest under attack.
@@ -37,13 +37,13 @@ local recruitment=require('field.recruitment')
 local contacts=require('field.contact_map')
 local bases=require('field.bases')
 local arrival=require('field.arrival')
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
 local deadlines=require('field.deadlines')
 local retry=require('field.command_retry')
 local ordered=require('field.ordered')
 local funnel=require('field.funnel')
 local deaths=require('campaign.death_memory')
-local waves=require('campaign.waves')
+local wave_home=require('campaign.wave_home')
 local help={call_ticks=1800}
 
 local CALL_TICKS=help.call_ticks
@@ -151,7 +151,7 @@ local function guns(around,at)
   end
   local list={}
   for _,row in ipairs(rows) do
-    if bases.standing(row.turret) and distance(row.turret.position,at)>=trail.reach2(row.turret) then list[#list+1]=row.turret end
+    if bases.standing(row.turret) and distance(row.turret.position,at)>=turret_cover.reach2(row.turret) then list[#list+1]=row.turret end
   end
   return list
 end
@@ -171,7 +171,7 @@ local function answer(s,base,fight,looks,tick,rules,commanding)
   local limit,call=rules.help,call_of(fight,tick)
   local around=bases.near(s,base,limit.radius)
   local dead=lost(s,around,fight.at,tick)
-  if commanding and not call.wave and waves.defend_home(base,around,fight,dead,tick) then
+  if commanding and not call.wave and wave_home.defend_home(base,around,fight,dead,tick) then
     call.wave=true
     funnel.count('help_waves')
   end
@@ -184,7 +184,7 @@ local function answer(s,base,fight,looks,tick,rules,commanding)
     local nest=row.entry.nest
     row.entry.asked=tick
     -- Its way to another fight may be free: only its turn in this call is over.
-    if trail.exposure(known,{nest.position,fight.at})==0 then
+    if turret_cover.exposure(known,{nest.position,fight.at})==0 then
       local garrison=rules.reserve and 3 or 2
       local units=recruitment.capacity(nest,open-spare,garrison,nil,true)
       row.entry.helps_from=tick+EMPTY_TICKS

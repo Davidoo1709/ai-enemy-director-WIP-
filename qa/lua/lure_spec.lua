@@ -4,6 +4,9 @@
 -- unguarded card near such a spot below every other card.
 local intel=require("field.intelligence")
 local trail=require("field.trail")
+local trip_caution=require("field.trip_caution")
+local trail_legs=require("field.trail_legs")
+local perimeter=require("field.perimeter")
 local deadlines=require("field.deadlines")
 local bases=require("field.bases")
 local contacts=require("field.contact_map")
@@ -110,10 +113,10 @@ do
     scene()
     local op,u,t=leave()
     reach(op,u,1)
-    trail.sight(op.field_notes,{{id=1,position=point(70,40),reach=18}})
+    trip_caution.sight(op.field_notes,{{id=1,position=point(70,40),reach=18}})
     op.field_notes.weak_points={{id='70,0',position=point(70),span=30,seen=1}}
     t.filed={['70,0']={ground=true,far=point(1)}}
-    local p=trail.perimeter_step(op.field_notes,u,2)
+    local p=perimeter.step(op.field_notes,u,2)
     assert(near(p,point(70)) and t.walk.kind=='look',"The scout does not walk to look through the gap")
     t.goal,op.destination=p,p
     u.position=point(40)
@@ -197,9 +200,9 @@ do
   scene()
   local op,u,t=leave()
   t.out,t.walk=6,{kind='step'}
-  assert(trail.halfway(t,false),"A probe after the sixth leg is not halfway")
+  assert(trail_legs.halfway(t,false),"A probe after the sixth leg is not halfway")
   t.walk={kind='leg'}
-  assert(not trail.halfway(t,false),"The sixth leg counts before it is walked")
+  assert(not trail_legs.halfway(t,false),"The sixth leg counts before it is walked")
 end
 -- Rank 4 is worth the way home at once, and so are three objectives within 24
 -- tiles of each other's middle one, whatever the other two are.
@@ -227,7 +230,7 @@ do
     local end_of,op,u,t=judged(1,function(x) gun(x+38,0) end)
     units={}
     build(60,0)
-    trail.sight(op.field_notes,{{id=900,position=point(75,0),reach=18}})
+    trip_caution.sight(op.field_notes,{{id=900,position=point(75,0),reach=18}})
     op.destination=point(40)
     t.goal=point(40)
     u.position=point(38)

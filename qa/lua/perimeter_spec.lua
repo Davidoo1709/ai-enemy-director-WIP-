@@ -5,6 +5,11 @@
 -- (spec 5.2.12, R86).
 local intel=require("field.intelligence")
 local trail=require("field.trail")
+local line_notes=require("field.line_notes")
+local trip_caution=require("field.trip_caution")
+local trail_legs=require("field.trail_legs")
+local perimeter=require("field.perimeter")
+local way_home=require("field.way_home")
 local deadlines=require("field.deadlines")
 local bases=require("field.bases")
 local function point(x,y) return {x=x,y=y or 0} end
@@ -168,10 +173,10 @@ do
   local s,u,op=fixture(function() return 10 end)
   local t=op.field_notes.trail
   u.position=point(35)
-  trail.sight(op.field_notes,{{id=1,position=point(45),reach=18},{id=2,position=point(35,-12),reach=18},
+  trip_caution.sight(op.field_notes,{{id=1,position=point(45),reach=18},{id=2,position=point(35,-12),reach=18},
     {id=3,position=point(35,12),reach=18}})
   observer=u
-  local p,reason=trail.plan_leg(op.field_notes,u)
+  local p,reason=trail_legs.plan_leg(op.field_notes,u)
   observer=nil
   assert(not p and reason=="blocked","The scout was not blocked")
   assert(t.flat==0 and t.out==1,"A blocked plan counted a leg")
@@ -201,7 +206,7 @@ do
   local t=op.field_notes.trail
   for leg=1,3 do reach(s,op,u,leg) end
   t.legs={point(40,-60),point(40,30),point(75,0),point(99,0)}
-  trail.sight(op.field_notes,{{id=1,position=point(70,10),reach=18}})
+  trip_caution.sight(op.field_notes,{{id=1,position=point(70,10),reach=18}})
   op.field_notes.hit=true
   local result=step(s,op,u,77,false)
   assert(op.field_notes.stage=="back" and near(result.position,point(40,-60)),"The way home did not pass the covered walk")
@@ -265,7 +270,7 @@ do
   -- The card is a wave target through the weak point; no lead marches to it.
   local target
   for _,t in ipairs(targets.candidates(s,bases.of(s,n).id,250)) do if t.card.id==behind.unit_number then target=t end end
-  assert(target and trail.find_weak_point(book.weak_points,target.card.weak_point)==book.weak_points[1]
+  assert(target and line_notes.find_weak_point(book.weak_points,target.card.weak_point)==book.weak_points[1]
     and target.score==target.seen_turrets-targets.weak_point,"The wave target does not go through the weak point")
   for _,v in ipairs(intel.propose(s,n,250,rules)) do assert(v.kind~="lead","A lead was offered") end
 end
@@ -291,7 +296,7 @@ do
   equal(#book.cards,12,"cards kept")
   local tied
   for _,card in ipairs(book.cards) do if card.id==behind.unit_number then tied=card end end
-  assert(tied and tied.weak_point and trail.find_weak_point(book.weak_points,tied.weak_point)==book.weak_points[1],
+  assert(tied and tied.weak_point and line_notes.find_weak_point(book.weak_points,tied.weak_point)==book.weak_points[1],
     "The full book dropped the card tied to the gap the trip filed")
   for _,card in ipairs(book.cards) do assert(card.id~=9012,"The cap did not drop the worst other card") end
 end
@@ -314,7 +319,7 @@ end
 local function through_gap(s,id,tick)
   local book=bases.book(s,n)
   for _,t in ipairs(targets.candidates(s,bases.of(s,n).id,tick)) do
-    if t.card.id==id and trail.find_weak_point(book.weak_points,t.card.weak_point)==book.weak_points[1] then return t end
+    if t.card.id==id and line_notes.find_weak_point(book.weak_points,t.card.weak_point)==book.weak_points[1] then return t end
   end
 end
 
@@ -458,7 +463,7 @@ do
   probe.side,probe.dir=-probe.side,{x=-probe.dir.x,y=-probe.dir.y}
   u.position=point(59,92)
   observer=u
-  local p=trail.perimeter_step(op.field_notes,u,400)
+  local p=perimeter.step(op.field_notes,u,400)
   observer=nil
   assert(p and near(p,w.position) and t.walk.kind=="look","A gap filed on the first side was not looked through from the other side")
 end
@@ -582,7 +587,7 @@ do
   assert(#book.weak_points==1 and book.weak_points[1].span>0,"The notebook kept a row that is no gap")
   local pole
   for _,t in ipairs(targets.candidates(s,bases.of(s,n).id,250)) do
-    if trail.find_weak_point(book.weak_points,t.card.weak_point)==book.weak_points[1] then pole=t end
+    if line_notes.find_weak_point(book.weak_points,t.card.weak_point)==book.weak_points[1] then pole=t end
   end
   assert(pole,"The pole target lost its gap")
 end
@@ -979,7 +984,7 @@ do
   local s,u,op=fixture()
   local t=op.field_notes.trail
   for leg=1,3 do reach(s,op,u,leg) end
-  op.destination=trail.return_home(s,op,u,'budget').position
+  op.destination=way_home.return_home(s,op,u,'budget').position
   assert(near(op.destination,point(67)),"The way home does not start toward x=67")
   local gun=turret("gun",62,24)
   local tick,result=15
@@ -1045,7 +1050,7 @@ do
   assert(#notes.defenses==1 and row.id==gun.unit_number and row.seen==105 and row.reach==18,
     "A turret seen by a 15-tick read was not filed as a dated defense sighting")
   assert(notes.bearer==u.unit_number,"The scout does not carry its defense sightings")
-  trail.return_home(s,op,u,'budget')
+  way_home.return_home(s,op,u,'budget')
   local other=turret("laser",44.5,39)
   step(s,op,u,120,false)
   local filed
@@ -1222,8 +1227,8 @@ do
   -- to y=96 (24 + 8 + 64) before the side ends, short of the step cap.
   local probe=t.perimeter
   local ended
-  local plan=trail.perimeter_step
-  trail.perimeter_step=function(notes,unit,tick,...)
+  local plan=perimeter.step
+  perimeter.step=function(notes,unit,tick,...)
     local before=probe.switched
     local p,reason=plan(notes,unit,tick,...)
     if not before and (probe.switched or t.rounded) and not ended then
@@ -1232,7 +1237,7 @@ do
     return p,reason
   end
   lagging(s,op,u,6000)
-  trail.perimeter_step=plan
+  perimeter.step=plan
   assert(ended,"The side of a line that ends never ended")
   assert(ended.steps<8,"The side of a line that ends ran to its step cap")
   assert(ended.at.y+math.sqrt(40^2-(85-ended.at.x)^2)>=96-1e-6,"The side ended before the scout saw 64 tiles past the line's end")
@@ -1281,7 +1286,7 @@ do
   turret("gun",67,30)
   for leg=1,3 do reach(s,op,u,leg) end
   equal(#t.turrets,1,"the gun seen on the way out")
-  op.destination=trail.return_home(s,op,u,'budget').position
+  op.destination=way_home.return_home(s,op,u,'budget').position
   assert(near(op.destination,point(67)),"The way home does not start toward x=67")
   u.position=point(85,14)
   local result=step(s,op,u,101,false)
@@ -1298,7 +1303,7 @@ do
   local t=op.field_notes.trail
   for leg=1,3 do reach(s,op,u,leg) end
   t.turrets[#t.turrets+1]={id=999,name="gun-turret",position=point(50,8),reach=18}
-  local result=trail.return_home(s,op,u,'budget')
+  local result=way_home.return_home(s,op,u,'budget')
   assert(result and result.position and not near(result.position,u.position),"The scout has no way home")
   assert(walk_clear(t,u.position,result.position),"The way home crosses a seen turret's reach + 8")
 end
@@ -1335,7 +1340,7 @@ do
     "The go-around does not turn from the heading to the next point home: "..off_heading(u,result.position,t.legs[2]))
   -- Turning home where it stands on its newest trail point.
   s,u,op,t=bent_trail()
-  result=trail.return_home(s,op,u,'budget')
+  result=way_home.return_home(s,op,u,'budget')
   assert(result and result.position and not near(result.position,u.position),"The scout has no way home")
   assert(off_heading(u,result.position,t.legs[2])<=30+1e-6,
     "The go-around after turning home does not head for the next point home: "..off_heading(u,result.position,t.legs[2]))
@@ -1352,7 +1357,7 @@ do
   turret("gun",30,27)
   reach(s,op,u,1)
   equal(#t.turrets,1,"the gun seen on the way out")
-  op.destination=trail.return_home(s,op,u,'budget').position
+  op.destination=way_home.return_home(s,op,u,'budget').position
   equal(op.field_notes.stage,"home","stage of the walk to the nest")
   u.position=point(40,10)
   local result=step(s,op,u,101,false)
@@ -1502,7 +1507,7 @@ for _,case in ipairs{{false,-1},{true,1}} do
   for _,e in ipairs(units) do t.turrets[#t.turrets+1]={id=e.unit_number,position=e.position,reach=18} end
   t.aside={heading=0,mean=point(1),way=90,past=point(line_x,0)}
   observer=u
-  trail.perimeter_step(op.field_notes,u,200,false,0)
+  perimeter.step(op.field_notes,u,200,false,0)
   observer=nil
   assert(not t.perimeter.switched,"The probe began along a closed side")
   equal(t.perimeter.side,case[2],"side after a detour into "..(case[1] and "a corner" or "open ground"))
@@ -1596,7 +1601,7 @@ for _,case in ipairs{{point(line_x+30,40),nil,1},{point(40,45),nil,0},{point(lin
   u.position=point(line_x-10,50)
   op.field_notes.cards={{id=9,position=case[1],seen=tick+1}}
   if case[2] then table.insert(t.turrets,1,{id=9999,position=case[2],reach=18}) end
-  trail.return_home(s,op,u,"objective")
+  way_home.return_home(s,op,u,"objective")
   assert(near(t.round.position,goal),"The way round changed")
   equal(#ends(op),case[3],"line ends with a building at "..case[1].x..","..case[1].y)
 end
@@ -1898,7 +1903,7 @@ for _,case in ipairs{{"hit",1},{"blind",1},{"budget",0}} do
   local u,op=trip(s,10)
   reach(s,op,u,11)
   equal(#bases.book(s,n).stops,0,"places in the book while the scout is out")
-  op.destination=trail.return_home(s,op,u,case[1]).position
+  op.destination=way_home.return_home(s,op,u,case[1]).position
   home(s,op,u,12)
   equal(#bases.book(s,n).stops,case[2],"places after a trip that ended "..case[1])
 end
@@ -1938,7 +1943,7 @@ end
 -- an end and had time to look there. One that found a corner forgets nothing.
 do
   local function stop(y) return {position=point(0,y),dir=point(0,1),side=1,seen=100} end
-  local function file(book,ended,stops,line_ends) trail.file_stops(book,{line_ends=line_ends,trail={ended=ended,stops=stops}}) end
+  local function file(book,ended,stops,line_ends) line_notes.file_stops(book,{line_ends=line_ends,trail={ended=ended,stops=stops}}) end
   local book={stops={stop(1),stop(2)}}
   file(book,"budget",{stop(3)})
   assert(#book.stops==2 and book.stops[1].position.y==2 and book.stops[2].position.y==3,"The book does not keep the two newest places")
@@ -1946,7 +1951,7 @@ do
   equal(book.stops[2].position.y,4,"the place of a way round the budget ended")
   file(book,"perimeter",nil,{})
   equal(#book.stops,2,"places after a corner")
-  trail.expire_gaps(book,101+bases.memory_ticks)
+  line_notes.expire_gaps(book,101+bases.memory_ticks)
   equal(#book.stops,0,"places past the age limit")
   book.stops={stop(1)}
   file(book,"no_gain",nil,{{}})
@@ -1970,21 +1975,21 @@ do
   local function row(i,seen) return {id="e"..i,position=point(i*500),heading=90,open=74,seen=seen} end
   local book={line_ends={row(1,100),row(2,100)},defenses={{id=1,position=point(500,30),reach=18,seen=90},
     {id=2,position=point(1000,30),reach=18,seen=101},{id=3,position=point(1000,-20),reach=18,seen=90}}}
-  trail.close_ends(book)
+  line_notes.close_ends(book)
   assert(#book.line_ends==1 and book.line_ends[1].id=="e1","The book kept an end at which the line goes on, or dropped the other")
   book.defenses[1].seen,book.defenses[1].destroyed=101,102
-  trail.close_ends(book)
+  line_notes.close_ends(book)
   equal(#book.line_ends,1,"ends beside a turret that is gone")
-  trail.expire_gaps(book,100+bases.memory_ticks)
+  line_notes.expire_gaps(book,100+bases.memory_ticks)
   equal(#book.line_ends,1,"ends at the age limit")
-  trail.expire_gaps(book,101+bases.memory_ticks)
+  line_notes.expire_gaps(book,101+bases.memory_ticks)
   equal(#book.line_ends,0,"ends past the age limit")
   local s,u,op=fixture()
   reach(s,op,u,1)
   bases.book(s,n).line_ends={}
   for i=1,16 do bases.book(s,n).line_ends[i]=row(i,0) end
   op.field_notes.line_ends={row(99,1)}
-  trail.return_home(s,op,u,"budget")
+  way_home.return_home(s,op,u,"budget")
   op.destination=n.position
   home(s,op,u,10)
   local list=bases.book(s,n).line_ends
@@ -1999,7 +2004,7 @@ for _,by in ipairs{"trip","wave"} do
   reach(s,op,u,1)
   equal(op.field_notes.defenses[1].id,gun.unit_number,"the gun seen on the trip")
   if by=="trip" then
-    op.destination=trail.return_home(s,op,u,"budget").position
+    op.destination=way_home.return_home(s,op,u,"budget").position
     home(s,op,u,10)
   else intel.file_sightings(s,n,{},op.field_notes.defenses,10) end
   equal(#book.line_ends,0,"ends the line grew past, told by a "..by)

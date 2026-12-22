@@ -1,6 +1,7 @@
 -- Native map and unit-group services shared by the Lua front scenarios.
 return function()
-  local enemy={get_friend=function() return false end,get_cease_fire=function() return false end}
+  local enemy={get_friend=function() return false end,get_cease_fire=function() return false end,
+    get_evolution_factor=function() return 0 end}
   local function unseen() return false end
   -- A force without research and without radars.
   local player={index=1,is_chunk_visible=unseen,get_ammo_damage_modifier=function() return 0 end,get_turret_attack_modifier=function() return 0 end}
@@ -133,11 +134,12 @@ return function()
   -- base. Returns its record.
   function services.sets_out(waves,g,tick)
     game.tick=tick
-    local size=waves.target_slots
-    waves.target_slots=function() return 0 end
+    local budget,wave_registry=require('campaign.wave_budget'),require('campaign.wave_registry')
+    local size=budget.target_slots
+    budget.target_slots=function() return 0 end
     waves.on_gathered{group=g,tick=tick}
-    waves.target_slots=size
-    return waves.state().records[g.unique_id]
+    budget.target_slots=size
+    return wave_registry.state().records[g.unique_id]
   end
   -- From now on another wave counts as on its way to every wave of fewer slots, so that
   -- it holds to its deadline; without slots only a real one does.

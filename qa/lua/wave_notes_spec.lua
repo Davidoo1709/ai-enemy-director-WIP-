@@ -69,6 +69,8 @@ storage.fed_combat=s
 local bases=require('field.bases')
 local base=bases.of(s,nest)
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
 local notes=require('campaign.wave_notes')
 local deaths=require('campaign.death_memory')
 local contacts=require('field.contact_map')
@@ -85,7 +87,7 @@ local function wave_at(id,x,count)
   g.set_command=function(c) g.command=c end
   g.destroy=function() g.valid=false end
   for _,u in ipairs(list) do u.commandable.parent_group=g end
-  local wave=waves.register(g,base.id,0)
+  local wave=wave_registry.register(g,base.id,0)
   return wave,g,list
 end
 local function move(g,x)
@@ -106,7 +108,7 @@ do
   assert(deaths.count(s,base.id,sector,10)==0 and not base.book.deaths,'the base learned a death before delivery')
   observer=list[1]
   assert(notes.deliver(s,wave,20)==false,'a wave 500 tiles out delivered')
-  waves.release(wave,'stale')
+  wave_steps.release(wave,'stale')
   -- About 5,000 ticks at group pace: the walk home takes two legs.
   local legs=0
   while g.valid and legs<3 do
@@ -245,8 +247,8 @@ do
   for _,ends in ipairs{'no way home','switched off'} do
     wave,g,list=sent('dispatched',a,12)
     fall(wave,list,5,700)
-    if ends=='switched off' then waves.dissolve(wave,'disabled') else
-      waves.release(wave,'stale')
+    if ends=='switched off' then wave_steps.dissolve(wave,'disabled') else
+      wave_steps.release(wave,'stale')
       for tick=800,860,60 do
         g.command,game.tick=nil,tick
         waves.on_command_completed{unit_number=20,result=defines.behavior_result.fail,tick=tick}

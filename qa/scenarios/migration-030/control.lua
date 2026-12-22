@@ -17,7 +17,7 @@ local function optional(name)
   local ok,module=pcall(require,name)
   return ok and module or nil
 end
-local waves=optional('campaign.waves')
+local wave_registry=optional('campaign.wave_registry')
 
 local NAME='migration-030'
 local RUN=10000
@@ -322,8 +322,8 @@ function new.update(q,tick)
     check(not storage.fed_colonies.sites[saved.site].mission,'the finished colony job left the site busy')
   end
   if not q.wave then
-    for _,id in ipairs(ordered.keys(waves.state().records)) do
-      local wave=waves.state().records[id]
+    for _,id in ipairs(ordered.keys(wave_registry.state().records)) do
+      local wave=wave_registry.state().records[id]
       q.wave={id=id,base=wave.base,tick=tick-q.start,script=wave.group.is_script_driven}
       check(wave.base==q.base,'the first native group became a wave of base '..tostring(wave.base)..', not of the migrated base '..q.base)
       check(not wave.group.is_script_driven,'the wave is not a vanilla group')

@@ -24,7 +24,7 @@
 -- at the last place of such a way along the wall, or through it.
 local deadlines=require('field.deadlines')
 local bases=require('field.bases')
-local trail=require('field.trail')
+local turret_cover=require('field.turret_cover')
 local route=require('field.route')
 local exposure=require('field.walk_exposure')
 local notes=require('campaign.wave_notes')
@@ -132,10 +132,10 @@ local function places_to(wave,to)
   local s,from,spread=storage.fed_combat,wave.group.position,roster.spread(wave)
   local margin=spread+route.edge
   local seen=order.seen(s,wave)
-  local straight=#trail.near_walk(seen,{from,to},margin)
+  local straight=#turret_cover.near_walk(seen,{from,to},margin)
   local name=straight>0 and deadlines.pace(wave.group.members)>0 and roster.largest(wave)
   local way=name and staging.round(bases.get(s,wave.base),{x=from.x,y=from.y},{x=to.x,y=to.y},name,seen,spread)
-  if not way or #trail.near_walk(seen,way,margin)>=straight then return {to} end
+  if not way or #turret_cover.near_walk(seen,way,margin)>=straight then return {to} end
   table.remove(way,1)
   return way
 end
@@ -161,7 +161,7 @@ function orders.met(s,wave)
   for _,t in ipairs(order.seen(s,wave)) do
     if not held[t.id] then found[#found+1]=t end
   end
-  if not path[2] or trail.exposure(found,path)==0 then return false end
+  if not path[2] or turret_cover.exposure(found,path)==0 then return false end
   for _,t in ipairs(found) do
     for _,k in ipairs(line) do
       if dist(t.position,k.position)<=t.reach+k.reach then return true end
@@ -221,7 +221,7 @@ function orders.strike(wave,attack,way)
 end
 
 -- The wave's strike at the goal: attack_area (by_enemy, radius 16 as in R81, less beside a
--- seen reach: target_order.strike_radius). The card is what stands there, by default the
+-- seen reach for a wave that avoided the line: target_order.strike_radius). The card is what stands there, by default the
 -- wave's own when that is its place.
 function orders.strike_at(wave,goal,card)
   local own=wave.target and wave.target.card
@@ -266,11 +266,7 @@ end
 -- turret of the corridor's set fires on the way.
 local function corners(wave,corridor,focus)
   local places,path=places_to(wave,corridor.staging),corridor.path
-  local i=2
-  while i<#path-1 and not (focus and trail.exposure(corridor.set,{path[i],path[i+1]})>0) do
-    i=i+1
-    places[#places+1]=path[i]
-  end
+  for i=3,focus and order.last_corner(path,corridor.set) or #path-1 do places[#places+1]=path[i] end
   return places
 end
 
@@ -460,7 +456,7 @@ function orders.further(s,wave,tick)
   local option=order.further(s,wave,in_raze_order(rows),tick)
   if not option then return end
   if option.held then take_back(wave,rows) end
-  option.kind='peripheral'
+  option.kind,option.corridor.avoided='peripheral',order.avoided(wave) or nil
   if option.corridor.estimate.band=='low' then option.steps={planned(wave,option.target.goal,option.target.card)}
   else option.steps=orders.plan_steps(wave,option) end
   set_aside(wave,{id=option.target.card.id})
@@ -597,7 +593,7 @@ end
 local function turns(s,wave,step)
   local kind=wave.corridor.kind
   return step.type~='attack' and kind~='weak' and kind~='peripheral' and wave.target.kind~='further'
-    and not trail.in_reach(order.seen(s,wave),wave.group.position)
+    and not turret_cover.in_reach(order.seen(s,wave),wave.group.position)
 end
 
 -- The group comes near a turret on its way that it did not on the old one.
@@ -629,9 +625,11 @@ function orders.replan(s,wave,step,tick)
   -- keeps the turrets it chose there.
   local round=old.kind=='around' and step.through
   local rest=ahead(s,wave)
-  local corridor=order.refresh(s,wave,round and rest or old,tick)
-  wave.corridor=corridor
   local walks=round and not wave.inside
+  local back=(step.type=='compound' or step.type=='go_to' and not step.through) and not past_staging(wave,old)
+  local p=wave.group.position
+  local corridor=order.refresh(s,wave,round and rest or old,tick,nil,not (walks or back) and {x=p.x,y=p.y} or nil)
+  wave.corridor=corridor
   if (walks or not wave.inside and turns(s,wave,step)) and closer(old,rest) then
     corridor.near=rest.near
     local other=order.way_round(s,wave,tick,rest.limit)
@@ -644,7 +642,7 @@ function orders.replan(s,wave,step,tick)
   if walks then
     steps=legs_through(wave,corners(wave,corridor,true))
     for _,leg in ipairs(steps) do leg.plan=true end
-  elseif (step.type=='compound' or step.type=='go_to' and not step.through) and not past_staging(wave,corridor) then
+  elseif back then
     local last
     steps,last=to_staging(wave,corridor)
     steps[#steps+1]=last

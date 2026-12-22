@@ -35,6 +35,8 @@ local live={}
 f.placed=function() return live end
 
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
 local log=require('campaign.wave_log')
 local engagements=require('field.engagements')
 local bases=require('field.bases')
@@ -96,7 +98,7 @@ local function turret(id,name,x,y)
 end
 local link=storage.fed_link
 local function reset()
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   f.awaited()
   storage.fed_wave_log,storage.fed_trail_log,storage.fed_cycle=nil,nil,nil
   storage.fed_questions,storage.fed_breaches,storage.fed_decision_counts=nil,nil,nil
@@ -112,9 +114,9 @@ local function outpost()
   base.book.defenses={turret(30,'light-turret',190,-12),turret(20,'gun-turret',215,8),turret(10,'gun-turret',188,10)}
   for i=1,3 do table.insert(base.book.defenses,turret(90+i,'gun-turret',-20+10*i,-190)) end
   base.book.deaths,base.book.breaches={},nil
-  -- A filed gap at 180,60 leads to the objective.
-  base.book.cards[1].weak_point={id='180,60',position={x=180,y=60},seen=0}
-  base.book.weak_points={{id='180,60',position={x=180,y=60},span=30,seen=0}}
+  -- A filed gap at 220,60 leads to the objective.
+  base.book.cards[1].weak_point={id='220,60',position={x=220,y=60},seen=0}
+  base.book.weak_points={{id='220,60',position={x=220,y=60},span=30,seen=0}}
 end
 
 -- A wave that goes on its default plan is logged as it leaves its staging point.
@@ -162,7 +164,7 @@ equal(row.plan.set['light-turret'],1,'the suppression set')
 equal(row.plan.set['gun-turret'],2,'the suppression set')
 equal(row.outcome,nil,'the wave has not ended')
 -- It ends as the cycle says: here at the end of its way.
-waves.dissolve(wave,'home_unreachable')
+wave_steps.dissolve(wave,'home_unreachable')
 row=log.rows().waves[1]
 equal(row.outcome.what,'done','outcome')
 equal(row.outcome.tick,game.tick,'outcome tick')
@@ -198,7 +200,7 @@ outpost()
 g=vanilla(5,0,12)
 wave=f.sets_out(waves,g,1000)
 arrive(g,1300)
-waves.dissolve(wave,'small')
+wave_steps.dissolve(wave,'small')
 equal(log.rows().waves[1].outcome.what,'destroyed','a wave dissolved under one slot')
 print('PASS a destroyed wave is logged as destroyed')
 
@@ -209,7 +211,7 @@ outpost()
 g=vanilla(5,0,160)
 wave=f.sets_out(waves,g,3000)
 arrive(g,3300)
-equal(table_size(waves.state().records),2,'the wave did not split')
+equal(table_size(wave_registry.state().records),2,'the wave did not split')
 rows=log.rows().waves
 equal(#rows,1,'the halves of a wave have two rows')
 equal(rows[1].id,wave.id,'the row is the wave the Director sent')
@@ -254,6 +256,6 @@ reset()
 outpost()
 g=vanilla(5,0,12)
 wave=f.sets_out(waves,g,2000)
-waves.dissolve(wave,'disabled')
+wave_steps.dissolve(wave,'disabled')
 equal(#log.rows().waves,0,'a wave that never left was logged')
 print('PASS a wave that never left is not logged')

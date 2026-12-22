@@ -266,6 +266,7 @@ for _,party in ipairs{'wave','trip','defense'} do
   save.load()
   local record=save.stock[fighter.unit_number]
   local waves,engagements=require('campaign.waves'),require('field.engagements')
+  local wave_steps=require('campaign.wave_steps')
   if party=='trip' then
     play(1)
     equal(fighter.commandable.parent_group,save.broken_trip.group,'the group of the fighter')
@@ -274,7 +275,7 @@ for _,party in ipairs{'wave','trip','defense'} do
     play(15)
     local wave=go_with{save.tanks[1],fighter}
     fighter.position=save.at(90,40)
-    waves.dissolve(wave,'disabled')
+    wave_steps.dissolve(wave,'disabled')
     if party=='defense' then
       -- It is home again and its nest calls it.
       fighter.position=save.at(12,6)

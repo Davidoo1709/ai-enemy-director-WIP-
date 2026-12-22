@@ -22,7 +22,8 @@ package.preload['mod-gui']=function() return {get_button_flow=function() return 
 settings={global={},startup={}}
 data={extend=function(_,entries) for _,v in ipairs(entries) do settings.global[v.name]={value=v.default_value} end end}
 dofile('mod/settings.lua')
-local enemy = {get_friend=function() return false end,get_cease_fire=function() return false end}
+local enemy = {get_friend=function() return false end,get_cease_fire=function() return false end,
+  get_evolution_factor=function() return 0 end}
 local surface = {name='nauvis',index=1,count_tiles_filtered=function() return 0 end,get_random_chunk=function() end,peaceful_mode=false,
   get_tile=function() return {collides_with=function() return false end} end,
   is_chunk_generated=function() return true end,find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end}
@@ -164,7 +165,7 @@ do
   handlers.on_gui_click{player_index=1,element=panel.host_test}
   assert(#wire==before+1 and wire[#wire][1].kind=='hello','the connection check did not ask the host for its state')
 end
-local nest = {unit_number=1,valid=true,name='biter-spawner',type='unit-spawner',active=true,
+local nest = {unit_number=1,valid=true,name='biter-spawner',type='unit-spawner',active=true,prototype={},
   surface=surface,position={x=0,y=0},force=enemy}
 local function radar(id,x)
   return {unit_number=id,valid=true,type='radar',name='radar',health=250,destructible=true,
@@ -258,13 +259,13 @@ do
 end
 -- Every hit on anything else reaches the waves' focus watch.
 do
-  local waves=require('campaign.waves')
-  local hit,seen=waves.hit,nil
-  waves.hit=function(event) seen=event end
+  local wave_watch=require('campaign.wave_watch')
+  local hit,seen=wave_watch.hit,nil
+  wave_watch.hit=function(event) seen=event end
   local event={tick=game.tick,cause=units[1],entity=attacker,final_damage_amount=7,final_health=243}
   handlers.on_entity_damaged(event)
   assert(seen==event,'a hit on a player entity did not reach the focus watch')
-  waves.hit=hit
+  wave_watch.hit=hit
 end
 assert(iface.status().combat.paid_objective_hits==1,'confirmed paid hit missing from campaign ledger')
 assert(iface.status().funnel.paid_objective_hits==1,'confirmed paid hit missing from the funnel')
@@ -431,6 +432,8 @@ print('PASS a base id is issued once')
 -- wave in place.
 do
   local waves=require('campaign.waves')
+  local wave_registry=require('campaign.wave_registry')
+  local wave_steps=require('campaign.wave_steps')
   prototypes.mod_data={}
   script.register_on_object_destroyed=function(object) return object.unique_id end
   defines.behavior_result={fail=1,success=2,deleted=3}
@@ -439,10 +442,10 @@ do
     local g={unique_id=id,valid=true,members={units[1]},position={x=0,y=0}}
     g.set_command=function(c) g.command=c end
     g.destroy=function() g.valid,g.command=false,nil end
-    local w=waves.register(g,nil,game.tick)
+    local w=wave_registry.register(g,nil,game.tick)
     w.steps={{type='go_to',destination={x=-40,y=0},radius=8,distraction='none'},
       {type='go_to',destination={x=-90,y=0},radius=8,distraction='none'}}
-    waves.advance(w,game.tick)
+    wave_steps.advance(w,game.tick)
     return w,g
   end
   local w,g=wave(901)
@@ -535,7 +538,8 @@ print('PASS the bank earns the same with the host on, off and with a base waitin
 -- without, and neither do hits that are no attack: a defender on the attacker at
 -- its nest, and a wave on a unit, a character or its own side.
 do
-  local waves=require('campaign.waves')
+  local wave_registry=require('campaign.wave_registry')
+  local wave_steps=require('campaign.wave_steps')
   local budget=require('campaign.wave_budget')
   local map_rules=require('campaign.map_rules')
   setup()
@@ -547,7 +551,7 @@ do
     unit.commandable.parent_group=g
     return g
   end
-  local w=waves.register(group_of(905,units[1]),nil,0)
+  local w=wave_registry.register(group_of(905,units[1]),nil,0)
   storage.fed_waves.groups[906]=w.id
   group_of(906,units[2])
   w.members[units[2].unit_number]=true
@@ -594,7 +598,7 @@ do
   s.operations[907]=nil
   storage.fed_brood=brood
   for i=1,4 do units[i].commandable.parent_group=nil end
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
 end
 print('PASS hits of bought units in a wave pause the budget, those of native units and nest defenders do not')
 
@@ -603,6 +607,7 @@ print('PASS hits of bought units in a wave pause the budget, those of native uni
 -- contact lasts, also with the 256 waves there may be.
 do
   local waves,watch=require('campaign.waves'),require('interface.front_watch')
+  local wave_registry=require('campaign.wave_registry')
   local poll,decide,field,look=waves.poll,waves.decide,waves.field,watch.tick
   setup()
   waves.poll=function() return 0,0 end
@@ -613,7 +618,7 @@ do
     for _,g in ipairs(groups) do seen[#seen+1]=g.unique_id end
     calls[#calls+1]={tick=tick,seen=seen,enabled=enabled}
   end
-  local records=waves.state().records
+  local records=wave_registry.state().records
   for id=1300,1301 do records[id]={id=id,group={unique_id=id}} end
   records[1300].support={id=1400,group={unique_id=1400}}
   step(15)
@@ -641,7 +646,8 @@ print('PASS the front watch looks at every commanded wave in turns')
 -- event takes player turrets, walls and gates, a turret a wave member kills
 -- is queued, and the field work of the next phase 3 gives the witness its move.
 do
-  local waves=require('campaign.waves')
+  local wave_registry=require('campaign.wave_registry')
+  local wave_steps=require('campaign.wave_steps')
   defines.command.attack_area=5
   setup()
   local types={}
@@ -653,10 +659,10 @@ do
   g.set_command=function(c) g.command=c end
   g.destroy=function() g.valid,g.command=false,nil end
   units[1].commandable.parent_group=g
-  local w=waves.register(g,nil,0)
+  local w=wave_registry.register(g,nil,0)
   w.phase,w.sent,w.dispatch_slots='dispatched',true,1
   w.steps={{type='attack_area',destination={x=20,y=0},radius=16,distraction='by_enemy'}}
-  waves.advance(w,0)
+  wave_steps.advance(w,0)
   local gun={unit_number=990,valid=true,type='ammo-turret',name='gun-turret',position={x=20,y=0},surface=surface,force=player.force}
   handlers.on_entity_died{tick=game.tick,entity=gun,cause=units[1]}
   step(44)
@@ -670,7 +676,7 @@ do
     and near(w.steps[#w.steps-1].destination.x,29.4) and w.steps[#w.steps].type=='attack_area' and w.steps[#w.steps].destination.x==52,
     'the witness did not take its breach move through the real wiring')
   units[1].commandable.parent_group=nil
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
 end
 print('PASS a breach reaches the wave layer through the real wiring')
 
@@ -695,7 +701,8 @@ print('PASS the configuration change retires 0.20 raids, savings and lead counts
 -- base and the wave that gathers there answer, nothing is paid and no front is taken; a
 -- configuration change keeps them, reference mode ends them. A shot from out of sight is a card.
 do
-  local waves=require('campaign.waves')
+  local wave_registry=require('campaign.wave_registry')
+  local wave_steps=require('campaign.wave_steps')
   local engagements=require('field.engagements')
   local saved=settings.global['fed-difficulty'].value
   settings.global['fed-difficulty'].value='medium'
@@ -719,9 +726,9 @@ do
   for i=10,12 do home.add_member(units[i]) end
   home.position,home.state=units[10].position,1
   local base=engagements.state().nests[1].base
-  local wave=waves.register(home,base,game.tick)
+  local wave=wave_registry.register(home,base,game.tick)
   wave.phase,wave.gathers,wave.steps='gathering',game.tick,{{type='stop',ticks=600,distraction='by_enemy'}}
-  waves.advance(wave,game.tick)
+  wave_steps.advance(wave,game.tick)
   attacker.valid,attacker.position=true,{x=12,y=0}
   nest.health=300
   local credits=storage.fed_director.credits
@@ -781,7 +788,7 @@ do
   local seen={}
   local undo={}
   for _,watched in ipairs{{'field.engagements','battle_damage'},{'field.missions','wounded'},{'campaign.wave_notes','hit'},
-      {'campaign.waves','hit'},{'campaign.colonies','on_damage'},{'field.missions','attacker'}} do
+      {'campaign.wave_watch','hit'},{'campaign.colonies','on_damage'},{'field.missions','attacker'}} do
     local module,name=require(watched[1]),watched[2]
     local original=module[name]
     undo[#undo+1]=function() module[name]=original end

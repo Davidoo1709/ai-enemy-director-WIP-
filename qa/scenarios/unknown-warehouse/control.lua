@@ -5,6 +5,7 @@ local combat=require('field.engagements')
 local intelligence=require('field.intelligence')
 local bases=require('field.bases')
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
 local adoption=require('campaign.wave_adoption')
 local NAME='unfamiliar-depot-qa'
 
@@ -61,7 +62,7 @@ local function setup(tick)
   adoption.eligible=function() return true end
   waves.on_gathered{group=group,tick=tick}
   adoption.eligible=eligible
-  local wave=assert(waves.state().records[group.unique_id],'the product did not adopt the group')
+  local wave=assert(wave_registry.state().records[group.unique_id],'the product did not adopt the group')
   return {wave=wave,warehouse=warehouse,others=others,start=tick}
 end
 

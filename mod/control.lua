@@ -12,6 +12,8 @@ local planner = require("campaign.operation_planner")
 local nest_help = require("campaign.nest_help")
 local cycle = require("campaign.wave_cycle")
 local waves = require("campaign.waves")
+local wave_registry = require("campaign.wave_registry")
+local wave_watch = require("campaign.wave_watch")
 local wave_log = require("campaign.wave_log")
 local wave_notes = require("campaign.wave_notes")
 local engagements = require("field.engagements")
@@ -236,7 +238,7 @@ on_event(defines.events.on_entity_damaged, function(event)
     if event.entity.type=='unit' then
       missions.wounded(s,event.entity)
       wave_notes.hit(event)
-    else waves.hit(event) end
+    else wave_watch.hit(event) end
     local trip=missions.attacker(s,event.cause)
     if not trip then
       if not o.reference then engagements.report_contact(event) end
@@ -320,7 +322,7 @@ local function update(event)
       if rescue and recruitment.owned(rescue) then all[#all+1]=rescue.group end
     end
     for _,op in pairs(s and s.missions or {}) do all[#all+1]=op.group end
-    local commanded=waves.state()
+    local commanded=wave_registry.state()
     local share
     share,commanded.watched=work.share(ordered.keys(commanded.records),WAVE_LOOKS,commanded.watched or 0)
     for _,id in ipairs(share) do

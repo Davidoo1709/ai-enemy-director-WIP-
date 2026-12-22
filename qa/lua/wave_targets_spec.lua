@@ -35,6 +35,8 @@ end
 f.map.entity_prototype_collides=function(_,p) return water(p) end
 
 local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
 local engagements=require('field.engagements')
 local bases=require('field.bases')
 local deaths=require('campaign.death_memory')
@@ -105,16 +107,16 @@ do
   local observe=notes.observe
   notes.observe=function(_,wave) observed[wave.id]=true return {} end
   local list={}
-  for i=1,8 do list[i]=waves.register(vanilla(2000+i*10,0,1),nil,0) end
+  for i=1,8 do list[i]=wave_registry.register(vanilla(2000+i*10,0,1),nil,0) end
   local marked=list[1].id
   for slot=1,math.ceil(8/4) do
-    waves.state().marked[marked]=true
+    wave_registry.state().marked[marked]=true
     waves.poll(15*slot,{})
   end
   notes.observe=observe
   assert(observed[marked],'a wave marked in every slot never got its full check')
   for _,wave in ipairs(list) do assert(observed[wave.id],'a wave was not checked within ceil(n/4) slots') end
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
 end
 print('PASS a wave marked in every slot gets its full check within ceil(n/4) slots')
 
@@ -239,7 +241,7 @@ do
   arrive(g,200)
   f.awaited()
   assert(wave.phase=='holding' and g.command.type==defines.command.stop)
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
 end
 print('PASS a wave with a witnessed target walks to its staging point from the adoption tick')
 
@@ -277,7 +279,7 @@ do
       end
       assert(math.abs(dist(from,g.command.destination)-case.leg-short(g))<1e-6,'leg '..leg..' has the wrong length')
     end
-    waves.dissolve_all('disabled')
+    wave_steps.dissolve_all('disabled')
   end
 end
 print('PASS the trail march probes inside the prober\'s sight, one leg out, within 90 degrees of the mean')
@@ -302,7 +304,7 @@ do
     assert(to<=case.to+1e-6 and to>case.to-8 and to>=32-1e-6,'ground up to '..case.past..' gave a walk of '..to)
     f.map.find_non_colliding_position=find
     f.map.is_chunk_generated=function() return true end
-    waves.dissolve_all('disabled')
+    wave_steps.dissolve_all('disabled')
   end
 end
 print('PASS a large wave walks its whole leg, as far as the ground carries it')
@@ -321,13 +323,13 @@ do
   gathered(g,10)
   local turret=place_gun(562,0)
   arrive(g,100)
-  local wave=waves.state().records[g.unique_id]
+  local wave=wave_registry.state().records[g.unique_id]
   local seen=wave.notes.defenses[1]
   assert(seen and seen.reach,'the wave did not see the turret')
   local p=g.command.destination
   assert(dist(p,turret.position)>=seen.reach+8-1e-6,'the leg came within reach + 8 of a seen turret')
   turret.valid=false
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
 end
 print('PASS a trail leg keeps reach + 8 from every turret the wave has seen')
 
@@ -350,7 +352,7 @@ do
   assert(c.type==defines.command.attack_area and c.destination.x==450 and c.radius==16)
   assert(require('field.funnel').status().waves_dispatched==sent+1,'the trail wave was not counted dispatched once')
   factory.valid=false
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
 end
 print('PASS the first building a member sees becomes the wave\'s target')
 
@@ -371,7 +373,7 @@ do
   assert(#base.book.defenses==0 and #wave.notes.defenses==1,'the turret is not in the notes of the wave alone')
   assert(dist(c.destination,guard.position)>=wave.notes.defenses[1].reach+12,'the wave staged under a turret it had seen')
   factory.valid,guard.valid=false,false
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
 end
 print('PASS a wave stages clear of the turrets it saw on its march')
 
@@ -404,7 +406,7 @@ do
     decoy.valid=false
     if other then other.valid=false end
     base.book.lures=nil
-    waves.dissolve_all('disabled')
+    wave_steps.dissolve_all('disabled')
   end
 end
 print('PASS a march takes a building near a lure only when its base has nothing better')
@@ -453,7 +455,7 @@ do
     end
     assert(wave.phase=='dispatched' and strike.destination.x==52 and strike.destination.y==-22,how..': the wave did not attack the turret')
     first.valid,weak.valid=false,false
-    waves.dissolve_all('disabled')
+    wave_steps.dissolve_all('disabled')
   end
   -- A turret the wave saw fall is none to attack.
   local wave,g=marching(6,0)
@@ -464,14 +466,14 @@ do
   fallen.valid=false
   arrive(g,wave.march.deadline)
   assert(wave.phase=='home','a wave attacked a turret it saw fall')
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   -- Nor is one only its base knows: the march found nothing there.
   wave,g=marching(6,0)
   arrive(g,100)
   base.book.defenses={gun(1,0,200)}
   arrive(g,wave.march.deadline)
   assert(wave.phase=='home','a wave attacked a turret its members never saw')
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   -- A wave whose card left the book and that finds no first leg of a march.
   reset_book({card(1,0,100,0)})
   g=vanilla(6,0,3,36)
@@ -486,7 +488,7 @@ do
     'a wave that could not start its march did not attack the turret it saw')
   water=function() return false end
   fallen.valid=false
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   -- A building comes first.
   wave,g=marching(6,0)
   local turret=place_gun(50,22)
@@ -495,7 +497,7 @@ do
   arrive(g,wave.march.deadline)
   assert(wave.target.card and wave.target.card.id==factory.unit_number,'a turret went before a building')
   factory.valid,turret.valid=false,false
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   -- A leg that fails for good ends the march as well: at the weakest turret the
   -- wave saw, at a building first, and without either at home.
   for _,seen in ipairs{'turrets','building','nothing'} do
@@ -526,7 +528,7 @@ do
       else assert(wave.target.goal.x==52 and wave.target.goal.y==-22,'the weakest turret is not the target') end
     end
     first.valid,weak.valid,factory.valid=false,false,false
-    waves.dissolve_all('disabled')
+    wave_steps.dissolve_all('disabled')
   end
   -- Without a base there is no line to stage on: the wave attacks at once.
   wave,g=marching(400,0)
@@ -536,7 +538,7 @@ do
   assert(not wave.base and c.type==defines.command.attack_area and c.destination.x==440 and c.destination.y==20,
     'a wave without a base did not attack the turret it saw')
   turret.valid=false
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
 end
 print('PASS a march that ends at seen turrets attacks the weakest of them')
 
@@ -554,7 +556,7 @@ do
   arrive(g,200)
   assert(wave.march==nil and wave.phase=='home' and g.command.type==defines.command.go_to_location,
     'two legs without a gain did not turn the wave home')
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
 
   pollution=rising
   g=vanilla(300,0,3,36)
@@ -589,7 +591,7 @@ do
   assert(wave.march==nil and wave.phase=='home' and g.command.type==defines.command.go_to_location,
     'a wave at water did not turn home')
   onto_water(g)
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
   -- No chunk generated around it after the first leg: the wave turns home.
   water=function() return false end
   g=vanilla(10,0,3,36)
@@ -607,7 +609,7 @@ do
   assert(wave.march==nil and wave.phase=='home','a wave at water mid-march did not turn home')
   onto_water(g)
   water=function() return false end
-  waves.dissolve_all('disabled')
+  wave_steps.dissolve_all('disabled')
 end
 print('PASS a trail at water turns home and is never ordered onto water')
 

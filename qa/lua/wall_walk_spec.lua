@@ -3,6 +3,7 @@
 -- way by ends a side, and the base remembers the place. Water has a shore and is no
 -- obstacle to step round.
 local trail=require("field.trail")
+local trail_legs=require("field.trail_legs")
 local fixture=dofile('qa/lua/trail_fixture.lua')
 local function equal(v,w,label) assert(v==w,(label or '')..' expected '..tostring(w)..' got '..tostring(v)) end
 local function box(p,x,y,half) return math.abs(p.x-x)<=half and math.abs(p.y-y)<=half end
@@ -163,7 +164,7 @@ do
     return box(p,32,0,1.5)
   end
   local notes={trail={turrets={},margin=8,legs={},flat=0,out=1,heading=0,mean=f.point(1)}}
-  local p=trail.plan_leg(notes,unit)
+  local p=trail_legs.plan_leg(notes,unit)
   assert(p and not box(p,32,0,1.5) and f.dist2(p,f.point(32))<=16,"The wave's leg does not end beside the tree")
 end
 print("PASS footing lies in the sight of the unit that walks there")

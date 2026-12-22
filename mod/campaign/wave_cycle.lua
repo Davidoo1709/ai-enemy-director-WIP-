@@ -62,7 +62,7 @@
 --   it gets there before the wave leaves: its units form a group registered as a
 --   wave whose clutch field holds the clutch. It serves a wave adopted in or
 --   after the tick it was bought, not its buyer, nor the half the buyer split
---   off. Without its wave it returns to its nests (waves.lua) and waits on.
+--   off. Without its wave it returns to its nests (wave_meeting.follow) and waits on.
 -- * Mass (ruling WS-1): a clutch never leaves alone. It joins the wave that waits at
 --   its base, also the one that bought it, is called to one on its way, or waits on.
 --   Only an open hole in reach lets it go without a wave, at once and in a pause too:
@@ -74,11 +74,11 @@
 --   a target it may attack waits only the ticks of the difficulty (rules.alone_ticks), so
 --   that a full bank becomes an attack without any pollution. A young colony waits longer
 --   (YOUNG).
--- * Joint strikes (rules.joint_strikes, Nightmare): while two bases wait for the bank it saves
---   the deposits of both and they buy together. The clutch that is ready first waits for the
---   other, then the ready clutches of all bases that know a target leave together, the one
---   with the longest walk first, so that they strike at about the same time, each from its
---   own side. The hits of such a blow start a longer pause (wave_budget.blow).
+-- * Joint strikes (rules.joint_strikes, Nightmare): while two bases wait for a bank that can
+--   hold the deposits of both it saves them and they buy together. The clutch that is ready
+--   first waits for the other, then the ready clutches of all bases that know a target leave
+--   together, the one with the longest walk first, so that they strike at about the same time,
+--   each from its own side. The hits of such a blow start a longer pause (wave_budget.blow).
 -- * Kept from the 0.20 assaults: the sector retarget (R90) and the pause.
 --   Their start rule, card filter, card-window arithmetic, march estimate,
 --   gathering timers and cooldown are gone.
@@ -123,8 +123,8 @@ local OWN_AFTER=24000
 -- A ready clutch waits so long for one that another base hatches, and at most so long for
 -- those with a longer walk.
 local PARTNER_TICKS,JOINT_TICKS=3600,1800
--- The bank saves for two whole waves no longer than this. After it two bases share what is
--- there, or one buys alone: a small colony would save for ten minutes.
+-- The bank saves for two whole waves no longer than this. After it one base buys alone: a small
+-- colony would save for ten minutes.
 local SAVE_TICKS=5400
 
 local services
@@ -181,11 +181,9 @@ local function least_slots(rules,target)
   return math.ceil(target*(.5+(rules.clutch_share-.5)*budget.grown(evolution())))
 end
 
--- Whether the bank holds enough for so many clutches (rulings N-11 and N-12): the deposit for
--- each slot of the target size, at most what the bank can hold.
-local function holds(director,rules,clutches,deposit)
-  return director.credits>=math.min(clutches*math.ceil(target_slots(rules)*deposit),budget.cap(director,rules))
-end
+-- What the bank must hold for a clutch (rulings N-11 and N-12): the deposit for each slot of
+-- the target size.
+local function deposit(rules) return math.ceil(target_slots(rules)*rules.clutch_deposit) end
 
 -- No other base has waited longer for the bank (ties to the lowest id). row.waits is
 -- the tick since when a base with room waits for it, whatever it orders meanwhile.
@@ -211,14 +209,15 @@ local function partner(base_id,rules)
 end
 
 -- Whether the base may buy now, after so many ticks in the line, and whether it shares the bank
--- with the other base that waits.
+-- with the other base that waits. A bank that has no room for the deposits of both saves for one
+-- whole wave, not for two halves, and one that has no room for that either is enough when full.
 local function ripe(director,rules,other,waited)
-  if other then
-    if holds(director,rules,2,rules.joint_deposit) then return true,true end
+  local one,room=deposit(rules),budget.cap(director,rules)
+  if other and 2*one<=room then
+    if director.credits>=2*one then return true,true end
     if waited<SAVE_TICKS then return false end
-    if holds(director,rules,2,rules.clutch_deposit) then return true,true end
   end
-  return holds(director,rules,1,rules.clutch_deposit),false
+  return director.credits>=math.min(one,room),false
 end
 
 -- The base buys the mix at its nests, nearest the buying wave's staging point first,
@@ -246,7 +245,9 @@ end
 -- bank holds too little or another base has waited longer for it. The room and the
 -- fighters that stand at the nests must come to half the target size, or to all the
 -- nests can have while nobody of the base is out. Where those fighters leave no room
--- they are the clutch. A clutch is the slot gap between the last wave's slots and
+-- they are the clutch. A base of Easy or Medium that knows no target leaves the stock room for
+-- a whole wave of one that does, and buys nothing while the rest is less than its least
+-- clutch. A clutch is the slot gap between the last wave's slots and
 -- the target size, at least the share of it the rules ask for, as far as the bank pays. Its
 -- composition is chosen once, when it can be bought. One that cannot hatch, as where
 -- the whole bank is less than the price of a unit, gives way to the nests' mix, and
@@ -297,6 +298,13 @@ local function proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
     row.owed,row.waits=nil,nil
     return
   end
+  local least=least_slots(rules,target)
+  -- A unit takes a slot or more, so a wave never needs more places than slots.
+  local most_slots=targets.known(s,base_id,tick) and target or brood.vacant(rules)-target
+  if most_slots<least then
+    purchase.chosen,row.waits=nil,nil
+    return
+  end
   row.waits=row.waits or tick
   -- Another base that could buy with it may not have had its look yet.
   if rules.joint_strikes>1 and row.waits==tick and not paid then return end
@@ -311,7 +319,7 @@ local function proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
     return proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
   end
   row.waits=nil
-  local gap=math.max(target-purchase.last,least_slots(rules,target))
+  local gap=math.min(most_slots,math.max(target-purchase.last,least))
   local credits=other and math.floor(director.credits/2) or director.credits
   local preset,front=purchase.chosen,purchase.front
   local bought=buy(base_id,nests,gap,mix,nursery,by,tick,rules,credits)

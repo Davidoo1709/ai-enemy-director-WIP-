@@ -6,7 +6,6 @@ local fixture=dofile('qa/lua/front_fixture.lua')
 local intel=require('field.intelligence')
 local bases=require('field.bases')
 local targets=require('campaign.wave_targets')
-local trail=require('field.trail')
 local compat=require('compat.rules')
 local rules={reserve=true,relay_radius=320,alternate_route=false,difficulty='nightmare',experience=false}
 
