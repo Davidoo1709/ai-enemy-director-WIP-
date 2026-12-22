@@ -39,7 +39,7 @@ function settings_tab.build(content)
 
   elements.heading(content,'behaviour_title',{'fed-panel.behaviour'}).style.top_margin=6
   local behaviour=elements.flow(content,'behaviour','vertical',6)
-  for _,row_of in ipairs(BEHAVIOUR) do elements.checkbox(behaviour,row_of.setting,{'fed-panel.note-'..row_of.setting}) end
+  for _,option in ipairs(BEHAVIOUR) do elements.checkbox(behaviour,option.setting,{'fed-panel.note-'..option.setting}) end
 end
 
 -- What the rules of the chosen difficulty let the colonies do, in three short sentences.
@@ -64,7 +64,7 @@ function settings_tab.update(content,view)
     elements.put(button,'toggled',options.exploring==value)
     elements.allow(button,view.admin,{'mod-setting-description.fed-exploring'})
   end
-  for _,row in ipairs(BEHAVIOUR) do elements.update_checkbox(content.behaviour,row.setting,options[row.field],view.admin) end
+  for _,option in ipairs(BEHAVIOUR) do elements.update_checkbox(content.behaviour,option.setting,options[option.field],view.admin) end
 end
 
 return settings_tab
