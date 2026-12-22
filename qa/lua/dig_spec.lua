@@ -32,7 +32,16 @@ local function surface_of(rows)
     end
     return found
   end
-  local surface={find_entities_filtered=function(q) return within(q.type=='cliff' and cliffs or walls,q.area) end,
+  local function find(q)
+    if q.type=='cliff' then return within(cliffs,q.area) end
+    local kinds,list={},{}
+    for _,kind in ipairs(q.type) do kinds[kind]=true end
+    for _,e in ipairs(within(walls,q.area)) do
+      if kinds[e.type] then list[#list+1]=e end
+    end
+    return list
+  end
+  local surface={find_entities_filtered=find,
     find_tiles_filtered=function(q) assert(q.collision_mask=='water_tile') return within(water,q.area) end}
   return surface,from,to,function() return asked end
 end
@@ -91,6 +100,8 @@ for _,tile in ipairs{'~','C'} do
   local shut=string.rep(tile,5)
   assert(way{shut,tile..'a'..tile..'#b',shut}==nil,'a way over '..tile)
 end
+-- The end of a row of tiles does not touch the start of the next one.
+for _,line in ipairs{'#a~b.','#b~a.'} do assert(way(tall{'#.~..',line,'#.~..'})==nil,'a way out of the box at one side and in at the other') end
 -- Too far apart for the box, and at its edge.
 local surface,_,_,asked=surface_of{'#'}
 assert(dig.walls(surface,{x=100,y=0},{x=164,y=0})==nil and dig.walls(surface,{x=100,y=0},{x=100,y=-64})==nil and asked()==0,'a search beyond the box')

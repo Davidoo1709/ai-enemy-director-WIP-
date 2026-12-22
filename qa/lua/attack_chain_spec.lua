@@ -1596,8 +1596,9 @@ do
   assert(digging(wave.support.group)==first and wave.support.group.command.distraction==D.by_enemy,'the support group does not help')
   -- No breach calls it away, and it does not look for another way.
   assert(not breach.callable(wave,{dead=first.unit_number},400),'a breach calls the wave off its way in')
-  fights(wave,405,900)
-  assert(wave.group==front and digging(front)==first,'a wave on its way in looked for another')
+  -- A wall that is repaired as fast is no turret whose fire is not worth it.
+  fights(wave,405,900,function(tick) hit(front.members[1],first.unit_number,'wall',tick) end)
+  assert(wave.group==front and digging(front)==first,'a wave on its way in left it')
   fall(first,front,905)
   local second=digging(front)
   assert(second and second.position.x==182.5,'the wall behind the first')
@@ -1618,6 +1619,11 @@ do
     end)
     assert((wave.group==g)==(how~='support'),how..': a wave that gets on goes in all the same')
   end
+  -- What distracts a group holds it as well.
+  wave,g=before_walls(180)
+  g.state=G.attacking_distraction
+  for tick=315,375,15 do wave_dig.watch(wave,tick) end
+  assert(wave.group~=g and digging(wave.group),'a front that something distracts got the order')
   -- Without a wall on the way it waits for the engine, and asks once in 300 ticks.
   local walls,asked=require('field.dig').walls,{}
   require('field.dig').walls=function(...) asked[#asked+1]=game.tick return walls(...) end
@@ -1640,7 +1646,7 @@ do
     wave,g=before_walls(180)
     wave.phase=phase
     for tick=315,615,15 do wave_dig.watch(wave,tick) end
-    assert(wave.group==g,phase..': it goes in')
+    assert(not digging(g),phase..': it goes in')
   end
   -- A wave of an older save does not know when it got its order.
   wave,g=before_walls(180)
@@ -1684,8 +1690,10 @@ do
   hit(g.members[1],placed[1].unit_number,'wall',940)
   fights(wave,945,945)
   assert(digging(wave.group) and #wave.steps==2 and wave.steps[2].raze and wave.steps[2].target_id==mill.unit_number,'the strike at walls goes on')
+  assert(not breach.callable(wave,{},945),'a breach calls the wave off its way in')
   fall(digging(wave.group),wave.group,950)
   assert(wave.group.command.target==mill,'behind the wall it does not go for the building')
+  assert(not breach.callable(wave,{},955),'a breach calls the wave that came through its own hole')
   -- Where the way is open it leaves the wall and goes for the building at once.
   raise_walls()
   wave,g=striking(180)
@@ -1748,6 +1756,7 @@ do
     chain.follow(wave_registry.state(),wave,405)
     assert((wave.support.group~=support)==torn,'the support group '..(torn and 'stays at the walls' or 'leaves its fight for a walk'))
     assert(waves.is_wave(wave.support.group) and wave.support.group.valid and count(wave.members)==12,'units were lost')
+    assert(not wave.support.torn and (not torn or wave.support.group.started==1),'the new group does not set out, or leaves the next fight as well')
   end
   wave,g,support=marching(true)
   move(g,175)
@@ -1757,6 +1766,17 @@ do
   chain.follow(wave_registry.state(),wave,405)
   assert(wave.support.group~=support and wave.support.group.command.type==C.attack and not support.valid
     and wave_registry.state().groups[old]==nil,'the support group fights on beside the front')
+  -- A called wave takes the order out of the fight it is in, at once and again with the next waves.
+  for _,later in ipairs{false,true} do
+    wave,g=striking(180)
+    g.state=G.attacking_target
+    breach.state().queue={{id=1,position={x=185,y=0},tick=895,type='wall',wave=later and -1 or wave.id,base=wave.base,turrets={},near={},assigned={}}}
+    if later then
+      breach.state().calls={entry=1,waves={wave.id}}
+      waves.call(900,{difficulty='nightmare'})
+    else waves.field(900,{difficulty='nightmare'}) end
+    assert(wave.phase=='breach' and wave.group~=g and wave.group.command and wave.group.started==1,'a called wave fights on where it is')
+  end
   print('PASS nobody waits at a wall, and the support group comes along')
 
   -- On a trail march the leg goes on once the wall has fallen.
