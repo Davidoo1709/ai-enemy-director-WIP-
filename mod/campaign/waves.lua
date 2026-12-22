@@ -572,21 +572,27 @@ end
 -- peripheral one.
 local function stages_for(wave) return wave.aim or wave.target end
 
+-- The matching wave with the lowest unique_id, or nil. It asks no more waves than it must and
+-- sorts none: every waiting wave looks for another one each second.
+local function lowest(match)
+  local found
+  for id,wave in pairs(waves.state().records) do
+    if (not found or id<found.id) and match(wave) then found=wave end
+  end
+  return found
+end
+
 -- Another wave of the base in one of the phases that stages for the same target
 -- sector (the lowest unique_id); with near, only one whose staging point lies within
 -- that many tiles of the wave's. A called clutch has any sector: it looks for a wave
 -- whatever the sector, and a wave meets one near its point. A wave whose group the
 -- engine took apart keeps its record until the next check and is none.
 local function fellow(wave,phases,near)
-  local s=waves.state()
-  for _,id in ipairs(ordered.keys(s.records)) do
-    local other=s.records[id]
-    if other~=wave and other.group.valid and other.base==wave.base and other.staging and phases[other.phase]
-        and other.target and (wave.clutch or near and other.clutch or stages_for(other).sector==stages_for(wave).sector) and joins(wave,other)
-        and (not near or (other.staging.x-wave.staging.x)^2+(other.staging.y-wave.staging.y)^2<=near^2) then
-      return other
-    end
-  end
+  return lowest(function(other)
+    return other~=wave and other.group.valid and other.base==wave.base and other.staging and phases[other.phase]
+      and other.target and (wave.clutch or near and other.clutch or stages_for(other).sector==stages_for(wave).sector) and joins(wave,other)
+      and (not near or (other.staging.x-wave.staging.x)^2+(other.staging.y-wave.staging.y)^2<=near^2)
+  end)
 end
 
 -- The wave's own staging point: for the given target, else for the base's
@@ -621,14 +627,10 @@ local function walk_ticks(units,from,to) return deadlines.length{from,to}/deadli
 -- with the first of them, can join at its staging point before its hold deadline (the
 -- lowest unique_id).
 local function host(base,clutch,units,tick)
-  local s=waves.state()
-  for _,id in ipairs(ordered.keys(s.records)) do
-    local wave=s.records[id]
-    if wave.base==base and wave.group.valid and STAYING[wave.phase] and not wave.clutch and not wave.release_due
-        and serves(clutch,wave) and tick+walk_ticks(units,units[1].position,wave.staging)<=wave.hold_deadline then
-      return wave
-    end
-  end
+  return lowest(function(wave)
+    return wave.base==base and wave.group.valid and STAYING[wave.phase] and not wave.clutch and not wave.release_due
+      and serves(clutch,wave) and tick+walk_ticks(units,units[1].position,wave.staging)<=wave.hold_deadline
+  end)
 end
 
 -- A Director clutch and its base's next wave meet whatever their sectors
@@ -881,11 +883,9 @@ end
 -- The wave that waits at the base (the lowest unique_id), beside the given one. One
 -- whose group the engine took apart is none until its check.
 local function waiting(base,beside)
-  local s=waves.state()
-  for _,id in ipairs(ordered.keys(s.records)) do
-    local wave=s.records[id]
-    if wave~=beside and wave.phase=='gathering' and wave.base==base and wave.group.valid and not wave.release_due then return wave end
-  end
+  return lowest(function(wave)
+    return wave~=beside and wave.phase=='gathering' and wave.base==base and wave.group.valid and not wave.release_due
+  end)
 end
 
 -- The wave waits on at its base: it is below 0.8 of its target size, its wait is not
