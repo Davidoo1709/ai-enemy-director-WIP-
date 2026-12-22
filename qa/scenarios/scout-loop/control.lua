@@ -991,7 +991,7 @@ end
 -- 6i. The same factory between two bases. A messenger of the one that found it brings its report
 -- to the other round the turrets it knows and sees, and comes home; so does the next one, whose
 -- base knows the turrets the first one saw.
-local MESSENGER_SEED,MESSENGERS=2000,2
+local MESSENGER_SEED,MESSENGERS=7000,2
 local messenger={}
 function messenger.setup(tick)
   local o={x=3216,y=3184}

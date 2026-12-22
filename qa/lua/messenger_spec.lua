@@ -280,6 +280,8 @@ do
   w.at(point(180))
   assert(w.op.field_notes.stage=='home' and w.op.destination.x==10)
   w.op.walk_from=point(150)
+  w.at(point(140),point(110,-37))
+  assert(w.op.field_notes.stage=='home','a walk 7 tiles off the reach ended')
   w.at(point(140),point(108,-38))
   assert(w.op.field_notes.stage=='back' and dist(w.op.destination,point(10))>8,'the scout was sent the same way again')
 end
@@ -324,7 +326,7 @@ do
   w.launch()
   w.u.position=point(180)
   local turret=w.op.field_notes.caution.turrets[1]
-  turret.reach,turret.actual=-5,18
+  turret.reach,turret.actual=0,18
   w.op.overtime,w.op.deadline=true,w.tick+15
   missions.update(w.s,w.tick+15,w.rules)
   local homing=storage.fed_brood.stock[w.u.unit_number].homing

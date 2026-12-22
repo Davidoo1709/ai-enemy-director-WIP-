@@ -1439,7 +1439,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
       trip_caution.sight(notes,defenses,op.nest.position)
       confirm_defenses(notes,caution,book,unit,tick,defenses)
     end
-    return way_home.guard(s,op,unit,arrived or astray)
+    return way_home.guard(s,op,unit,arrived)
   end
   -- A scout can see useful ground before the engine finishes its group walk.
   -- Keep a real witness and require the same return trip as a waypoint sighting.

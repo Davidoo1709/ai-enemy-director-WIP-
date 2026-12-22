@@ -276,8 +276,7 @@ function way_home.go_home(s,op,unit)
   return {position=point(c.home)}
 end
 
--- It keeps judging its walk from where it stands, as a trail does. ended: the walk is over, or
--- the engine led it astray.
+-- It keeps judging its walk from where it stands, as a trail does. ended: the walk is over.
 function way_home.guard(s,op,unit,ended)
   local notes=op.field_notes
   local last=notes.stage=='home' and op.nest.position

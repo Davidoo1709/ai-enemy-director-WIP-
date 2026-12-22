@@ -20,8 +20,8 @@ trip_caution.near_home=36
 local turret_guard=64
 -- A walk is over once the group's centre or the scout comes within 4 tiles of a reach, and for a
 -- party that only passes by within 6: both go up to 4.5 tiles from one update to the next. A
--- trail follows a line for minutes, 8 tiles off, and would turn round there for nothing (2.1.28,
--- 72 trails and escorts: with 6 tiles 64 came home in time, with 4 tiles 70). The
+-- trail follows a line for minutes, 8 tiles off, and 6 brought it nothing (2.1.28, 72 trails and
+-- escorts: none in a reach with either, home in time 67 with 4 tiles and 64 with 6). The
 -- same walk is one to within 8 tiles of the same place from within 8 tiles of the same spot.
 -- A trip remembers its 16 newest.
 local led_room,passing_room,same_way,kept_strays=margin/2,6,8,16

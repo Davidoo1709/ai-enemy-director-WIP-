@@ -531,6 +531,7 @@ do
   g.position={x=79,y=-8}
   colonies.update(330,rules)
   assert(g.command.destination.x<10,"a convoy follows its centre into the reach")
+  assert(storage.fed_colonies.sites[n.unit_number].closed["200:0"]==330+1800,"the nest sends the next one the same way at once")
   -- One a scout found gone is in nobody's way.
   local book
   n,child,book=known{{100,0}}
