@@ -183,7 +183,7 @@ local function draft(s,offer,tick)
   local function spare(nest)
     local id=nest.unit_number
     if spares[id]==nil then
-      spares[id]=offer.recon_open==true and recruitment.capacity(nest,1,(offer.reserve and 3 or 2)+colonies.garrison(nest))>0
+      spares[id]=offer.recon_open==true and recruitment.capacity(nest,1,offer.reserve and 3 or 2)>0
     end
     return spares[id]
   end
@@ -245,7 +245,7 @@ end
 -- Starts the mission: the group's id and its size, or nil.
 local function start(s,v,offer,tick)
   if v.kind=='colony' then return colonies.launch(v,offer,tick) end
-  offer.garrison=(offer.reserve and 3 or 2)+colonies.garrison(v.nest)
+  offer.garrison=offer.reserve and 3 or 2
   return missions.launch(s,v,offer,tick)
 end
 

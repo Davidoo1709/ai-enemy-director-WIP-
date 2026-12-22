@@ -6,7 +6,6 @@ local survey=require('field.industry_survey')
 local funnel=require('field.funnel')
 local units=require('campaign.brood_units')
 local bases=require('field.bases')
-local colonies=require('campaign.colonies')
 local registry=require('field.nest_registry')
 local trail=require('field.trail')
 local brood=require('campaign.brood')
@@ -848,7 +847,7 @@ local function relay(s,base,book,tick,rules)
 end
 
 local function has_spare(n,rules)
-  return groups.capacity(n,1,(rules.reserve and 3 or 2)+colonies.garrison(n))>0
+  return groups.capacity(n,1,rules.reserve and 3 or 2)>0
 end
 
 -- One draft asks for the same proposals many times: once per origin and again

@@ -42,7 +42,6 @@ local deadlines=require('field.deadlines')
 local retry=require('field.command_retry')
 local ordered=require('field.ordered')
 local funnel=require('field.funnel')
-local colonies=require('campaign.colonies')
 local deaths=require('campaign.death_memory')
 local waves=require('campaign.waves')
 local help={call_ticks=1800}
@@ -186,7 +185,7 @@ local function answer(s,base,fight,looks,tick,rules,commanding)
     row.entry.asked=tick
     -- Its way to another fight may be free: only its turn in this call is over.
     if trail.exposure(known,{nest.position,fight.at})==0 then
-      local garrison=(rules.reserve and 3 or 2)+colonies.garrison(nest)
+      local garrison=rules.reserve and 3 or 2
       local units=recruitment.capacity(nest,open-spare,garrison,nil,true)
       row.entry.helps_from=tick+EMPTY_TICKS
       if units>0 then
