@@ -302,6 +302,12 @@ local function closes()
   pass(240,10)
   pass(60,300)
 end
+-- The ticks the price was low are kept until as many have passed without it.
+local function rested(label)
+  assert(not (storage.fed_native_walks and next(storage.fed_native_walks.parties)),label)
+  pass(1200,300)
+  assert(not storage.fed_native_walks,label)
+end
 local function fresh(difficulty)
   options.native_pathing=false
   pacing.sync(options)
@@ -330,8 +336,7 @@ g.position={x=0,y=1}
 pass(60,10)
 g.position={x=0,y=1.1}
 closes()
-assert(not storage.fed_native_walks,'the party is not forgotten')
-pass(120,300)
+rested('the party is not forgotten')
 -- Several wait: the last one counts. One whose group is gone, or that has no order any more, waits for nothing.
 local a,b,c=party(),party(),party()
 for _,group in ipairs{a,b,c} do order(group,{{x=100,y=0}}) end
@@ -343,7 +348,7 @@ setmetatable(b,{__index=function(_,key) assert(key=='valid','a read of a group t
 pass(360,10)
 c.command=nil
 closes()
-assert(not storage.fed_native_walks)
+rested('a party without an order waits')
 -- One that fights where it stands does not look for a way, one that gathers first soon does, and an order over open ground
 -- ends the wait.
 for _,state in ipairs{2,3} do
@@ -358,7 +363,7 @@ for _,state in ipairs{2,3} do
   pass(360,10)
   order(a,{{x=0,y=50}})
   closes()
-  assert(not storage.fed_native_walks)
+  rested('an order over open ground leaves the party in the list')
 end
 for _,first in ipairs{true,false} do
   a,b=party(),party()
@@ -371,6 +376,7 @@ for _,first in ipairs{true,false} do
   pass(360,10)
   stays.position={x=9,y=0}
   closes()
+  rested('a party that has set out')
 end
 print('PASS the price of the map holds until a party in woods has set out')
 
@@ -395,7 +401,7 @@ table.remove(parts,1)
 pass(60,10)
 a.position={x=100,y=102}
 closes()
-assert(not storage.fed_native_walks,'the party is not forgotten after its last wood')
+rested('the party is not forgotten after its last wood')
 -- The wood lies on the second part only, which begins long after the order. Another party has waited before that,
 -- and what it took does not count for this one.
 fresh()
@@ -417,8 +423,7 @@ pass(1200,10)
 pass(60,300)
 print('PASS each part of an order through woods has the price of the map as it begins')
 
--- No party, and no number of them one after the other, keeps the price low: 1,200 ticks on end with the 300 after the
--- search, then as long a rest.
+-- No party, and no number of them one after the other, keeps the price low: after 1,200 ticks it rests for as long.
 for _,sets_out in ipairs{false,true} do
   fresh()
   trees={{x=95,y=5,n=90}}
@@ -445,15 +450,34 @@ pass(1200,300)
 assert(not next(storage.fed_native_walks.parties),'a party that never sets out waits for ever')
 pass(180,10)
 pass(60,300)
-assert(not storage.fed_native_walks)
--- After a wait that ended in time there is no rest.
+rested('a party that never sets out')
+-- A short time without the price does not start the count anew. Parties that set out at once, one more each 310 ticks,
+-- find it low just after it went back, and still it is low for no more than half of the time.
+fresh()
+local low,all=0,0
+for tick=970,60970,10 do
+  game.tick=tick
+  if tick%310==40 then
+    g=party()
+    order(g,{{x=100,y=0}})
+    g.position={x=9,y=0}
+  end
+  if tick%60==0 then pacing.sync(options) end
+  if fields.path_finder[penalty]==10 then low=low+1 end
+  all=all+1
+end
+assert(low<=all/2+120 and low>all*.4,'the price is low for '..low..' of '..all..' looks')
+-- What a wait left of the 1,200 ticks is there for the next one at once.
+fresh()
+g=party()
 order(g,{{x=100,y=0}})
 pass(60,10)
 g.position={x=5,y=0}
 closes()
+g=party()
 order(g,{{x=100,y=0}})
 priced(10)
-pass(1140,10)
+pass(780,10)
 pass(60,300)
 print('PASS the price of the map in woods has an end')
 
