@@ -22,7 +22,7 @@ remote={call=function(name,method)
   assert(name=='factorio-enemy-director' and method=='status','the report read something else than the director status')
   return assert(director_status,'the panel asked for the whole status')
 end}
-script={active_mods={base='2.1.25',director='0.30.0'},mod_name='director'}
+script={active_mods={base='2.1.28',director='0.30.0'},mod_name='director'}
 
 local player={index=1,valid=true,admin=true,name='Ada',display_resolution={width=1920,height=1080},display_scale=1,force={index=1},gui={screen=gui(nil,{})}}
 local nauvis={peaceful_mode=false}

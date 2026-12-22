@@ -90,7 +90,7 @@ def verify_draft_asset(asset, file):
             and asset.get("size") == file.stat().st_size, f"Conflicting draft asset: {file.name}")
 
 
-def publish(repo, sha, version, directory, changelog, *, series="2.1", minimum="2.1.25",
+def publish(repo, sha, version, directory, changelog, *, series, minimum,
             display_name="AI Enemy Director"):
     tag = "v" + version
     number = version_number(tag)

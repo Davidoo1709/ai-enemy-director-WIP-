@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import engine_model_run
+from engines import ENGINES
 
 
 class Stop(Exception):
@@ -49,12 +50,12 @@ class ConsoleSessionTests(unittest.TestCase):
             return seen
 
     def test_2_1_opens_no_console(self):
-        seen = self.opened_console('2.1.25')
+        seen = self.opened_console(ENGINES['2.1'].version)
         self.assertIsNone(seen['rcon_port'])
         self.assertIsNone(seen['password'])
 
     def test_2_0_replies_through_the_console(self):
-        seen = self.opened_console('2.0.77')
+        seen = self.opened_console(ENGINES['2.0'].version)
         self.assertIsInstance(seen['rcon_port'], int)
         self.assertIn('--legacy-rcon-port', seen['host_cmd'])
 

@@ -111,7 +111,7 @@ One known limit: a small group of spitters can stay where its last order ended. 
 **Playing solo or hosting with the model?** Use the Windows x64 host package for your Factorio series. It includes the matching game mod.
 
 - **Factorio 2.0.77** · [Game mod 0.34.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.34.20/factorio-enemy-director_0.34.20.zip) · [Windows host 0.34.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.34.20/factorio-enemy-director-host_0.34.20.zip)
-- **Factorio 2.1.25 and later 2.1 patches, tested up to 2.1.28** · [Game mod 0.34.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.34.21/factorio-enemy-director_0.34.21.zip) · [Windows host 0.34.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.34.21/factorio-enemy-director-host_0.34.21.zip)
+- **Factorio 2.1.28 and later 2.1 patches** · [Game mod 0.34.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.34.21/factorio-enemy-director_0.34.21.zip) · [Windows host 0.34.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.34.21/factorio-enemy-director-host_0.34.21.zip)
 
 ## How do I set up the model?
 

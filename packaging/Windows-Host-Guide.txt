@@ -16,8 +16,8 @@ Hosting or playing alone
 1. Close Factorio. Extract the entire Windows host ZIP into a folder and open
    Start.cmd. The launcher detects Factorio in your Steam libraries and checks
    the series and minimum patch listed in the extracted Package.json.
-   Choose the 2.0 release for Factorio 2.0.77 or the 2.1 release for 2.1.25
-   and later supported patches in that series.
+   Choose the 2.0 release for Factorio 2.0.77 or the 2.1 release for 2.1.28
+   and later patches in that series.
 2. This host requires Microsoft's .NET 10 Desktop Runtime for Windows x64.
    If it is missing, get the Desktop Runtime x64 directly from Microsoft at
    https://dotnet.microsoft.com/en-us/download/dotnet/10.0 and run Start.cmd
@@ -114,7 +114,7 @@ changes. To read the text again, open Host-notice.txt or run
       Install and start the host. The terminal prints the exact Steam launch
       options for manually starting this Factorio branch. For a separate
       game instance, pass its actual version, e.g. -GameVersion 2.0.77 for
-      the 2.0 package or -GameVersion 2.1.25 for the 2.1 package.
+      the 2.0 package or -GameVersion 2.1.28 for the 2.1 package.
 
   .\Install-and-Play.ps1 -HostOnly -ImportDirectory "D:\Model cache" -Offline
       Use original GGUF files and runtime ZIPs with their upstream filenames.

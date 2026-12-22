@@ -42,7 +42,7 @@ MOD = 'war-map'
 # The mod that leaves only some nests of the map (--nests), and how many the map has.
 FEW_NESTS, FEW_NESTS_SCRIPT = 'war-map-nests', ROOT / 'qa/war-map-nests.lua'
 ALL_NESTS = 24
-ENGINES = {engine20.ARCHIVE_SHA256: engine20.VERSION} | {sha256: version for version, sha256 in engine21.ENGINES.items()}
+ENGINES = {engine.sha256: engine.version for engine in (engine20.ENGINE, engine21.ENGINE)}
 TICKS = 60000
 DIFFICULTIES = ('easy', 'medium', 'hard', 'nightmare')
 # The quiet war starts with the bank of the default economy full.

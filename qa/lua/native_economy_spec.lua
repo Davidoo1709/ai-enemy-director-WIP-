@@ -137,7 +137,7 @@ assert(writes==before and storage.fed_native_pathing==nil and not pacing.engaged
 -- A 0.32 save holds pacing state but no path state: the first sync after the update lends the value.
 options.native_pathing=true
 assert(pacing.engaged(options))
-for series,prices in pairs{['2.1.25']={easy=10,medium=30,hard=100,nightmare=300},
+for series,prices in pairs{['2.1.28']={easy=10,medium=30,hard=100,nightmare=300},
     ['2.0.77']={easy=10,medium=100,hard=300,nightmare=1000}} do
   script={active_mods={base=series}}
   for _,difficulty in ipairs{'easy','medium','hard','nightmare'} do
@@ -153,7 +153,7 @@ for series,prices in pairs{['2.1.25']={easy=10,medium=30,hard=100,nightmare=300}
   assert(storage.fed_native_pathing==nil,'the path state outlived the setting')
   options.native_pathing=true
 end
-script={active_mods={base='2.1.25'}}
+script={active_mods={base='2.1.28'}}
 -- Every condition that ends the lending gives the saved value back, and only that value.
 apply('hard')
 priced(100)

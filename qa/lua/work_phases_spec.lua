@@ -12,7 +12,7 @@ defines={events=setmetatable({},{__index=function(_,k) return k end}),entity_sta
   distraction={none=0,by_enemy=1,by_damage=3},compound_command={return_last=2},
   behavior_result={fail=1,success=2,deleted=3},
   group_state={gathering=0,moving=1,attacking_distraction=2,attacking_target=3,finished=4}}
-script={active_mods={base='2.1.25'},on_init=function(f) init=f end,on_configuration_changed=function() end,
+script={active_mods={base='2.1.28'},on_init=function(f) init=f end,on_configuration_changed=function() end,
   on_event=function(events,f)
     for _,event in ipairs(type(events)=='table' and events or {events}) do handlers[event]=f end
   end,on_nth_tick=function(n,f) nth[n]=f end,

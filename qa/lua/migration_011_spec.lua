@@ -9,7 +9,7 @@
 package.path='mod/?.lua;'..package.path
 local canonical=dofile('qa/lua/canonical.lua')
 local nth,configure={},nil
-script={active_mods={base='2.1.25'},on_event=function() end,on_init=function() end,
+script={active_mods={base='2.1.28'},on_event=function() end,on_init=function() end,
   on_configuration_changed=function(f) configure=f end,on_nth_tick=function(n,f) nth[n]=f end}
 defines={events=setmetatable({},{__index=function(_,name) return name end}),
   command={attack=1,go_to_location=2,wander=3,stop=4},distraction={none=0,by_enemy=1},
