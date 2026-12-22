@@ -196,6 +196,12 @@ local function danger(s,base,target,seen,tick)
   return picture.exposure+targets.death_weight*math.max(picture.deaths,(traps.exposure(base.book,{base.anchor,target.goal})))
 end
 
+-- The target is an outpost and no turret fires on the way there, as one that goes before the
+-- sectors (wave_targets). A card the wave turned to within its sector has no count of them.
+local function open_outpost(base,target,seen,tick)
+  return (target.seen_turrets or 0)==0 and targets.outpost(base.book,target.card,tick,seen)
+end
+
 -- The wave's menu and its default option's id. A menu without a choice
 -- (the default alone) is asked nothing, so its label is not drawn.
 local function wave_options(s,wave,tick)
@@ -208,7 +214,7 @@ local function wave_options(s,wave,tick)
     local other,outpost
     for _,c in ipairs(targets.candidates(s,wave.base,tick,wave.slots)) do
       if c.sector~=own.sector and not c.last then
-        if targets.outpost(base.book,c.card,tick,seen) then outpost=outpost or c
+        if open_outpost(base,c,seen,tick) then outpost=outpost or c
         else other=other or c end
       end
     end
@@ -224,7 +230,7 @@ local function wave_options(s,wave,tick)
         label=string.format('Hold for the wave of this base on its way here: %d s left (%s)',left,words.seconds(left))}
     end
     if #options>1 then
-      local open=own.card and targets.outpost(base.book,own.card,tick,seen)
+      local open=own.card and open_outpost(base,own,seen,tick)
       options[1].label=attack(s,wave,base,open and 'outpost' or 'sector',own,seen,tick)
     end
   end
@@ -329,7 +335,7 @@ local function follow(s,wave,q,tick)
   if not base then return end
   for _,c in ipairs(targets.candidates(s,wave.base,tick,wave.slots)) do
     if not c.last and (sector and c.sector==sector
-        or card and tostring(c.card.id)==card and targets.outpost(base.book,c.card,tick,order.seen(s,wave))) then
+        or card and tostring(c.card.id)==card and open_outpost(base,c,order.seen(s,wave),tick)) then
       q.turn=c
       return false
     end
