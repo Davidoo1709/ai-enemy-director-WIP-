@@ -41,7 +41,7 @@ The aliens on Nauvis attack together. Scouts follow your pollution and search yo
 - **A new window** with three tabs. **Overview** says in words what the colonies do and how the last four attacks went. The radar contacts are gone.
 - **The 2.1 edition needs Factorio 2.1.28.**
 
-[Full changelog](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/mod/changelog.txt)
+[Full changelog](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/mod/changelog.txt)
 
 ## What the difficulty changes
 
@@ -81,7 +81,7 @@ A script plays the same factory again and again: it repairs, rebuilds and adds g
 
 On Nightmare 0.34 destroys about twice as much as the base game and a quarter more than 0.33. On Medium and Hard it also destroys more than 0.33 on average, but that gain is within chance.
 
-It is one kind of factory at one stage of the game, and a script is no human player. The test says nothing about long games or your own defenses. [All figures and how we test](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md)
+It is one kind of factory at one stage of the game, and a script is no human player. The test says nothing about long games or your own defenses. [All figures and how we test](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md)
 
 ## Settings worth knowing
 
@@ -98,15 +98,15 @@ Admins find the map settings below on the tab **Settings** of the mod's window, 
 
 **With the model, solo or as host on Windows x64:** back up your save, close Factorio, extract the matching host ZIP and run `Start.cmd`. It installs the mod, downloads the model (1.1 GB) with its runtime and starts Factorio through Steam. Wait for **The model is ready** on the tab **Model and help**.
 
-- **Factorio 2.0.77** · [Game and Windows host 0.34.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/tag/v0.34.20)
-- **Factorio 2.1.28 and later 2.1 patches** · [Game and Windows host 0.34.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/tag/v0.34.21)
+- **Factorio 2.0.77** · [Game and Windows host 0.34.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.34.20)
+- **Factorio 2.1.28 and later 2.1 patches** · [Game and Windows host 0.34.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.34.21)
 
 **Updating?** Back up your save. It goes on in 0.35, but it cannot go back to an older version. If you use the host, take the new host ZIP, too.
 
-[How the Director works](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md) · [FAQ: setup, difficulty, data](https://mods.factorio.com/mod/factorio-enemy-director/faq)
+[How the Director works](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md) · [FAQ: setup, difficulty, data](https://mods.factorio.com/mod/factorio-enemy-director/faq)
 
 ## Compatibility
 
 Built for clean vanilla Factorio. There is no support for other mods for now; other enemy-AI mods are incompatible. The Director works on Nauvis with base Factorio or Space Age. Both editions declare 49 enemy-AI mods incompatible, among them **Rampant, fixed**, **Enemy Race Manager** and **Enemy AI Enhancement**, because two controllers would give the same group different orders. With one of them active, Factorio turns the Director off and the other mod keeps running. Mods that only add enemy types, such as **Bob's Enemies** or **Armoured Biters**, are not blocked.
 
-AI Enemy Director is a free, unofficial community mod. Its own code is supplied as is under MIT. Third-party terms and mandatory rights under applicable law remain in effect. [License](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/LICENSE) · [Third-party notices](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/packaging/legal/Third-party-components.txt)
+AI Enemy Director is a free, unofficial community mod. Its own code is supplied as is under MIT. Third-party terms and mandatory rights under applicable law remain in effect. [License](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/LICENSE) · [Third-party notices](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/packaging/legal/Third-party-components.txt)

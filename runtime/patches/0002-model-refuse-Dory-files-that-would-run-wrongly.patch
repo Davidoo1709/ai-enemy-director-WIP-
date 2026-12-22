@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Peckerhacker10203 <81530124+Peckerhacker10203@users.noreply.github.com>
+From: Davidoo1709 <81530124+Davidoo1709@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 07:28:16 +0100
 Subject: [PATCH 2/3] model : refuse Dory files that would run wrongly
 
@@ -16,7 +16,7 @@ Subject: [PATCH 2/3] model : refuse Dory files that would run wrongly
 
 Also use set_src1() as the other models do.
 
-Origin: AI Enemy Director, https://github.com/Peckerhacker10203/ai-enemy-director-WIP-
+Origin: AI Enemy Director, https://github.com/Davidoo1709/ai-enemy-director-WIP-
 License: MIT, as llama.cpp
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

@@ -50,7 +50,7 @@ The commit of the source, the actions, the compiler and the official ZIPs are pi
 The result is the artifact `runtime`, kept for 14 days: a ZIP for CPU, Vulkan, CUDA 12.4 and CUDA 13.5, and `SHA256SUMS.txt`. GitHub signs where the ZIPs come from. To check one:
 
 ```
-gh attestation verify llama-b12973-dory.1-bin-win-cpu-x64.zip --repo Peckerhacker10203/ai-enemy-director-WIP-
+gh attestation verify llama-b12973-dory.1-bin-win-cpu-x64.zip --repo Davidoo1709/ai-enemy-director-WIP-
 ```
 
 The workflow publishes nothing. The ZIPs go to a release by hand, after they ran on Windows with both models.

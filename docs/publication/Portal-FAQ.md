@@ -15,7 +15,7 @@ A host program for Windows adds one small model, Liquid d1-2B. It may answer two
 - **The window** is new. See the next question.
 - **Factorio 2.1.28** is the oldest 2.1 version that the 2.1 edition runs on.
 
-[Full changelog](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/mod/changelog.txt)
+[Full changelog](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/mod/changelog.txt)
 
 ## What does the window show?
 
@@ -33,7 +33,7 @@ A small group waits at its base until it is a real wave. The wave goes where its
 
 Where a closed line stops the wave, it looks for the fastest way in and tears down what stands there, one building after another. If that brings no headway, it tries once more at another place. If the second way fails too, it attacks what it can reach around its target. If that brings nothing, it takes another target or goes home.
 
-When a wall or turret falls in sight of a wave, waves nearby are called to the hole. They widen it or go through, and inside they go for buildings without turret cover, power and running production first. The hole stays a target for ten minutes, or until an alien sees it closed. A hole that only killed them is a trap, and their base avoids it until one of its units sees that the guns there are gone. [The steps in detail](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md#a-wave-step-by-step)
+When a wall or turret falls in sight of a wave, waves nearby are called to the hole. They widen it or go through, and inside they go for buildings without turret cover, power and running production first. The hole stays a target for ten minutes, or until an alien sees it closed. A hole that only killed them is a trap, and their base avoids it until one of its units sees that the guns there are gone. [The steps in detail](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md#a-wave-step-by-step)
 
 ## How do I hold the waves off?
 
@@ -57,7 +57,7 @@ The pale **scout biter** is fast, does no damage and sees 40 tiles. On Medium an
 
 A scout that meets a line follows it to its end, past trees, rocks and cliffs and over several trips if the end is far, and its base remembers the end. In our tests it found the ends of lines up to about 200 tiles from a nest, in up to five trips. Two limits: a line that a lake cuts, and a line more than about 200 tiles from every nest, are not found. A wave whose base knows nothing of a line still attacks it head-on.
 
-Close the gaps: a scout needs a stretch of at least 24 tiles that stays 8 tiles outside every turret's reach, so gun turrets more than about 76 tiles apart, or laser turrets more than about 88. Robots, vehicles, spidertrons and you can catch a scout, and a dead scout reports nothing. Its base avoids that direction for five minutes. On Hard and Nightmare a messenger carries each fresh report to the bases around, and you can catch it, too. After two losses, the next scout can come with up to four escorts. [Scouts in detail](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md#scouts)
+Close the gaps: a scout needs a stretch of at least 24 tiles that stays 8 tiles outside every turret's reach, so gun turrets more than about 76 tiles apart, or laser turrets more than about 88. Robots, vehicles, spidertrons and you can catch a scout, and a dead scout reports nothing. Its base avoids that direction for five minutes. On Hard and Nightmare a messenger carries each fresh report to the bases around, and you can catch it, too. After two losses, the next scout can come with up to four escorts. [Scouts in detail](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md#scouts)
 
 ## What do the difficulty settings change?
 
@@ -107,7 +107,7 @@ Back up the save first. It goes on in 0.35, but it cannot go back to an older ve
 **From 0.20.** Attacks that were under way end, and their units join the next wave. The old special units become units that fit them. The bases forget the turrets they knew, once.
 
 - If the game still runs 0.20 afterwards, the old `Start.cmd` had fixed that version: pick the newest one under **Active version** in the Mods menu.
-- The old Windows host does not work any more. Close Factorio, extract the new ZIP into a fresh folder and run `Start.cmd`. It keeps the Liquid file you already have. If you chose custom folders, run `Install-and-Play.ps1` with the same `-HostDirectory` and `-ModDirectory`. The old installation with the second model, Laya, stays on your disk as the way back, and setup removes it after a later update. Files of Mother Brain are neither read nor deleted. The [host guide](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/packaging/Windows-Host-Guide.txt) says how to delete them.
+- The old Windows host does not work any more. Close Factorio, extract the new ZIP into a fresh folder and run `Start.cmd`. It keeps the Liquid file you already have. If you chose custom folders, run `Install-and-Play.ps1` with the same `-HostDirectory` and `-ModDirectory`. The old installation with the second model, Laya, stays on your disk as the way back, and setup removes it after a later update. Files of Mother Brain are neither read nor deleted. The [host guide](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/packaging/Windows-Host-Guide.txt) says how to delete them.
 
 When you change the Factorio series, open a copy of the save.
 
@@ -123,8 +123,8 @@ One known limit: a small group of spitters can stay where its last order ended. 
 
 **Playing solo or hosting with the model?** Use the Windows x64 host package for your Factorio series. It includes the matching game mod.
 
-- **Factorio 2.0.77** · [Game mod 0.34.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.34.20/factorio-enemy-director_0.34.20.zip) · [Windows host 0.34.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.34.20/factorio-enemy-director-host_0.34.20.zip)
-- **Factorio 2.1.28 and later 2.1 patches** · [Game mod 0.34.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.34.21/factorio-enemy-director_0.34.21.zip) · [Windows host 0.34.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/download/v0.34.21/factorio-enemy-director-host_0.34.21.zip)
+- **Factorio 2.0.77** · [Game mod 0.34.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.34.20/factorio-enemy-director_0.34.20.zip) · [Windows host 0.34.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.34.20/factorio-enemy-director-host_0.34.20.zip)
+- **Factorio 2.1.28 and later 2.1 patches** · [Game mod 0.34.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.34.21/factorio-enemy-director_0.34.21.zip) · [Windows host 0.34.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.34.21/factorio-enemy-director-host_0.34.21.zip)
 
 ## How do I set up the model?
 
@@ -135,7 +135,7 @@ One known limit: a small group of spitters can stay where its last order ended. 
 
 The model needs about 1.5 GB of graphics memory beside the game. If a start fails, the window says why, and the text stays in `data\last-error.txt` of the installation. The host uses the UDP port 61344 and the game 61345, on Factorio 2.0 also TCP 61346.
 
-With a card below 4,000 MiB, play with the mod alone, or run the model on the CPU with `.\Install-and-Play.ps1 -Action Install -Backend cpu`. [Windows host guide](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/packaging/Windows-Host-Guide.txt)
+With a card below 4,000 MiB, play with the mod alone, or run the model on the CPU with `.\Install-and-Play.ps1 -Action Install -Backend cpu`. [Windows host guide](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/packaging/Windows-Host-Guide.txt)
 
 ## Why does the window say "No model connected"?
 
@@ -183,7 +183,7 @@ The figures for a megabase are from version 0.30 and were not measured again. It
 
 The mod's own work, the groups and their pathfinding use part of the time of each tick. To measure it on your factory, compare two copies of the same save with and without the Director.
 
-The model runs in a separate process on the host. It uses system memory, and your graphics card or CPU. The game does not wait for it. [Measurements](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md#cost-per-tick)
+The model runs in a separate process on the host. It uses system memory, and your graphics card or CPU. The game does not wait for it. [Measurements](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md#cost-per-tick)
 
 ## Does every player need a GPU or an AI account?
 
@@ -201,4 +201,4 @@ None of your game. Setup downloads the model and its runtime from their publishe
 
 Open the affected map, select **Save support report** on the tab **Model and help** of the mod's window, and find `enemy-director-support.json` in Factorio's `script-output` folder. The report of an admin also shows the questions to the model, the scouting trips, and the newest 16 waves with the target each took, the way it walked and why it ended, and the newest 16 trips with where they went and why they turned. For problems with the installation or the model, run `.\Install-and-Play.ps1 -Action Diagnostics` in the extracted host folder. It prints where the host report is. The report names the newest errors with their reasons.
 
-Add the game and mod versions, the difficulty, the rough time and what you saw. The support report holds no player names. Look through the files all the same before you share them. [Report a problem](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/issues)
+Add the game and mod versions, the difficulty, the rough time and what you saw. The support report holds no player names. Look through the files all the same before you share them. [Report a problem](https://github.com/Davidoo1709/ai-enemy-director-WIP-/issues)
