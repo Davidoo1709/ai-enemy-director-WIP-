@@ -6,18 +6,26 @@
 -- is gone and its members idle, the scout and the colony job end as they would
 -- have, the old units live under their new names, and the first native group of
 -- the migrated base becomes a wave.
+--
+-- Phases past and present do the same with a save of 0.32 or 0.33. Under way are a
+-- guard of a nest, a job no later version knows, a search whose building is
+-- gone, with the scout on its way home, and a wave at its target's side. After the load
+-- the guard's job and its front are over and its units stand free, the base drops the
+-- card of the lost building once the scout is back, the wave goes on under its orders
+-- and hits its target, and the books, the bank and the map's knowledge are the old ones.
 local checkpoint=require('enemy-director-qa-phase')
 local engagements=require('field.engagements')
 local bridge=require('inference.map_session')
 local units=require('campaign.brood_units')
 local ordered=require('field.ordered')
+local colonies,missions=require('campaign.colonies'),require('field.missions')
 local bases=require('field.bases')
 -- The 0.20 game package has no wave layer.
 local function optional(name)
   local ok,module=pcall(require,name)
   return ok and module or nil
 end
-local waves=optional('campaign.waves')
+local waves,adoption=optional('campaign.waves'),optional('campaign.wave_adoption')
 
 local NAME='migration-030'
 local RUN=10000
@@ -198,7 +206,7 @@ end
 function old.update(q,tick)
   local d=storage.fed_director
   local s=engagements.state()
-  local colonies=storage.fed_colonies
+  local jobs=storage.fed_colonies
   local ground=game.surfaces.nauvis
   plume(ground,q.cells)
   plume(ground,q.smoke)
@@ -226,15 +234,15 @@ function old.update(q,tick)
     local id=pick('^colony:'..q.nest2.unit_number..':')
     if id then q.colony,q.stage=id,'colony-out' end
   elseif q.stage=='colony-out' then
-    for id,m in pairs(colonies and colonies.missions or {}) do
+    for id,m in pairs(jobs and jobs.missions or {}) do
       if m.spec.id==q.colony then q.cid=id end
     end
     if q.cid then
       check(s.operations[q.raid_id] and s.missions[q.mid],'the raid or the scout ended as the colony job left')
       local trip=s.missions[q.mid]
-      storage.qa_old_state={mission=q.mid,raid=q.raid_id,colony=q.cid,site=colonies.missions[q.cid].origin,
+      storage.qa_old_state={mission=q.mid,raid=q.raid_id,colony=q.cid,site=jobs.missions[q.cid].origin,
         scout_kind=trip.spec.kind,booked=table_size(d.booked),recon_booked=table_size(d.recon_booked),tick=tick,
-        raid_members=#s.operations[q.raid_id].group.members,colony_members=#colonies.missions[q.cid].group.members}
+        raid_members=#s.operations[q.raid_id].group.members,colony_members=#jobs.missions[q.cid].group.members}
       storage.qa_old_state.raid_units={}
       for _,u in ipairs(s.operations[q.raid_id].group.members) do
         storage.qa_old_state.raid_units[#storage.qa_old_state.raid_units+1]=u.unit_number
@@ -345,7 +353,163 @@ function new.update(q,tick)
   end
 end
 
-local variants={old=old,new=new}
+-- past ----------------------------------------------------------------------
+
+local past={}
+local GUARDED,SEARCHER,ATTACKER={x=-784,y=816},{x=816,y=-784},{x=816,y=816}
+
+-- A card of a building as a scout delivered it long ago.
+local function card(nest,e,tick)
+  return {id=e.unit_number,kind=e.type,name=e.name,position={x=e.position.x,y=e.position.y},origin=nest.unit_number,seen=tick,
+    delivered=tick,hops=0,trail={nest.unit_number},productive=true,health=e.health,max_health=e.max_health,force_index=e.force.index}
+end
+
+function past.setup(tick)
+  local s=prepare(GUARDED,-64,-64,64,64)
+  prepare(SEARCHER,-64,-64,64,64)
+  prepare(ATTACKER,-64,-64,64,64)
+  for _,e in ipairs(s.find_entities_filtered{force='enemy'}) do if e.valid then e.destroy() end end
+  s.clear_pollution()
+  s.peaceful_mode=false
+  game.map_settings.enemy_expansion.enabled=false
+  game.map_settings.pollution.enemy_attack_pollution_consumption_modifier=1000
+  storage.fed_combat=nil
+  local q={stocked={},stage='setup'}
+  q.guarded=build(s,'biter-spawner',GUARDED,'enemy')
+  q.searcher=build(s,'biter-spawner',SEARCHER,'enemy')
+  q.attacker=build(s,'biter-spawner',ATTACKER,'enemy')
+  for _=1,2 do stock(q,q.searcher,'fed-scout-biter-1',-15,-4) end
+  q.lost=build(s,'solar-panel',at(SEARCHER,50,0))
+  q.goal=build(s,'solar-panel',at(ATTACKER,56,0))
+  local d=storage.fed_director
+  d.grace_until,d.next_wave=0,0
+  -- Of all jobs and trips only the guard and the search are wanted here.
+  local work,trip=colonies.launch,missions.launch
+  colonies.launch=function(v,...) if v.job=='guard' then return work(v,...) end end
+  missions.launch=function(combat,v,...) if v.kind=='search' then return trip(combat,v,...) end end
+  -- A server that writes the save plays in real time.
+  if checkpoint then game.speed=8 end
+  return q
+end
+
+local function mission(rows,fits)
+  for _,id in ipairs(ordered.keys(rows or {})) do if fits(rows[id]) then return rows[id] end end
+end
+
+function past.update(q,tick)
+  local s=engagements.state()
+  -- Smoke would send scouts on its trail before any search, so the nest only counts as one in smoke.
+  local site=storage.fed_colonies and storage.fed_colonies.sites[q.guarded.unit_number]
+  if site then site.stressed,site.dirty,site.clean=true,2,0 end
+  local d=storage.fed_director
+  d.credits,d.recon_credits=12,3
+  local guard=mission(storage.fed_colonies and storage.fed_colonies.missions,function(m) return m.spec.job=='guard' end)
+  local search=mission(s.missions,function(m) return m.spec.kind=='search' end)
+  if q.stage=='setup' then
+    if defenders(q.guarded)>=5 and defenders(q.attacker)>=3 and defenders(q.searcher)>=3 then q.stage='guard' end
+  elseif q.stage=='guard' then
+    -- The guard stands at its nest.
+    if guard and guard.stop then
+      local seen=tick-4000
+      local book=bases.book(s,q.searcher)
+      book.cards[#book.cards+1]=card(q.searcher,q.lost,seen)
+      q.lost_id=q.lost.unit_number
+      q.lost.destroy()
+      q.stage='search'
+    end
+  elseif q.stage=='search' then
+    if search then
+      -- A group of the base game sets out at once, as if it had the mass a wave waits for.
+      local surface=game.surfaces.nauvis
+      local group=surface.create_unit_group{position=at(ATTACKER,8,-8),force='enemy'}
+      for i=1,10 do
+        group.add_member(assert(surface.create_entity{name='small-biter',position=at(ATTACKER,4+i,-8),force='enemy'}))
+      end
+      local book=bases.book(s,q.attacker)
+      book.cards[#book.cards+1]=card(q.attacker,q.goal,tick)
+      local eligible,slots=adoption.eligible,waves.target_slots
+      adoption.eligible,waves.target_slots=function() return true end,function() return 0 end
+      waves.on_gathered{group=group,tick=tick}
+      adoption.eligible,waves.target_slots=eligible,slots
+      q.wave=group.unique_id
+      check(waves.state().records[q.wave],'the group became no wave')
+      q.stage='under-way'
+    end
+  elseif q.stage=='under-way' then
+    local wave=waves.state().records[q.wave]
+    check(search and guard and wave and wave.group.valid,'the guard, the search or the wave ended before the save')
+    if not (search.field_notes.missing and wave.target) then return end
+    check(search.field_notes.missing==q.lost_id,'the old version notes a missing building otherwise',search.field_notes.missing)
+    local members={}
+    for id in pairs(guard.members) do members[#members+1]=id end
+    storage.qa_past={guard=guard.id,members=members,nest=guard.origin,search=search.id,lost=q.lost_id,wave=q.wave,phase=wave.phase,
+      slots=wave.slots,booked=table_size(d.booked),credits=d.credits,recon_credits=d.recon_credits,spent=d.spent,
+      signature=storage.fed_compatibility.signature,goal=q.goal,adopted=storage.fed_funnel.waves_adopted}
+    check(d.booked[guard.id],'the guard is not booked as a front')
+    q.stage='saved'
+    for _,name in ipairs{'guarded','searcher','attacker','lost','goal','stocked'} do q[name]=nil end
+    game.speed=1
+    if checkpoint=='past' then game.server_save('qa-past')
+    else pass{guard=guard.id,members=#members,search=search.id,wave=q.wave,phase=wave.phase} end
+  end
+end
+
+-- present -------------------------------------------------------------------
+
+local present={}
+
+function present.setup(tick)
+  local saved=storage.qa_past
+  check(saved,'the checkpoint holds no fixture of 0.32 or 0.33')
+  local s,d=engagements.state(),storage.fed_director
+  local searcher=assert(game.surfaces.nauvis.find_entity('biter-spawner',SEARCHER))
+  local attacker=assert(game.surfaces.nauvis.find_entity('biter-spawner',ATTACKER))
+  local trip=s.missions[saved.search]
+  check(trip,'the search was lost')
+  local missing=trip.field_notes.missing
+  check(type(missing)=='table' and missing[saved.lost],'the note of the missing building was not taken over',missing)
+  local wave=waves.state().records[saved.wave]
+  check(wave and wave.group.valid and wave.target,'the wave was lost')
+  check(#bases.book(s,searcher).cards==1 and #bases.book(s,attacker).cards==1,'the bases lost what they knew')
+  check(d.credits>=saved.credits and d.spent==saved.spent and d.recon_credits>=saved.recon_credits,'the bank changed',
+    {d.credits,d.spent,d.recon_credits})
+  check(storage.fed_funnel.waves_adopted==saved.adopted,'the counts began anew')
+  return {saved=saved,searcher=searcher}
+end
+
+function present.update(q,tick)
+  local s,saved=engagements.state(),q.saved
+  local jobs=storage.fed_colonies
+  if not q.done_guard and not jobs.missions[saved.guard] then
+    q.done_guard=tick-q.start
+    check(not jobs.sites[saved.nest].mission,'the guarded nest is still busy')
+  end
+  if q.done_guard and not q.free and not storage.fed_director.booked[saved.guard] then
+    q.free=tick-q.start
+    local standing=0
+    for _,u in ipairs(game.surfaces.nauvis.find_entities_filtered{force='enemy',type='unit',position=GUARDED,radius=64}) do
+      for _,id in ipairs(saved.members) do
+        if u.unit_number==id then
+          standing=standing+1
+          check(not u.commandable.parent_group,'a guard is still in its group')
+        end
+      end
+    end
+    check(standing==#saved.members,'guards were lost with their job',standing)
+  end
+  check(q.free or tick-q.start<120,'the guard or its front outlived the update')
+  if not q.done_search and not s.missions[saved.search] then
+    q.done_search=tick-q.start
+    check(#bases.book(s,q.searcher).cards==0,'the base still believes in the building its scout found gone')
+  end
+  if not q.hit and not saved.goal.valid then q.hit=tick-q.start end
+  if q.done_search and q.hit and tick-q.start>=1200 then
+    pass{guard=q.done_guard,front=q.free,search=q.done_search,hit=q.hit,saved_phase=saved.phase,slots=saved.slots}
+  end
+  check(tick-q.start<RUN,'the search or the wave did not end',{q.done_search,q.hit})
+end
+
+local variants={old=old,new=new,past=past,present=present}
 
 script.on_nth_tick(1,function(event)
   local name=variant()
