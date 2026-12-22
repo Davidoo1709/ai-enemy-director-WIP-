@@ -9,6 +9,7 @@ local arrival=require("field.arrival")
 local limits=require("field.command_limits")
 local bases=require("field.bases")
 local ordered=require("field.ordered")
+local route=require("field.route")
 local recruitment=require("field.recruitment")
 local brood={role=units.role,is_siege=units.is_siege,siege_limit=units.siege_limit,origin=units.origin}
 
@@ -204,14 +205,15 @@ end
 
 local function walk_home(u,homing)
   homing.failed_at,homing.walked=nil,nil
-  u.commandable.set_command{type=defines.command.go_to_location,destination=homing.tile,radius=2,
+  u.commandable.set_command{type=defines.command.go_to_location,destination=homing.via and homing.via[1] or homing.tile,radius=2,
     distraction=defines.distraction.none}
 end
 
 -- A scout that leaves its party alive waits at its nest again, as when it
 -- hatched. Outside the nest's guard area it first walks to the nest's home
--- tile on its own; it still counts toward the stock but is not offered.
-function brood.release(u,tick)
+-- tile on its own, round the turrets its party knew, if given; it still counts toward the
+-- stock but is not offered.
+function brood.release(u,tick,turrets)
   local s=storage.fed_brood
   local record=s and s.stock[u.unit_number]
   local home=record and record.home
@@ -221,7 +223,8 @@ function brood.release(u,tick)
     units.wait_at_nest(u)
     return
   end
-  record.homing={tile=arrival.home_point(home,u),since=tick,reissues=0}
+  local tile=arrival.home_point(home,u)
+  record.homing={tile=tile,since=tick,reissues=0,via=(route.corners(u.position,tile,turrets or {}))}
   walk_home(u,record.homing)
 end
 
@@ -359,7 +362,7 @@ end
 -- The home walk of a released scout reports its own command result. The
 -- event names a unit or a group; a stocked unit that still holds a command
 -- did not report. A walk that succeeds more than 10 tiles from the home tile
--- is walked again, like a failed one.
+-- is walked again, like a failed one. At a corner of its way it goes on to the next one.
 function brood.command_completed(event)
   local s=storage.fed_brood
   local record=s and event.unit_number and s.stock[event.unit_number]
@@ -367,8 +370,12 @@ function brood.command_completed(event)
   local u=record and record.unit
   if not homing or event.was_distracted or not u.valid or u.commandable.command then return end
   local result=event.result
-  if result==defines.behavior_result.success then
-    if distance2(u.position,homing.tile)<=10^2 then homing.walked=true else homing.walked,homing.failed_at=nil,event.tick end
+  local corner=homing.via and homing.via[1]
+  if result==defines.behavior_result.success and corner and distance2(u.position,corner)<=10^2 then
+    table.remove(homing.via,1)
+    walk_home(u,homing)
+  elseif result==defines.behavior_result.success then
+    if not corner and distance2(u.position,homing.tile)<=10^2 then homing.walked=true else homing.walked,homing.failed_at=nil,event.tick end
   elseif result==defines.behavior_result.fail or result==defines.behavior_result.deleted then
     homing.walked,homing.failed_at=nil,event.tick
   end

@@ -352,6 +352,26 @@ function route.find(start,goal,circles,spread,limit)
   return {way=way,length=length_of(way),straight=straight,cells=(g.columns-2)*(g.rows-2),expanded=looked}
 end
 
+-- For a party that must not fight: the corners between the two places where the straight walk
+-- leads into a circle, none where it does not. Second false when no way leads round.
+function route.corners(from,to,circles)
+  local function under(way)
+    for _,c in ipairs(circles) do
+      for i=1,#way-1 do
+        if exposure.dist2(c.position,way[i],way[i+1])<c.reach^2-SLACK then return true end
+      end
+    end
+    return false
+  end
+  if not under{from,to} then return nil,true end
+  local found=route.find(from,to,circles,0)
+  if not found or under(found.way) then return nil,false end
+  local way=found.way
+  table.remove(way)
+  table.remove(way,1)
+  return way[1] and way or nil,true
+end
+
 -- The fields kept, the newest first.
 local kept={}
 

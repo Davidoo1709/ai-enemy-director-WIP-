@@ -475,5 +475,91 @@ do
   assert(not colonies.launch(spec,gated,300) and #parties()==0,'a gated offer recruited a colony party')
   assert(colonies.launch(spec,rules,300),'the open offer still launches the job')
 end
+-- A convoy goes round the turrets the base of its nest knows, there and home, and does not
+-- leave where no way leads round. Measured on 2.1.28 (scene wood, 16 parties of founders past a
+-- factory their base knew): 2 walked straight into its turrets, and all of them died.
+do
+  local bases,exposure=require("field.bases"),require("field.walk_exposure")
+  local function known(guns)
+    local w=world()
+    game.surfaces={nauvis=w}
+    local n=w.nest(0,0);w.units(n,9)
+    local child=w.native(n,200,0,100)
+    storage.fed_combat={nests={{id=n.unit_number,nest=n}},index={[n.unit_number]=1}}
+    bases.migrate(storage.fed_combat)
+    local book=bases.book(storage.fed_combat,n)
+    for i,p in ipairs(guns) do
+      book.defenses[i]={id=900+i,name="gun-turret",type="ammo-turret",position={x=p[1],y=p[2]},reach=18,seen=100}
+    end
+    return n,child,book
+  end
+  local function follow(g,from,to,gun,tick)
+    local legs=0
+    while true do
+      local p=g.command.destination
+      assert(exposure.dist2(gun,from,p)>=18^2,"a convoy walks into a reach its base knows")
+      legs,from=legs+1,p
+      if (p.x-to.x)^2+(p.y-to.y)^2<=16 then return legs,tick end
+      assert(legs<20,"the convoy does not arrive")
+      move(g,p)
+      -- The engine parks the centre some tiles short of its point.
+      g.position={x=p.x,y=p.y+8}
+      tick=tick+15
+      colonies.update(tick,rules)
+    end
+  end
+  local n,child=known{{100,0}}
+  assert(colonies.launch(assert(job(n,300,"supply")),rules,300))
+  local g=parties()[1]
+  local legs,tick=follow(g,n.position,child.position,{x=100,y=0},300)
+  assert(legs>1 and child.valid)
+  -- Its carriers are spent there: it goes home the same careful way.
+  move(g,{x=180,y=0})
+  g.position={x=180,y=0}
+  for _,u in ipairs(g.members) do u.get_health_ratio=function() return .2 end end
+  colonies.update(tick+15,rules)
+  assert(follow(g,{x=180,y=0},{x=3,y=0},{x=100,y=0},tick+15)>1,"the way home leads through the reach")
+  -- The engine leads it round a wood toward the reach: it turns home while it lives, and the
+  -- nest sends nobody there for 1,800 ticks.
+  n=known{{100,0}}
+  assert(colonies.launch(assert(job(n,300,"supply")),rules,300))
+  g=parties()[1]
+  move(g,{x=70,y=-10})
+  g.position={x=74,y=-10}
+  colonies.update(315,rules)
+  assert(g.command.destination.x>10,"a convoy 9 tiles off the reach turned home")
+  g.position={x=79,y=-8}
+  colonies.update(330,rules)
+  assert(g.command.destination.x<10,"a convoy follows its centre into the reach")
+  -- One a scout found gone is in nobody's way.
+  local book
+  n,child,book=known{{100,0}}
+  book.defenses[1].unconfirmed=200
+  assert(colonies.launch(assert(job(n,300,"supply")),rules,300))
+  assert(parties()[1].command.destination.x==200,"a convoy goes round a turret that is gone")
+  -- A line without a way round: nobody leaves, and the nest asks again after 1,800 ticks. A
+  -- clearing on its own side is settled meanwhile.
+  local line={}
+  for y=-400,400,20 do line[#line+1]={100,y} end
+  n=known(line)
+  local spec=assert(job(n,300,"supply"))
+  assert(not colonies.launch(spec,rules,300) and #parties()==0,"a convoy left for a closed line")
+  assert(not job(n,2099,"supply") and job(n,2100,"supply"),"the nest asks at once or never again")
+  storage.fed_colonies.sites[n.unit_number].clearings={{p={x=180,y=30},seen=2100},{p={x=-60,y=0},seen=2100}}
+  local site=assert(job(n,2110,"settle"))
+  assert(site.destination.x==180 and not colonies.launch(site,rules,2110))
+  assert(assert(job(n,2110,"settle")).destination.x==-60,"a closed clearing keeps the nest from settling another")
+  -- Its place was taken by another party, and the way to the next one is closed: it goes home.
+  storage.fed_colonies.sites[n.unit_number].closed=nil
+  storage.fed_colonies.sites[n.unit_number].clearings={{p={x=-60,y=0},seen=2100},{p={x=180,y=30},seen=2100}}
+  assert(colonies.launch(assert(job(n,2110,"settle")),rules,2110))
+  local g=parties()[1]
+  storage.fed_colonies.claims[999]={x=-60,y=0}
+  move(g,{x=-60,y=0})
+  g.position={x=-60,y=0}
+  colonies.update(2115,rules)
+  assert(g.command.destination.x==3,"founders were sent on through a closed line")
+end
+print("PASS convoys go round the turrets their base knows")
 print("PASS colony settlement, live supplies, alternate supplier, map rules, warnings, rail crossings, competition, jobs of old saves, units of a clutch, a spent convoy that turns home and large maps")
 return true

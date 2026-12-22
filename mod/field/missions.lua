@@ -15,6 +15,7 @@ local funnel=require('field.funnel')
 local trail=require('field.trail')
 local way_home=require('field.way_home')
 local trip_caution=require('field.trip_caution')
+local route=require('field.route')
 local budget=require('campaign.wave_budget')
 local ordered=require('field.ordered')
 local work=require('campaign.work_phases')
@@ -30,7 +31,7 @@ end
 local function march(op,point)
   op.command_point={x=point.x,y=point.y}
   op.walk_completed=nil
-  if kinds.follows_trail(op.spec.kind) and op.scout.valid then
+  if op.scout.valid then
     op.walk_from={x=op.scout.position.x,y=op.scout.position.y}
   end
   op.group.set_command{type=defines.command.go_to_location,destination=op.command_point,radius=2,
@@ -74,10 +75,14 @@ local function nest_leg(op)
   return homeward(op) or op.spec.kind=='relay'
 end
 
--- A trail point on the way home, before the walk to the nest itself.
+-- A point on the way home, before the walk to the nest itself.
 local function trail_point(op)
-  return kinds.follows_trail(op.spec.kind) and op.field_notes.stage=='back'
+  return op.field_notes~=nil and op.field_notes.stage=='back'
 end
+
+-- A trail party, a messenger, or another one on its way home round what it knows: its walks
+-- lead from point to point.
+local function by_points(op) return kinds.follows_trail(op.spec.kind) or op.spec.kind=='relay' or trail_point(op) end
 
 -- A trail party's walk that completed without moving its scout by a tile
 -- toward a point more than a tile away left the scout behind a group the
@@ -88,7 +93,7 @@ end
 -- to where the scout stands is none. Each completed walk is judged once.
 local function stalled(op,unit)
   local from=op.walk_from
-  if not (op.walk_completed and from) then return false end
+  if not (op.walk_completed and from and by_points(op)) then return false end
   op.walk_from=nil
   local p,still=op.destination,op.still
   if near(p,from,1) or not near(unit.position,from,1) then
@@ -148,10 +153,19 @@ end
 
 missions.deadline=deadlines.at
 
--- A scout that leaves its party alive goes back to its nest's stock.
+-- What a scouting party knows of turrets: its trip, or the caution of one without a trail.
+local function caution_of(op)
+  local notes=op.field_notes
+  return notes and (notes.trail or notes.caution)
+end
+
+-- A scout that leaves its party alive goes back to its nest's stock, round the turrets the
+-- party knew.
 local function release(op,tick)
-  local u=op.scout
-  if u and u.valid and units.is_scout(u.name) and not u.commandable.parent_group then brood.release(u,tick) end
+  local u,t,turrets=op.scout,caution_of(op),{}
+  if not (u and u.valid and units.is_scout(u.name)) or u.commandable.parent_group then return end
+  for i,turret in ipairs(t and t.turrets or {}) do turrets[i]={position=turret.position,reach=turret.actual or turret.reach} end
+  brood.release(u,tick,turrets)
 end
 
 -- The deadline covers the planned walk in straight legs: from the given
@@ -254,6 +268,9 @@ function missions.launch(s,spec,rules,tick)
   -- other party plans the way to its goal, also when it stands off from it: a
   -- turret its base told it of may be gone (spec 5.7.2).
   if kinds.follows_trail(spec.kind) then op.deadline=missions.deadline(trail.route,deadlines.pace(group.members),tick)
+  -- A messenger may take a way round, up to twice as long.
+  elseif spec.kind=='relay' then
+    op.deadline=missions.deadline(route.detour*deadlines.length{op.origin,spec.position,op.origin},deadlines.pace(group.members),tick)
   else schedule(op,op.origin,spec.position,tick) end
   s.missions[op.id]=op
   return op.id,count
@@ -335,10 +352,10 @@ local function reform(op,unit,tick,rows)
   return true
 end
 
--- Whether the group's centre, or the scout, is on its way into the reach of a turret the trail
+-- Whether the group's centre, or the scout, is on its way into the reach of a turret the party
 -- knows, on a walk of the scout from the one place to the other.
 local function led_astray(op,unit,from,to)
-  local t=op.field_notes and op.field_notes.trail
+  local t=caution_of(op)
   return t~=nil and from~=nil and op.group.valid and trip_caution.astray(t,{op.group.position,unit.position},from,to)
 end
 
@@ -433,13 +450,16 @@ function missions.update(s,tick,rules)
       -- point again from where it stands, and the walk does not move it.
       local lost
       if not stop and stalled(op,unit) then
+        -- One that looks for its way anew at each point would be given the same walk.
+        if op.field_notes.caution then way_home.stray(op,unit) end
         if not reform(op,unit,tick,regrouped) then lost=true
         elseif homeward(op) then walk(op,op.destination)
         else arrived=true end
       -- One that the engine leads into a reach stops where its scout stands, and the trip
       -- chooses another walk.
       elseif not arrived and op.group.command and led_astray(op,unit,op.walk_from,op.destination) then
-        trip_caution.stray(op.field_notes.trail,unit.position,op.destination)
+        way_home.stray(op,unit)
+        op.field_notes.astray=true
         lost=not reform(op,unit,tick,regrouped)
       elseif not arrived and left_behind(op,unit,tick) then
         lost=not reform(op,unit,tick,regrouped)
@@ -466,7 +486,7 @@ function missions.update(s,tick,rules)
       -- A trail party never stands without a command: one whose walk ended
       -- with no next order walks to its point again, at most every 60 ticks
       -- (R73, R81).
-      if not result and kinds.follows_trail(op.spec.kind) and not stop
+      if not result and by_points(op) and not stop
           and op.group.valid and not op.group.command and not retry.pending(op)
           and not (op.idle_walk and tick-op.idle_walk<60) then
         op.idle_walk=tick
