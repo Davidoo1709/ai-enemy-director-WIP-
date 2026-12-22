@@ -1,5 +1,5 @@
 -- When the nests around help a nest under attack (update 0.34): only what helpers lost there
--- keeps them at home.
+-- and guns on their way keep them at home.
 local fixture=dofile('qa/lua/front_fixture.lua')
 function table_size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local combat=require('field.engagements')
@@ -118,3 +118,47 @@ do
   expect(HOME,5,5,'the nest a lost wave defended')
 end
 print('PASS the losses of parties and of waves that defend a nest are the helpers\' losses')
+
+-- An outpost of the player between the fight and the donor: nobody walks through its guns.
+do
+  local function gun(id,x,y,more)
+    local d={id=id,name='gun-turret',type='ammo-turret',position={x=x,y=y},reach=18,seen=500}
+    for k,v in pairs(more or {}) do d[k]=v end
+    return d
+  end
+  -- The units sent by a nest at 130 when each book holds what the case gives it.
+  local function sent(first,second,nests,tick)
+    local w=scene(nests or {{0,1},{130,20}},'nightmare')
+    w.book(1).defenses,w.book(2).defenses=first,second
+    local all,by=w.sent(tick or 735)
+    return all,by,w
+  end
+  local function row(x,y,more)
+    local list={}
+    for i=1,12 do list[i]=gun(9000+i,x,y+3*i,more) end
+    return list
+  end
+  equal((sent({},{})),17,'units with a free way')
+  equal((sent(row(65,-18),{})),0,'units through guns the attacked base knows')
+  equal((sent({},row(65,-18))),0,'units through guns their own base knows')
+  equal((sent(row(65,40),row(65,40))),17,'units past guns beside the way')
+  equal((sent(row(65,-18,{destroyed=600}),{})),17,'units through guns seen destroyed')
+  -- The latest news counts, whichever base has it.
+  equal((sent(row(65,-18,{destroyed=600}),row(65,-18))),17,'units through guns another base saw destroyed later')
+  equal((sent(row(65,-18),row(65,-18,{destroyed=600}))),17,'units through guns their own base saw destroyed later')
+  equal((sent(row(65,-18,{unconfirmed=600}),row(65,-18,{seen=700}))),0,'units through guns seen standing again')
+  equal((sent(row(65,-18,{destroyed=500}),row(65,-18))),17,'units through guns seen and destroyed in one tick')
+  equal((sent(row(65,-18),row(65,-18,{destroyed=500}))),17,'units through guns destroyed in the tick they were seen')
+  -- Guns that reach the fight are what they come for.
+  equal((sent({gun(9000,20,0)},{})),17,'units to a fight under guns')
+  -- Another nest whose way is free comes instead, in the same decision.
+  local all,by=sent(row(65,-18),{},{{0,1},{100,20},{0,20,110}})
+  assert(all==17 and by[3]==17,'the nest with the free way did not come')
+  -- The nest behind the guns keeps its place for the next fight, and comes once they are gone.
+  local w
+  all,by,w=sent(row(65,-18),{})
+  assert(all==0,'units through guns before they fell')
+  w.book(1).defenses={}
+  equal((w.sent(855)),17,'units once the guns are gone')
+end
+print('PASS nobody is sent to a fight through guns the bases around know')

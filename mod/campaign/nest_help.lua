@@ -14,6 +14,9 @@
 --   when the others have had their turn. A call lasts 1,800 ticks, and its donors and units
 --   are bounded in all.
 --   One wave that gathers at home comes too (waves.defend_home).
+-- * No way through guns. A nest sends nobody whose straight way to the fight enters the reach
+--   of a turret that the bases around know as standing, unless the fight itself lies in that
+--   reach: a few units at a time would die there and never reach the nest under attack.
 -- * What it costs. No credit and no front: they are idle units, and they go home again. The
 --   pace of the attacks does not change by it.
 -- * No feeding. Nobody goes to a fight when the bases around have lately lost half as many as
@@ -34,6 +37,7 @@ local recruitment=require('field.recruitment')
 local contacts=require('field.contact_map')
 local bases=require('field.bases')
 local arrival=require('field.arrival')
+local trail=require('field.trail')
 local deadlines=require('field.deadlines')
 local retry=require('field.command_retry')
 local ordered=require('field.ordered')
@@ -131,6 +135,28 @@ local function lost(s,around,at,tick)
   return most
 end
 
+-- The turrets that may stand on the way to the fight: those the bases around know as
+-- standing, by the latest that any of them heard, whose reach does not hold the fight.
+local function guns(around,at)
+  local rows,by_id={},{}
+  for _,base in ipairs(around) do
+    for _,d in ipairs(base.book.defenses or {}) do
+      local row=by_id[d.id]
+      if not row then
+        row={heard=-1}
+        rows[#rows+1],by_id[d.id]=row,row
+      end
+      local heard=math.max(d.seen,d.destroyed or 0,d.unconfirmed or 0)
+      if heard>row.heard or heard==row.heard and not bases.standing(d) then row.heard,row.turret=heard,d end
+    end
+  end
+  local list={}
+  for _,row in ipairs(rows) do
+    if bases.standing(row.turret) and distance(row.turret.position,at)>=trail.reach2(row.turret) then list[#list+1]=row.turret end
+  end
+  return list
+end
+
 -- Too many died there for so many to come.
 local function refused(call,dead,units)
   if 2*dead<units then return false end
@@ -152,17 +178,21 @@ local function answer(s,base,fight,looks,tick,rules,commanding)
   end
   local open=limit.units-call.units
   if open<1 or call.donors>=limit.donors or refused(call,dead,open) then return looks end
-  local going,spare={},0
+  local going,spare,known={},0,guns(around,fight.at)
   for _,row in ipairs(donors(s,around,fight.at,call,tick)) do
     if looks<1 or spare>=open or call.donors+#going>=limit.donors then break end
     looks=looks-1
     local nest=row.entry.nest
-    local garrison=(rules.reserve and 3 or 2)+colonies.garrison(nest)
-    local units=recruitment.capacity(nest,open-spare,garrison,nil,true)
-    row.entry.asked,row.entry.helps_from=tick,tick+EMPTY_TICKS
-    if units>0 then
-      going[#going+1]={entry=row.entry,units=units,garrison=garrison}
-      spare=spare+units
+    row.entry.asked=tick
+    -- Its way to another fight may be free: only its turn in this call is over.
+    if trail.exposure(known,{nest.position,fight.at})==0 then
+      local garrison=(rules.reserve and 3 or 2)+colonies.garrison(nest)
+      local units=recruitment.capacity(nest,open-spare,garrison,nil,true)
+      row.entry.helps_from=tick+EMPTY_TICKS
+      if units>0 then
+        going[#going+1]={entry=row.entry,units=units,garrison=garrison}
+        spare=spare+units
+      end
     end
   end
   if spare<1 or refused(call,dead,spare) then return looks end
