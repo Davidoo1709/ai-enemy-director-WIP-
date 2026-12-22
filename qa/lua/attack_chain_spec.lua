@@ -1885,8 +1885,7 @@ do
   raise_walls(180)
   wave,g=walking(175)
   assert(wave.phase=='dispatched' and wave.sent and wave.group~=g and wave.support and log_of(wave)=='met','it stands before the wall in phase '..wave.phase..' '..log_of(wave))
-  -- It looks for the way in as soon as it stands there again.
-  assert(not wave.dug and not wave.arrival and wave.aim==wave.target)
+  assert(not wave.arrival and wave.aim==wave.target)
   raise_walls()
   wave,g=walking(175)
   wave.notes={cards={},defenses={turret(10,190,0,true),turret(11,230,0,true)},breaches={}}
@@ -1899,6 +1898,16 @@ do
   for _,step in ipairs(wave.steps) do if step.type~='stop' then names[#names+1]=step.type..' '..(step.target_id or step.destination.x) end end
   assert(table.concat(names,', ')=='attack 10, attack 11, attack_area 240','its plan is '..table.concat(names,', '))
   assert(wave.plan=='suppress' and wave.corridor.path[1].x==175)
+  -- It looks for the way in in the next slot, and does not stand for another 60 ticks.
+  raise_walls(180)
+  wave,g=walking(175)
+  local met=wave.group
+  wave.notes={cards={},defenses={turret(10,190,0,true)},breaches={}}
+  wave.steps,wave.step={{type='attack',target_id=10,name='gun-turret',position={x=190,y=0},surface='nauvis',distraction='none'}},1
+  wave_steps.advance(wave,75)
+  met.state=G.attacking_target
+  wave_dig.watch(wave,90)
+  assert(wave.group~=met and digging(wave.group) and not wave.met,'it stands before the wall once more')
   -- A called clutch goes as a wave of its own.
   raise_walls(180)
   reset()
@@ -1959,6 +1968,13 @@ do
   names={}
   for _,step in ipairs(wave.steps) do names[#names+1]=step.dig and 'dig' or step.type..' '..(step.target_id or step.destination.x) end
   assert(table.concat(names,', ')=='dig, attack '..tower.unit_number..', go_to 150','under fire it does '..table.concat(names,', '))
+  -- With an open way it goes on with the turret it attacks already.
+  raise_walls()
+  wave.steps,wave.step={{type='attack',target_id=tower.unit_number,name='gun-turret',position={x=190,y=0},surface='nauvis',distraction='none'}},1
+  wave_steps.advance(wave,1300)
+  g=wave.group
+  for tick=1315,1375,15 do wave_dig.watch(wave,tick) end
+  assert(wave.dug==1375 and #wave.steps==1 and wave.group==g,'it goes at the same turret twice')
   -- A turret nobody sees stand, or none in reach: it goes on as it was.
   tower.valid,far.valid=false,false
   wave.steps,wave.step={{type='go_to',destination={x=150,y=0},radius=8,distraction='by_damage'}},1

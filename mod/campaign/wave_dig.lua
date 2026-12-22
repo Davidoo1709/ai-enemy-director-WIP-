@@ -21,8 +21,9 @@
 -- wave.stands={x, y, tick} is where the front last was a tile away from the place before and
 -- when, wave.struck the tick its front last hit something, wave.shot the same for its spitters and
 -- artillery, which shoot over the wall while the others stand, wave.torn the tick it last hit a wall on
--- an order that is no attack on one thing, or beside what it razes, and wave.dug the tick it last looked for a way in. One
--- wave looks in a slot: storage.fed_waves.dug is the tick.
+-- an order that is no attack on one thing, or beside what it razes, and wave.dug the tick it
+-- last looked for a way in. One wave looks in a slot: storage.fed_waves.dug is the tick.
+-- wave.met is true for the slot after it met a line.
 local dig=require('field.dig')
 local turret_cover=require('field.turret_cover')
 local orders=require('campaign.wave_orders')
@@ -37,7 +38,6 @@ local wave_groups=require('campaign.wave_groups')
 local wave_dig={stand_ticks=60,again_ticks=300,near=28}
 
 local STAND,AGAIN,NEAR=wave_dig.stand_ticks,wave_dig.again_ticks,wave_dig.near
-local SENT=wave_registry.sent_phases
 -- The phases in which a wave is on a way.
 local WALKS={staging=true,dispatched=true,breach=true,home=true}
 
@@ -47,6 +47,11 @@ local function stands(wave,tick)
   if not last or (p.x-last.x)^2+(p.y-last.y)^2>=1 then
     last={x=p.x,y=p.y,tick=tick}
     wave.stands=last
+  end
+  -- It stood here before it got the order it has now (sets_out).
+  if wave.met then
+    wave.met=nil
+    return true
   end
   if tick-math.max(last.tick,wave.ordered or tick,wave.struck or 0)<STAND then return false end
   -- What the spitters hit counts where nobody else is left.
@@ -91,7 +96,7 @@ local function instead(wave,step,unit,torn)
   local walls=goal and dig.walls(unit.surface,unit.position,ahead(unit.position,goal),not (rest[1] and rest[1].type=='attack'))
   if not (walls and (walls[1] or torn)) then
     local turret=shooter(wave,unit)
-    rest=turret and orders.against(wave,turret) or {}
+    rest=turret and turret.id~=step.target_id and orders.against(wave,turret) or {}
     if not rest[1] then return end
     walls=dig.walls(unit.surface,unit.position,ahead(unit.position,turret.position)) or {}
     rest[#rest+1]=step
@@ -110,12 +115,14 @@ local function sets_out(wave,unit,tick)
     local walls=dig.walls(unit.surface,unit.position,ahead(unit.position,orders.goal(wave.steps[wave.step])),true)
     if not (walls and walls[1]) then return false end
   end
+  -- The way in is the next thing it looks for, in the next slot.
   wave.dug=nil
   wave_log.event(wave,'met',wave.group.position,nil,tick)
   wave_groups.pull_out(wave,function()
     if wave.march then return wave_completion.end_march(wave,tick) end
     wave_dispatch.strike(wave,tick,wave_dispatch.rules_now(tick))
   end)
+  wave.met=true
   return true
 end
 
@@ -124,7 +131,7 @@ function wave_dig.watch(wave,tick)
   local step=wave.steps[wave.step]
   local still=stands(wave,tick)
   if not (WALKS[wave.phase] and step and not step.dig) or wave.waiting or wave.release_due then return end
-  local torn=SENT[wave.phase] and wave.torn and wave.torn>=(wave.ordered or 0)
+  local torn=wave.torn and wave.torn>=(wave.ordered or 0)
   -- A front that waits does not wait at a wall.
   if step.type=='stop' then
     if torn then wave_groups.pull_out(wave,function() wave_steps.next_step(wave,tick) end) end
