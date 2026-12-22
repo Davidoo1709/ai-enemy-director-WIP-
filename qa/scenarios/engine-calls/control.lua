@@ -1706,7 +1706,8 @@ end
 
 -- A closed wall with two turrets well behind it. The first wave opens it and comes home. The
 -- next one is sent through that hole, comes in there, and destroys what was built
--- inside since. Then the wall is closed again: the third sees it and goes on without it.
+-- inside since. Then the wall is closed again: the third plans without the hole from when it
+-- sees that. From its staging point it may not see it yet and leave for it.
 -- The target lies under both turrets, or 6 tiles farther on where they do not reach: then a
 -- way round them is under no fire, but nobody saw it open, and it would end at the wall.
 local hole={limit=40000,goal=202}
@@ -1765,7 +1766,7 @@ function hole.update(q,tick)
   if wave.inside and not row.inside then
     row.inside={x=round(wave.inside.position.x-q.o.x),y=round(wave.inside.position.y-q.o.y),tick=tick-q.start}
   end
-  if wave.way and not row.way then row.way=round(wave.way.position.y-q.o.y) end
+  if wave.way and not row.way then row.way,row.sent=round(wave.way.position.y-q.o.y),tick-q.start end
   if #q.m.waves==3 and not row.saw then
     local shut=true
     for _,b in ipairs(holes(q,book.breaches)) do shut=shut and intel.closed(notes.of(wave),b)~=nil end
@@ -1795,7 +1796,7 @@ function hole.update(q,tick)
     end
     q.closed=tick
   else
-    expect(q,row.saw and row.offered==0 and not row.way,'the third wave plans with a hole it saw closed')
+    expect(q,row.saw and row.offered==0 and (not row.way or row.sent<row.saw),'the third wave plans with a hole it saw closed')
     expect(q,row.fell>0,'the third wave came in without a hole')
     for _,b in ipairs(holes(q,book.breaches)) do expect(q,b.tick>q.closed,'the base still knows the hole that was closed') end
     return finish(q)

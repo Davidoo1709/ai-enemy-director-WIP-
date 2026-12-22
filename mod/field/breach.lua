@@ -750,7 +750,8 @@ end
 -- Its track crossed a line within 30 tiles of a hole it knows: the one it was called to,
 -- those of its own notes and those its base knows, the gaps its scouts filed and its
 -- traps included. It may learn of the hole long after. The nearest 3 to the track are
--- looked at. Of them it came in through the first whose width it crossed the line in;
+-- looked at, the places of fallen turrets after all others: one that stood behind the wall is
+-- no hole in it. Of them it came in through the first whose width it crossed the line in;
 -- else it is inside through some other hole of that line, which is evidence for none
 -- (beside=true). A wave in focus fire is still at the line, but not one that leaves for it
 -- now (leaves), which is looked at anew. A breach goes into the wave's notes as it was open
@@ -773,8 +774,14 @@ function breach.passed(s,wave,tick,leaves)
   if wave.breach then add(wave.breach,wave.breach.point) end
   for _,row in ipairs(own.breaches) do add(row,row.position) end
   for _,place in ipairs(base and known(base.book,near,tick) or {}) do places[#places+1]=place end
-  for i,place in ipairs(places) do place.off,place.index=off[place.position],i end
-  table.sort(places,function(a,b) return a.off<b.off or a.off==b.off and a.index<b.index end)
+  for i,place in ipairs(places) do
+    local kind=place.breach and place.breach.type
+    place.off,place.index,place.turret=off[place.position],i,kind~=nil and not WALLS[kind]
+  end
+  table.sort(places,function(a,b)
+    if a.turret~=b.turret then return b.turret end
+    return a.off<b.off or a.off==b.off and a.index<b.index
+  end)
   local beside
   for i=1,math.min(#places,LOOKS) do
     local how,at=crossing.of(track,places[i])
