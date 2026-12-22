@@ -126,7 +126,7 @@ def round_the_end(game, trace):
     world, ground = view(-15, -39, 247, SIZE, 13, 420)
     sheet = Sheet(game, ground)
     near = 790, 410
-    box = (MARGIN + 14, HEIGHT - MARGIN - 14 - near[1], MARGIN + 14 + near[0], HEIGHT - MARGIN - 14)
+    box = (MARGIN + 14, HEIGHT - MARGIN - 44 - near[1], MARGIN + 14 + near[0], HEIGHT - MARGIN - 44)
     x, y = way[past]
     close, picture = view(x - 21, y - 6, x + 4.5, near, 26)
     point_at(sheet, world, box, close)
@@ -146,7 +146,7 @@ def round_the_end(game, trace):
     sheet.label(WIDTH - MARGIN, HEIGHT - 180, "Past the last gun", f"never within {math.floor(wave['nearest_gun'])} tiles", number=3, anchor="right")
     x, y = world.at(*target)
     sheet.label(WIDTH - MARGIN, y - 190, "The target falls", f"at {seconds(wave['ended'])}, no biter lost", number=4, anchor="right")
-    sheet.note(f"Recorded on Factorio {trace['game']}, every biter in its place. The line: the way of the leading group.", x=box[2] + 60, anchor="ls")
+    sheet.note(f"Recorded on Factorio {trace['game']}, every biter in its place. The line: the way of the leading group.", x=MARGIN, anchor="ls")
     return sheet.image
 
 
