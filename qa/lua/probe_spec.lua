@@ -28,7 +28,7 @@ local function scene(difficulty)
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,
     entity={['small-biter']={collision_mask={layers={player=true}}},['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
   settings={global={['fed-experience']={value=false}}}
-  storage.fed_compatibility=require('compat.rules').describe({base='2.1.25'},{})
+  storage.fed_compatibility=require('compat.rules').describe({})
   local nest=f.entity('unit-spawner','biter-spawner',0,0,f.enemy)
   combat.on_spawned{spawner=nest}
   for _=1,14 do f.guard(nest,'small-biter') end

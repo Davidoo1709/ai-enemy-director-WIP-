@@ -40,12 +40,14 @@ end
 script.on_event(defines.events.script_raised_built, function(event)
   if storage.phase ~= "building" or event.entity.type ~= "radar" then return end
   local op, nest = storage.op, storage.nest
-  local candidates = observations.structures(nest, game.tick)
+  local candidates = {}
+  for _,entity in ipairs(nest.surface.find_entities_filtered{type="radar",position=nest.position,radius=36}) do
+    if observations.at_nest(nest, entity) then candidates[#candidates+1] = entity end
+  end
   assert(#candidates == 2 and groups.owned(op), "expected two observed radars and our own group")
   local snapshot = {}
   storage.targets = {}
-  for i, possible in ipairs(candidates) do
-    local entity = possible.entity
+  for i, entity in ipairs(candidates) do
     local dx, dy = entity.position.x-op.group.position.x, entity.position.y-op.group.position.y
     snapshot[i] = {id=entity.unit_number, x=entity.position.x, y=entity.position.y,
       health=entity.health, distance=math.sqrt(dx*dx+dy*dy)}

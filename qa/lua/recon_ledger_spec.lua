@@ -188,7 +188,7 @@ do
   remote={add_interface=function() end}
   commands={add_command=function() end}
   package.preload['mod-gui']=function() return {} end
-  settings={global={}}
+  settings={global={},startup={}}
   data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
   dofile('mod/settings.lua')
   table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
@@ -249,7 +249,7 @@ do
   returning={}
   colonies.update=colony_update
   storage.fed_colonies=nil
-  settings.global['fed-reference-mode'].value=true
+  require('campaign.map_rules').change('fed-reference-mode',true)
   state.next_wave=1000000
   nth[15]{tick=1890}
   assert(fronts_planned==0,'reference play planned a front through a recon slot')

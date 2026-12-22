@@ -2,6 +2,18 @@ local families=require("compat.enemy_families")
 local priorities={}
 local supported={["ammo-turret"]=true,["electric-turret"]=true,["fluid-turret"]=true}
 
+-- The last used slot of the list. The player can leave slots empty between two entries, and
+-- the array of the entries does not show them. The bound ends the search should the
+-- entries and the slots disagree.
+local function last_slot(turret,entries)
+  local slot,found=0,0
+  while found<entries and slot<255 do
+    slot=slot+1
+    if turret.get_priority_target(slot) then found=found+1 end
+  end
+  return slot
+end
+
 function priorities.apply(turret)
   if not (turret and turret.valid and supported[turret.type]) then return "select" end
   local circuit=turret.get_control_behavior()
@@ -21,7 +33,8 @@ function priorities.apply(turret)
   end
   -- Keep every explicit slot. Appended targets inherit the order of the
   -- families in the original list; exact variant-only requests stay exact.
-  for i,name in ipairs(additions) do turret.set_priority_target(#existing+i,name) end
+  local last=#additions>0 and last_slot(turret,#existing)
+  for i,name in ipairs(additions) do turret.set_priority_target(last+i,name) end
   return #additions>0 and "added" or "unchanged",#additions
 end
 

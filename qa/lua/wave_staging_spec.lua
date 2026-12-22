@@ -120,7 +120,7 @@ local function gun(id,x,y,reach) return {id=id,name='gun-turret',type='ammo-turr
 local function book(cards,defenses)
   base.book.cards,base.book.defenses,base.book.deaths,base.book.weak_points=cards,defenses or {},{},nil
 end
-local function difficulty(name) settings.global['fed-difficulty'].value=name end
+local function difficulty(name) require('campaign.map_rules').change('fed-difficulty',name) end
 local function reset()
   waves.dissolve_all('disabled')
   f.awaited(12)

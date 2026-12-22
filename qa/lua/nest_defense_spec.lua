@@ -29,7 +29,7 @@ local function scene(nests,difficulty)
   f.enemy.get_evolution_factor=function() return 0 end
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,
     entity={['small-biter']={collision_mask={layers={player=true}}}}}
-  storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
+  storage.fed_compatibility=require('compat.rules').describe({})
   local options={difficulty=difficulty or 'hard',experience=false,
     economy={start_credits=40,credit_cap=40,recruit_max=30}}
   local rules=budget.rules(options)
@@ -166,7 +166,7 @@ print('PASS on Easy nobody is sent')
 
 -- What else hangs on the reserve of a difficulty stays as it was on Medium.
 do
-  local medium,hard=budget.rules{difficulty='medium'},budget.rules{difficulty='hard'}
+  local medium,hard=budget.rules{difficulty='medium',economy={}},budget.rules{difficulty='hard',economy={}}
   assert(medium.reserve==false and hard.reserve==true and medium.front_limit==1 and medium.help and hard.help)
   local state=budget.new(0,medium)
   assert(budget.offer(state,medium,600,0,false).building_open,'the only front of Medium closed to building')

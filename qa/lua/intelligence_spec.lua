@@ -100,7 +100,7 @@ end
 do
   local campaign=state()
   local receiver=bases.book(campaign,a)
-  storage={fed_compatibility=require('compat.rules').describe({base='2.1.25',bobwarfare='2.1.0'},{})}
+  storage={fed_compatibility=require('compat.rules').describe({})}
   local target=entity(974,'radar',point(71))
   intel.impact(campaign,a,target,90)
   local card=receiver.cards[1]

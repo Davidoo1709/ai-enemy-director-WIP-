@@ -124,7 +124,7 @@ local function sector_score(sector,tick)
   end
 end
 local function rules(difficulty) return {difficulty=difficulty or 'medium'} end
-local function difficulty(name) settings.global['fed-difficulty'].value=name end
+local function difficulty(name) require('campaign.map_rules').change('fed-difficulty',name) end
 local function attack(g,radius,distraction,x,y)
   local c=g.command
   return c.type==defines.command.attack_area and c.radius==radius and c.distraction==defines.distraction[distraction]
@@ -474,7 +474,7 @@ do
     storage.fed_cycle={bases={[base.id]={wave=clutch.id}},bought=0,alone=0,ended={},outcomes={}}
     local entry=kill(turret(5,0),0,witness.group.members[1])
     if o.gone then g.valid=false end
-    waves.field(60,budget.rules{difficulty='medium'})
+    waves.field(60,budget.rules{difficulty='medium',economy={}})
     assert(w.phase=='breach' and w.breach.entry==entry.id,'the wave was not called')
     return clutch,g,entry
   end

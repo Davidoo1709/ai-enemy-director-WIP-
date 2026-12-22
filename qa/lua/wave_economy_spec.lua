@@ -54,12 +54,12 @@ do
   -- Without attacks on a clean factory a clutch waits for a native group as on Medium.
   for _,row in ipairs{{'hard',3600},{'nightmare',1200}} do
     for setting,ticks in pairs{off=36000,scouts=36000,['scouts-and-attacks']=row[2]} do
-      assert(budget.rules{difficulty=row[1],exploring=setting}.alone_ticks==ticks,row[1]..' with '..setting..': the wait alone')
+      assert(budget.rules{difficulty=row[1],exploring=setting,economy={}}.alone_ticks==ticks,row[1]..' with '..setting..': the wait alone')
     end
   end
   -- The setting of exploring is a ceiling over the difficulty.
   local function explores(level,setting)
-    local r=budget.rules{difficulty=level,exploring=setting}
+    local r=budget.rules{difficulty=level,exploring=setting,economy={}}
     return (r.roam and r.roam.tiles..'/'..r.roam.after or '-')..' '..tostring(r.own_cycle)
   end
   for _,row in ipairs{{'easy','- false','- false','- false'},{'medium','- false','192/216000 false','192/216000 false'},
@@ -69,7 +69,7 @@ do
     end
   end
   for level,radius in pairs{hard=144,nightmare=320} do
-    assert(budget.rules{difficulty=level}.relay_radius==radius,level..': a messenger walks another way')
+    assert(budget.rules{difficulty=level,economy={}}.relay_radius==radius,level..': a messenger walks another way')
   end
 end
 print('PASS the difficulty scales the settings of the economy')
@@ -358,7 +358,7 @@ print('PASS evolving wave bank, bounded local evidence, three funded fronts, rea
 -- Lane B retired the siege trial (T16): no wave rule, live setting or
 -- planner filter of it is left in the lane A files.
 do
-  assert(budget.rules{difficulty='hard',siege_trial=true}.siege_trial==nil,'the wave rules still carry the siege trial')
+  assert(budget.rules{difficulty='hard',siege_trial=true,economy={}}.siege_trial==nil,'the wave rules still carry the siege trial')
   for path,word in pairs{['mod/control.lua']='fed-siege-trial',['mod/campaign/operation_planner.lua']='incubate'} do
     local file=assert(io.open(path,'r'))
     local source=file:read('*a')
@@ -379,7 +379,7 @@ do
   for name,row in pairs(declared) do settings.global[name]={value=row.default_value} end
   storage={enemy_director={},fed_host_options={}}
   assert(require('campaign.map_rules').get().feints==nil,'the map rules read fed-feints')
-  assert(budget.rules{difficulty='nightmare',feints=true}.feint==nil,'the wave rules still carry feints')
+  assert(budget.rules{difficulty='nightmare',feints=true,economy={}}.feint==nil,'the wave rules still carry feints')
   for _,path in ipairs{'mod/control.lua','mod/interface/director_panel.lua','mod/locale/en/enemy-director.cfg'} do
     local file=assert(io.open(path,'r'))
     local source=file:read('*a')

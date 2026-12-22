@@ -23,7 +23,7 @@ local function world(difficulty,experience,nests,economy)
   f.enemy.get_evolution_factor=function() return 0 end
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,
     entity={['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
-  storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
+  storage.fed_compatibility=require('compat.rules').describe({})
   settings={global={['fed-experience']={value=experience}}}
   local w={f=f,crowded={},nests={}}
   -- Ground near a crowded nest (hatch spots lie in its spawning area) is full.
@@ -62,7 +62,7 @@ end
 
 do
   for _,row in ipairs{{'easy',1},{'medium',2},{'hard',2},{'nightmare',3}} do
-    equal(budget.rules{difficulty=row[1]}.scout_minimum,row[2],row[1]..' scout minimum')
+    equal(budget.rules{difficulty=row[1],economy={}}.scout_minimum,row[2],row[1]..' scout minimum')
   end
 end
 print('PASS scout minimum per difficulty')

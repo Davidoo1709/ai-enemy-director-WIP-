@@ -11,7 +11,7 @@ function watch.built(entity)
   local s=state()
   if s.sensor_ids[entity.unit_number] then return end
   s.sensor_ids[entity.unit_number]=true
-  s.sensors[#s.sensors+1]={entity=entity,id=entity.unit_number,output=0}
+  s.sensors[#s.sensors+1]={entity=entity,id=entity.unit_number}
   entity.operable=false
   entity.get_or_create_control_behavior().parameters={first_constant=0,second_constant=0,operation='+',
     output_signal={type='virtual',name='signal-fed-motion'}}
@@ -29,17 +29,19 @@ local function measure(s,tick,enabled)
       s.sensors[#s.sensors]=nil
     else
       -- Factorio puts a constant zero-output combinator to sleep even while
-      -- it has power and a connected wire. A new reading must wake it.
+      -- it has power and a connected wire. A new reading must wake it. What the
+      -- combinator sends is read from itself: a blueprint pasted over it can bring
+      -- the reading of another sensor.
       local powered=enabled and not e.disabled_by_script and e.energy>0 and e.surface.name=='nauvis'
       if powered then
         local enemies=e.surface.find_entities_filtered{position=e.position,radius=12,force=game.forces.enemy,type='unit',limit=20}
         if #enemies>0 then reading.seen,reading.count=tick,#enemies end
       else reading.seen=nil end
       local output=reading.seen and math.max(0,reading.count-math.floor((tick-reading.seen)/60)) or 0
-      if reading.output~=output then
-        e.get_or_create_control_behavior().parameters={first_constant=output,second_constant=0,operation='+',
+      local behavior=e.get_or_create_control_behavior()
+      if (behavior.parameters.first_constant or 0)~=output then
+        behavior.parameters={first_constant=output,second_constant=0,operation='+',
           output_signal={type='virtual',name='signal-fed-motion'}}
-        reading.output=output
       end
       s.cursor=s.cursor+1
     end

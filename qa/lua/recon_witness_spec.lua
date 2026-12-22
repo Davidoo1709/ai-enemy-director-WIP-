@@ -19,7 +19,7 @@ local function world(kind,spec)
   local w={f=fixture()}
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,
     entity={['small-biter']={collision_mask={layers={player=true}}},['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
-  storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
+  storage.fed_compatibility=require('compat.rules').describe({})
   w.f.map.get_pollution=function(p) return math.max(0,p.x+50) end
   w.nest=w.f.entity('unit-spawner','biter-spawner',0,0,w.f.enemy)
   combat.on_spawned{spawner=w.nest}

@@ -223,7 +223,7 @@ do
     return {status=state.status,credits=state.credits,cap=state.credit_cap,income=state.last_income,
       pollution=state.local_pollution,active_fronts=state.active_fronts,committed=state.units_committed,
       paid_hits=state.combat and state.combat.paid_objective_hits,operations=state.operation_count,
-      counts=state.decision_counts,observed_structures=state.combat and state.combat.observed_structures,
+      counts=state.decision_counts,
       funnel=state.funnel,assaults=state.assaults}
   end
   local function new_data() return {samples={},trace={},seen={},scouts={},menu_origins={},raid_reviews={},

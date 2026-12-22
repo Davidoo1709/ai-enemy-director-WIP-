@@ -16,7 +16,7 @@ table_size = function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local gui=dofile('qa/lua/gui_fixture.lua')
 local buttons=gui(nil,{})
 package.preload['mod-gui']=function() return {get_button_flow=function() return buttons end} end
-settings={global={}}
+settings={global={},startup={}}
 data={extend=function(_,entries) for _,v in ipairs(entries) do settings.global[v.name]={value=v.default_value} end end}
 dofile('mod/settings.lua')
 local enemy = {get_friend=function() return false end,get_cease_fire=function() return false end}
@@ -750,11 +750,12 @@ do
   handlers.on_entity_damaged{tick=game.tick,entity=nest,cause=gun,final_damage_amount=40,final_health=160}
   assert(#s.bases[base].book.cards==1 and s.bases[base].book.cards[1].id==700,'the base did not learn where the shell came from')
   handlers.on_entity_damaged{tick=game.tick,entity=nest,final_damage_amount=40,final_health=120}
-  settings.global['fed-difficulty'].value='easy'
+  local rules=require('campaign.map_rules')
+  rules.change('fed-difficulty','easy')
   s.bases[base].book.cards,s.bases[base].shelled={},nil
   handlers.on_entity_damaged{tick=game.tick,entity=nest,cause=gun,final_damage_amount=40,final_health=80}
   assert(#s.bases[base].book.cards==0,'a shell told a base on Easy')
-  settings.global['fed-difficulty'].value='medium'
+  rules.change('fed-difficulty','medium')
 
   assert(party.group.valid and s.helpers[id]==party,'the scene has no helpers any more')
   settings.global['fed-reference-mode'].value=true
@@ -765,3 +766,121 @@ do
   attacker.valid=false
 end
 print('PASS nests and the wave at home help through the real wiring')
+
+-- What the script does most often reads no setting: they are read once, and again after a
+-- change. A hit that nobody records ends before any module sees it.
+do
+  setup()
+  local raw,reads=settings.global,0
+  settings.global=setmetatable({},{__index=function(_,key) reads=reads+1 return raw[key] end,__newindex=raw})
+  step(120)
+  handlers.on_entity_spawned{tick=game.tick,spawner=nest}
+  local seen={}
+  local undo={}
+  for _,watched in ipairs{{'field.engagements','battle_damage'},{'field.missions','wounded'},{'campaign.wave_notes','hit'},
+      {'campaign.waves','hit'},{'campaign.colonies','on_damage'},{'field.missions','attacker'}} do
+    local module,name=require(watched[1]),watched[2]
+    local original=module[name]
+    undo[#undo+1]=function() module[name]=original end
+    module[name]=function(...) seen[#seen+1]=name return original(...) end
+  end
+  local function unit(id,group)
+    return {unit_number=id,name='small-biter',type='unit',valid=true,force=enemy,surface=surface,position={x=0,y=0},health=5,max_health=15,
+      prototype={vision_distance=30,speed=.2},commandable={valid=true,parent_group=group},ai_settings={}}
+  end
+  local function thing(id,kind,force)
+    return {unit_number=id,name=kind,type=kind,valid=true,force=force or player.force,surface=surface,position={x=1,y=0},health=5,
+      max_health=350,destructible=true,prototype={name=kind,type=kind,is_building=true}}
+  end
+  local function hit(entity,cause,damage)
+    reads,seen=0,{}
+    handlers.on_entity_damaged{tick=game.tick,entity=entity,cause=cause,final_damage_amount=damage or 1,original_damage_amount=1,
+      final_health=4,damage_type={name='fire'}}
+    assert(reads==0,'a hit on a '..entity.type..' read '..reads..' settings')
+    return #seen
+  end
+  local group={unique_id=77,valid=true,members={}}
+  assert(hit(unit(5))==0 and hit(unit(5),thing(6,'fluid-turret'))==0,'fire on a unit in no group kept the modules busy')
+  assert(hit(unit(5,group))>0,'a hit on a unit in a group was left out')
+  assert(hit(unit(5),unit(7))>0 and hit(unit(5),thing(8,'turret',enemy))>0,'a hit by a unit or a worm was left out')
+  assert(hit(thing(900,'wall'),unit(7))>0,'a hit on a wall was left out')
+  assert(hit(thing(900,'wall'),unit(7),0)==0,'a hit without damage kept the modules busy')
+  local far=thing(901,'wall')
+  far.surface={name='gleba',index=2}
+  assert(hit(far,unit(7))==0,'a hit on another planet kept the modules busy')
+  reads=0
+  handlers.on_entity_spawned{tick=game.tick,entity=unit(9),spawner=nest}
+  handlers.on_unit_added_to_group{tick=game.tick,unit=unit(10),group=group}
+  handlers.on_tick{tick=game.tick+1}
+  assert(reads==0,'a birth, a group join and a tick read '..reads..' settings')
+  -- A quiet nest searches the map for nothing (INTEL-10).
+  local find,searches=surface.find_entities_filtered,0
+  surface.find_entities_filtered=function(q)
+    if q.type=='radar' then searches=searches+1 end
+    return find(q)
+  end
+  step(240)
+  surface.find_entities_filtered=find
+  assert(searches==0,'the nests were searched for radars '..searches..' times')
+  -- Every setting the rules hold is taken up with its event.
+  local rules,economy=require('campaign.map_rules'),require('campaign.native_economy')
+  local sync=economy.sync
+  economy.sync=function() end
+  for name,row in pairs{['fed-difficulty']={'difficulty','hard'},['fed-native-map-pacing']={'native_map_pacing',true},
+      ['fed-native-pathing']={'native_pathing',false},['fed-exploring']={'exploring','off'},['fed-dynamic-pauses']={'dynamic_pauses',false},
+      ['fed-experience']={'experience',false},['fed-reference-mode']={'reference',true}} do
+    local before=raw[name].value
+    for _,value in ipairs{row[2],before} do
+      raw[name].value=value
+      handlers.on_runtime_mod_setting_changed{setting=name,player_index=1}
+      assert(rules.get()[row[1]]==value,'a change of '..name..' was not taken up')
+    end
+  end
+  raw['fed-wave-bank'].value=300
+  handlers.on_runtime_mod_setting_changed{setting='fed-wave-bank',player_index=1}
+  assert(rules.get().economy.credit_cap==300,'a change of the economy was not taken up')
+  raw['fed-wave-bank'].value=180
+  -- The status is a copy: what it adds stays out of the rules.
+  assert(iface.status().credits and rules.get().credits==nil and rules.get().status==nil,'the status wrote into the rules')
+  settings.global,economy.sync=raw,sync
+  for _,restore in ipairs(undo) do restore() end
+end
+print('PASS hits, births, group joins and ticks read no setting, and a hit nobody records ends at once')
+
+-- A player's change of a port in a multiplayer game is taken back, and the player is told.
+do
+  setup()
+  local said={}
+  player.print=function(text) said[#said+1]=text end
+  local name='fed-host-port'
+  local function change(index)
+    settings.global[name]={value=61999}
+    handlers.on_runtime_mod_setting_changed{setting=name,player_index=index}
+    return settings.global[name].value
+  end
+  mp=true
+  assert(change(1)==61344 and #said==1 and said[1][1]=='enemy-director.port-kept' and said[1][2]==61344,'the port jumped back without a word')
+  handlers.on_runtime_mod_setting_changed{setting=name,player_index=1}
+  assert(#said==1,'taking the change back was told as well')
+  mp=false
+  assert(change(1)==61999 and #said==1,'a change in single player was refused')
+  settings.global[name]={value=61344}
+  player.print=nil
+end
+print('PASS a refused change of a port is told to the player')
+
+-- The panel goes on in the combat test without models: the contacts the watch dropped leave it.
+do
+  setup()
+  settings.global['fed-reference-mode'].value=true
+  handlers.on_runtime_mod_setting_changed{setting='fed-reference-mode',player_index=1}
+  if not player.gui.screen.enemy_director_panel then handlers.on_gui_click{player_index=1,element=buttons.enemy_director_open} end
+  storage.fed_director.credits=5
+  local before=#wire
+  step(game.tick+240)
+  local row=player.gui.screen.enemy_director_panel.fed_campaign_status.caption
+  assert(row[2]==storage.fed_director.credits and row[2]<12,'the panel stands still in the combat test: '..row[2])
+  assert(#wire==before,'the combat test asked the host')
+  settings.global['fed-reference-mode'].value=false
+end
+print('PASS the open panel keeps its numbers up to date in the combat test')

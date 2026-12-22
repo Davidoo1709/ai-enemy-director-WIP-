@@ -179,9 +179,8 @@ script.on_nth_tick(120,function(e)
   local state=remote.call('factorio-enemy-director','status')
   if cfg.encounter and not storage.encounter then storage.encounter=encounter(s) end
   if storage.encounter and storage.encounter.nest_id then encounter_sample(storage.encounter,state,e.tick) end
-  local seen=storage.maximum or {fronts=0,physical=0,observed=0}
+  local seen=storage.maximum or {fronts=0,physical=0}
   seen.fronts=math.max(seen.fronts,state.active_fronts or 0)
-  seen.observed=math.max(seen.observed,state.combat and state.combat.observed_structures or 0)
   for _,op in ipairs(state.combat and state.combat.operations or {}) do seen.physical=math.max(seen.physical,op.present or 0) end
   storage.maximum=seen
   helpers.write_file('megabase-live.json',helpers.table_to_json{ticks=e.tick-storage.start,status=state.status,

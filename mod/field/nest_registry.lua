@@ -187,7 +187,7 @@ function registry.remember(s,nest,tick)
     unlink(s,old)
     s.index[old.id]=nil
   end
-  local entry={id=id,nest=nest,targets={}}
+  local entry={id=id,nest=nest}
   s.nests[slot],s.index[id]=entry,slot
   bases.assign(s,entry)
   enqueue(s,entry)
@@ -201,8 +201,8 @@ end
 -- that are gone line up to be used again: 0.33 kept their entries.
 function registry.migrate(s)
   if not s then return end
-  s.replace=nil
-  for _,e in ipairs(s.nests or {}) do e.used,e.recon_turn,e.damage_burst=nil,nil,nil end
+  s.replace,s.scan=nil,nil
+  for _,e in ipairs(s.nests or {}) do e.used,e.recon_turn,e.damage_burst,e.targets=nil,nil,nil,nil end
   queues(s)
   for _,e in ipairs(s.nests) do
     if not contacts.is_nest(e.nest) then bases.remove(s,e.id) end

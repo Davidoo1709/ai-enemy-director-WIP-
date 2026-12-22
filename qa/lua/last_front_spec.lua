@@ -21,7 +21,7 @@ local function play(difficulty,count,economy)
   game.map_settings.enemy_expansion={enabled=true,max_expansion_distance=7,min_expansion_cooldown=14400}
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,
     entity={['small-biter']={collision_mask={layers={player=true}}},['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
-  storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
+  storage.fed_compatibility=require('compat.rules').describe({})
   economy=economy or {}
   economy.start_credits,economy.credit_cap,economy.recruit_max=40,40,30
   local options={difficulty=difficulty,experience=false,economy=economy}
