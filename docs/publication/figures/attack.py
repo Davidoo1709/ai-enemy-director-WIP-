@@ -3,7 +3,7 @@ import random
 
 from .maps import column, covered, meadow, quiet, spots
 from . import sheet as style
-from .sheet import INK, MARGIN, SIZE, WIDTH, Sheet
+from .sheet import INK, MARGIN, SIZE, Sheet
 from .world import World
 
 WALL, HOLE = 84, range(34, 37)
@@ -40,10 +40,10 @@ def attack(game):
             else:
                 world.add("solar-panel", x, y)
     world.fire(98, 32)
-    for x, y in ((94, 19.5), (94, 46), (110, 20), (110, 50)):
+    for x, y in ((94, 19.5), (94, 50), (110, 20), (110, 50)):
         world.add("substation", x, y)
     world.add("radar", 110, 11)
-    world.add("roboport", 104, 46)
+    world.add("roboport", 104, 50)
     for name, x, y in NESTS:
         world.add(name, x, y)
     world.add("medium-worm-turret", 28, 33)
@@ -83,8 +83,9 @@ def attack(game):
             (4, MARGIN, 1060, "left", "Clutch", "the nests hatch the wave"),
             (5, 905, 428, "left", "Form up", "outside known reach"),
             (6, 1390, 540, "left", "Strike", "at one point of the line"),
-            (7, WIDTH - MARGIN, 484, "right", "Tear in", "a narrow way through the wall"),
             (8, 1296, 1276, "left", "Call", "the hole brings more waves")):
         sheet.label(x, y, head, body, number=number, anchor=anchor)
+    left, top, _, _ = sheet.label(1976, 896, "Tear in", "a narrow way through the wall", number=7)
+    sheet.leader((left, top + 26), world.at(WALL + 1.4, HOLE.stop - .4))
     sheet.note("A drawn scene, not a recording.")
     return sheet.image

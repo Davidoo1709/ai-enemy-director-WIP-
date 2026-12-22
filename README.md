@@ -9,13 +9,15 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, n
 ![A drawn scene in eight steps: a scout walks along a turret line and reports to its nests, the colony saves and hatches a wave, the wave forms up out of reach, strikes at one point, tears a narrow way through the wall, and the hole calls another wave.](docs/publication/gallery/attack.png)
 *How an attack is made: scout, report, bank, clutch, form up, strike, tear in, call.*
 
-> **The mod is still in development.** It is complete without an AI model: its own rules play the enemy. One small local model, Liquid d1-2B, can be added on a Windows host. In our tests the models made the enemy no more dangerous than well written rules, so it is there only to be tested further.
+> **The mod is still in development.** It is complete without an AI model: its own rules play the enemy. One small local model, Liquid d1-2B, can be added on a Windows host. When we last measured it, with 0.30, the model made the enemy no more dangerous than the rules alone. It is there to be tested further.
 
 ## What is new in 0.35
 
 - **Waves tear down their own way in.** A wave that stands before a closed line picks the fastest way through, tears it down and goes in. Before, it could stand under your guns for a long time. A row of solar panels or machines in the line is torn down like a wall.
 - **Attacks have an end.** A wave whose second way in fails as well attacks what it can reach around its target. If that brings nothing, it takes another target or goes home.
 - **Scouts stay out of reach.** The game walks a scout round woods and cliffs on a way of its own, and that could lead under your turrets. The scout now breaks such a walk off. Messengers between bases and parties that found new nests go round the turrets their base knows, too.
+- **Waves get through woods.** From Medium on, the mod had made a tree as dear as a wall for the game's path search, and whole waves stood before a wood. Now they cross it. They prefer glades and the side with fewer trees.
+- **A colony no longer sits idle on its savings.** Smoke can lead every scout to the same empty spot. The base then knew no target and, on Hard and Nightmare, bought nothing. Now it remembers such trails and sends the next scout another way.
 - **Turrets are enough to go by.** A base that knows your line but no building behind it now uses that for its next wave.
 - **A new window.** The tab **Overview** says in words what the colonies do and how the last four attacks went. **Settings** and **Model and help** are the other two. The radar contacts are gone.
 - **The 2.1 edition needs Factorio 2.1.28.**
@@ -32,7 +34,7 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, n
 6. **They remember.** The hole stays a target for ten minutes, or until an alien sees it closed, so a later attack can use it again. A hole that only killed them is a trap. Their base avoids it until one of its units sees that the guns there are gone.
 
 ![A test factory from above: walls, turrets and buildings that fell lie as wrecks on red ground, and orange lines show the recorded ways of the animals that came in.](docs/publication/gallery/breakthrough.png)
-*One recorded breakthrough. It is the strongest run of the mod in the test, not a typical one.*
+*One recorded breakthrough, on the test base Corner. It is the strongest of 16 wars there, not a typical one.*
 
 ![A recorded wave on a test map: 24 biters walk from their nest round the open end of a wall with gun turrets, stay out of their reach and take the target behind the line.](docs/publication/gallery/round-the-end.png)
 *One recorded wave. Its base has seen where the line ends.*
@@ -52,33 +54,25 @@ Hard and Nightmare differ in more than size: their colonies earn more, attack a 
 
 ## What it changes, measured
 
-A script plays the same factory again and again: it repairs, rebuilds and adds gun turrets while the enemy attacks for 17 minutes. Each number is the mean of 32 wars on the same start saves, in the raw resources that the destroyed buildings cost.
-
-| Destroyed per war | Medium | Hard | Nightmare |
-| --- | ---: | ---: | ---: |
-| Base game, which has no such setting | 3,942 | 3,942 | 3,942 |
-| Mod 0.33 | 4,320 | 4,538 | 6,515 |
-| Mod 0.34 | 4,650 | 5,029 | 8,189 |
+We built nine test bases, from the first hours to a late fortress, and let the enemy attack each of them for 17 minutes. A script plays the defender: it repairs and rebuilds, and on most bases it adds gun turrets. We count what the destroyed buildings cost in raw resources, without walls. Each bar is the mean of 16 wars from the same start saves.
 
 ![Nine test bases from above, from a few machines with lone guns to a fortress behind rows of walls, with their walls and turrets marked.](docs/publication/gallery/bases.png)
-*The nine bases of the test.*
+*The nine test bases.*
 
 ![Bars for the base game, 0.34 and 0.35 on each of nine test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/versions.png)
-*The mod against the base game on each base, from the same start saves.*
+*The mod against the base game on each base, on Nightmare.*
+
+On Nightmare, 0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them chance does not explain the gain. It destroys more than 0.34 on @@MORE_THAN_034@@ of the nine, and chance does not explain that gain on @@SURE_034@@. It destroys less than 0.34 on @@BELOW_034@@.
 
 ![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/difficulties.png)
-*The difficulties of the mod against the base game.*
+*The difficulties of the mod against the base game, on two of the bases.*
 
-On Nightmare 0.34 destroys about twice as much as the base game and a quarter more than 0.33. On Medium and Hard it also destroys more than 0.33 on average, but that gain is within chance.
+**What the test cannot tell.** We built the bases ourselves, and a script is no human player. Single wars on the same base differ by thousands. Each war starts with a finished base and lasts 17 minutes, so the test says nothing about long games or your own defenses. The wars ran on Factorio 2.1.28 only. [How we test, with all figures](docs/publication/Testing.md#the-test-wars)
 
-It is one kind of factory at one stage of the game, and a script is no human player. The test says nothing about the first hours, long games or your own defenses. [How we test, with intervals](docs/publication/Testing.md#the-war-map-three-ways-to-play-the-same-game)
-
-**With the model, measured with 0.30.** We played 50 wars each with the base game, the mod alone and the mod with its model, on Medium. The mod broke the main line about as often as the base game (30 and 34 of 50 wars). The difference came after the wall was open: 2,501 instead of 1,071 was destroyed inside the walls, most of it in the outposts. With the model it was 2,506, so the model made no difference that stands out from the spread of the wars.
-
-**What it costs.** On a community megabase, measured with 0.30 and not since, an update took 28.2 ms without the mod and 29.3 ms with it on Factorio 2.1.25, and 20.5 and 20.8 ms on 2.0.77. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
+**What it costs.** On our largest test base, with more than 30,000 buildings and on Nightmare, the mod's script takes @@C21_SCRIPT@@ ms a tick on Factorio 2.1.28 and @@C20_SCRIPT@@ ms on 2.0.77. At 60 UPS a tick has 16.7 ms. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
 
 ![The time of the mod's script on a large test factory, and bars for the time of a whole update without and with the mod on two versions of Factorio.](docs/publication/gallery/performance.png)
-*What the mod costs our largest test base, without the host.*
+*What the mod costs our largest test base, without the model.*
 
 ## Scouts come first
 
