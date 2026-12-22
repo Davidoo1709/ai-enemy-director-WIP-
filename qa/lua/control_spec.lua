@@ -889,3 +889,153 @@ do
   settings.global['fed-reference-mode'].value=false
 end
 print('PASS the open panel keeps its numbers up to date in the combat test')
+
+-- A scout leaves on its own once the map runs for ten minutes. Returns its trip, nil where
+-- it ended as it left. prepare may change the modules of the new game first.
+local function scouting(prepare)
+  for _,u in ipairs(units) do
+    u.valid,u.position=true,{x=2,y=0}
+    u.commandable.parent_group,u.commandable.command,u.commandable.spawner=nil,nil,nest
+  end
+  group=nil
+  setup()
+  if prepare then prepare() end
+  step(1)
+  handlers.on_entity_spawned{tick=1,spawner=nest}
+  storage.fed_director.recon_credits=3
+  step(630)
+  assert(group,'no scout left')
+  return storage.fed_combat.missions[group.unique_id]
+end
+
+-- The ledger of a trip: the scout pays from the scouting credits and each escort one credit
+-- of the bank, and a trip that the ledger refuses ends in the same slot.
+do
+  local bank,scouts
+  local trip=scouting(function()
+    local planner=require('campaign.operation_planner')
+    local launch=planner.launch
+    planner.launch=function(...)
+      local id,count,class=launch(...)
+      if class=='recon' then
+        bank,scouts=storage.fed_director.credits,storage.fed_director.recon_credits
+        count=count+2
+      end
+      return id,count,class
+    end
+  end)
+  assert(trip and bank-storage.fed_director.credits==2 and scouts-storage.fed_director.recon_credits==1,
+    'two escorts were not paid from the bank')
+  local refused
+  trip=scouting(function()
+    require('campaign.wave_budget').book_recon=function(_,id) refused=id return false end
+  end)
+  assert(refused and not trip and not group.valid,'a trip that nobody paid for goes on')
+  local counts=iface.status().funnel
+  assert(counts.recon_launched==1 and counts.recon_failed==1,'a refused trip is not counted as launched and failed')
+end
+print('PASS a trip pays for its escorts, and one the ledger refuses ends at once')
+
+-- Everything that runs ends as reference mode comes on, in the event itself.
+do
+  local trip=scouting()
+  local brood,combat=storage.fed_brood,storage.fed_combat
+  brood.scout_jobs[nest.unit_number]={nest=nest,branch='scout',remaining=1,due=9000,expires=9999}
+  storage.fed_colonies=storage.fed_colonies or {sites={},missions={},claims={}}
+  local settlers=surface.create_unit_group{position={x=0,y=0}}
+  storage.fed_colonies.missions[settlers.unique_id]={id=settlers.unique_id,group=settlers,origin=1,spec={other=2}}
+  storage.fed_director.booked[4711]=6
+  settings.global['fed-reference-mode'].value=true
+  handlers.on_runtime_mod_setting_changed{setting='fed-reference-mode',player_index=1}
+  assert(not next(brood.scout_jobs),'eggs still ripen in reference mode')
+  assert(not next(combat.missions) and not trip.group.valid,'a scout is still out in reference mode')
+  assert(not next(storage.fed_colonies.missions) and not settlers.valid,'settlers still walk in reference mode')
+  assert(not next(storage.fed_director.booked),'a front is still booked in reference mode')
+  settings.global['fed-reference-mode'].value=false
+  handlers.on_runtime_mod_setting_changed{setting='fed-reference-mode',player_index=1}
+end
+print('PASS reference mode ends eggs, trips, settlers and booked fronts at once')
+
+-- Another difficulty counts from its event on: the path price is that of the difficulty, and
+-- the host keeps its session, only the open questions are dropped.
+do
+  local saved=settings.global['fed-difficulty'].value
+  settings.global['fed-difficulty'].value='medium'
+  game.map_settings.path_finder.general_entity_collision_penalty=10
+  setup()
+  step(1)
+  deliver(ready(prove(latest('hello'))))
+  assert(game.map_settings.path_finder.general_entity_collision_penalty==30)
+  local link=storage.fed_link
+  link.pending['operation:wave:1']={request='r',generation=1,tick=1,expires=300,options={}}
+  settings.global['fed-difficulty'].value='hard'
+  handlers.on_runtime_mod_setting_changed{setting='fed-difficulty',player_index=1}
+  assert(game.map_settings.path_finder.general_entity_collision_penalty==100,'the path price did not change with the difficulty')
+  assert(link.session=='session-A' and iface.status().status=='ready','another difficulty ended the session of the host')
+  assert(not next(link.pending),'a question of the old rules is still open')
+  settings.global['fed-difficulty'].value=saved
+  handlers.on_runtime_mod_setting_changed{setting='fed-difficulty',player_index=1}
+end
+print('PASS another difficulty sets the path price at once and keeps the host')
+
+-- What happens on the map reaches what keeps the books, through the filters of the event.
+do
+  local function passes(name,entity)
+    for _,row in ipairs(filters[name]) do
+      if row.filter=='type' and row.type==entity.type or row.filter=='turret' and entity.type:find('turret',1,true)
+          or row.filter=='vehicle' and entity.type=='car' then return true end
+    end
+  end
+  local function hit(entity,cause,health)
+    assert(passes('on_entity_damaged',entity),'a hit on a '..entity.type..' is filtered out')
+    handlers.on_entity_damaged{tick=game.tick,entity=entity,cause=cause,final_damage_amount=5,original_damage_amount=5,final_health=health or 5}
+  end
+  local function building(id,kind,x)
+    local e=radar(id,x)
+    e.type,e.name,e.force,e.max_health=kind,kind,player.force,300
+    return e
+  end
+  -- A trip hears that its scout was hit.
+  local trip=scouting()
+  assert(not trip.field_notes.hit)
+  hit(trip.scout,building(801,'ammo-turret',20))
+  assert(trip.field_notes.hit,'a trip does not know that its scout was hit')
+  -- The siege clock and the attack that starts a pause hear of walls and gates, turrets,
+  -- machines and vehicles.
+  local waves=require('campaign.waves')
+  local original,seen=waves.hit,{}
+  waves.hit=function(event) seen[event.entity.type]=true end
+  for i,kind in ipairs{'wall','gate','turret','ammo-turret','electric-turret','fluid-turret','artillery-turret','radar','car','character',
+      'combat-robot','inserter','assembling-machine','mining-drill','furnace','lab','generator','boiler','solar-panel','rocket-silo'} do
+    hit(building(820+i,kind,20),units[1])
+    assert(seen[kind],'a hit on a '..kind..' did not reach the waves')
+  end
+  waves.hit=original
+  -- What a unit in no group bites is on the card of its nest.
+  local biter=units[9]
+  biter.commandable.parent_group=nil
+  local drill=building(850,'mining-drill',60)
+  biter.position={x=59,y=0}
+  hit(drill,biter)
+  local book=require('field.bases').book(storage.fed_combat,nest)
+  local known
+  for _,card in ipairs(book.cards) do known=known or card.id==850 end
+  assert(known,'a nest does not learn what its unit bites')
+  biter.position={x=2,y=0}
+  -- A settler party that arrived tells its job.
+  local colonies=require('campaign.colonies')
+  local arrived=colonies.on_build_arrived
+  local told
+  colonies.on_build_arrived=function(event) told=event end
+  local event={tick=game.tick,group=group}
+  handlers.on_build_base_arrived(event)
+  assert(told==event,'the arrival of settlers reached no job')
+  colonies.on_build_arrived=arrived
+  -- A nest that died is out of its base with its event.
+  local bases=require('field.bases')
+  assert(bases.of(storage.fed_combat,nest))
+  assert(passes('on_entity_died',nest),'the death of a nest is filtered out')
+  handlers.on_entity_died{tick=game.tick,entity=nest}
+  assert(not next(storage.fed_combat.bases),'a dead nest still belongs to its base')
+end
+print('PASS hits, arrivals and deaths on the map reach what keeps the books')
