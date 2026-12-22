@@ -56,32 +56,30 @@ local function ahead(from,goal)
   return {x=from.x+(goal.x-from.x)*NEAR/d,y=from.y+(goal.y-from.y)*NEAR/d}
 end
 
--- Every slot of a wave: one that stands before a wall, or tears at a line, goes in. True when
--- it got new orders.
+-- Every slot of a wave: one that stands before a wall, or tears at a line, goes in.
 function wave_dig.watch(wave,tick)
   local step=wave.steps[wave.step]
   local still=stands(wave,tick)
-  if not (SENT[wave.phase] and step and not step.dig) or wave.waiting or wave.release_due then return false end
+  if not (SENT[wave.phase] and step and not step.dig) or wave.waiting or wave.release_due then return end
   local torn=wave.torn and wave.torn>=(wave.ordered or 0)
   -- A front that waits does not wait at a wall.
   if step.type=='stop' then
     if torn then wave_groups.pull_out(wave,function() wave_steps.next_step(wave,tick) end) end
-    return torn or false
+    return
   end
   local s=wave_registry.state()
-  if not (torn or still) or wave.dug and tick-wave.dug<AGAIN or s.dug==tick then return false end
+  if not (torn or still) or wave.dug and tick-wave.dug<AGAIN or s.dug==tick then return end
   wave.dug,s.dug=tick,tick
   -- An attack of an older save does not say where.
   local unit,goal=middle(wave),orders.goal(step)
   local walls=unit and goal and dig.walls(unit.surface,unit.position,ahead(unit.position,goal))
-  if not walls or not (walls[1] or torn) then return false end
+  if not walls or not (walls[1] or torn) then return end
   local steps,rest=orders.through(walls),orders.instead(storage.fed_combat,wave,step)
   table.remove(wave.steps,wave.step)
   for _,after in ipairs(rest) do steps[#steps+1]=after end
   for i,new in ipairs(steps) do table.insert(wave.steps,wave.step+i-1,new) end
   if walls[1] then wave_log.event(wave,'dig',walls[1].position,#walls,tick) end
   wave_groups.pull_out(wave,function() wave_steps.advance(wave,tick) end)
-  return true
 end
 
 return wave_dig

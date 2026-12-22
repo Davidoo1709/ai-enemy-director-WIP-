@@ -1779,17 +1779,21 @@ do
   end
   print('PASS nobody waits at a wall, and the support group comes along')
 
-  -- On a trail march the leg goes on once the wall has fallen.
-  raise_walls(180)
-  wave,g=marching(true)
-  move(g,175)
-  wave.march={}
-  wave.steps,wave.step={{type='go_to',destination={x=200,y=0},radius=8,distraction='by_damage'}},1
-  wave_steps.advance(wave,900)
-  fights(wave,915,975)
-  assert(digging(wave.group) and wave.march,'a march stands before the wall')
-  fall(digging(wave.group),wave.group,1000)
-  assert(wave.group.command.type==C.go_to_location and wave.group.command.destination.x==200 and wave.march,'the march forgot its leg')
+  -- On a trail march the leg goes on once the wall has fallen, or the attack on it failed for good.
+  for _,fails in ipairs{false,true} do
+    raise_walls(180)
+    wave,g=marching(true)
+    wave_registry.state().dug=nil
+    move(g,175)
+    wave.march={}
+    wave.steps,wave.step={{type='go_to',destination={x=200,y=0},radius=8,distraction='by_damage'}},1
+    wave_steps.advance(wave,900)
+    fights(wave,915,975)
+    assert(digging(wave.group) and wave.march,'a march stands before the wall')
+    if fails then require('campaign.wave_completion').give_up(wave,1000) else fall(digging(wave.group),wave.group,1000) end
+    assert(wave.group.command.type==C.go_to_location and wave.group.command.destination.x==200 and wave.march
+      and not wave.march.deadline,'the march forgot its leg')
+  end
   raise_walls()
   print('PASS a trail march goes on through a closed line')
 end

@@ -275,10 +275,9 @@ end
 -- Safety net, every 15-tick slot: every wave a member event marked, or whose group
 -- is gone, has its members settled, then at most 4 records
 -- round-robin by unique_id get the full check (with the scan and the
--- delivery), then every wave that stands before walls goes in (wave_dig), and every other one that
--- fights is noted (a fight reads otherwise
--- for 2 ticks of every 30, which every visit of a wave may meet), its fight without
--- headway is given up, and every focused wave's turret is watched. A marked wave stays
+-- delivery), then every wave that stands before walls goes in (wave_dig), every wave that
+-- fights is noted (a fight reads otherwise for 2 ticks of every 30, which every visit of a
+-- wave may meet), its fight without headway is given up, and every focused wave's turret is watched. A marked wave stays
 -- in the round-robin, so every wave gets a full check within ceil(n/4) slots. Returns
 -- the number of distinct waves visited and the follow steps the watch gave.
 function waves.poll(tick,rules)
@@ -320,12 +319,12 @@ function waves.poll(tick,rules)
         breach.track(wave)
         if STAYING[wave.phase] then wave.track.from=nil end
       end
-      local digs=wave_dig.watch(wave,tick)
-      local fighting=not digs and roster.fights(wave.group)
+      wave_dig.watch(wave,tick)
+      local fighting=roster.fights(wave.group)
       if fighting then wave.fought=tick end
       local why=fighting and wave_watch.stuck(wave,tick)
       if why then wave_watch.lift(wave,tick,why)
-      elseif wave.focus and not digs then followed=followed+wave_watch.watch(wave,tick) end
+      elseif wave.focus then followed=followed+wave_watch.watch(wave,tick) end
     end
   end
   return n,followed
