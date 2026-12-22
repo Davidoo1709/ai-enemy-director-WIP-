@@ -36,6 +36,7 @@ local targets=require('campaign.wave_targets')
 local order=require('campaign.target_order')
 local units=require('campaign.brood_units')
 local roster=require('campaign.wave_roster')
+local native_economy=require('campaign.native_economy')
 local orders={leg_ticks=3000,walk_radius=8,attack_radius=order.attack_radius,hold_ticks=600,split_slots=150,split_delay=60,
   raze_near=64,aside_limit=64}
 
@@ -74,6 +75,9 @@ end
 function orders.issue(wave,step)
   local c=command(step)
   if step.dig and orders.all_ranged(wave.group) then c.distraction=defines.distraction.by_enemy end
+  local walk={wave.group.position}
+  for _,part in ipairs(step.commands or {step}) do walk[#walk+1]=part.destination or part.position end
+  native_economy.walk(walk)
   wave.group.set_command(c)
   wave.issued=c.type
 end
