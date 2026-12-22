@@ -854,6 +854,49 @@ function line_woods.setup(tick)
   return q
 end
 
+-- 6g. A closed wall across the trail. The engine keeps the order of a group whose way leads
+-- through it while the scout bites at the wall, which it cannot break: no walk holds the
+-- scout for much longer than 600 ticks, and it comes home before its time.
+local closed_wall={}
+function closed_wall.setup(tick)
+  local o={x=3216,y=-3184}
+  local s=prepare(o,-64,-96,320,96)
+  local nest,cluster=nest_with(s,o,0)
+  local west,east,north,south=100,170,-40,40
+  for x=west,east do
+    for _,y in ipairs{north,south} do build(s,'stone-wall',at(o,x,y)) end
+  end
+  for y=north+1,south-1 do
+    for _,x in ipairs{west,east} do build(s,'stone-wall',at(o,x,y)) end
+  end
+  stock_scouts(nest,2)
+  return {nest=nest,cluster=cluster,o=o,stage='recon',cells=line_plume(o,1,0,8,10,25,1),longest=0,
+    walls=s.count_entities_filtered{name='stone-wall'}}
+end
+function closed_wall.update(q,tick)
+  plume(game.surfaces.nauvis,q.cells)
+  if q.stage=='recon' then
+    if sent(q,'trail') then q.stage='trip' end
+    return
+  end
+  local op=q.op
+  if follow(q) then
+    if not (q.scout.valid and op.group.valid) then return end
+    local p,goal,still=q.scout.position,op.destination,q.still
+    if op.group.command and still and distance(still.at,p)<=4 and distance(still.goal,goal)<.01 then
+      q.longest=math.max(q.longest,tick-still.tick)
+    else q.still={at={x=p.x,y=p.y},goal={x=goal.x,y=goal.y},tick=tick} end
+    return
+  end
+  local status=counts()
+  local trip=op.field_notes.trail
+  check(q.longest<700,'a wall held the scout',{ticks=q.longest})
+  check(trip.failed and #trip.failed>0,'the wall never held the scout')
+  check(kind_count(status,'recon_returned','trail')==1,'the scout did not return home',status)
+  check(game.surfaces.nauvis.count_entities_filtered{name='stone-wall'}==q.walls,'the scout broke the wall')
+  pass{ended=trip.ended,failed=#trip.failed,longest=q.longest,ticks=tick-q.start}
+end
+
 -- 6d. The way home keeps the margin (R95) and ends in movement (R96): on the
 -- line of 6b the trail scout probes the line and walks home. At every tick of
 -- its way home (trail points and the walk to the nest) the variant records
@@ -1481,6 +1524,7 @@ local variants={
   ['trail-home']={trail_home,16000},
   ['line-end']={line_end,16000},
   ['line-woods']={line_woods,16000},
+  ['closed-wall']={closed_wall,16000},
   ['stock-starvation']={stock_starvation,16000},
   ['hatch-ground']={hatch_ground,8000},
   ['whole-run']={whole,RUN+1000},

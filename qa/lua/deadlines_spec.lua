@@ -57,6 +57,7 @@ do
   assert(op.deadline==1000+math.ceil(600/.1*1.4)+600,'a 600-tile round trip of a 0.2 unit gets 9,000 ticks')
   courier.position={x=150,y=0}
   assert(missions.update(s,1000+3600,rules)[id],'a long trip outlives the old fixed 3,600 ticks')
+  courier.position={x=160,y=0}
   assert(missions.update(s,op.deadline-1,rules)[id])
   -- R83: out of time, the trip walks home under a deadline for that walk;
   -- only a second deadline away ends it.

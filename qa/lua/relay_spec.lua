@@ -35,7 +35,7 @@ end
 -- The messenger leaves; returns its trip.
 local function leave(f,s,v,tick)
   local u=f.entity('unit','small-biter',v.nest.position.x,v.nest.position.y,f.enemy)
-  local op={id=1,nest=v.nest,base=bases.of(s,v.nest).id,spec=v,origin=v.nest.position,started=tick,cost=1,scout=u,destination=v.position}
+  local op={id=1,nest=v.nest,base=bases.of(s,v.nest).id,spec=v,origin=v.nest.position,started=tick,cost=1,scout=u,group={valid=true},destination=v.position}
   local start=intel.begin(s,op,tick)
   if start then op.destination=start.position end
   return op

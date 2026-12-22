@@ -1360,6 +1360,24 @@ local function follow_trail(s,op,unit,tick,arrived,rules)
   return trail.step(s,op,unit,tick,arrived,rules)
 end
 
+-- A scout cannot break a wall or a rock, and the engine keeps the order of a group whose way
+-- leads through one alive while its unit bites at it (2.1.28: 5,000 ticks at a closed wall).
+-- A scout that has not come 4 tiles from a spot for 600 ticks under one order is held
+-- there. A walk stands still for some 200 ticks at most, while its way is searched.
+local held_ticks,held_room=600,4
+local function is_held(op,notes,unit,tick,arrived)
+  local spot,goal=notes.spot,op.destination
+  if arrived or not op.group.command then
+    notes.spot=nil
+    return false
+  end
+  if not spot or dist(spot.goal,goal)>0 or dist(spot.position,unit.position)>held_room^2 then
+    notes.spot={position=point(unit.position),goal=point(goal),tick=tick}
+    return false
+  end
+  return tick-spot.tick>=held_ticks
+end
+
 function intel.step(s,op,unit,tick,arrived,rules)
   local v,notes=op.spec,op.field_notes
   local book,base=bases.book(s,op.nest)
@@ -1369,6 +1387,16 @@ function intel.step(s,op,unit,tick,arrived,rules)
   local lures=bases.lures(book,tick)
   if v.kind=="relay" and notes.stage=="home" then unreached(s,base,op,tick) end
   if notes.bearer and notes.bearer~=unit.unit_number then return {outcome="failure",reason="Field report carrier lost"} end
+  -- A held scout goes on as after a walk whose order failed for good: a relay turns home, a
+  -- walk to the nest is given anew, and any other ends where the scout stands.
+  if is_held(op,notes,unit,tick,arrived) then
+    notes.spot=nil
+    if notes.stage=='home' or v.kind=='relay' then
+      notes.stage='home'
+      return {position=point(op.nest.position)}
+    end
+    notes.stop,arrived=point(unit.position),true
+  end
   if kinds.follows_trail(v.kind) then
     if notes.stage~='home' then return follow_trail(s,op,unit,tick,arrived,rules) end
     -- The last walk may cross ground the scout has not seen.
