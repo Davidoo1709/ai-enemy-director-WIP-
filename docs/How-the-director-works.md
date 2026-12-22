@@ -2,7 +2,7 @@
 
 In the base game, pollution raises attack groups, and each group walks at your factory on its own. The Director leaves the raising to the game and takes over what comes after: when a group leaves, where it strikes, what it attacks first and what the others do when it opens a hole. It uses only what the colony's own units have seen. A nest measures the pollution in the chunks around it, because a nest absorbs what reaches its own chunk. Of the rest of the map only the ground is read, water and land.
 
-![A drawn scene in seven steps: a scout walks along a turret line and reports to its nests, the colony saves and hatches a wave, the wave forms up out of reach, breaks through at one point, and the hole calls another wave.](publication/gallery/attack.png)
+![A drawn scene in eight steps: a scout walks along a turret line and reports to its nests, the colony saves and hatches a wave, the wave forms up out of reach, strikes at one point, tears a narrow way through the wall, and the hole calls another wave.](publication/gallery/attack.png)
 
 ## A wave, step by step
 
@@ -57,7 +57,7 @@ Two limits. A wave whose base knows nothing of a line still attacks it head-on, 
 
 **Inside.** A wave that is behind your line answers no more calls. It goes from building to building: those without turret cover first, and among them power, then factories that make ammunition, weapons or turret fuel, then other running machines. When nothing is left that it can take, it walks home.
 
-![The test factory from above: walls, turrets and buildings that fell lie as wrecks on orange ground, and orange ways show the order in which the buildings inside fell.](publication/gallery/breakthrough.png)
+![A test factory from above: walls, turrets and buildings that fell lie as wrecks on red ground, and orange lines show the recorded ways of the animals that came in.](publication/gallery/breakthrough.png)
 
 **Afterwards.** The hole stays a weak point in the base's notes for ten minutes. A wave that comes home alive through it keeps it there longer. A turret rebuilt in it or a wall seen closed ends it. [Breaches](../mod/field/breach.lua)
 
@@ -100,7 +100,7 @@ With **Learn from past reports** on, a base also looks for new sites where power
 - **Searching a line.** It moves in steps of 16 tiles, up to 24 to each side as far as its time allows, towards more pollution first.
 - **Held up.** A scout that a closed wall or rocks hold at one spot for ten seconds gives that way up. When its group walks on without it, the group forms anew around the scout.
 
-![A scout's recorded way home: a gun turret stands beside its trail, and the scout goes round it outside its 26-tile margin.](publication/gallery/scout-way-home.png)
+![A scout's recorded way home: a gun turret stands beside its trail, and the scout goes round it, about 26 tiles away.](publication/gallery/scout-way-home.png)
 
 </details>
 

@@ -118,7 +118,7 @@ class CompareTests(unittest.TestCase):
             self.assertEqual([line.split(' | ')[0] for line in shown.splitlines()[4:]],
                              ['| Runs with the main line broken', '| Median tick of the break', '| Groups inside the main place after the first',
                               '| Value inside the main place', '| Production inside the main place', '| Power inside the main place',
-                              '| Value inside all places', '| Whole value'])
+                              '| Value inside all places', '| Whole value, walls not counted'])
             # The same arm of two versions of the mod: the second folder needs a name.
             with self.assertRaisesRegex(ValueError, 'give its folder a name'):
                 compare.load([folder, folder])

@@ -6,8 +6,8 @@
 
 Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, no AI model needed
 
-![A drawn scene in seven steps: a scout walks along a turret line and reports to its nests, the colony saves and hatches a wave, the wave forms up out of reach, breaks through at one point, and the hole calls another wave.](docs/publication/gallery/attack.png)
-*How an attack is made: scout, report, bank, clutch, form up, strike, call.*
+![A drawn scene in eight steps: a scout walks along a turret line and reports to its nests, the colony saves and hatches a wave, the wave forms up out of reach, strikes at one point, tears a narrow way through the wall, and the hole calls another wave.](docs/publication/gallery/attack.png)
+*How an attack is made: scout, report, bank, clutch, form up, strike, tear in, call.*
 
 > **The mod is still in development.** It is complete without an AI model: its own rules play the enemy. One small local model, Liquid d1-2B, can be added on a Windows host. In our tests the models made the enemy no more dangerous than well written rules, so it is there only to be tested further.
 
@@ -31,7 +31,7 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, n
 5. **Inside, they go for what keeps you running.** Buildings without turret cover come first, and among them power and running production before the rest.
 6. **They remember.** The hole stays a target for ten minutes, or until an alien sees it closed, so a later attack can use it again. A hole that only killed them is a trap. Their base avoids it until one of its units sees that the guns there are gone.
 
-![The test factory from above: walls, turrets and buildings that fell lie as wrecks on orange ground, and orange ways show the order in which the buildings inside fell.](docs/publication/gallery/breakthrough.png)
+![A test factory from above: walls, turrets and buildings that fell lie as wrecks on red ground, and orange lines show the recorded ways of the animals that came in.](docs/publication/gallery/breakthrough.png)
 *One recorded breakthrough. It is the strongest run of the mod in the test, not a typical one.*
 
 ![A recorded wave on a test map: 24 biters walk from their nest round the open end of a wall with gun turrets, stay out of their reach and take the target behind the line.](docs/publication/gallery/round-the-end.png)
@@ -60,8 +60,14 @@ A script plays the same factory again and again: it repairs, rebuilds and adds g
 | Mod 0.33 | 4,320 | 4,538 | 6,515 |
 | Mod 0.34 | 4,650 | 5,029 | 8,189 |
 
-![Bars for the base game, 0.33 and 0.34 on Medium, Hard and Nightmare: the value destroyed, the part of it inside the walls, outposts included, and the turrets destroyed.](docs/publication/gallery/versions.png)
-*The mod against the base game, on the same maps.*
+![Nine test bases from above, from a few machines with lone guns to a fortress behind rows of walls, with their walls and turrets marked.](docs/publication/gallery/bases.png)
+*The nine bases of the test.*
+
+![Bars for the base game, 0.34 and 0.35 on each of nine test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/versions.png)
+*The mod against the base game on each base, from the same start saves.*
+
+![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/difficulties.png)
+*The difficulties of the mod against the base game.*
 
 On Nightmare 0.34 destroys about twice as much as the base game and a quarter more than 0.33. On Medium and Hard it also destroys more than 0.33 on average, but that gain is within chance.
 
@@ -69,13 +75,10 @@ It is one kind of factory at one stage of the game, and a script is no human pla
 
 **With the model, measured with 0.30.** We played 50 wars each with the base game, the mod alone and the mod with its model, on Medium. The mod broke the main line about as often as the base game (30 and 34 of 50 wars). The difference came after the wall was open: 2,501 instead of 1,071 was destroyed inside the walls, most of it in the outposts. With the model it was 2,506, so the model made no difference that stands out from the spread of the wars.
 
-![Bars for the base game, the mod alone and the mod with the model: the value destroyed inside the walls and in all, the runs in which the line was broken, and the losses inside over time.](docs/publication/gallery/comparison.png)
-*Base game, mod alone and mod with the model in 0.30, on the same maps.*
-
 **What it costs.** On a community megabase, measured with 0.30 and not since, an update took 28.2 ms without the mod and 29.3 ms with it on Factorio 2.1.25, and 20.5 and 20.8 ms on 2.0.77. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
 
-![The regular work of the mod's script takes 0.4 ms a tick on a megabase; bars show the time of a whole update without and with the mod on two versions of Factorio.](docs/publication/gallery/performance.png)
-*What the mod costs a megabase, without the host. Measured with 0.30.*
+![The time of the mod's script on a large test factory, and bars for the time of a whole update without and with the mod on two versions of Factorio.](docs/publication/gallery/performance.png)
+*What the mod costs our largest test base, without the host.*
 
 ## Scouts come first
 
@@ -91,7 +94,7 @@ It is one kind of factory at one stage of the game, and a script is no human pla
 ![A scout's recorded trip on a test map: it follows the pollution to a turret line, walks along it out of reach, looks through a 30-tile gap at a solar panel and walks home.](docs/publication/gallery/scouting-loop.png)
 *A scout finds a gap in a turret line and carries it home.*
 
-![A scout's recorded way home: a gun turret stands beside its trail, and the scout goes round it outside its 26-tile margin.](docs/publication/gallery/scout-way-home.png)
+![A scout's recorded way home: a gun turret stands beside its trail, and the scout goes round it, about 26 tiles away.](docs/publication/gallery/scout-way-home.png)
 *A turret placed on its way home does not stop a scout. It goes around.*
 
 ## How to defend yourself

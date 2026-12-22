@@ -63,13 +63,15 @@ The next table shows how much more value 0.34 destroys in a war, as the 95% inte
 | the base game | −123 to +1,578 | +186 to +1,973 | +3,159 to +5,404 |
 | 0.33 | −439 to +1,162 | −386 to +1,390 | +504 to +2,787 |
 
-![Bars for the base game, 0.33 and 0.34 on Medium, Hard and Nightmare: the value destroyed, the part of it inside the walls, outposts included, and the turrets destroyed.](gallery/versions.png)
+![Nine test bases from above, from a few machines with lone guns to a fortress behind rows of walls, with their walls and turrets marked.](gallery/bases.png)
 
-[`qa/war_versions.py`](../../qa/war_versions.py) writes the [plotted data](gallery/versions.json) from the runs.
+![Bars for the base game, 0.34 and 0.35 on each of nine test bases: the value destroyed in a war, walls not counted.](gallery/versions.png)
+
+![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](gallery/difficulties.png)
+
+[`qa/war_versions.py`](../../qa/war_versions.py) writes the [data by base](gallery/versions.json) and the [data by difficulty](gallery/difficulties.json) from the runs.
 
 ### The model, measured with 0.30
-
-![Bars for the base game, the mod alone and the mod with the model: the value destroyed inside the walls and in all, the runs in which the line was broken, and the losses inside over time.](gallery/comparison.png)
 
 **The three arms.** For each seed, the base game alone makes the map and saves it. Then the base game, the mod alone and the mod with its model all start from this one save.
 
@@ -117,9 +119,9 @@ In a second test on Nightmare, no native group forms and almost no pollution rea
 
 All figures above come from one kind of factory at one stage of the game. They say nothing about the first hours, very large factories, Space Age weapons or games of many hours. A script is no human player. The figures are sums over many runs, and single runs differ a lot.
 
-![The test factory from above: walls, turrets and buildings that fell lie as wrecks on orange ground, and orange ways show the order in which the buildings inside fell.](gallery/breakthrough.png)
+![A test factory from above: walls, turrets and buildings that fell lie as wrecks on red ground, and orange lines show the recorded ways of the animals that came in.](gallery/breakthrough.png)
 
-The picture shows the run in which the mod alone destroyed the most inside the factory. It is no typical one.
+The picture shows the war on one base in which the mod destroyed the most inside the factory. It is no typical one. [`qa/record_ways.py`](../../qa/record_ways.py) played it once more from the same save and wrote down where every animal went; it takes the recording only when the same buildings fall in the same ticks.
 
 <details>
 <summary>Run it yourself</summary>
@@ -141,7 +143,7 @@ python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package 
 python3 qa/war_bases.py --engine factorio-headless_linux_2.1.28.tar.xz --base all --seeds 1-8 --output out/war-bases
 ```
 
-[`qa/war_figures.py`](../../qa/war_figures.py) reads the results of the three arms and writes [results.json](results.json) and the recorded [breakthrough](gallery/breakthrough.json). Without the arm of the model it writes the breakthrough alone. [`draw_figures.py`](draw_figures.py) draws the images from them.
+[`qa/war_versions.py`](../../qa/war_versions.py) compares versions and difficulties for the pictures, and [`qa/war_figures.py`](../../qa/war_figures.py) the three arms with the model. [`draw_figures.py`](draw_figures.py) draws the images. [Which script writes which data](gallery/Captions.md#drawing-them-again)
 
 </details>
 
@@ -157,7 +159,7 @@ python3 qa/war_bases.py --engine factorio-headless_linux_2.1.28.tar.xz --base al
 
 **On a megabase, measured with 0.30 and not since.**
 
-![The regular work of the mod's script takes 0.4 ms a tick on a megabase; bars show the time of a whole update without and with the mod on two versions of Factorio.](gallery/performance.png)
+![The time of the mod's script on a large test factory, and bars for the time of a whole update without and with the mod on two versions of Factorio.](gallery/performance.png)
 
 It is a community megabase that makes about 3,000 science packs a minute, without the host. An update took 28.2 ms without the mod and 29.3 ms with it on Factorio 2.1, and 20.5 ms and 20.8 ms on Factorio 2.0 (means of four runs of 3,600 ticks each, taken by turns; the runs of one kind differ by 2 to 3 ms). The regular work of the script, without its event handlers, took 0.4 ms a tick on average: about 6 ms every 15 ticks, and in one of twenty cases more than 12 to 17 ms. The longest step in 30,000 ticks took 61 ms. The time of the whole update contains the handlers. Our test PC ran this factory below 60 UPS even without the mod.
 

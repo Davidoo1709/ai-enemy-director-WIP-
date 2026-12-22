@@ -14,8 +14,8 @@ the same). A gain from nothing is unbounded:
 - the value of the buildings destroyed within the walls of the main place, turrets and walls not counted, and
   of its production and power;
 - the same value within the walls of all places, outposts included;
-- the whole value of the buildings the enemy destroyed.
-Values are in solid raw resources. The draw is of seeds: for all engines together a seed brings its runs on
+- the whole value of the buildings the enemy destroyed, turrets included.
+Walls and gates never count: an enemy that stands before a wall and chews it would seem the better one. Values are in solid raw resources. The draw is of seeds: for all engines together a seed brings its runs on
 every engine, since the same seed on two engines is not two independent pairs.
 
 Each base of the map (qa/war_runs.py --base) is compared by itself, in the same tables one after the other.
@@ -78,6 +78,11 @@ def entered(run, place=None):
     return sum('inside' in g and (not place or place in g['inside']) for g in run['groups'])
 
 
+def destroyed(run):
+    """The value of what the enemy destroyed, walls and gates not counted."""
+    return run['value']['total'] - run['value']['class'].get('walls', 0)
+
+
 # What a run has of the breakthrough and of the loss, in the order of the report.
 MEASURES = dict(
     broken=('Runs with the main line broken', lambda run: int('main' in run['inside']['places'])),
@@ -86,7 +91,7 @@ MEASURES = dict(
     production=('Production inside the main place', lambda run: run['inside']['main']['class'].get('production', 0)),
     power=('Power inside the main place', lambda run: run['inside']['main']['class'].get('power', 0)),
     inside=('Value inside all places', lambda run: run['inside']['value']),
-    value=('Whole value', lambda run: run['value']['total']),
+    value=('Whole value, walls not counted', destroyed),
 )
 
 

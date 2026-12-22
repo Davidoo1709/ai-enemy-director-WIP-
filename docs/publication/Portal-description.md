@@ -6,8 +6,8 @@ Mod portal texts for upload. Two fields, limits checked on 2026-11-30:
   ("Long description of the mod in markdown format"), and https://wiki.factorio.com/Mod_portal_API lists no limit either.
 Paste the text between SUMMARY and DESCRIPTION into the portal's Summary field and everything after DESCRIPTION into the
 Description field. qa/test_publication.py checks the length of the summary.
-Upload eight images in this order: attack, breakthrough, round-the-end, versions, scouting-loop, roles, decision-roles,
-performance. scout-way-home and comparison stay in the documents. The captions are in gallery/Captions.md.
+Upload ten images in this order: attack, breakthrough, bases, versions, difficulties, round-the-end, scouting-loop, roles,
+decision-roles, performance. scout-way-home stays in the documents. The captions are in gallery/Captions.md.
 -->
 
 <!-- SUMMARY -->

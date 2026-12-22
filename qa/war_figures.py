@@ -1,14 +1,10 @@
-"""Write the measured figures of the war map for the documents: docs/publication/results.json, the recorded
-breakthrough beside the gallery, and the markers [[name]] in the texts.
+"""Write the measured figures of the three arms of the war map for the documents: docs/publication/results.json and the
+markers [[name]] in the texts. qa/record_ways.py takes the war of the breakthrough picture from here, too.
 
 python -B qa/war_figures.py --base FOLDER --alone FOLDER --model FOLDER [--fill] [--text NAME=VALUE ...]
-python -B qa/war_figures.py --base FOLDER --alone FOLDER
 
-The second form writes the recorded breakthrough only, from the base game and the mod alone.
-
-Each folder is an output of qa/war_runs.py. The figure shows the seeds that every arm played on an engine, so all its
-bars come from the same start saves. The gains compare two arms over all seeds that both played, and the breakthrough is
-from all seeds that the base game and the mod alone played.
+Each folder is an output of qa/war_runs.py. The figures are of the seeds that every arm played on an engine, so all of
+them come from the same start saves. The gains compare two arms over all seeds that both played.
 
 --fill puts the figures into the texts in place of their markers. --text gives the ones that no series measures.
 A marker without a value stays, and qa/test_publication.py names it.
@@ -27,7 +23,6 @@ from model_link import percentile
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / 'docs/publication/results.json'
-BREAKTHROUGH = ROOT / 'docs/publication/gallery/breakthrough.json'
 TEXTS = [ROOT / path for path in (
     'README.md', 'docs/How-the-director-works.md', 'docs/publication/Portal-description.md',
     'docs/publication/Portal-FAQ.md', 'docs/publication/Testing.md', 'docs/publication/gallery/Captions.md',
@@ -36,6 +31,8 @@ MARKER = re.compile(r'\[\[(\w+)\]\]')
 
 # What makes up a line of defence.
 LINE = ('stone-wall', 'gate', 'gun-turret', 'laser-turret', 'flamethrower-turret')
+# A raid is over when nothing has fallen for so many ticks.
+PAUSE = 1800
 
 NAMES = dict(base='Base game', alone='Mod alone', model='Mod with the model')
 PAIRS = (('base', 'alone'), ('base', 'model'), ('alone', 'model'))
@@ -46,7 +43,7 @@ SHOWN = dict(
     work=('Production and power destroyed inside the factory, per run',
           lambda run: sum(arms.MEASURES[name][1](run) for name in ('production', 'power')), fmean),
     inside=('Destroyed inside the walls, outposts included, per run', arms.MEASURES['inside'][1], fmean),
-    value=('Destroyed in all, walls and turrets included, per run', arms.MEASURES['value'][1], fmean),
+    value=('Destroyed in all, turrets included, walls not counted, per run', arms.MEASURES['value'][1], fmean),
 )
 
 
@@ -124,24 +121,42 @@ def difficulty(rows):
     return levels.pop()
 
 
-def breakthrough(alone, base, level):
-    """The run of the mod alone that destroyed the most inside the factory, as the figure draws it."""
-    (engine, seed), run = max(alone.items(), key=lambda item: (item[1]['inside']['main']['value'], item[0]))
-    half = run['places'][0]['half']
-    entered = {g['id']: g['inside']['main'] for g in run['groups'] if 'main' in g.get('inside', {})}
-    first = min(entered, key=lambda group: (entered[group], group))
-    near = [row for row in run['losses'] if max(abs(row[2]), abs(row[3])) < half+4]
-    plain = [row for row in near if row[1] not in LINE
-             and max(abs(row[2]+.5), abs(row[3]+.5)) < half]
-    group = next(g for g in run['groups'] if g['id'] == first)
-    return dict(
-        engine=engine, mod=edition(alone), difficulty=level, seed=seed, runs=len(alone), half=half, ticks=run['ticks'], sides=run['places'][0]['kinds'],
-        sent=group.get('sent'), units=sum(group['kinds'].values()), hit=group.get('hit'), broken=min(entered.values()),
-        entered=sorted(entered.values()), buildings=len(plain), last=max((row[0] for row in plain), default=None),
-        by_class=run['inside']['main']['class'], value=run['inside']['main']['value'],
-        median_value=median(r['inside']['main']['value'] for r in alone.values()),
-        base_value=base[engine, seed]['inside']['main']['value'],
-        losses=[row[:4] for row in near])
+def fallen(run):
+    """What fell within the outline of the main place, turrets and walls not counted, as [tick, x, y]."""
+    main = dict(places=[place for place in run['places'] if place['name'] == 'main'])
+    return [[tick, x, y] for tick, name, x, y, _ in run['losses'] if name not in LINE and within(main, x, y)]
+
+
+def raids(losses, pause=PAUSE):
+    """The losses in their order as one list for each stretch of time without a longer pause."""
+    parts = []
+    for loss in losses:
+        if not parts or loss[0] - parts[-1][-1][0] > pause:
+            parts.append([])
+        parts[-1].append(loss)
+    return parts
+
+
+def strongest(base, alone, ground):
+    """The war on a base of the map in which the mod destroyed the most inside the main place, of the seeds that both
+    folders hold: what the picture of the breakthrough tells of it, and its result as qa/war_runs.py wrote it."""
+    runs = {arm: rows for folder, arm in ((base, 'base'), (alone, 'alone'))
+            for (_, name), rows in arms.load([folder], ground).items() if name == arm}
+    if len(runs) != 2:
+        raise ValueError(f'{base} and {alone} do not hold wars of the base game and of the mod on {ground}')
+    pairs = arms.pairing(runs['base'], runs['alone'])
+    level = difficulty(runs['alone'])
+    of = lambda row: row['run']['inside']['main']['value']
+    seed = max(pairs, key=lambda seed: (of(pairs[seed][1]), -seed))
+    other, row = pairs[seed]
+    run, lost = row['run'], fallen(row['run'])
+    if len(lost) != run['inside']['main']['buildings'] or not lost:
+        raise ValueError(f'The losses of seed {seed} are not those inside the main place')
+    entered = sorted(group['inside']['main'] for group in run['groups'] if 'main' in group.get('inside', {}))
+    return dict(engine=row['engine'], mod=edition({seed: run}), difficulty=level, base=ground, seed=seed, runs=len(pairs), ticks=run['ticks'],
+                value=of(row), base_value=of(other), median_value=median(of(pair[1]) for pair in pairs.values()),
+                base_median=median(of(pair[0]) for pair in pairs.values()), entered=entered,
+                losses_inside=lost, losses=[loss[:4] for loss in run['losses']]), row
 
 
 def signed(value):
@@ -204,13 +219,6 @@ def marks(result):
     return text
 
 
-def strongest(runs):
-    """The breakthrough of all seeds that the base game and the mod alone played."""
-    played = common(runs, PAIRS[0])[1]
-    level = difficulty({(engine, seed): runs[engine, 'alone'][seed] for engine, seed in played['alone']})
-    return breakthrough(**played, level=level)
-
-
 def collect(runs):
     engines, chosen = common(runs)
     ticks = {run['ticks'] for rows in chosen.values() for run in rows.values()}
@@ -228,7 +236,7 @@ def collect(runs):
                     for name, (_, of, total) in SHOWN.items()} for arm, rows in chosen.items()},
         course={arm: course(rows, ticks) for arm, rows in chosen.items()},
         gains=gains, model=answers([runs[engine, 'model'][seed]['decisions'] for engine, seed in chosen['model']])
-    ), strongest(runs)
+    )
 
 
 def fill(text, values):
@@ -244,30 +252,19 @@ def named(text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for arm in NAMES:
-        parser.add_argument(f'--{arm}', type=Path, required=arm != 'model', help=f'Results of the arm: {NAMES[arm].lower()}')
+        parser.add_argument(f'--{arm}', type=Path, required=True, help=f'Results of the arm: {NAMES[arm].lower()}')
     parser.add_argument('--results', type=Path, default=RESULTS)
-    parser.add_argument('--breakthrough', type=Path, default=BREAKTHROUGH)
     parser.add_argument('--fill', action='store_true', help='Put the figures into the texts')
     parser.add_argument('--text', type=named, action='append', default=[], metavar='NAME=VALUE')
     args = parser.parse_args()
-    if args.fill and not args.model:
-        parser.error('--fill needs --model: the texts compare all three arms')
-    folders = {arm: str(getattr(args, arm)) for arm in NAMES if getattr(args, arm)}
     try:
         # A folder may hold other arms too: each option takes its own.
-        runs = {key: rows for arm, folder in folders.items() for key, rows in arms.load([folder]).items() if key[1] == arm}
-        result, trace = collect(runs) if args.model else (None, strongest(runs))
+        result = collect({key: rows for arm in NAMES for key, rows in arms.load([str(getattr(args, arm))]).items() if key[1] == arm})
     except ValueError as error:
         parser.exit(1, f'{parser.prog}: {error}\n')
-    for path, data in ((args.results, result), (args.breakthrough, trace)):
-        if data is None:
-            continue
-        # One key on a line, so that a change shows where it is.
-        lines = ',\n'.join(f' {json.dumps(key)}: {json.dumps(value)}' for key, value in data.items())
-        path.write_text(f'{{\n{lines}\n}}\n', encoding='utf-8', newline='\n')
-    if result is None:
-        print(args.breakthrough)
-        return
+    # One key on a line, so that a change shows where it is.
+    lines = ',\n'.join(f' {json.dumps(key)}: {json.dumps(value)}' for key, value in result.items())
+    args.results.write_text(f'{{\n{lines}\n}}\n', encoding='utf-8', newline='\n')
     values = {**marks(result), **dict(args.text)}
     for name, value in values.items():
         print(f'{name}: {value}')

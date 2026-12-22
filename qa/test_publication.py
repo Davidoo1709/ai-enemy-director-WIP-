@@ -1,7 +1,7 @@
 """Check the changelog, the documents and the portal texts, and the script that fills their figures.
 
-MeasuredFigures fails until qa/war_figures.py --fill and docs/publication/draw_figures.py have put the figures
-of the last test series in. Everything else must pass at any time.
+MeasuredFigures fails until qa/war_figures.py --fill has put the figures of the last test series in. Everything else
+must pass at any time.
 """
 import json
 from pathlib import Path
@@ -15,8 +15,6 @@ GALLERY = ROOT / 'docs/publication/gallery'
 DOCUMENTS = [path for path in figures.TEXTS if path.suffix == '.md'] + [ROOT / 'runtime/README.md']
 PROJECT = 'https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/blob/main/'
 LINK = re.compile(r'\]\(([^)\s]+)\)|\bsrc="([^"]+)"')
-# What the last test series writes.
-MEASURED = {figures.RESULTS, figures.BREAKTHROUGH, GALLERY / 'comparison.png', GALLERY / 'breakthrough.png'}
 
 # The order of the game, https://lua-api.factorio.com/latest/auxiliary/changelog-format.html
 CATEGORIES = ['Major Features', 'Features', 'Minor Features', 'Graphics', 'Sounds', 'Optimizations', 'Balancing',
@@ -117,14 +115,14 @@ class DocumentTests(unittest.TestCase):
         for path in DOCUMENTS:
             for link, file, anchor in targets(path):
                 with self.subTest(path.name, link=link):
-                    self.assertTrue(file.exists() or file in MEASURED)
+                    self.assertTrue(file.exists())
                     if anchor:
                         self.assertIn(anchor, anchors(file))
 
     def test_the_readme_shows_every_image_once_with_a_caption(self):
         text = (ROOT / 'README.md').read_text(encoding='utf-8')
         shown = re.findall(r'^!\[[^\]]+\]\(docs/publication/gallery/([\w-]+\.png)\)\n\*[^*\n]+\*$', text, re.M)
-        images = {path.name for path in GALLERY.glob('*.png')} | {path.name for path in MEASURED if path.suffix == '.png'}
+        images = {path.name for path in GALLERY.glob('*.png')}
         self.assertEqual(sorted(shown), sorted(images))
         self.assertEqual(text.count('.png'), len(images) + 1, 'the images and the emblem')
 
@@ -181,7 +179,7 @@ class FigureTests(unittest.TestCase):
 
 
 class MeasuredFigures(unittest.TestCase):
-    """The one part that fails until the last test series is in the texts and images."""
+    """The one part that fails until the last test series is in the texts."""
 
     maxDiff = None
 
@@ -192,9 +190,6 @@ class MeasuredFigures(unittest.TestCase):
     def test_no_token_is_left(self):
         left = {path.name: sorted(set(re.findall(r'\{\{\w+\}\}', path.read_text(encoding='utf-8')))) for path in figures.TEXTS}
         self.assertEqual({name: tokens for name, tokens in left.items() if tokens}, {})
-
-    def test_the_measured_images_are_there(self):
-        self.assertEqual([path.name for path in sorted(MEASURED) if not path.is_file()], [])
 
 
 if __name__ == '__main__':
