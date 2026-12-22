@@ -112,7 +112,7 @@ local bases=require('field.bases')
 local traps=require('field.traps')
 local ordered=require('field.ordered')
 local breach={queue_limit=16,process_ticks=60,calls_limit=4,base_cooldown=600,wave_cooldown=1800,
-  widen_radius=12,near=24,inward=32,open_ticks=3600,spot=3,push_slots=2,front_near=8,front_far=48,margin=8}
+  widen_radius=12,near=24,inward=32,open_ticks=3600,spot=contacts.breach_spot,push_slots=2,front_near=8,front_far=48,margin=8}
 
 local QUEUE,PROCESS,BASE_COOLDOWN,WAVE_COOLDOWN=breach.queue_limit,breach.process_ticks,breach.base_cooldown,breach.wave_cooldown
 local CALLS=breach.calls_limit
@@ -127,7 +127,6 @@ local SIGHT=36
 -- The holes a wave is looked at for having come in through (breach.passed), and how far
 -- from its track they lie at most.
 local LOOKS,OFF=3,crossing.off
-local TURRETS={'turret','ammo-turret','electric-turret','fluid-turret'}
 local WALLS={wall=true,gate=true}
 breach.walls=WALLS
 local CALLED={gathering=true,defending=true,staging=true,holding=true,dispatched=true,breach=true}
@@ -179,17 +178,6 @@ local function witness(event)
   return wave,best
 end
 
--- The turrets the member sees standing at the spot of the dead entity, by
--- unit number (only a player turret can ever match a book sighting).
-local function standing_at(e,unit)
-  local near={}
-  local sight=units.sight(unit)
-  for _,x in ipairs(e.surface.find_entities_filtered{position=e.position,radius=SPOT,type=TURRETS}) do
-    if x~=e and x.valid and dist2(x.position,unit.position)<=sight^2 then near[x.unit_number]=true end
-  end
-  return near
-end
-
 -- A wall or gate already filed within 24 tiles is the same breach.
 local function filed(own,p)
   for _,b in ipairs(own.breaches) do
@@ -230,9 +218,22 @@ local function prune(st,tick)
   end
 end
 
+-- Whether the queue takes one more entry. In a full one the oldest whose call is over
+-- makes room: it only guides new waves, and a new hole has called nobody yet.
+local function room(st)
+  if #st.queue<QUEUE then return true end
+  for i,entry in ipairs(st.queue) do
+    if entry.called and not (st.calls and st.calls.entry==entry.id) then
+      table.remove(st.queue,i)
+      return true
+    end
+  end
+  return false
+end
+
 -- A player defense died (on_entity_died): the breach entry when a wave
 -- witnessed it, else nil. The entry is queued unless the witness's base
--- called within 600 ticks or the queue holds 16 entries.
+-- called within 600 ticks or 16 entries wait for their call.
 function breach.record(event)
   local e=event.entity
   local waves=storage.fed_waves
@@ -241,7 +242,7 @@ function breach.record(event)
   if not wave then return end
   local tick=event.tick
   local p=point(e.position)
-  local near=standing_at(e,unit)
+  local near=contacts.standing_at(e,unit)
   local own=notes.of(wave)
   for _,d in ipairs(own.defenses) do
     if d.id==e.unit_number and not d.destroyed then d.destroyed,own.sightings_changed=tick,true end
@@ -257,7 +258,7 @@ function breach.record(event)
     assigned={}}
   local last
   if wave.base then last=st.called[wave.base] else last=wave.called end
-  if #st.queue<QUEUE and not (last and tick-last<BASE_COOLDOWN) then
+  if not (last and tick-last<BASE_COOLDOWN) and room(st) then
     st.next_id=st.next_id+1
     entry.id=st.next_id
     st.queue[#st.queue+1]=entry
