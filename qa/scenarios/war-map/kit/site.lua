@@ -45,6 +45,7 @@ return function(random,root)
     function s.at(x,y,quarters,flip) return frame(turn.join(t,turn.new(x,y,quarters,flip))) end
 
     function s.point(x,y) return turn.point(t,x,y) end
+    function s.side(side) return turn.side(t,side) end
 
     -- By the middle of the building.
     function s.free(name,x,y,direction)

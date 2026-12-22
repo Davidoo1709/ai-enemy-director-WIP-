@@ -34,7 +34,7 @@ local function between(places,row)
   return true
 end
 
--- places, buildings and nests, and of the ground water, ore, cliffs and trees.
+-- places, buildings, trains and nests, and of the ground water, ore, cliffs and trees.
 function plan.draw(base,random)
   local t=base.turns==false and turn.NONE or turn.new(0,0,random(0,3),random(2)==2)
   local s=site(random,t)
@@ -50,7 +50,7 @@ function plan.draw(base,random)
   if base.turns~=false then
     for _,row in ipairs(s.rows) do row.line=between(places,row) or nil end
   end
-  return {places=places,buildings=s.rows,nests=nests,quarters=t.quarters,flip=t.flip,
+  return {places=places,buildings=s.rows,trains=drawn.trains or {},nests=nests,quarters=t.quarters,flip=t.flip,
     water=drawn.water or {},ore=drawn.ore or {},cliffs=drawn.cliffs or {},trees=drawn.trees or {}}
 end
 

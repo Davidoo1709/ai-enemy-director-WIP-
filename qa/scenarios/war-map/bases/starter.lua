@@ -12,7 +12,7 @@ local GUNS={{-40,-8},{-32,-22},{-34,20},{-10,20},{12,-26},{36,-4},{22,20},{-12,-
 
 local function draw(s)
   local land=new_land()
-  land.lake(s,{x=-2,y=-15,rx=5,ry=5},1)
+  land.lake(s,{x=-2,y=-14,rx=4,ry=5},1)
   blocks.mine(s.at(-30,-14),gear,land,'iron-ore',1,1500)
   lines.belt(s,gear.belt,{{-23,-14},{-22,-14},{-22,-17},{-20,-17},{-20,-15}})
   blocks.smelter(s.at(-18,-14),gear,3)

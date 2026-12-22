@@ -94,6 +94,25 @@ local function drill_ore(s,name,p)
   end
 end
 
+-- A train on its rails, with coal, that goes to and fro between its stops.
+local STAY=600
+local function run_train(s,train)
+  local first
+  for _,row in ipairs(train.stock) do
+    local e=assert(s.create_entity{name=row.name,position=at(row.x,row.y),direction=defines.direction[row.direction],force=game.forces.player,
+      -- The first one would move up to its stop, away from the others.
+      snap_to_train_stop=false},'no rails for a '..row.name)
+    if e.type=='locomotive' then e.insert{name='coal',count=150} end
+    first=first or e
+  end
+  local records={}
+  for i,station in ipairs(train.stops) do
+    records[i]={station=station,wait_conditions={{type='time',compare_type='or',ticks=STAY}}}
+  end
+  first.train.schedule={current=1,records=records}
+  first.train.manual_mode=false
+end
+
 -- roles, stocks, chests and line of q tell the scripted player what is his to do.
 function world.factory(q,s,drawn)
   local force=game.forces.player
@@ -104,6 +123,7 @@ function world.factory(q,s,drawn)
     if row.ore and row.name=='electric-mining-drill' then drill_ore(s,row.ore,p) end
     local e=assert(s.create_entity{name=row.name,position=p,force=force,recipe=row.recipe,type=row.type,mirror=row.mirror,
       direction=row.direction and defines.direction[row.direction]},'the map has no room for '..row.name..' at '..row.x..','..row.y)
+    if row.station then e.backer_name=row.station end
     if row.role then
       q.roles[e.position.x..','..e.position.y]={role=row.role,ore=row.ore,item=row.item}
       if row.role=='stock' then q.stocks[#q.stocks+1]=e.position
@@ -113,6 +133,7 @@ function world.factory(q,s,drawn)
     if e.electric_buffer_size then e.energy=e.electric_buffer_size end
     player.equip(s,e,row)
   end
+  for _,train in ipairs(drawn.trains) do run_train(s,train) end
   for _,tree in ipairs(drawn.trees) do s.create_entity{name=tree.name,position=at(tree.x,tree.y)} end
 end
 

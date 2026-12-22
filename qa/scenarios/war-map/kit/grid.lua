@@ -8,6 +8,9 @@ for _,name in ipairs{'electric-mining-drill','electric-furnace','assembling-mach
   'assembling-machine-3','lab','inserter','fast-inserter','long-handed-inserter','bulk-inserter','radar','roboport',
   'laser-turret','steam-engine','solar-panel','accumulator','pumpjack','oil-refinery','chemical-plant'} do USERS[name]=true end
 
+-- One more machine at a pole is worth so many tiles of wire.
+local WORTH=6
+
 local function apart(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 
 return function(base,pole)
@@ -40,22 +43,33 @@ return function(base,pole)
     return poles[#poles]
   end
 
-  for n=1,#s.rows do
-    local row=s.rows[n]
+  -- Who has no pole yet. A new one goes where it serves the most of them, near another pole.
+  local dark={}
+  for _,row in ipairs(s.rows) do
     if USERS[row.name] then
       local reached=false
       for _,by in ipairs(poles) do
         if supplied(row,by) then reached=true break end
       end
-      if not reached then
-        best(row,reach.supply+2,function(p)
-          if not supplied(row,{name=pole,x=p.x,y=p.y}) then return end
-          local near=math.huge
-          for _,other in ipairs(poles) do near=math.min(near,apart(p,other)) end
-          return near
-        end)
-      end
+      if not reached then dark[#dark+1]=row end
     end
+  end
+  while dark[1] do
+    local by=best(dark[1],reach.supply+2,function(p)
+      local here={name=pole,x=p.x,y=p.y}
+      if not supplied(dark[1],here) then return end
+      local near,served=math.huge,0
+      for _,other in ipairs(poles) do near=math.min(near,apart(p,other)) end
+      for _,row in ipairs(dark) do
+        if supplied(row,here) then served=served+1 end
+      end
+      return near-WORTH*served
+    end)
+    local left={}
+    for _,row in ipairs(dark) do
+      if not supplied(row,by) then left[#left+1]=row end
+    end
+    dark=left
   end
 
   -- Networks by their first pole.
