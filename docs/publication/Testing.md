@@ -129,7 +129,7 @@ The picture shows the war on one base in which the mod destroyed the most inside
 Use Python 3.12 or later on Linux or WSL, with the official headless archive of the engine and the built game ZIP:
 
 ```sh
-python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.34.21.zip --output out/war-map --arm base --arm alone --seeds 57-72
+python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.35.21.zip --output out/war-map --arm base --arm alone --seeds 57-72
 ```
 
 - `--base corner` plays another base. The option can be repeated, and `--base all` plays every one but `large`.
@@ -166,7 +166,7 @@ It is a community megabase that makes about 3,000 science packs a minute, withou
 [`qa/mod_cost.py`](../../qa/mod_cost.py) measures the cost on a base of the war map, `large` unless `--base` names another. It plays one save by turns without and with the mod and compares the time of a whole update. Then it measures the script time of the Director itself, slot by slot, and that of its event handlers. Run it on a quiet machine:
 
 ```sh
-python3 qa/mod_cost.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.34.21.zip --seed 57 --output out/mod-cost
+python3 qa/mod_cost.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.35.21.zip --seed 57 --output out/mod-cost
 ```
 
 It keeps the save as `start.zip`. With `--save` in place of `--seed`, another version of the mod is measured on the same base.
@@ -220,8 +220,8 @@ python qa/lua/test_replicas.py
 The scenes in [`qa/scenarios`](../../qa/scenarios) build a small situation on a real Nauvis map and run it in Wube's headless engines. **Every test runs on the last Factorio 2.0 (2.0.77) and on the newest 2.1 (now 2.1.28), and on no older one.** [`qa/engines.py`](../../qa/engines.py) holds the two, and its 2.1 entry moves on with each new release of the game. The 2.1 package needs the version it is tested on. A fixture answers in place of the Windows host where a scene needs one. A scene passes only when every assertion holds.
 
 ```sh
-python3 qa/compat21_scenarios.py --headless-archive factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.34.21.zip --previous-package factorio-enemy-director_0.33.21.zip --previous-package factorio-enemy-director_0.32.21.zip --previous-package factorio-enemy-director_0.20.21.zip --previous-package factorio-enemy-director_0.11.21.zip
-python3 qa/compat20_scenarios.py --engine factorio-headless_linux_2.0.77.tar.xz --package factorio-enemy-director_0.34.20.zip --previous-package factorio-enemy-director_0.33.20.zip --previous-package factorio-enemy-director_0.32.20.zip --previous-package factorio-enemy-director_0.20.20.zip --previous-package factorio-enemy-director_0.11.20.zip
+python3 qa/compat21_scenarios.py --headless-archive factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.35.21.zip --previous-package factorio-enemy-director_0.33.21.zip --previous-package factorio-enemy-director_0.32.21.zip --previous-package factorio-enemy-director_0.20.21.zip --previous-package factorio-enemy-director_0.11.21.zip
+python3 qa/compat20_scenarios.py --engine factorio-headless_linux_2.0.77.tar.xz --package factorio-enemy-director_0.35.20.zip --previous-package factorio-enemy-director_0.33.20.zip --previous-package factorio-enemy-director_0.32.20.zip --previous-package factorio-enemy-director_0.20.20.zip --previous-package factorio-enemy-director_0.11.20.zip
 ```
 
 Add `--case scout-loop` to run one scene. The `--previous-package` files are older releases of the same edition: `migration-030` writes saves with 0.20, 0.32 and 0.33 and `scout-loop` one with 0.11, and the new version loads them.

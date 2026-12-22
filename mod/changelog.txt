@@ -9,12 +9,18 @@ Date: 2026-12-22
       attacks the one where the least fire falls on it.
     - Messengers between bases go round the turrets their base knows and come home again. If the
       report does not get through, their own base still hears what they saw.
+    - A base remembers trails of smoke that led its scouts to nothing and sends the next one another
+      way. A rich colony could stay idle before, because every scout ended at the same spot.
   Balancing:
     - For a straight attack a wave gathers at least 40 tiles before its target, as its base rarely
       knows every turret.
     - A wave that failed at two ways in attacks what it can reach around its target. If that brings
       nothing, it takes another target or goes home.
     - A wave that tears down its own way in is not called away to a hole elsewhere.
+    - Waves and scouts cross woods as in the base game. From Medium on, the mod had made a tree as
+      dear as a wall for the path search, and whole waves stood before a wood.
+    - Waves prefer glades and the side with fewer trees to a long way through dense wood.
+    - The units that support a wave no longer cut a corner through the reach of your turrets.
   Changes:
     - The 2.1 edition needs Factorio 2.1.28 or later. The 2.0 edition still needs 2.0.77.
     - Radar contacts are gone, with their alerts on the map, I'll take it and Need ammunition. The
@@ -46,12 +52,18 @@ Date: 2026-12-22
       attacks the one where the least fire falls on it.
     - Messengers between bases go round the turrets their base knows and come home again. If the
       report does not get through, their own base still hears what they saw.
+    - A base remembers trails of smoke that led its scouts to nothing and sends the next one another
+      way. A rich colony could stay idle before, because every scout ended at the same spot.
   Balancing:
     - For a straight attack a wave gathers at least 40 tiles before its target, as its base rarely
       knows every turret.
     - A wave that failed at two ways in attacks what it can reach around its target. If that brings
       nothing, it takes another target or goes home.
     - A wave that tears down its own way in is not called away to a hole elsewhere.
+    - Waves and scouts cross woods as in the base game. From Medium on, the mod had made a tree as
+      dear as a wall for the path search, and whole waves stood before a wood.
+    - Waves prefer glades and the side with fewer trees to a long way through dense wood.
+    - The units that support a wave no longer cut a corner through the reach of your turrets.
   Changes:
     - The 2.1 edition needs Factorio 2.1.28 or later. The 2.0 edition still needs 2.0.77.
     - Radar contacts are gone, with their alerts on the map, I'll take it and Need ammunition. The
