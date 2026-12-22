@@ -15,6 +15,7 @@ local waves=require('campaign.waves')
 
 local O={x=900,y=0}
 local EVOLUTION=.5
+local LIMIT=33000  -- The scene ends with its figures when the waves have not left by then.
 local LIMITS={nightmare={first=7200,next=18000,bases=2,apart=900,count=5},hard={first=14400,next=36000,bases=1,count=3},medium={none=18000}}
 
 local function at(x,y) return {x=O.x+x,y=O.y+y} end
@@ -115,11 +116,13 @@ script.on_event(defines.events.on_tick,(function(native)
     if not q.full or event.tick%60~=0 then return end
     departures(q,event.tick)
     local over=limit.none and event.tick-q.full>=limit.none or not limit.none and #q.left>=limit.count
-    if over and (not limit.apart or q.bites[1] and q.bites[2]) then
+    local spent=event.tick-q.full>=LIMIT
+    if spent or over and (not limit.apart or q.bites[1] and q.bites[2]) then
       q.done=true
       local state=storage.fed_director
       log('IDLE-BANK '..level..' '..helpers.table_to_json{full=q.credits,left=q.left,bites=q.bites,income=state.last_income,
         credits=state.credits,bought=storage.fed_cycle and storage.fed_cycle.bought,tick=event.tick-q.full})
+      assert(not spent,level..': only '..#q.left..' waves left in '..LIMIT..' ticks, bites at '..helpers.table_to_json(q.bites))
       finish(q,level)
       log('ENEMY-DIRECTOR-PASS idle-bank')
       script.finish_test(true)
