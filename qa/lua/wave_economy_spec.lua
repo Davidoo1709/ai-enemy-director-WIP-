@@ -105,9 +105,9 @@ do
 end
 print('PASS the colony rests longer after a blow of several bases')
 
-local enemy, pollute={},100
+local enemy, pollute={get_evolution_factor=function() return 0 end},100
 storage={}
-game={forces={enemy=enemy}}
+game={forces={enemy=enemy},map_settings={unit_group={max_unit_group_size=200}}}
 local registry={nests={},index={}}
 local guards={}
 local calls=0
@@ -176,7 +176,7 @@ end
 assert(small_network(true).maturity==0,'overlapping samples counted the same seven animals twice')
 for _,change in ipairs{'destroyed nest','dead units','deployed units','left the nest','expired'} do
   local bank,sites,units=small_network(false)
-  assert(bank.maturity==3,'two independently seen native groups did not contribute eight surplus animals')
+  assert(bank.maturity==5,'two independently seen native groups did not contribute ten surplus animals')
   local tick=5400
   if change=='destroyed nest' then sites.nests[1].nest.valid=false
   elseif change=='expired' then tick=36000

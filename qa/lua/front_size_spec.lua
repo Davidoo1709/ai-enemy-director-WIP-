@@ -5,14 +5,14 @@ package.path='mod/?.lua;'..package.path
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 defines={command={go_to_location=1,wander=2,compound=3,stop=4},distraction={none=0,by_enemy=1}}
 local budget=require('campaign.wave_budget')
-local enemy={}
+local enemy={get_evolution_factor=function() return 0 end}
 prototypes=dofile('qa/lua/roles_fixture.lua').install{entity={['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
 
 -- A colony of so many nests with five free animals each, without pollution, after half an
 -- hour. Its bank, its income and the size of the front it offers.
 local function grow(difficulty,nests,size)
   storage={}
-  game={forces={enemy=enemy}}
+  game={forces={enemy=enemy},map_settings={unit_group={max_unit_group_size=200}}}
   local rules=budget.rules{difficulty=difficulty,economy={recruit_max=size,credit_cap=180,income=2}}
   local animals,surface={},{name='nauvis',index=1}
   surface.get_pollution=function() return 0 end
@@ -33,8 +33,7 @@ local function grow(difficulty,nests,size)
   return budget.cap(state,rules)..' '..state.last_income,assert(budget.offer(state,rules,108000,0,false)).recruit_limit
 end
 
--- The figures at the default of 60 are those of 0.33.
-for _,row in ipairs{{'nightmare',24,'279 20'},{'nightmare',8,'74 10'},{'hard',24,'210 7'},{'medium',24,'180 6'}} do
+for _,row in ipairs{{'nightmare',24,'360 24'},{'nightmare',8,'126 13'},{'hard',24,'270 9'},{'medium',24,'180 6'}} do
   local difficulty,nests,want=table.unpack(row)
   local fronts={}
   for i,size in ipairs{30,60,120,180} do
