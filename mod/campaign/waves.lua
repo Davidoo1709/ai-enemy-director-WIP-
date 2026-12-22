@@ -404,13 +404,13 @@ local function dispatched(wave)
   funnel.count('waves_dispatched',1)
 end
 
--- The support report's row of a wave as it is sent (wave_log): its target, the candidates its
--- base held for it, the corridors it weighed and the plan it took. Before the wave splits,
--- which clears the corridors it weighed.
+-- The support report's row of a wave as it is sent (wave_log): its target, the candidates and
+-- the corridors it weighed last (wave_targets.weigh, target_order.corridors) and the plan it
+-- took. Before the wave splits, which clears the corridors.
 local function log_sent(wave,tick)
   if wave.sent then return end
-  local planned=wave.planned
-  wave_log.sent(wave,wave.target,targets.candidates(storage.fed_combat,wave.base,tick,wave.slots),planned and planned.corridors,
+  local planned,weighed=wave.planned,wave.weighed
+  wave_log.sent(wave,wave.target,weighed and weighed.list,planned and planned.corridors,
     {kind=wave.plan,corridor=wave.corridor},tick)
 end
 
@@ -606,7 +606,7 @@ local function own_staging(wave,target,tick)
   end
   local point=try(target)
   if point then return point end
-  for _,c in ipairs(targets.candidates(storage.fed_combat,wave.base,tick,wave.slots)) do
+  for _,c in ipairs(targets.weighed(storage.fed_combat,wave,tick)) do
     if tried>=STAGING_TARGETS then return end
     if not taken[c.card.id] then
       point=try(c)

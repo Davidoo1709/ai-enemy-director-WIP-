@@ -608,7 +608,7 @@ function cycle.retarget(s,wave,tick)
     decisions.again(wave,tick)
   else
     decisions.leave(wave)
-    wave.target=targets.candidates(s,wave.base,tick,wave.slots)[1]
+    wave.target=targets.weigh(s,wave,tick)[1]
     if not wave.target then return end
   end
   return 'turned'
