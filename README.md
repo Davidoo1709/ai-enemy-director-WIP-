@@ -60,7 +60,7 @@ A script plays the same factory again and again: it repairs, rebuilds and adds g
 | Mod 0.33 | {{V33_MEDIUM_VALUE}} | {{V33_HARD_VALUE}} | {{V33_NIGHTMARE_VALUE}} |
 | Mod 0.34 | {{V34_MEDIUM_VALUE}} | {{V34_HARD_VALUE}} | {{V34_NIGHTMARE_VALUE}} |
 
-![Bars for the base game, 0.33 and 0.34 on Medium, Hard and Nightmare: the value destroyed, the part of it inside the factory, and the turrets destroyed.](docs/publication/gallery/versions.png)
+![Bars for the base game, 0.33 and 0.34 on Medium, Hard and Nightmare: the value destroyed, the part of it inside the walls, outposts included, and the turrets destroyed.](docs/publication/gallery/versions.png)
 *The mod against the base game, on the same maps.*
 
 It is one kind of factory at one stage of the game, and a script is no human player. The test says nothing about the first hours, long games or your own defenses. [How we test, with intervals](docs/publication/Testing.md#the-war-map-three-ways-to-play-the-same-game)

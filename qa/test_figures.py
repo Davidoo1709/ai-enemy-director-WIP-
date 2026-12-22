@@ -46,12 +46,22 @@ class DrawingTests(unittest.TestCase):
 
     def test_a_long_pause_parts_two_raids_and_each_comes_through_its_own_hole(self):
         from figures.factory import raids, route
-        first, second = raids([(100, 0, 0), (900, 20, 0), (9000, 40, -30)])
+        south = [(5, 48.5)]
+        first, second = raids([(100, 0, 30), (900, 20, 0), (9000, 40, -30)])
         self.assertEqual((len(first), len(second)), (2, 1))
         walls = [(50, 0, 48), (60, -49, 0), (8500, 48, -30)]
-        self.assertEqual(route(first, walls, 48)[:2], [(.5, 53.5), (.5, 48.5)])
-        self.assertEqual(route(second, walls, 48)[:2], [(53.5, -29.5), (48.5, -29.5)])
-        self.assertEqual(route(second, [], 48)[:2], [(53.5, -30), (48.5, -30)], 'no wall fell: the nearest side')
+        self.assertEqual(route(first, walls, [], 48)[:2], [(.5, 53.5), (.5, 48.5)])
+        self.assertEqual(route(second, walls, south, 48)[:2], [(53.5, -29.5), (48.5, -29.5)])
+        self.assertEqual(route(first, [], south, 48)[:2], [(5, 53.5), (5, 48.5)], 'the open road')
+        self.assertEqual(route(second, [], [], 48)[:2], [(53.5, -30), (48.5, -30)], 'no opening is known: the nearest side')
+
+    def test_a_raid_to_and_fro_leads_once_through_each_block(self):
+        from figures.factory import blocks, route
+        # Two rows of eight things, hit by turns, and one thing far from both.
+        raid = [(tick, 3 * (tick // 2) + (40 if tick % 2 else 0), 0) for tick in range(16)] + [(16, 20, 30)]
+        self.assertEqual([len(block) for block in blocks(raid)], [8, 8, 1])
+        self.assertEqual([len(block) for block in blocks(raid, share=.1)], [8, 8])
+        self.assertEqual(route(raid, [], [(0, 48.5)], 48)[2:], [(10.5, 0), (50.5, 0), (20, 30)])
 
     def test_the_place_of_a_sprite_on_its_files(self):
         from figures.game import pictures
@@ -88,7 +98,7 @@ def war(seed, arm, version=None, level='medium', value=100, losses=(), **changes
     groups = [dict(id=7, kinds={'big-biter': 20}, sent=5, hit=dict(tick=10, at='main-west'), inside=dict(main=20))] if losses else []
     mods = {'base': '2.1.28'} | ({'factorio-enemy-director': version} if version else {})
     run = dict(seed=seed, ticks=600, mods=mods, value=dict(total=value), destroyed={'class': dict(turrets=2)}, aliens=dict(lost=value // 2),
-               inside=dict(main=dict(value=inside, **{'class': dict(power=inside)}), outposts=dict(value=0)), groups=groups,
+               inside=dict(value=inside + 50, main=dict(value=inside, **{'class': dict(power=inside)}), outposts=dict(value=50)), groups=groups,
                places=[dict(half=48, kinds=dict(north='light'))], losses=[[tick, name, x, y, 7] for tick, name, x, y, _ in losses])
     return dict(dict(engine='2.1.28', engine_sha256='e', scene_sha256='s', ticks=600, start_world_sha256=f'w{seed}', arm=arm, seed=seed,
                      settings={} if level == 'medium' else {'fed-difficulty': level}, run=run), **changes)
@@ -126,6 +136,7 @@ class VersionsTests(WarFiles):
         for level in war_versions.LEVELS:
             self.assertEqual([row['value'] for row in result['levels'][level]['value']], [201.5, 301.5])
             self.assertEqual([row['value'] for row in result['levels'][level]['turrets']], [2, 2])
+            self.assertEqual([row['value'] for row in result['levels'][level]['inside']], [50, 50], 'the outposts count')
 
     def test_the_folder_of_the_base_game_may_hold_another_arm(self):
         base = self.base(*(war(seed, 'alone', '0.33.21') for seed in range(4)))

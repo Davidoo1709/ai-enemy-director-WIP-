@@ -198,8 +198,9 @@ class World:
 
     # The picture ----------------------------------------------------------------------------------------------------
 
-    def draw(self, under=None):
-        """The world at the size of the picture. under(canvas, factor) may draw on the ground, below everything that stands."""
+    def draw(self, under=None, over=None):
+        """The world at the size of the picture. under(canvas, factor) may draw on the ground, below everything, and
+        over(canvas, factor) on the wrecks, below everything that stands."""
         self.fence()
         scale = self.scale * SUPER
         things = sorted(self.things, key=lambda thing: thing[:3])
@@ -233,6 +234,8 @@ class World:
                     shade.paste(ImageChops.lighter(shade.crop(area), cover), area)
         self.canvas = Image.composite(Image.new("RGB", self.canvas.size), self.canvas, shade.point(lambda value: round(value * SHADOW)))
         flat((WRECK,))
+        if over:
+            self.canvas = over(self.canvas, SUPER)
         flat((OBJECT,))
         flat((LIGHT,))
         # The game's daylight on a screen of its own is brighter than a picture between others on a page.

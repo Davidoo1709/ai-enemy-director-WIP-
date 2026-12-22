@@ -22,7 +22,7 @@ OUTPUT = Path(__file__).resolve().parents[1] / 'docs/publication/gallery/version
 LEVELS = ('medium', 'hard', 'nightmare')
 MEASURES = dict(
     value=lambda run: run['value']['total'],
-    inside=lambda run: run['inside']['main']['value'],
+    inside=lambda run: run['inside']['value'],
     turrets=lambda run: run['destroyed']['class'].get('turrets', 0),
     lost=lambda run: run['aliens']['lost'],
 )

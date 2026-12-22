@@ -10,7 +10,7 @@ gallery/versions.json, written by qa/war_versions.py, holds the runs that the fi
 A ROW is {"value": mean of a run, "between": [low, high]} with the 95% interval; a level has one for each version, the
 old one first. The difficulty is a setting of the mod, so the base game has one series: it is drawn as one line with its
 interval across all levels, never as a bar on each. value is all that fell, inside what fell inside the walls of the
-factory, both in raw resources; turrets are the turrets destroyed and lost the units that the enemy lost. A measure that
+factory and of its outposts, both in raw resources; turrets are the turrets destroyed and lost the units that the enemy lost. A measure that
 is left out was not measured and is not drawn, and without base the two versions stand alone.
 """
 import math
@@ -23,7 +23,7 @@ from .world import World
 BASE, OLD, NEW, MODEL = "#b8b2aa", "#a4551c", "#ec8410", "#2f80d8"
 TOP = 284  # Where the windows below the title begin.
 GAP = 28
-MEASURES = {"value": "Destroyed per run, in raw resources", "inside": "Of that inside the factory", "turrets": "Turrets destroyed per run",
+MEASURES = {"value": "Destroyed per run, in raw resources", "inside": "Of that inside the walls", "turrets": "Turrets destroyed per run",
             "lost": "Units the enemy lost per run"}
 
 
@@ -80,6 +80,10 @@ def bars(sheet, box, title, groups, colors, size=LABEL, widest=92, line=None):
     groups = [(name, list(zip(colors, rows))) for name, rows in groups if rows]
     most = max([row["between"][1] for _, rows in groups for _, row in rows] + ([line["between"][1]] if line else [])) or 1
     base, height = well[3] - 94, well[3] - well[1] - 94 - 84
+    # The numbers of neighbours must not touch: a long one makes all of its window smaller.
+    seat = min(widest, (well[2] - well[0] - 150) / len(groups) * .82 / max(len(rows) for _, rows in groups) - 14) + 4
+    longest = max(sheet.wide(f"{row['value']:,.0f}", size, "Bold") for _, rows in groups for _, row in rows)
+    size = min(size, round(size * seat / longest))
     # The value of the line stands in a margin of its own at the right.
     end = well[2] - 24 - (sheet.wide(f"{line['value']:,.0f}", size, "Bold") + 20 if line else 0)
     room = (end - well[0] - 20) / len(groups)

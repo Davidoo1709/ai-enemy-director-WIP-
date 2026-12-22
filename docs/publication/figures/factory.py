@@ -1,11 +1,12 @@
 """The picture of a breakthrough: the recorded factory of the war map with everything that fell in it."""
 import math
 import random
+from statistics import fmean
 
 from . import sheet as style
 from .game import ROOT, plain, runtime
 from .maps import meadow, point_at, quiet
-from .sheet import ENEMY, HEAD, HEIGHT, LABEL, MARGIN, NOTE, SIZE, SOFT, Sheet
+from .sheet import ENEMY, HEAD, HEIGHT, LABEL, MARGIN, NOTE, SIZE, SOFT, WIDTH, Sheet
 from .world import World
 
 LINE = {"stone-wall", "gun-turret", "laser-turret"}
@@ -36,24 +37,31 @@ def raids(losses, gap=1800):
     return parts
 
 
-def route(raid, walls, half, step=7):
-    """The way of a raid by what fell: the hole in the wall nearest to its first loss, then the losses in their order.
+def blocks(raid, near=4.5, share=.025):
+    """The losses of a raid as blocks of the factory: what lies near something of a block belongs to it. The block that was
+    hit first comes first, whatever the raid went to and fro after that. Single things beside a large raid are no block."""
+    found = []
+    for loss in raid:
+        joined = [block for block in found if any(math.dist(loss[1:], other[1:]) <= near for other in block)]
+        merged = [other for block in joined for other in block] + [loss]
+        found = [block for block in found if block not in joined] + [merged]
+    return sorted(sorted(block) for block in found if len(block) >= share * len(raid))
 
-    Where no wall fell shortly before, it came in at the nearest side: the light one has an open road."""
+
+def route(raid, walls, roads, half):
+    """The way of a raid by what fell: in by the opening that is nearest to its first loss, then through the middle of each
+    block. An opening is a piece of wall that fell shortly before, or an open road."""
     start, first = raid[0][0], raid[0][1:]
-    holes = [(x + .5, y + .5) for tick, x, y in walls if start - 1500 < tick <= start] or [
+    openings = [(x + .5, y + .5) for tick, x, y in walls if start - 1500 < tick <= start] + roads or [
         (side * (half + .5), first[1]) for side in (-1, 1)] + [(first[0], side * (half + .5)) for side in (-1, 1)]
-    hole = min(holes, key=lambda place: math.dist(place, first))
-    out = max(((1, 0), (-1, 0), (0, 1), (0, -1)), key=lambda side: side[0] * hole[0] + side[1] * hole[1])
-    points = [(hole[0] + 5 * out[0], hole[1] + 5 * out[1]), hole]
-    for _, x, y in raid:
-        if math.dist(points[-1], (x, y)) >= step:
-            points.append((x, y))
-    return points
+    opening = min(openings, key=lambda place: math.dist(place, first))
+    out = max(((1, 0), (-1, 0), (0, 1), (0, -1)), key=lambda side: side[0] * opening[0] + side[1] * opening[1])
+    middles = [(fmean(x for _, x, _ in block), fmean(y for _, _, y in block)) for block in blocks(raid)]
+    return [(opening[0] + 5 * out[0], opening[1] + 5 * out[1]), opening, *middles]
 
 
-def spots(points, count, wide, free, seed):
-    """Places for animals beside a way, each on free ground and clear of the others."""
+def spots(points, count, wide, free, seed, apart=2.6):
+    """Places for animals beside a way, each on free ground and so far apart from the others."""
     draw, places = random.Random(seed), []
     total = style.length(points)
     for _ in range(4000):
@@ -61,7 +69,7 @@ def spots(points, count, wide, free, seed):
             break
         (x, y), turn = style.along(points, total * draw.random())
         x, y = x + draw.uniform(-wide, wide), y + draw.uniform(-wide, wide)
-        if free(x, y) and all(math.dist((x, y), place[:2]) > 2.6 for place in places):
+        if free(x, y) and all(math.dist((x, y), place[:2]) > apart for place in places):
             places.append((x, y, turn + draw.uniform(-.08, .08)))
     return places
 
@@ -80,13 +88,17 @@ def breakthrough(game, trace):
         area = row["x"] + left, row["y"] + top, row["x"] + right, row["y"] + bottom
         tiles = [(i, j) for i in range(math.floor(area[0]), math.ceil(area[2])) for j in range(math.floor(area[1]), math.ceil(area[3]))]
         things.append((row, area, tiles, min((ticks[tile] for tile in tiles if tile in ticks), default=None)))
-    inside = sorted((fell, row["x"], row["y"]) for row, _, _, fell in things if fell and row["name"] not in LINE)
+    inside = [(tick, x + .5, y + .5) for tick, name, x, y in trace["losses"] if name not in LINE and max(abs(x + .5), abs(y + .5)) < half]
+    assert len(inside) == trace["buildings"]
     walls = [(tick, x, y) for tick, name, x, y in trace["losses"] if name == "stone-wall"]
     parts = raids(inside)
-    routes = [route(part, walls, half) for part in parts]
+    # The road in the middle of a light side is open from the start.
+    roads = [spot for side, spot in dict(north=(0, -half - .5), east=(half + .5, 0), south=(0, half + .5), west=(-half - .5, 0)).items()
+             if trace["sides"][side] == "light"]
+    routes = [route(part, walls, roads, half) for part in parts]
     taken = {(i + dx, j + dy) for row, _, tiles, fell in things if not fell for i, j in tiles for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
     free = lambda x, y: (math.floor(x), math.floor(y)) not in taken
-    animals = [place for index, way in enumerate(routes) for place in spots(way, 12 + len(parts[index]), 4.5, free, index + 2)]
+    animals = [place for index, way in enumerate(routes) for place in spots(way, 8 + 3 * len(way), 5, free, index + 2, apart=5)]
 
     def view(west, north, east, size, width):
         world = World(game, west, north, east, size, seed=11)
@@ -99,7 +111,7 @@ def breakthrough(game, trace):
                 for i in range(-2, 3):
                     for j in range(-2, 3):
                         world.ore(row["ore"], x + i, y + j)
-            burns = fell and name not in LINE and draw.random() < .4
+            burns = fell and name not in LINE and draw.random() < .2
             if fell:
                 world.wreck(name, x, y, row.get("direction", "north"))
                 if burns:
@@ -118,10 +130,14 @@ def breakthrough(game, trace):
                 if fell:
                     grow = .5 if row["name"] == "stone-wall" else .35
                     sheet.block((*world.at(left - grow, top - grow), *world.at(right + grow, bottom + grow)), ENEMY, .5, 5)
+            return sheet.image
+
+        def over(canvas, factor):
+            sheet = Sheet(game, canvas, factor)
             for way in routes:
                 sheet.way([world.at(*point) for point in style.smooth(way, 3)], width)
             return sheet.image
-        return world, world.draw(under)
+        return world, world.draw(under, over)
 
     world, ground = view(-147, -54.5, 53, SIZE, 12)
     sheet = Sheet(game, ground)
@@ -145,31 +161,32 @@ def breakthrough(game, trace):
         sheet.block((x, panel[1] + 84, x + 10, panel[1] + 214), color, radius=4)
         sheet.text(x + 34, panel[1] + 164, f"{value:,.0f}", 108, weight="Bold")
         sheet.text(x + 34, panel[1] + 212, name, NOTE, color=SOFT)
-    events = [("The line of the factory breaks", trace["broken"], routes[0][1])]
-    if (hit := trace["hit"]) and hit["tick"] < trace["broken"]:
-        place, _, side = hit["at"].partition("-")
-        spot = next((x + .5, y + .5) for tick, _, x, y in trace["losses"] if tick >= hit["tick"]) if place == "main" else None
-        where = f"the {side} side" if spot else "an outpost first"
-        events.insert(0, (f"A wave of {trace['units']} hits {where}", hit["tick"], spot))
-    begin = events[0][1]
+    # What happened, each step with its number at its place on the map.
+    begin, groups = trace["broken"], len(trace["entered"])
     clock = lambda tick: f"{(tick - begin) // 3600}:{(tick - begin) // 60 % 60:02d}"
-    if len(parts) > 1:
-        second = parts[1][0][0]
-        entry = next((tick for tick in trace["entered"][1:] if tick > second - 1500), second)
-        events.append(("Another group comes in", entry, routes[1][1]))
-    for index, (what, tick, spot) in enumerate(events, 1):
+    line = [(tick, x + 1, y + 1) for tick, name, x, y in trace["losses"] if name in LINE]
+    gap = max((loss for loss in line if loss[0] <= begin), default=line[0])
+    events = [(f"The first of {groups} groups breaks in" if groups > 1 else "The line breaks", begin, gap[1:])]
+    if len(parts) == 1:
+        events += [("The first building inside falls", inside[0][0], inside[0][1:]),
+                   (f"The last of {len(inside)} buildings falls", inside[-1][0], inside[-1][1:])]
+    else:
+        events += [(f"{len(part)} buildings fall" if len(part) > 1 else "A building falls", part[0][0], part[0][1:]) for part in parts[:2]]
+    for index, (what, tick, (x, y)) in enumerate(events, 1):
         level = panel[1] + 274 + 70 * (index - 1)
         sheet.number(left + 26, level, index, 26)
         sheet.text(left + 84, level + 14, what, LABEL)
         sheet.text(right, level + 14, clock(tick), LABEL, weight="SemiBold", anchor="rs")
-        if not spot:
-            continue
-        x, y = spot
-        out = max(((1, 0), (-1, 0), (0, 1), (0, -1)), key=lambda way: way[0] * x + way[1] * y)
+        # Beside the thing, on the side of the middle of the factory.
         px, py = world.at(x, y)
-        sheet.number(px + (0 if out[0] else 58), py + (0 if out[1] else 58), index, 28)
+        sheet.number(px + math.copysign(52, -x), py, index, 28)
     median = trace["median_value"]
     lost = f"{median:,.0f} or less" if median else "nothing"
     sheet.text(left, panel[3] - 24, f"In half of the runs the factory lost {lost} inside.", NOTE, color=SOFT)
-    sheet.note("Orange: what fell. The animals are drawn in.", x=panel[2] + 60, anchor="ls")
+    # The note keeps away from a way that comes in from below.
+    note = "Orange: what fell. The animals are drawn in."
+    below = [world.at(*way[0])[0] for way in routes if way[0][1] > half]
+    ends = (panel[2] + 60, "ls"), (WIDTH - MARGIN, "rs")
+    x, anchor = max(ends, key=lambda end: min((abs(end[0] - place) for place in below), default=0))
+    sheet.note(note, x=x, y=HEIGHT - 40, anchor=anchor)
     return sheet.image

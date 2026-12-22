@@ -19,21 +19,21 @@ Each number is the mean of {{WAR_RUNS}} wars (seeds {{WAR_SEEDS}}) on Factorio {
 | Medium | Base game | Mod 0.33 | Mod 0.34 |
 | --- | ---: | ---: | ---: |
 | Value destroyed | {{BASE_VALUE}} | {{V33_MEDIUM_VALUE}} | {{V34_MEDIUM_VALUE}} |
-| Of it inside the factory | {{BASE_INSIDE}} | {{V33_MEDIUM_INSIDE}} | {{V34_MEDIUM_INSIDE}} |
+| Of it inside the walls, outposts included | {{BASE_INSIDE}} | {{V33_MEDIUM_INSIDE}} | {{V34_MEDIUM_INSIDE}} |
 | Turrets destroyed | {{BASE_TURRETS}} | {{V33_MEDIUM_TURRETS}} | {{V34_MEDIUM_TURRETS}} |
 | Units the enemy lost | {{BASE_LOST}} | {{V33_MEDIUM_LOST}} | {{V34_MEDIUM_LOST}} |
 
 | Hard | Base game | Mod 0.33 | Mod 0.34 |
 | --- | ---: | ---: | ---: |
 | Value destroyed | {{BASE_VALUE}} | {{V33_HARD_VALUE}} | {{V34_HARD_VALUE}} |
-| Of it inside the factory | {{BASE_INSIDE}} | {{V33_HARD_INSIDE}} | {{V34_HARD_INSIDE}} |
+| Of it inside the walls, outposts included | {{BASE_INSIDE}} | {{V33_HARD_INSIDE}} | {{V34_HARD_INSIDE}} |
 | Turrets destroyed | {{BASE_TURRETS}} | {{V33_HARD_TURRETS}} | {{V34_HARD_TURRETS}} |
 | Units the enemy lost | {{BASE_LOST}} | {{V33_HARD_LOST}} | {{V34_HARD_LOST}} |
 
 | Nightmare | Base game | Mod 0.33 | Mod 0.34 |
 | --- | ---: | ---: | ---: |
 | Value destroyed | {{BASE_VALUE}} | {{V33_NIGHTMARE_VALUE}} | {{V34_NIGHTMARE_VALUE}} |
-| Of it inside the factory | {{BASE_INSIDE}} | {{V33_NIGHTMARE_INSIDE}} | {{V34_NIGHTMARE_INSIDE}} |
+| Of it inside the walls, outposts included | {{BASE_INSIDE}} | {{V33_NIGHTMARE_INSIDE}} | {{V34_NIGHTMARE_INSIDE}} |
 | Turrets destroyed | {{BASE_TURRETS}} | {{V33_NIGHTMARE_TURRETS}} | {{V34_NIGHTMARE_TURRETS}} |
 | Units the enemy lost | {{BASE_LOST}} | {{V33_NIGHTMARE_LOST}} | {{V34_NIGHTMARE_LOST}} |
 
@@ -44,7 +44,7 @@ The next table shows how much more value 0.34 destroys in a war, as the 95% inte
 | the base game | {{V34_MEDIUM_OVER_BASE}} | {{V34_HARD_OVER_BASE}} | {{V34_NIGHTMARE_OVER_BASE}} |
 | 0.33 | {{V34_MEDIUM_OVER_V33}} | {{V34_HARD_OVER_V33}} | {{V34_NIGHTMARE_OVER_V33}} |
 
-![Bars for the base game, 0.33 and 0.34 on Medium, Hard and Nightmare: the value destroyed, the part of it inside the factory, and the turrets destroyed.](gallery/versions.png)
+![Bars for the base game, 0.33 and 0.34 on Medium, Hard and Nightmare: the value destroyed, the part of it inside the walls, outposts included, and the turrets destroyed.](gallery/versions.png)
 
 [`qa/war_versions.py`](../../qa/war_versions.py) writes the [plotted data](gallery/versions.json) from the runs.
 
