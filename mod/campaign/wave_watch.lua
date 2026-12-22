@@ -174,10 +174,7 @@ function wave_watch.hit(event)
     local side=support and event.cause.commandable.parent_group==support.group and support or wave
     -- Spitters of the front that shoot over a wall do not bring its biters on.
     side[units.role(event.cause.name)=='ranged' and 'shot' or 'struck']=event.tick
-    if in_the_way(wave,side,event.entity,event.tick) then
-      side.torn=event.tick
-      if WALLS[event.entity.type] then side.walled=event.tick end
-    end
+    if in_the_way(wave,side,event.entity,event.tick) then side.torn=event.tick end
     -- Behind the line it may break in again elsewhere.
     local focus=wave.focus
     if event.final_health<=0 and not WALLS[event.entity.type] and not (focus and focus.dig) then wave.breakin=nil end
