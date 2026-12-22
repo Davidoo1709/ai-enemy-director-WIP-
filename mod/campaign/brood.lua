@@ -264,16 +264,32 @@ function brood.inherit(tick)
   return ordered.keys(found)
 end
 
--- The base's fighters that wait for a wave, by unit number: the inherited ones,
--- and with clutch the hatchlings of its clutch.
-local function waiting(base_id,clutch)
+-- The stocked animals of every base, by base id, each list by unit number.
+local function by_base()
   local stock=storage.fed_brood and storage.fed_brood.stock or {}
-  local list={}
+  local lists={}
   for _,id in ipairs(ordered.keys(stock)) do
-    local record=stock[id]
+    local base=stock[id].home and base_of(stock[id])
+    if base then
+      lists[base.id]=lists[base.id] or {}
+      table.insert(lists[base.id],stock[id])
+    end
+  end
+  return lists
+end
+
+-- The base's fighters that wait for a wave, by unit number: the inherited ones,
+-- and with clutch the hatchlings of its clutch. sorted is a table that all looks of one
+-- update share, empty before the first: that one sorts the whole stock by bases for the
+-- others. Who waits is read anew in each look, so it stays right while waves take clutches
+-- along; it does not outlive the update, as animals hatch and nests fall.
+local function waiting(base_id,clutch,sorted)
+  sorted=sorted or {}
+  sorted.bases=sorted.bases or by_base()
+  local list={}
+  for _,record in ipairs(sorted.bases[base_id] or {}) do
     if (record.inherited or (clutch and record.clutch)) and record.unit.valid and record.unit.force==game.forces.enemy then
-      local base=base_of(record)
-      if base and base.id==base_id then list[#list+1]=record end
+      list[#list+1]=record
     end
   end
   return list
@@ -282,10 +298,10 @@ end
 -- The number of living hatchlings of the base's clutch, and whether one of them
 -- walks to its nest, or lost its nest and has not been sent to another yet. One of
 -- a tier that is not fielded now cannot go (brood.free) and does not count.
-function brood.clutch(base_id)
+function brood.clutch(base_id,sorted)
   local living,away=0,false
   local fair=fairness(tech.allowed,game.forces.enemy)
-  for _,record in ipairs(waiting(base_id,true)) do
+  for _,record in ipairs(waiting(base_id,true,sorted)) do
     local branch=units.branch(record.unit.name)
     if record.clutch and (not branch or fair(branch)) then
       living=living+1
@@ -297,10 +313,10 @@ end
 
 -- The base's inherited fighters, and with clutch those of its clutch, that are
 -- free at their nests, and the records of the others.
-function brood.free(base_id,clutch)
+function brood.free(base_id,clutch,sorted)
   local list,rest={},{}
   local allowed
-  for _,record in ipairs(waiting(base_id,clutch)) do
+  for _,record in ipairs(waiting(base_id,clutch,sorted)) do
     if not allowed and units.branch(record.unit.name) then allowed=tech.allowed(game.forces.enemy) end
     if not record.homing and record.home.valid and recruitment.eligible(record.unit,record.home,nil,allowed) then
       list[#list+1]=record.unit
@@ -310,8 +326,8 @@ function brood.free(base_id,clutch)
 end
 
 -- The fighters that are free at the base's nests are its clutch.
-function brood.enlist(base_id)
-  for _,unit in ipairs((brood.free(base_id,true))) do
+function brood.enlist(base_id,sorted)
+  for _,unit in ipairs((brood.free(base_id,true,sorted))) do
     local record=storage.fed_brood.stock[unit.unit_number]
     record.clutch,record.inherited=true,nil
   end
@@ -320,8 +336,8 @@ end
 -- Hands a wave the free ones. With any of them the clutch has gone: what it
 -- leaves behind (in a fight, with a party, or of a tier that is not fielded now)
 -- goes with a later clutch or wave.
-function brood.take(base_id,clutch)
-  local list,rest=brood.free(base_id,clutch)
+function brood.take(base_id,clutch,sorted)
+  local list,rest=brood.free(base_id,clutch,sorted)
   if #list==0 then return list end
   local stock=storage.fed_brood.stock
   for _,unit in ipairs(list) do stock[unit.unit_number].inherited,stock[unit.unit_number].clutch=nil,nil end

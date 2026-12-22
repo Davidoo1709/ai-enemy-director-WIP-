@@ -252,8 +252,9 @@ end
 -- the whole bank is less than the price of a unit, gives way to the nests' mix, and
 -- where that cannot hatch either the order stays owed without a place in the line. Where
 -- another base waits for the bank too and bases strike together, the bank saves for both:
--- each spends half of it. paid tells the second of them that its half is there.
-local function proceed(s,base_id,row,purchase,tick,rules,paid)
+-- each spends half of it. paid tells the second of them that its half is there. sorted is the
+-- stock by bases that the looks of one update share (brood.free).
+local function proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
   row.owed=purchase
   if rules.defense_only then
     purchase.chosen=nil
@@ -282,7 +283,7 @@ local function proceed(s,base_id,row,purchase,tick,rules,paid)
     free=free+room[i]
     slots=slots+room[i]*heaviest(n,base_id,mix)
   end
-  for _,unit in ipairs((brood.free(base_id,true))) do
+  for _,unit in ipairs((brood.free(base_id,true,sorted))) do
     places=places+1
     slots=slots+services.slots_of(unit.name)
   end
@@ -291,7 +292,7 @@ local function proceed(s,base_id,row,purchase,tick,rules,paid)
     return
   end
   if free==0 then
-    brood.enlist(base_id)
+    brood.enlist(base_id,sorted)
     row.clutch={preset=NESTS,bought=purchase.tick,buyer=purchase.buyer}
     row.owed,row.waits=nil,nil
     return
@@ -307,7 +308,7 @@ local function proceed(s,base_id,row,purchase,tick,rules,paid)
   end
   if not purchase.chosen then
     purchase.chosen,purchase.front=composition.choose(s,base_id,tick)
-    return proceed(s,base_id,row,purchase,tick,rules,paid)
+    return proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
   end
   row.waits=nil
   local gap=math.max(target-purchase.last,least_slots(rules,target))
@@ -326,7 +327,7 @@ local function proceed(s,base_id,row,purchase,tick,rules,paid)
   end
   if other then
     local partner_row=state().bases[other]
-    proceed(s,other,partner_row,partner_row.owed,tick,rules,true)
+    proceed(s,other,partner_row,partner_row.owed,tick,rules,sorted,true)
   end
 end
 
@@ -374,10 +375,10 @@ end
 -- The base's clutch has hatched: no egg is left, and none of its hatchlings is on
 -- the way to a nest. One of which nobody lives is none any more, also when it never
 -- hatched because its nests fell, and its order is owed again.
-local function ready(row,base_id,tick)
+local function ready(row,base_id,tick,sorted)
   local clutch=row.clutch
   if not clutch or brood.assault_eggs(base_id)>0 then return false end
-  local living,away=brood.clutch(base_id)
+  local living,away=brood.clutch(base_id,sorted)
   if living==0 then
     row.clutch=nil
     owe(base_id,0,clutch.bought,clutch.buyer)
@@ -458,7 +459,7 @@ end
 -- waited longest (ties to the lowest base id). One that cannot go takes no place from them.
 -- The one with the longest walk leaves now.
 -- While another base hatches a clutch they wait for it.
-local function strike_together(s,base_id,tick,rules)
+local function strike_together(s,base_id,tick,rules,sorted)
   if not targets.known(s,base_id,tick) then return end
   local rows,ids=state().bases,{}
   local waits=rules.joint_strikes>1 and tick-rows[base_id].clutch.ready<PARTNER_TICKS
@@ -475,7 +476,7 @@ local function strike_together(s,base_id,tick,rules)
   local party,longest={},0
   for _,id in ipairs(ids) do
     if #party==rules.joint_strikes then break end
-    local list=brood.free(id,true)
+    local list=brood.free(id,true,sorted)
     local card=#list>0 and targets.known(s,id,tick)
     if card then
       local walk=deadlines.length{list[1].position,card.position}/deadlines.pace(list)
@@ -488,13 +489,13 @@ end
 
 -- Whether the ready clutch goes alone now. looks tells that it has waited for a native group
 -- and that its base has its turn to look for a target.
-local function departs(s,base_id,clutch,tick,rules,looks)
+local function departs(s,base_id,clutch,tick,rules,looks,sorted)
   if rules.defense_only then
     clutch.leaves=nil
     return false
   end
   if tick-clutch.ready>=ALONE_AFTER then return true end
-  if not clutch.leaves and looks then strike_together(s,base_id,tick,rules) end
+  if not clutch.leaves and looks then strike_together(s,base_id,tick,rules,sorted) end
   return clutch.leaves~=nil and tick>=clutch.leaves
 end
 
@@ -504,18 +505,18 @@ end
 -- breach, a current card, else the pollution trail. A card is current for no longer than
 -- ALONE_AFTER, so after that wait one seen before the clutch was ready never is (ruling R3). Without
 -- a waiting wave its free units form a group where the first of them stands.
-local function send(s,base_id,row,tick,rules,looks)
+local function send(s,base_id,row,tick,rules,looks,sorted)
   local services,clutch=wave_services(),row.clutch
-  local list=brood.free(base_id,true)
+  local list=brood.free(base_id,true,sorted)
   if #list==0 then return end
   local waiting=services.waiting(base_id)
-  if waiting then return join(waiting,row,brood.take(base_id,true)) end
+  if waiting then return join(waiting,row,brood.take(base_id,true,sorted)) end
   local hole=breach.open_near(s,base_id,list[1].position,tick,rules)
   local host=not hole and services.host(base_id,clutch,list,tick)
-  local lone=not (hole or host) and departs(s,base_id,clutch,tick,rules,looks)
+  local lone=not (hole or host) and departs(s,base_id,clutch,tick,rules,looks,sorted)
   if not (hole or host or lone) then return end
   row.clutch=nil
-  brood.take(base_id,true)
+  brood.take(base_id,true,sorted)
   local first=list[1]
   local group=first.surface.create_unit_group{position=first.position,force=first.force}
   for _,unit in ipairs(list) do group.add_member(unit) end
@@ -566,12 +567,13 @@ function cycle.update(s,tick,rules)
     share,root.idle=work.share(idle,ORDERS,root.idle or 0)
     for _,id in ipairs(share) do open_cycle(s,id,tick) end
   end
+  local sorted={}
   for _,id in ipairs(ids) do
     local row=root.bases[id]
     if not bases.get(s,id) then root.bases[id]=nil
     elseif row.owed then
-      if due[id] then proceed(s,id,row,row.owed,tick,rules) end
-    elseif ready(row,id,tick) then send(s,id,row,tick,rules,looks[id]) end
+      if due[id] then proceed(s,id,row,row.owed,tick,rules,sorted) end
+    elseif ready(row,id,tick,sorted) then send(s,id,row,tick,rules,looks[id],sorted) end
   end
 end
 
