@@ -22,6 +22,9 @@ internal sealed class DecisionStages(TimeProvider clock, long received, TimeSpan
     // How long the model took, once an inference it started has ended.
     public TimeSpan? Inference => started is long start && ended is long end ? clock.GetElapsedTime(start, end) : null;
 
+    // How long the model has had for an inference that has not ended. It takes longer than that.
+    public TimeSpan? Unfinished => started is long start && ended == null ? clock.GetElapsedTime(start) : null;
+
     // Fixed fields only: the received time in UTC, each later stage in milliseconds after it, "-" for a stage
     // the question did not reach.
     public string Line(string session, string role, string result) => string.Create(CultureInfo.InvariantCulture,

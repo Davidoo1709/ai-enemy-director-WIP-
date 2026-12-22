@@ -67,4 +67,4 @@ if (!status.SequenceEqual([false, true])) throw new Exception("Expected fault an
 Console.WriteLine("Watchdog passed: hung loopback HTTP, hung inference, bounded retries, fixed fault text, transient recovery.");
 
 await DecisionQueueChecks.RunAsync();
-Console.WriteLine("Decision queue passed: urgent questions first, FIFO, cancellation, no question past its window, a slow spell that is forgotten.");
+Console.WriteLine("Decision queue passed: urgent questions first, FIFO, cancellation, no question past its window, also when every answer was given up, a slow spell that is forgotten.");
