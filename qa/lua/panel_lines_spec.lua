@@ -24,7 +24,7 @@ remote={call=function(name,method)
 end}
 script={active_mods={base='2.1.25',director='0.30.0'},mod_name='director'}
 
-local player={index=1,valid=true,admin=true,name='Ada',force={index=1},gui={screen=gui(nil,{})}}
+local player={index=1,valid=true,admin=true,name='Ada',display_resolution={width=1920,height=1080},display_scale=1,force={index=1},gui={screen=gui(nil,{})}}
 local nauvis={peaceful_mode=false}
 local shared=false
 game={tick=600000,is_multiplayer=function() return shared end,get_player=function() return player end,
@@ -152,10 +152,20 @@ do
   is(situation(),'Scouts are out')
   director.peak_tick=game.tick
   is(situation(),'The colonies rest')
-  assert(select(2,situation()):find('no new attack groups'),'the rest is not explained')
+  assert(select(2,situation()):find('keep coming'),'the text says that no group comes')
   local wave={id=7,phase='defending',group={valid=true,state=defines.group_state.attacking_target}}
   storage.fed_waves={records={[7]=wave},released={}}
   is(situation(),'The nests defend themselves')
+  -- So does a defence the Director sent from the nests, until its fight is over. A party that builds does not.
+  storage.fed_waves=nil
+  storage.fed_combat={operations={[8]={kind='defend',phase='defend'}}}
+  is(situation(),'The nests defend themselves')
+  storage.fed_combat.operations[8].primary_end=1
+  is(situation(),'The colonies rest')
+  storage.fed_combat.operations={[9]={kind='build'}}
+  is(situation(),'The colonies rest')
+  storage.fed_combat=nil
+  storage.fed_waves={records={[7]=wave},released={}}
   for _,row in ipairs{{'adopted','A wave gathers at its nest'},{'gathering','A wave gathers at its nest'},{'holding','A wave waits near your defenses'},
       {'staging','A wave is on its way'},{'dispatched','Your factory is under attack'},{'breach','Your factory is under attack'}} do
     wave.phase=row[1]
@@ -269,7 +279,17 @@ do
   is(rows()[1],'now/58/Breach/on its way/blue')
   storage.fed_waves.records[5].phase='home'
   is(rows()[1],'now/58/Breach/went home/inactive')
+  -- The other half of a split wave speaks for the wave, the more pressing of the two first.
+  storage.fed_waves.records={[5]={id=5,phase='home',group={valid=true}},[6]={id=6,half_of=5,phase='dispatched',group={valid=true}}}
+  is(rows()[1],'now/58/Breach/on its way/blue')
+  storage.fed_waves.records[6].fought=game.tick
+  is(rows()[1],'now/58/Breach/in the fight/yellow')
+  storage.fed_waves.records[5]=nil
+  is(rows()[1],'now/58/Breach/in the fight/yellow')
   storage.fed_waves=nil
+  is(rows()[1],'14 min/41/Pollution trail/broke in/not_working','a wave that is gone without an end')
+  is(#rows(),4,'a row that is not shown leaves its place to an older one')
+  log[5].outcome={what='dissolved'}
   is(rows()[1],'now/58/Breach/called off/inactive')
   assert(window().body.pane.overview.content.facts.attacks.rows.age_1==row,'an update made a row anew')
   -- Rows of 0.34: the events tell of the breach and the way in, and a building of a mod that is gone keeps its kind.
@@ -340,11 +360,15 @@ do
     assert(content.check.visible and content.check.enabled)
     shared=true
     content=tab('help',status)
-    is(content.model.words.caption[1],'fed-panel.model-'..(steps[status] and 'shared' or status)..'-text')
+    is(content.model.words.caption[1],'fed-panel.model-'..(({waiting='shared',['port-conflict']='port-conflict-shared'})[status] or status)..'-text')
     is(content.steps.visible,false,'steps for one who joins')
     shared=false
   end
   is(render(tab('help','port-conflict').model.words.caption):match('port (%d+)'),'34197')
+  shared=true
+  local clash=render(tab('help','port-conflict').model.words.caption)
+  assert(clash:find('port 34197',1,true) and clash:find('single player',1,true),'the host does not read what to do: '..clash)
+  shared=false
   local content=tab('help','waiting')
   is(render(content.steps.port.caption),'Factorio listens on UDP port 34197.')
   click(content.check,'waiting')
@@ -449,6 +473,45 @@ do
   assert(player.gui.screen.enemy_director_notice and not player.gui.screen.enemy_director_panel,'the question mark shows no notice')
 end
 print('PASS a window of an older save is built anew')
+
+-- A click in a window of 0.34 before the first update builds the new one and does nothing else.
+do
+  if player.gui.screen.enemy_director_panel then window().destroy() end
+  local old=player.gui.screen.add{type='frame',name='enemy_director_panel'}
+  local take=old.add{type='button',name='contact',tags={fed_echo=7,fed_action='take'}}
+  click(take,'waiting')
+  assert(not old.valid and window().body,'the old window stayed after a click')
+end
+print('PASS a click in a window of an older save builds the new one')
+
+-- The window fits the screen: 512 units of content where there is room, less at a large scale.
+do
+  local function height(width,high,scale)
+    player.display_resolution,player.display_scale={width=width,height=high},scale
+    panel_ui.sync(player,'waiting')
+    local pane,result=window().body.pane,nil
+    for name in pairs(TABS) do
+      local style=pane[name].style
+      is(style.minimal_height,style.maximal_height,name)
+      is(style.maximal_height,result or style.maximal_height,'the tabs differ')
+      result=style.maximal_height
+    end
+    return result
+  end
+  is(height(1920,1080,1),512) is(height(1280,720,1),512) is(height(1920,1080,1.5),512)
+  is(height(1920,1080,2),428) is(height(1366,768,1.25),502) is(height(1280,720,1.25),464)
+  is(height(640,480,4),120,'a tab never vanishes')
+  local centred=0
+  window().force_auto_center=function() centred=centred+1 end
+  height(640,480,4)
+  is(centred,0,'an update moved the window')
+  height(1920,1080,2)
+  is(centred,1,'a window that changed its size stays off the screen')
+  window().destroy()
+  panel_ui.open(player,'waiting')
+  is(window().body.pane.overview.style.maximal_height,428,'the height at opening')
+end
+print('PASS the window fits the screen at every scale')
 
 -- Every text of the window is shown somewhere.
 for key in pairs(locale) do

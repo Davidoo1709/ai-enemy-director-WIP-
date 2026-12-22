@@ -485,6 +485,14 @@ function engagements.update(tick, rules)
   return active
 end
 
+-- Whether units the Director sent defend a nest now; one whose fight is over walks back.
+function engagements.defending()
+  for _,op in pairs(storage.fed_combat and storage.fed_combat.operations or {}) do
+    if op.kind=="defend" and not op.primary_end then return true end
+  end
+  return false
+end
+
 function engagements.status()
   local s = storage.fed_combat
   local result = {operations={},alarms=s and s.alarms or 0,
