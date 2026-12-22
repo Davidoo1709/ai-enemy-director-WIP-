@@ -11,6 +11,15 @@ package.loaded["inference.map_session"]={
 }
 local evolution=0.1
 local colonies = require("campaign.colonies")
+-- The groups of the running missions, the oldest first.
+local function parties()
+  local result={}
+  for _,m in pairs(storage.fed_colonies and storage.fed_colonies.missions or {}) do
+    if m.group.valid then result[#result+1]=m.group end
+  end
+  table.sort(result,function(a,b) return a.unique_id<b.unique_id end)
+  return result
+end
 local force = {get_evolution_factor=function() return evolution end}
 local player = {}
 force.get_friend=function(other) return other==force end
@@ -94,7 +103,7 @@ do
   local spec=assert(job(n,300,"supply"))
   local id,cost=colonies.launch(spec,rules,300)
   assert(id and cost>=1 and cost<=rules.recruit_limit)
-  local group=assert(colonies.active_groups()[1])
+  local group=assert(parties()[1])
   group.position=child.position
   colonies.update(315,rules)
   assert(not colonies.raid_allowed(child,315),"expected group position must not deliver")
@@ -114,7 +123,7 @@ do
   for _,tick in ipairs{300,900} do
     local s=assert(job(n,tick,"supply"))
     assert(colonies.launch(s,rules,tick))
-    local g=colonies.active_groups()[1]
+    local g=parties()[1]
     for _,u in ipairs(g.members) do u.destroy() end
     colonies.update(tick+15,rules)
   end
@@ -176,7 +185,7 @@ do
   end
   w.native(n,45,0,100)
   assert(colonies.launch(assert(job(n,300,"supply")),rules,300))
-  local party=colonies.active_groups()[1].members
+  local party=parties()[1].members
   assert(#party==2 and party[1]==own[1] and party[2]==own[2],"a convoy took units of the clutch")
   colonies.suspend()
   own[1].destroy();own[2].destroy()
@@ -188,7 +197,7 @@ do
   local attacker=w.entity("car","car",-8,0,player)
   for _,t in ipairs{5,80,160} do colonies.on_damage{entity=n,cause=attacker,tick=t,final_damage_amount=10} end
   local s=assert(job(n,240,"fortify"));assert(s.destination.x<0)
-  assert(colonies.launch(s,rules,240));local g=colonies.active_groups()[1]
+  assert(colonies.launch(s,rules,240));local g=parties()[1]
   move(g,s.destination);colonies.update(255,rules)
   assert(#w.find_entities_filtered{type="turret"}==0,"construction takes time")
   w.block=true;colonies.update(2000,rules)
@@ -206,7 +215,7 @@ do
   assert(not job(a,375,"settle"),"unreturned reconnaissance")
   unit.position=a.position;colonies.deliver(a,clearing,390)
   local settling=assert(job(a,405,"settle"))
-  assert(colonies.launch(settling,rules,405)); local g=colonies.active_groups()[1]
+  assert(colonies.launch(settling,rules,405)); local g=parties()[1]
   move(g,settling.destination);colonies.update(420,rules)
   colonies.update(435,rules)
   assert(#w.find_entities_filtered{type="unit-spawner"}==1)
@@ -219,7 +228,7 @@ do
   local w=world();local a=w.nest(0,0);w.units(a,9)
   local child=w.native(a,60,0,30)
   local s=assert(job(a,100,"supply"));assert(colonies.launch(s,rules,100))
-  local g=colonies.active_groups()[1];move(g,{x=25,y=0})
+  local g=parties()[1];move(g,{x=25,y=0})
   w.entity("straight-rail","straight-rail",30,0,player)
   local train=w.entity("locomotive","locomotive",31,0,player);train.speed=0.4
   colonies.update(120,rules)
@@ -255,7 +264,7 @@ do
   local danger=w.entity("car","car",-20,-22,player)
   for _,t in ipairs{120,190,260} do colonies.on_damage{entity=a,cause=danger,tick=t,final_damage_amount=4} end
   local s=assert(job(a,300,"supply"));colonies.launch(s,rules,300)
-  local g=colonies.active_groups()[1];move(g,child.position);colonies.update(315,rules)
+  local g=parties()[1];move(g,child.position);colonies.update(315,rules)
   assert(job(child,330,"settle").destination.x==45,"daughter should prefer its previously known safe approach")
   assert(job(child,4100,"settle").destination.x==-30,"stale inherited warnings stop influencing a choice")
   local distant=w.entity("electric-mining-drill","mining-drill",-60,-2,player)
@@ -278,7 +287,7 @@ do
   d.destroy();evidence(a,ua,d,60);evidence(b,ub,d,60)
   assert(colonies.launch(assert(job(a,100,"settle")),rules,100))
   assert(colonies.launch(assert(job(b,100,"settle")),rules,100))
-  local gs=colonies.active_groups()
+  local gs=parties()
   assert(#gs==2);for _,g in ipairs(gs) do move(g,d.position) end
   colonies.update(130,rules)
   assert(gs[1].command.type==defines.command.stop)
@@ -292,7 +301,7 @@ for _,link in ipairs{false,{roles={tactic="ready"}}} do
   local w=world();local n=w.nest(0,0);w.units(n,12);local child=w.native(n,62,0,10)
   storage.fed_link=link or {}
   assert(colonies.launch(assert(job(n,100,"supply")),rules,100))
-  local g=colonies.active_groups()[1];move(g,{x=20,y=0})
+  local g=parties()[1];move(g,{x=20,y=0})
   local wounds={}
   for i,u in ipairs(g.members) do u.get_health_ratio=function() return wounds[i] or 1 end end
   local way=g.command.destination
@@ -319,7 +328,7 @@ do
   local w=world();local n=w.nest(0,0);w.units(n,12);local child=w.native(n,55,0,10)
   local function launch(nest,name,tick)
     assert(colonies.launch(assert(job(nest,tick,name)),rules,tick))
-    local g=colonies.active_groups()[1]
+    local g=parties()[1]
     for _,u in ipairs(g.members) do u.get_health_ratio=function() return .2 end end
     return g
   end
@@ -344,7 +353,7 @@ for _,case in ipairs{{0.1,"small"},{0.29,"small"},{0.3,"medium"},{0.4,"medium"},
   local w=world();local a=w.nest(0,0);w.units(a,12);local u=w.entity("car","car",12,0,player)
   for _,t in ipairs{5,90,165} do colonies.on_damage{entity=a,cause=u,tick=t,final_damage_amount=3} end
   local s=assert(job(a,300,"fortify"));assert(s.destination.x>0)
-  colonies.launch(s,rules,300);local g=colonies.active_groups()[1];move(g,s.destination)
+  colonies.launch(s,rules,300);local g=parties()[1];move(g,s.destination)
   colonies.update(315,rules);evolution=case[1];colonies.update(915,rules)
   local built=w.find_entities_filtered{type="turret"}
   assert(#built==1 and built[1].name==case[2].."-worm-turret","the worm at evolution "..case[1])
@@ -383,7 +392,7 @@ do
   colonies.launch=launch
   assert(started==supply.id,"parent outside the 512 combat observers never reaches the planner")
   storage.fed_link,storage.fed_director=nil,nil
-  assert(colonies.launch(supply,rules,240));local convoy=colonies.active_groups()[1]
+  assert(colonies.launch(supply,rules,240));local convoy=parties()[1]
   for i=1,530 do notice(w.nest(4000+i,0)) end
   assert(not colonies.raid_allowed(child,250,rules))
   move(convoy,child.position);colonies.update(255,rules)
@@ -396,7 +405,7 @@ do
   miner.destroy();scout.position=miner.position
   record=colonies.observe(mother,scout,390);scout.position=mother.position;colonies.deliver(mother,record,410)
   local work=assert(job(mother,435,"settle"));assert(colonies.launch(work,rules,435))
-  local builders=colonies.active_groups()[1];move(builders,work.destination)
+  local builders=parties()[1];move(builders,work.destination)
   colonies.update(450,rules);colonies.update(1050,rules)
   local founded=w.find_entities_filtered{position=work.destination,radius=8,type="unit-spawner"}
   assert(#founded==1 and not colonies.raid_allowed(founded[1],1050,rules),"paid construction rolled back in a full observer cache")
@@ -411,14 +420,14 @@ do
   local child=w.native(mother,50,0,50)
   local watch=w.nest(0,200);w.units(watch,10);w.native(watch,50,200,60)
   assert(colonies.launch(assert(job(watch,1300,"supply")),rules,1300))
-  local id=colonies.active_groups()[1].unique_id
+  local id=parties()[1].unique_id
   local sites=require("campaign.colony_sites")
   local st=sites.state()
   -- Layout written by the previous package with a paid group in flight.
   st.order={mother.unit_number,child.unit_number,watch.unit_number};st.protected=nil
   for _,e in pairs(st.sites) do e.protected_slot=nil;e.observer_slot=nil;e.child_slot=nil end
   for i=1,560 do colonies.sample(w.nest(500+i,200),1320) end
-  assert(not colonies.raid_allowed(child,1320,rules) and colonies.active_groups()[1].unique_id==id)
+  assert(not colonies.raid_allowed(child,1320,rules) and parties()[1].unique_id==id)
   assert(st.sites[watch.unit_number] and st.sites[watch.unit_number].mission==id)
   child.destroy()
   for _=1,6 do colonies.next_origin(1335) end
@@ -436,21 +445,21 @@ do
   assert(ask.other==unreachable.unit_number)
   assert(not job(helper,600,'supply'),'undelivered request created a supply route')
   assert(colonies.launch(ask,rules,600))
-  local messenger=colonies.active_groups()[1]
+  local messenger=parties()[1]
   messenger.members[1].destroy();colonies.update(615,rules)
   ask=assert(job(child,750,'seek-supply'))
   assert(ask.other==empty.unit_number,'after a lost messenger try a different observed supplier')
   assert(colonies.launch(ask,rules,750))
-  move(colonies.active_groups()[1],empty.position);colonies.update(765,rules)
+  move(parties()[1],empty.position);colonies.update(765,rules)
   assert(not record.supplier and not job(empty,780,'supply'),'an empty donor promised a convoy')
   ask=assert(job(child,900,'seek-supply'));assert(ask.other==helper.unit_number)
   assert(colonies.launch(ask,rules,900))
-  move(colonies.active_groups()[1],helper.position);colonies.update(915,rules)
+  move(parties()[1],helper.position);colonies.update(915,rules)
   assert(record.parent==mother.unit_number and not colonies.raid_allowed(child,915,rules))
   local delivery=assert(job(helper,930,'supply'),'messenger failed to deliver the request')
   assert(not job(mother,930,'supply'),'two suppliers can dispatch the same convoy')
   assert(colonies.launch(delivery,rules,930))
-  move(colonies.active_groups()[1],child.position);colonies.update(945,rules)
+  move(parties()[1],child.position);colonies.update(945,rules)
   assert(colonies.raid_allowed(child,945,rules) and record.parent==mother.unit_number)
   assert(colonies.status().delivered==1)
 end
@@ -463,7 +472,7 @@ do
   assert(#colonies.propose({},n,300,gated)==0,'a gated offer proposed a colony job')
   local spec=assert(job(n,300,'supply'))
   assert(not colonies.valid(spec,300,gated),'a gated offer validated a colony job')
-  assert(not colonies.launch(spec,gated,300) and #colonies.active_groups()==0,'a gated offer recruited a colony party')
+  assert(not colonies.launch(spec,gated,300) and #parties()==0,'a gated offer recruited a colony party')
   assert(colonies.launch(spec,rules,300),'the open offer still launches the job')
 end
 print("PASS colony settlement, live supplies, alternate supplier, map rules, warnings, rail crossings, competition, jobs of old saves, units of a clutch, a spent convoy that turns home and large maps")

@@ -33,61 +33,67 @@ end
 local function change_settings_from_gui(player)
   local button = gui_child(player.gui.top, 'enemy_director_open')
   gui_event('on_gui_click', player, button)
-  local panel = assert(player.gui.screen.enemy_director_panel, 'toolbar did not open the settings panel')
-  assert(panel.host_status.caption[1] == 'enemy-director.status-waiting' and panel.host_help.visible,
-    'offline panel lacks the waiting status or Windows setup help')
-  for _, name in ipairs{'fed-map-enabled', 'fed-map-recruitment', 'fed-map-surface'} do
-    local field = assert(gui_child(panel, name), 'missing locked field ' .. name)
-    assert(not field.enabled and field.tooltip, 'map field is editable or lacks a lock explanation')
+  local panel = assert(player.gui.screen.enemy_director_panel, 'toolbar did not open the window')
+  -- The content of a tab after a click on it.
+  local function tab(name)
+    local pane = panel.body.pane
+    for index, row in ipairs(pane.tabs) do
+      if row.content.name == name then pane.selected_tab_index = index end
+    end
+    gui_event('on_gui_selected_tab_changed', player, pane)
+    return pane[name].content
   end
+  local help = tab('help')
+  assert(help.model.row.title.caption[1] == 'fed-panel.model-waiting' and help.steps.visible,
+    'the window without a model lacks its state or the steps to one')
 
-  local difficulty = assert(gui_child(panel, 'fed-difficulty'), 'missing live difficulty control')
   local saved_admin = player.admin
   player.admin = true
-  gui_event('on_player_promoted', player, difficulty)
-  assert(difficulty.enabled, 'an admin cannot use the live controls')
-  difficulty.selected_index = 3
-  gui_event('on_gui_selection_state_changed', player, difficulty)
-  assert(settings.global['fed-difficulty'].value == 'hard', 'the GUI did not write the global difficulty')
+  local content = tab('settings')
+  local hard = content.difficulty.hard.button
+  assert(hard.enabled, 'an admin cannot use the live controls')
+  gui_event('on_gui_click', player, hard)
+  assert(settings.global['fed-difficulty'].value == 'hard' and hard.toggled, 'the GUI did not write the global difficulty')
   assert(status().difficulty == 'hard', 'the playing world did not take the new difficulty')
 
-  local pacing = assert(gui_child(panel, 'fed-native-map-pacing'), 'missing live native pacing control')
+  local pacing = content.behaviour['fed-native-map-pacing'].box
   local cost = game.map_settings.pollution.enemy_attack_pollution_consumption_modifier
   assert(pacing.enabled and not pacing.state)
   pacing.state = true
   gui_event('on_gui_checked_state_changed', player, pacing)
   assert(status().native_map_pacing and math.abs(game.map_settings.pollution.enemy_attack_pollution_consumption_modifier-cost*0.8)<1e-6,
     'admin checkbox did not update the live native attack cost')
-  -- Simulate the existing panel of a player who saved before the control existed.
-  pacing.destroy()
-  gui_event('on_player_promoted', player, difficulty)
+  -- The window of a player who saved with an older version open.
+  panel.tags = {}
+  gui_event('on_player_promoted', player, button)
   panel = assert(player.gui.screen.enemy_director_panel)
-  pacing = assert(gui_child(panel, 'fed-native-map-pacing'))
-  difficulty = assert(gui_child(panel, 'fed-difficulty'))
-  assert(pacing.state and pacing.enabled, 'upgraded panel lost the active setting')
+  content = tab('settings')
+  pacing, hard = content.behaviour['fed-native-map-pacing'].box, content.difficulty.hard.button
+  assert(pacing.state and pacing.enabled and hard.toggled, 'the new window lost the active settings')
 
-  local reference = assert(gui_child(panel, 'fed-reference-mode'), 'missing reference-mode control')
+  help = tab('help')
+  local reference = help.test['fed-reference-mode'].box
   assert(not reference.state and not status().reference, 'reference mode is enabled by default')
   reference.state = true
   gui_event('on_gui_checked_state_changed', player, reference)
   assert(status().reference, 'the live reference-mode toggle did not take effect')
-  assert(panel.host_status.caption[1] == 'enemy-director.status-reference', 'panel did not show the running reference mode')
+  assert(help.model.row.title.caption[1] == 'fed-panel.model-reference', 'the window did not show the running reference mode')
   reference.state = false
   gui_event('on_gui_checked_state_changed', player, reference)
   assert(not status().reference, 'turning the reference mode off had no effect')
 
+  tab('settings')
   player.admin = false
-  gui_event('on_player_demoted', player, difficulty)
-  assert(not difficulty.enabled and difficulty.tooltip, 'non-admin live controls are not read-only')
+  gui_event('on_player_demoted', player, button)
+  assert(not hard.enabled and hard.tooltip, 'non-admin live controls are not read-only')
   pacing.state = false
   gui_event('on_gui_checked_state_changed', player, pacing)
   assert(not pacing.enabled and pacing.state and status().native_map_pacing, 'non-admin disabled native pacing')
-  difficulty.selected_index = 4
-  gui_event('on_gui_selection_state_changed', player, difficulty)
+  gui_event('on_gui_click', player, content.difficulty.nightmare.button)
   assert(status().difficulty == 'hard', 'a non-admin changed shared difficulty')
-  assert(difficulty.selected_index == 3, 'rejected GUI write did not restore the actual difficulty')
+  assert(hard.toggled and not content.difficulty.nightmare.button.toggled, 'the refused click left the wrong difficulty chosen')
   player.admin = saved_admin
-  gui_event(saved_admin and 'on_player_promoted' or 'on_player_demoted', player, difficulty)
+  gui_event(saved_admin and 'on_player_promoted' or 'on_player_demoted', player, button)
   settings.global['fed-native-map-pacing'] = {value=false}
   assert(game.map_settings.pollution.enemy_attack_pollution_consumption_modifier==cost, 'native attack cost was not restored')
 
@@ -108,7 +114,7 @@ local function change_settings_from_gui(player)
   assert(pollution.enemy_attack_pollution_consumption_modifier == 7)
   pollution.enemy_attack_pollution_consumption_modifier = cost
 
-  gui_event('on_gui_click', player, gui_child(panel, 'enemy_director_close'))
+  gui_event('on_gui_click', player, panel.titlebar.close)
   assert(not player.gui.screen.enemy_director_panel, 'panel close button left a window open')
 end
 

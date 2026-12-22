@@ -491,16 +491,6 @@ function colonies.update(tick,rules)
   return live
 end
 
-function colonies.active_groups()
-  local st=storage.fed_colonies
-  local result={}
-  if st then
-    for _,m in pairs(st.missions) do if owned(m) then result[#result+1]=m.group end end
-    table.sort(result,function(a,b) return a.unique_id<b.unique_id end)
-  end
-  return result
-end
-
 function colonies.status()
   local st=storage.fed_colonies
   local result={active=0,daughters=0,supplied=0,delivered=0,failed=0,built=0}

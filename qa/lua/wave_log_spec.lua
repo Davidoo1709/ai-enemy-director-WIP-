@@ -419,3 +419,46 @@ do
   equal(half.early,nil,'a wave without a row gathers events')
 end
 print('PASS the events before a wave is sent are in its row')
+
+-- What the player reads of a wave stays in its row: how many went, the name of the building, and
+-- that it was called to a breach or came inside, also after eight more events.
+do
+  storage={}
+  local wave=wave_of(7,{'a','b','c','d','e','f','g','h','i','j'})
+  wave.members[701].valid=false
+  local choice=target()
+  choice.card.name='assembling-machine-2'
+  sent(wave,600,choice)
+  local row=log.rows().waves[1]
+  equal(row.animals,9,'units sent, more names than a row holds')
+  equal(row.target.card_name,'assembling-machine-2','name of the building')
+  equal(row.called,nil,'no breach yet')
+  log.event(wave,'called',{x=1,y=1},nil,610)
+  equal(row.broke_in,nil,'not inside yet')
+  log.event(wave,'inside',{x=1,y=1},nil,620)
+  for i=1,8 do log.event(wave,'replan',{x=1,y=1},i,630+i) end
+  equal(row.events[1].what,'replan','the list keeps the newest events')
+  equal(row.called,true,'called')
+  equal(row.broke_in,true,'broke in')
+  wave.sent=true
+  log.ended(wave,'destroyed',700)
+  local recent=log.recent(4,function() error('an ended wave was looked up') end)
+  equal(recent[1].result,'broke_in','breaking in wins over the end')
+  equal(recent[1].target.kind,'breach','target of a called wave')
+  -- The half a split wave sent has no row: it breaks in for the whole wave, and only that.
+  local whole=wave_of(8)
+  sent(whole,800)
+  whole.sent=true
+  local half=wave_of(9)
+  half.half_of,half.sent=8,true
+  log.event(half,'called',{x=1,y=1},nil,810)
+  equal(log.rows().waves[2].called,nil,'the half was called, not the wave')
+  equal(log.recent(1,function(id) equal(id,8,'looked up') return 'fight' end)[1].result,'fight','a wave that fights')
+  log.event(half,'inside',{x=1,y=1},nil,820)
+  equal(log.rows().waves[2].broke_in,true,'the half broke in')
+  equal(log.rows().waves[2].events,nil,'the half wrote no event of its own')
+  equal(#log.recent(1,function() end),1,'the limit')
+  equal(log.recent(1,function() end)[1].animals,4,'the newest first')
+  json(log.rows().waves)
+end
+print('PASS a row keeps what the player reads of the wave')

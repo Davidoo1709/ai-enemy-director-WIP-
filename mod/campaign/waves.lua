@@ -391,6 +391,53 @@ local function fights(wave)
   return roster.fights(wave.group) or (wave.support~=nil and roster.fights(wave.support.group))
 end
 
+-- What a wave does, for the player to read. A fight reads otherwise for some ticks of every 30
+-- (waves.poll), so one that was seen lately still goes on.
+local function deed(wave,tick)
+  if wave_registry.sent_phases[wave.phase] then
+    if fights(wave) or wave.fought and tick-wave.fought<=wave_steps.lull_ticks then return 'fight' end
+    return wave.phase=='breach' and 'breach' or 'coming'
+  end
+  if wave.phase=='staging' then return 'coming' end
+  if wave.phase=='adopted' then return 'gathering' end
+  return wave.phase
+end
+
+-- The deeds of waves that are out, and what the player is told first.
+local OUT={fight=true,breach=true,coming=true,holding=true}
+local DEEDS={'fight','breach','coming','holding','gathering','defending'}
+
+-- What the colonies do now, the most pressing first, and how many waves are out: why the
+-- Director commands nothing (disabled, recruitment, peaceful, reference), else the deed of a
+-- wave, else resting after a heavy attack, scouting or quiet.
+function waves.situation(options,tick)
+  local reason=off_reason(options)
+  if reason then return reason=='disabled' and options.enabled and 'recruitment' or reason,0 end
+  local seen,out={},0
+  for _,wave in pairs(storage.fed_waves and storage.fed_waves.records or {}) do
+    local now=deed(wave,tick)
+    seen[now]=true
+    if OUT[now] then out=out+1 end
+  end
+  for _,now in ipairs(DEEDS) do
+    if seen[now] then return now,out end
+  end
+  local state=storage.fed_director
+  if budget.phase(state,budget.rules(options),tick)~='build' then return 'resting',out end
+  return budget.recon_parties(state)>0 and 'scouting' or 'quiet',out
+end
+
+-- The newest attacks and how they went (wave_log.recent): one that still runs fights, walks
+-- home or is on its way.
+function waves.attacks(limit,tick)
+  return wave_log.recent(limit,function(id)
+    local wave=storage.fed_waves and storage.fed_waves.records[id]
+    if not wave then return end
+    local now=deed(wave,tick)
+    return (now=='fight' or now=='home') and now or 'coming'
+  end)
+end
+
 function waves.status()
   local s=storage.fed_waves
   local status={commanded=0,holding=0,engaged=0,breaches=0,released={},cycle=cycle.status()}

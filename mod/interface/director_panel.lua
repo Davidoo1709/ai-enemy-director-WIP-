@@ -1,318 +1,186 @@
+-- The Director's window: it opens and closes it, keeps the open tab up to date and hands each
+-- click to what it is for. The tabs build and update their own content (overview_tab,
+-- settings_tab, help_tab). Every control says by its tags what it does, which only this mod
+-- can write and read.
 local mod_gui = require('mod-gui')
 local world = require('campaign.map_rules')
 local diagnostics = require('interface.support_report')
 local bridge = require('inference.map_session')
-local watch = require('interface.front_watch')
-local budget = require('campaign.wave_budget')
-local brood = require('campaign.brood')
 local player_notice = require('interface.player_notice')
-local funnel = require('field.funnel')
-local waves = require('campaign.waves')
+local elements = require('interface.elements')
 
 local ui = {}
 local open_name = 'enemy_director_open'
 local panel_name = 'enemy_director_panel'
-local close_name = 'enemy_director_close'
-local export_name = 'enemy_director_export_support'
+-- The shape of the window. One of another shape, kept open in a save, is built anew.
+local version = 1
+-- So high is the content of a tab: the window fits on a screen of 720 units.
+local content_height = 512
 
-local map_fields = {
-  { key = 'fed-map-enabled', field = 'enabled' },
-  { key = 'fed-map-recruitment', field = 'recruitment', values = {'free-units', 'none'} },
-  { key = 'fed-map-surface', field = 'surface_scope', values = {'nauvis'} }
+local tabs = {
+  {name = 'overview', content = require('interface.overview_tab')},
+  {name = 'settings', content = require('interface.settings_tab')},
+  {name = 'help', content = require('interface.help_tab')}
 }
 
-local live_fields = {
-  { key = 'fed-difficulty', field = 'difficulty', values = {'easy', 'medium', 'hard', 'nightmare'} },
-  { key = 'fed-native-map-pacing', field = 'native_map_pacing' },
-  { key = 'fed-dynamic-pauses', field = 'dynamic_pauses' },
-  { key = 'fed-exploring', field = 'exploring', values = {'off', 'scouts', 'scouts-and-attacks'} },
-  { key = 'fed-experience', field = 'experience' },
-  { key = 'fed-reference-mode', field = 'reference' }
-}
+local function fits(panel) return panel.tags.fed_version == version end
 
-local function localized(key)
-  return {'enemy-director.' .. key}
+-- The tab each player chose last, by player index.
+local function chosen(index)
+  return storage.fed_panel_tabs and storage.fed_panel_tabs[index] or 1
 end
 
-local function description(key)
-  return {'mod-setting-description.' .. key}
+local function choose(index, tab)
+  storage.fed_panel_tabs = storage.fed_panel_tabs or {}
+  storage.fed_panel_tabs[index] = tab
 end
 
-local function selected_index(values, value)
-  for index, option in ipairs(values) do
-    if option == value then return index end
-  end
-  return 0
+function ui.forget(index)
+  if storage.fed_panel_tabs then storage.fed_panel_tabs[index] = nil end
 end
 
-local function fields_table(panel, name, title, fields)
-  local section = panel.add{type = 'frame', name = name, direction = 'vertical', style = 'inside_shallow_frame'}
-  section.style.horizontally_stretchable = true
-  section.add{type = 'label', caption = localized(title), style = 'heading_2_label'}
-  local contents = section.add{type = 'table', name = 'fields', column_count = 2}
-  contents.style.horizontal_spacing = 14
-  for _, field in ipairs(fields) do
-    contents.add{type = 'label', caption = {'mod-setting-name.' .. field.key}, tooltip = description(field.key)}
-    if field.values then
-      local options = {}
-      for index, option in ipairs(field.values) do
-        options[index] = {'string-mod-setting.' .. field.key .. '-' .. option}
-      end
-      contents.add{type = 'drop-down', name = field.key, items = options}
-    else
-      contents.add{type = 'checkbox', name = field.key, state = false}
-    end
-  end
+local function build_titlebar(panel)
+  local titlebar = elements.flow(panel, 'titlebar', 'horizontal', 8)
+  titlebar.drag_target = panel
+  elements.icon(titlebar, 'symbol', 'fed-symbol', 24).ignored_by_interaction = true
+  titlebar.add{type = 'label', name = 'title', caption = {'fed-panel.title'}, style = 'frame_title', ignored_by_interaction = true}
+  local drag_space = titlebar.add{type = 'empty-widget', name = 'drag', style = 'draggable_space_header', ignored_by_interaction = true}
+  drag_space.style.horizontally_stretchable = true
+  drag_space.style.height = 24
+  -- The game's own question mark sprite is black, too dark for this button.
+  local notice = titlebar.add{type = 'button', name = 'notice', caption = '?', style = 'frame_action_button',
+    tooltip = {'enemy-director.notice-link'}, tags = {fed_action = 'notice'}}
+  notice.style.font_color = {1, 1, 1}
+  titlebar.add{type = 'sprite-button', name = 'close', sprite = 'utility/close', style = 'frame_action_button',
+    tooltip = {'fed-panel.close'}, tags = {fed_action = 'close'}}
 end
 
-local function update_fields(section, fields, snapshot, can_edit, reason)
-  for _, field in ipairs(fields) do
-    local element = section.fields[field.key]
-    element.enabled = can_edit
-    element.tooltip = can_edit and description(field.key) or reason
-    local value = snapshot[field.field]
-    if field.values then
-      element.selected_index = selected_index(field.values, value)
-    else
-      element.state = value
-    end
+local function build(player)
+  local panel = player.gui.screen.add{type = 'frame', name = panel_name, direction = 'vertical', tags = {fed_version = version}}
+  build_titlebar(panel)
+  local body = panel.add{type = 'frame', name = 'body', direction = 'vertical', style = 'inside_deep_frame'}
+  local pane = body.add{type = 'tabbed-pane', name = 'pane', tags = {fed_tabs = true}}
+  for _, tab in ipairs(tabs) do
+    local head = pane.add{type = 'tab', name = tab.name .. '_tab', caption = {'fed-panel.tab-' .. tab.name}}
+    local scroll = pane.add{type = 'scroll-pane', name = tab.name, style = 'naked_scroll_pane',
+      horizontal_scroll_policy = 'never', vertical_scroll_policy = 'auto-and-reserve-space'}
+    scroll.style.height = content_height
+    scroll.style.left_padding = 8
+    tab.content.build(elements.flow(scroll, 'content', 'vertical', 8))
+    pane.add_tab(head, scroll)
   end
+  pane.selected_tab_index = chosen(player.index)
+  return panel
 end
 
--- "Recon: 2 out, 5 home, 1 lost · scouts 3 of minimum 4 · trails ended: budget 4, blocked 2, water 3"
-local function recon_caption(account, rules, stock)
-  local counts = funnel.status()
-  return {'fed-campaign.recon', table_size(account.recon_booked), counts.recon_returned, counts.recon_lost,
-    stock.scouts, rules.scout_minimum, counts.trail_end_budget, counts.trail_end_blocked, counts.trail_end_water}
+-- How the mod runs: the model's state, or that there is nothing for it to do.
+local function run_mode(options, status)
+  if not options.enabled then return 'disabled' end
+  if options.reference then return 'reference' end
+  return status == 'reference' and 'waiting' or status or 'waiting'
 end
 
--- The release reasons are open-ended keys, so the line sums them.
-local function waves_caption()
-  local counts = waves.status()
-  local released = 0
-  for _, count in pairs(counts.released) do released = released + count end
-  return {'fed-campaign.waves', counts.commanded, counts.holding, counts.engaged, counts.breaches, released}
+-- Only the tab the player sees is updated; the others are when they are chosen.
+local function update(player, panel, status)
+  local options = world.get()
+  local pane = panel.body.pane
+  local tab = tabs[pane.selected_tab_index]
+  tab.content.update(pane[tab.name].content, {options = options, admin = player.admin, status = run_mode(options, status),
+    shared = game.is_multiplayer(), game_port = storage.fed_link.game_port})
 end
 
-local function contact_caption(contact)
-  return {'enemy-director.echo', contact.x, contact.y, contact.direction or '–', math.floor((game.tick-contact.tick)/60)}
-end
-
-local function update_panel(player, panel, snapshot, status)
-  update_fields(panel.map_rules, map_fields, snapshot, false, localized('locked'))
-  update_fields(panel.live_rules, live_fields, snapshot, player.admin, localized('admin-required'))
-
-  if not snapshot.enabled then
-    status = 'disabled'
-  elseif status == nil or status == 'waiting' or status == 'reference' then
-    status = snapshot.reference and 'reference' or 'waiting'
+local function toolbar(player)
+  local buttons = mod_gui.get_button_flow(player)
+  local button = buttons[open_name]
+  -- Up to 0.34 it was a button with the mod's name on it.
+  if button and button.type ~= 'sprite-button' then
+    button.destroy()
+    button = nil
   end
-  panel.host_status.caption = localized('status-' .. status)
-  panel.host_help.caption=game.is_multiplayer() and localized('multiplayer-help') or
-    {'enemy-director.host-help',storage.fed_link.game_port}
-  panel.host_help.visible = status == 'waiting' or status == 'reference' or status=='degraded' or status=='port-conflict'
-  local detail=panel.host_detail
-  local link=storage.fed_link
-  detail.visible=snapshot.enabled and not snapshot.reference and link.roles~=nil
-  if detail.visible then
-    detail.caption={'enemy-director.roles',localized('role-'..link.roles.tactic),table_size(link.pending),link.last_reply or '–'}
+  if not button then
+    buttons.add{type = 'sprite-button', name = open_name, sprite = 'fed-symbol', style = mod_gui.button_style,
+      tooltip = {'fed-panel.open'}, tags = {fed_action = 'open'}}
   end
-  panel.host_test.visible=snapshot.enabled and not snapshot.reference
-  panel.host_test.enabled=player.admin
-  local campaign=panel.fed_campaign_status
-  local recon=panel.fed_recon_status
-  local commanded=panel.fed_waves_status
-  campaign.visible=player.admin and snapshot.enabled
-  recon.visible=campaign.visible
-  commanded.visible=campaign.visible
-  local account=storage.fed_director
-  if campaign.visible and account then
-    local stock=brood.status(nil,nil,game.tick,true)
-    local rules=budget.rules(snapshot)
-    campaign.caption={'fed-campaign.status',account.credits,budget.cap(account,rules),
-      budget.active_units(account),stock.queued}
-    recon.caption=recon_caption(account,rules,stock)
-    commanded.caption=waves_caption()
-  end
-  local echoes=panel.fed_echoes
-  if not echoes then
-    echoes=panel.add{type='flow',direction='vertical',name='fed_echoes'}
-  end
-  local contacts=watch.echoes(player.force,game.tick)
-  local pages=math.max(1,math.ceil(#contacts/3))
-  local page=math.max(1,math.min(pages,echoes.tags.page or 1))
-  local first,last=(page-1)*3+1,math.min(page*3,#contacts)
-  -- New rows only for other contacts or claims: a button that is made anew under the
-  -- player's cursor loses the click.
-  local frame={tostring(page),tostring(#contacts)}
-  for i=first,last do
-    local e=contacts[i]
-    frame[#frame+1]=table.concat({e.id,e.owner or 0,e.action or ''},'/')
-  end
-  local fingerprint=table.concat(frame,'|')
-  if echoes.tags.signature~=fingerprint then
-    echoes.clear()
-    echoes.tags={signature=fingerprint,page=page}
-    if pages>1 then
-      local nav=echoes.add{type='flow',direction='horizontal'}
-      nav.add{type='button',caption='<',enabled=page>1,tags={fed_page=page-1}}
-      nav.add{type='label',caption={'enemy-director.echo-page',page,pages}}
-      nav.add{type='button',caption='>',enabled=page<pages,tags={fed_page=page+1}}
-    end
-    for i=first,last do
-      local e=contacts[i]
-      local row=echoes.add{type='flow',name='contact_'..i,direction='horizontal'}
-      row.add{type='label',name='sighting',caption=contact_caption(e)}
-      if e.owner then
-        local owner=game.get_player(e.owner)
-        row.add{type='label',caption={'enemy-director.echo-'..e.action,owner and owner.name or '?'}}
-      end
-      for _,action in ipairs(e.owner and {'release'} or {'take','ammo'}) do
-        if not e.owner or e.owner==player.index then
-          row.add{type='button',caption={'enemy-director.mark-'..action},tags={fed_echo=e.id,fed_action=action}}
-        end
-      end
-    end
-  else
-    for i=first,last do echoes['contact_'..i].sighting.caption=contact_caption(contacts[i]) end
-  end
-
-  if not panel[export_name] then
-    panel.add{
-      type = 'button', name = export_name, caption = localized('support-export'),
-      tooltip = localized('support-export-help')
-    }
-  end
-  if not panel.titlebar.enemy_director_read_notice then
-    panel.titlebar.add{type='button', index=2, name='enemy_director_read_notice', caption=localized('notice-link')}
-  end
-end
-
-local function current_panel(panel)
-  local fields = panel.live_rules and panel.live_rules.fields
-  return panel.host_detail and fields and fields['fed-native-map-pacing'] and fields['fed-exploring'] and panel.fed_waves_status
 end
 
 function ui.sync(player, status)
   if not player or not player.valid then return end
-  local buttons = mod_gui.get_button_flow(player)
-  if not buttons[open_name] then
-    buttons.add{
-      type = 'button', name = open_name, caption = localized('title'),
-      tooltip = localized('open'), style = mod_gui.button_style
-    }
-  end
-
+  toolbar(player)
   local panel = player.gui.screen[panel_name]
-  local snapshot = world.get()
-  if panel and snapshot then
-    if not current_panel(panel) then ui.open(player,status)
-    else update_panel(player, panel, snapshot, status) end
-  end
+  if not panel or not world.get() then return end
+  if fits(panel) then update(player, panel, status) else ui.open(player, status) end
 end
 
 function ui.open(player, status)
-  local snapshot = world.get()
-  if not snapshot then return end
-
-  local screen = player.gui.screen
-  local panel = screen[panel_name]
-  if panel and not current_panel(panel) then panel.destroy() panel=nil end
-  if not panel then
-    panel = screen.add{type = 'frame', name = panel_name, direction = 'vertical'}
-    local titlebar = panel.add{type = 'flow', name = 'titlebar', direction = 'horizontal'}
-    titlebar.drag_target = panel
-    titlebar.add{type = 'label', caption = localized('title'), style = 'frame_title', ignored_by_interaction = true}
-    local drag_space = titlebar.add{type = 'empty-widget', style = 'draggable_space_header', ignored_by_interaction = true}
-    drag_space.style.horizontally_stretchable = true
-    drag_space.style.height = 24
-    titlebar.add{
-      type = 'sprite-button', name = close_name, sprite = 'utility/close',
-      hovered_sprite = 'utility/close_black', clicked_sprite = 'utility/close_black',
-      style = 'frame_action_button', tooltip = localized('close')
-    }
-
-    panel.add{type = 'label', name = 'host_status', style = 'heading_2_label'}
-    panel.add{type='label',name='host_detail'}
-    panel.add{type='button',name='host_test',caption=localized('host-test'),tooltip=localized('host-test-help')}
-    local help = panel.add{type = 'label', name = 'host_help', caption = localized('host-help')}
-    help.style.single_line = false
-    help.style.maximal_width = 440
-    fields_table(panel, 'map_rules', 'map-rules', map_fields)
-    fields_table(panel, 'live_rules', 'live-rules', live_fields)
-    panel.add{type='label',name='fed_campaign_status'}
-    panel.add{type='label',name='fed_recon_status'}
-    panel.add{type='label',name='fed_waves_status'}
-    panel.force_auto_center()
+  if not world.get() then return end
+  local panel = player.gui.screen[panel_name]
+  local place
+  if panel and not fits(panel) then
+    place = panel.location
+    panel.destroy()
+    panel = nil
   end
-
-  update_panel(player, panel, snapshot, status)
+  if not panel then
+    panel = build(player)
+    if place then panel.location = place else panel.force_auto_center() end
+  end
+  update(player, panel, status)
   player.opened = panel
 end
 
-function ui.click(event, status)
-  local player = game.get_player(event.player_index)
-  local element = event.element
-  if not player or not element or not element.valid or element.player_index ~= player.index then return end
-  if player_notice.click(player, element) then return end
+local function change(player, tags, value)
+  if player.admin and value ~= settings.global[tags.fed_setting].value then world.change(tags.fed_setting, value) end
+end
 
-  local panel = player.gui.screen[panel_name]
-  if panel and element.parent and element.parent.parent==panel.fed_echoes and element.tags.fed_page then
-    panel.fed_echoes.tags={page=element.tags.fed_page}
-    update_panel(player,panel,world.get(),status)
-  elseif panel and element.parent and element.parent.parent==panel.fed_echoes and element.tags.fed_echo then
-    watch.claim(player.force,element.tags.fed_echo,player.index,element.tags.fed_action,game.tick)
-    update_panel(player,panel,world.get(),status)
-  elseif element == mod_gui.get_button_flow(player)[open_name] then
-    if panel then
-      panel.destroy()
-    else
-      ui.open(player, status)
-    end
-  elseif panel and element == panel.titlebar[close_name] then
-    panel.destroy()
-  elseif panel and element == panel[export_name] then
-    diagnostics.export(player)
-  elseif panel and element == panel.titlebar.enemy_director_read_notice then
-    panel.destroy()
-    player_notice.show(player, true)
-  elseif panel and element==panel.host_test and player.admin then
-    local options=world.get()
-    if options.enabled and not options.reference and not game.simulation then bridge.probe() end
+local actions = {}
+function actions.open(player, panel, status)
+  if panel then panel.destroy() else ui.open(player, status) end
+end
+function actions.close(_, panel) panel.destroy() end
+function actions.notice(player, panel)
+  panel.destroy()
+  player_notice.show(player, true)
+end
+function actions.export(player) diagnostics.export(player) end
+function actions.check(player)
+  local options = world.get()
+  if player.admin and options.enabled and not options.reference and not game.simulation then bridge.probe() end
+end
+
+-- The player and the element of an event on an element of their own.
+local function source(event)
+  local player, element = game.get_player(event.player_index), event.element
+  if player and element and element.valid and element.player_index == player.index then return player, element end
+end
+
+function ui.click(event, status)
+  local player, element = source(event)
+  if not player or player_notice.click(player, element) then return end
+  local panel, tags = player.gui.screen[panel_name], element.tags
+  if tags.fed_action and (panel or tags.fed_action == 'open') then
+    actions[tags.fed_action](player, panel, status)
+  elseif panel and tags.fed_value then
+    change(player, tags, tags.fed_value)
+    update(player, panel, status)
   end
 end
 
-function ui.changed(event, status)
-  local player = game.get_player(event.player_index)
-  local element = event.element
-  if not player or not element or not element.valid or element.player_index ~= player.index then return end
+function ui.checked(event, status)
+  local player, element = source(event)
+  if not player or not element.tags.fed_setting then return end
+  change(player, element.tags, element.state)
+  update(player, player.gui.screen[panel_name], status)
+end
 
-  local panel = player.gui.screen[panel_name]
-  if not panel or element.parent ~= panel.live_rules.fields then return end
-
-  for _, field in ipairs(live_fields) do
-    if element.name == field.key then
-      if player.admin then
-        local value
-        if field.values then
-          value = field.values[element.selected_index]
-        else
-          value = element.state
-        end
-        if value ~= nil and value ~= settings.global[field.key].value then
-          world.change(field.key, value)
-        end
-      end
-      update_panel(player, panel, world.get(), status)
-      return
-    end
-  end
+function ui.selected_tab(event, status)
+  local player, element = source(event)
+  if not player or not element.tags.fed_tabs then return end
+  choose(player.index, element.selected_tab_index)
+  update(player, player.gui.screen[panel_name], status)
 end
 
 function ui.closed(event)
-  local element = event.element
-  if not element or not element.valid then return end
-  local player = game.get_player(event.player_index)
+  local player, element = source(event)
   if player and (element == player.gui.screen[panel_name] or element == player.gui.screen.enemy_director_notice) then
     element.destroy()
   end
