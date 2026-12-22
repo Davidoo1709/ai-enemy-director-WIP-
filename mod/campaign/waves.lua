@@ -247,19 +247,18 @@ local function order_key(step)
   return nil,step.target_id
 end
 
--- The ticks without a fight after which the order counts as stale: 3,600, and for a way
--- longer than a leg as long as a party gets for it (deadlines).
+-- The ticks without a fight after which the order counts as stale: as long as a party gets
+-- for its way (deadlines), and 3,600 at least.
 local function patience(wave,step)
   local way,pace={wave.group.position},deadlines.pace(wave.group.members)
   for _,c in ipairs(step.commands or {step}) do way[#way+1]=c.destination or c.position end
-  local length=deadlines.length(way)
-  return length/pace>orders.leg_ticks and deadlines.at(length,pace,0) or STALE
+  return math.max(STALE,deadlines.at(deadlines.length(way),pace,0))
 end
 
 -- An attack step makes its turret or building the wave's focus, watched from the
--- tick.
+-- tick. The order's own clock starts (wave.ordered): it may come in the middle of another.
 local function give(wave,step,tick)
-  wave.waiting,wave.turn,wave.patience=nil,nil,patience(wave,step)
+  wave.waiting,wave.turn,wave.patience,wave.ordered=nil,nil,patience(wave,step),tick
   wave.command_point,wave.target_id=order_key(step)
   wave.focus=step.type=='attack' and {id=step.target_id,name=step.name,position=step.position,surface=step.surface,tick=tick,
     distraction=step.distraction,raze=step.raze} or nil
@@ -1395,12 +1394,14 @@ local function attacking(group)
 end
 
 -- The wave's order is stale: it goes on without it, and after the second in a row home,
--- but never out of a fight.
+-- but never out of a fight. A walk to a staging point that got nowhere has failed: the wave
+-- is not there, and joins nobody from afar.
 local function stale(wave,tick,fights)
   wave.stale_tick=tick
   if not fights then
     wave.stale=wave.stale+1
     if wave.stale>=STALE_LIMIT then return waves.release(wave,'stale') end
+    if wave.phase=='staging' and not (wave.release_due or wave.steps[wave.step+1]) then return give_up(wave,tick) end
   end
   orders.give_up(wave,wave.steps[wave.step],fights)
   proceed(wave,tick)
@@ -1449,14 +1450,15 @@ local function check(wave,tick)
   -- Stale: finished without a command, or 3,600 ticks (more on a long way, patience) with
   -- neither a completed order nor a slot that saw the group fight (state
   -- attacking_target or attacking_distraction, the engine's state of the wave
-  -- itself), counted since the last completion or the last stale verdict.
+  -- itself), counted since the last completion, the last stale verdict or the order itself.
   -- Inside one attack_area the group passes through moving between targets,
   -- so a seen fight refreshes this quiet clock. No completed order for
   -- 18,000 ticks makes a wave stale in any state. Only a completion resets
   -- the count, so a wave stale twice in a row had none in between. A stale
   -- walk home gets its leg again while it comes nearer; else it ends in place.
   local quiet=math.max(wave.completed,wave.stale_tick or wave.completed)
-  local idle=(g.state==defines.group_state.finished and not g.command) or tick-math.max(quiet,wave.fought or quiet)>=(wave.patience or STALE)
+  local idle=(g.state==defines.group_state.finished and not g.command)
+    or tick-math.max(quiet,wave.fought or quiet,wave.ordered or quiet)>=(wave.patience or STALE)
   if idle or tick-quiet>=STALE_CEILING then
     if wave.phase~='home' then return stale(wave,tick,not idle) end
     wave.stale,wave.stale_tick=wave.stale+1,tick
