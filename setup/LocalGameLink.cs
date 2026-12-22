@@ -9,11 +9,10 @@ internal sealed record LocalGameLink(string Config, string KeyFile)
 {
     public const int Port = 61346;
 
-    // Factorio's graphical multiplayer host reads these options from [other].
-    internal static LocalGameLink Prepare(string root, string? original = null, string series="2.0")
+    // Only the host of a 2.0 game gets its replies this way. Factorio's graphical multiplayer host reads these options from [other].
+    internal static LocalGameLink Prepare(string root, string? original = null)
     {
-        if (series is not ("2.0" or "2.1")) throw new ArgumentException("Unknown Factorio release series.");
-        var folder = new DirectoryInfo(Path.Combine(root,"factorio-"+series+"-host"));
+        var folder = new DirectoryInfo(Path.Combine(root,"factorio-2.0-host"));
         var current = WindowsIdentity.GetCurrent().User ?? throw new IOException("Could not identify the current Windows user.");
         var acl = new DirectorySecurity();
         acl.SetAccessRuleProtection(true,false);

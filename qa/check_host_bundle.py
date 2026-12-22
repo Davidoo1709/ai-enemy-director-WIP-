@@ -381,7 +381,7 @@ def installed(bundle, client, cache, report, download_d1, factorio, other=None, 
                         assert digest(current / name) == digest(kit / name)
                     mode = json.loads((host / "host-start.json").read_bytes())
                     use_console = series == "2.0"
-                    assert mode == {"LegacyRcon":use_console, "Port":port, "LegacySeries":series if use_console else None,
+                    assert mode == {"LegacyRcon":use_console, "Port":port,
                                     "ModDirectory":str(mods.resolve()), "Device":slot()["Device"]}
                     if use_console:
                         config = host / ("factorio-" + series + "-host") / "config.ini"

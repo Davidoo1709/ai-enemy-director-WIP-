@@ -328,7 +328,6 @@ if ($manifest.modFile -cnotmatch '^factorio-enemy-director_[0-9]+\.[0-9]+\.[0-9]
 $package = Join-Path $PSScriptRoot $manifest.modFile
 if ($HostPort -ne 61344 -and -not $HostOnly) { throw 'A custom HostPort requires -HostOnly and the same port in the mod settings.' }
 if ($GameVersion -and -not $HostOnly) { throw 'Use -GameVersion only with -HostOnly. When launching Steam the script detects the installed game version.' }
-$legacyReplies = $false
 if ($manifest.factorioSeries) {
     . (Join-Path $PSScriptRoot 'Steam-GameVersion.ps1')
     $installedGame = $GameVersion
@@ -343,7 +342,6 @@ if ($manifest.factorioSeries) {
     if ($installedGame.ToString(2) -ne $manifest.factorioSeries -or $installedGame -lt [version]$manifest.minimumFactorio) {
         throw "This package requires Factorio $($manifest.factorioSeries), patch $($manifest.minimumFactorio) or later in that series. Found $installedGame. Select a matching Steam branch or host package."
     }
-    $legacyReplies = $manifest.factorioSeries -eq '2.0' -or ($manifest.nativeMultiplayerUdpSince -and $installedGame -lt [version]$manifest.nativeMultiplayerUdpSince)
 }
 if ((Get-PackageHash $package) -ne $manifest.modSha256) { throw 'The mod ZIP failed its SHA-256 checksum.' }
 $mods = [IO.Path]::GetFullPath($ModDirectory).TrimEnd([IO.Path]::DirectorySeparatorChar)
@@ -371,7 +369,6 @@ try {
     Sync-GameMod $package $mods $manifest.modSha256 $manifest.factorioSeries
     if ($InstallOnly) {
         $selection = @('--remember-launch','--root',$installRoot,'--mod-directory',$mods,'--factorio-series',$manifest.factorioSeries,'--port',[string]$HostPort)
-        if ($legacyReplies -and $manifest.factorioSeries -eq '2.1') { $selection += '--legacy-rcon' }
         Invoke-DirectorSetup $selection
         return
     }
@@ -381,12 +378,11 @@ try {
         $launch = @('--play','--root',$installRoot,'--mod-directory',$mods)
     }
     if ($manifest.factorioSeries) { $launch += @('--factorio-series',$manifest.factorioSeries) }
-    if ($legacyReplies -and $manifest.factorioSeries -eq '2.1') { $launch += '--legacy-rcon' }
     if ($HostOnly -and $manifest.factorioSeries) { $launch += @('--port',[string]$HostPort) }
     Invoke-DirectorSetup $launch
     if ($HostOnly) {
         $flags='--enable-lua-udp 61345'
-        if ($legacyReplies) { $flags += ' --config "'+(Join-Path $installRoot "factorio-$($manifest.factorioSeries)-host\config.ini")+'"' }
+        if ($manifest.factorioSeries -eq '2.0') { $flags += ' --config "'+(Join-Path $installRoot "factorio-$($manifest.factorioSeries)-host\config.ini")+'"' }
         if ($PSBoundParameters.ContainsKey('ModDirectory')) { $flags += ' --mod-directory "'+$mods+'"' }
         Write-Host "Model host ready. Steam launch options for this host: $flags"
     }

@@ -331,7 +331,7 @@ public sealed class Installation(string root)
     public bool StopHost() => EnemyDirector.Shared.HostControl.RequestStop(Data);
 
     // Device is the one a started host was given. What the player prefers has none.
-    internal sealed record LaunchMode(bool LegacyRcon,int Port,string? LegacySeries=null,string? ModDirectory=null,
+    internal sealed record LaunchMode(bool LegacyRcon,int Port,string? ModDirectory=null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Device=null);
 
     private string PreferencePath => Path.Combine(Root,"host-preference.json");
@@ -340,10 +340,10 @@ public sealed class Installation(string root)
     internal LaunchMode? PreferredLaunch() => ReadMode(PreferencePath) ?? ReadMode(Path.Combine(Root,"host-start.json"));
     internal string? SelectedModDirectory() => PreferredLaunch()?.ModDirectory;
 
-    internal void RememberLaunch(bool legacyRcon, int port, string series, string mods)
+    internal void RememberLaunch(bool legacyRcon, int port, string mods)
     {
         using var setupLock = Lock();
-        var selection = new LaunchMode(legacyRcon,port,legacyRcon ? series : null,Path.GetFullPath(mods));
+        var selection = new LaunchMode(legacyRcon,port,Path.GetFullPath(mods));
         if (ReadMode(PreferencePath) != selection) Save(PreferencePath,selection);
     }
 
@@ -373,7 +373,7 @@ public sealed class Installation(string root)
         return legacy ? new ProcessStartInfo(entry) : ManagedApplication.Launch(entry);
     }
 
-    public GameLaunch StartHost(bool? legacyRcon=null,int? hostPort=null,string? series=null,string? modDirectory=null)
+    public GameLaunch StartHost(bool? legacyRcon=null,int? hostPort=null,string? modDirectory=null)
     {
         using var setupLock = Lock();
         string modeFile = Path.Combine(Root,"host-start.json");
@@ -382,13 +382,12 @@ public sealed class Installation(string root)
         // Older installations were shipped on 2.0 before the launcher stored a preference.
         bool requiresRcon=legacyRcon ?? preferred?.LegacyRcon ?? true;
         var mode = new LaunchMode(requiresRcon,hostPort ?? preferred?.Port ?? LocalPorts.Host,
-            requiresRcon ? series ?? preferred?.LegacySeries ?? "2.0" : null,
             modDirectory==null ? preferred?.ModDirectory : Path.GetFullPath(modDirectory));
         var state = Read() ?? throw new IOException("Run setup to install the model host first.");
         var slot = state.Current;
         string dir = Child(Root, slot.Directory);
         var info = SlotProcess(dir,out var entry);
-        var local = mode.LegacyRcon ? LocalGameLink.Prepare(Root,series:mode.LegacySeries!) : null;
+        var local = mode.LegacyRcon ? LocalGameLink.Prepare(Root) : null;
         var game = new GameLaunch(local?.Config,mode.ModDirectory);
         var start = mode with { Device=slot.Device };
         if (previous != null && previous with {ModDirectory=mode.ModDirectory} == start &&

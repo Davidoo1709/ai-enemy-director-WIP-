@@ -54,10 +54,7 @@ static class Program
             var second = LocalGameLink.Prepare(privateDir,ordinary);
             Check(second==connection && File.ReadAllText(second.KeyFile).Trim()==secret &&
                 File.ReadAllText(second.Config).Contains("keep=1"),"repeated launch preserves private game settings");
-            var early21 = LocalGameLink.Prepare(privateDir,ordinary,"2.1");
-            Check(early21.Config!=connection.Config && File.ReadAllText(early21.KeyFile).Trim()!=secret,
-                "early 2.1 gets a separate private config and key");
-            var secretAcl = new FileInfo(early21.KeyFile).GetAccessControl();
+            var secretAcl = new FileInfo(connection.KeyFile).GetAccessControl();
             var user = WindowsIdentity.GetCurrent().User!;
             Check(secretAcl.GetAccessRules(true,true,typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
                 .All(rule=>rule.AccessControlType!=AccessControlType.Allow || rule.IdentityReference.Equals(user)),
@@ -164,7 +161,7 @@ static class Program
         if (nativeUdp) UpdateChecks.Works(kit,relative);
         var pid=Path.Combine(kit.Data,"fixture.pid");
         int port=FreePort();
-        if (nativeUdp) kit.RememberLaunch(false,port,"2.1",Path.Combine(temp,"fresh 2.1 mods"));
+        if (nativeUdp) kit.RememberLaunch(false,port,Path.Combine(temp,"fresh 2.1 mods"));
         using (new UdpClient(new IPEndPoint(IPAddress.Loopback,port)))
             Check(Refused(()=>kit.StartHost(hostPort:port))?.Contains("UDP port "+port)==true && !File.Exists(pid),"no host is started for a port that is taken");
         if (nativeUdp) HostReadiness(kit,port);
@@ -202,7 +199,7 @@ static class Program
             File.WriteAllText(started,fields.ToJsonString());
             new Installation(kit.Root).StartHost();
             Check(File.ReadAllLines(pid)[0]!=rebound[0],"a host with an unknown device is replaced");
-            kit.RememberLaunch(nativeUdp,port,nativeUdp ? "2.0" : "2.1",mods);
+            kit.RememberLaunch(nativeUdp,port,mods);
             var switched=new Installation(kit.Root).StartHost();
             Check(process.WaitForExit(15000) && (switched.Config!=null)==nativeUdp &&
                 SpinWait.SpinUntil(()=>File.ReadAllLines(pid)[2]==(nativeUdp ? "rcon" : "udp"),TimeSpan.FromSeconds(15)),
@@ -218,14 +215,14 @@ static class Program
     {
         var kit=new Installation(Path.Combine(temp,"fresh 2.1 shortcut"));
         string mods=Path.Combine(temp,"factorio 2.1 mods");
-        kit.RememberLaunch(false,61344,"2.1",mods);
+        kit.RememberLaunch(false,61344,mods);
         Check(kit.SelectedModDirectory()==mods && !File.Exists(Path.Combine(kit.Root,"host-start.json")),
             "fresh install-only 2.1 stores a selection before a host is started");
         var selection=kit.PreferredLaunch();
         Check(!selection!.LegacyRcon && selection.ModDirectory==mods,"2.1 shortcut selects native UDP");
-        kit.RememberLaunch(true,61344,"2.0",mods);
-        Check(kit.PreferredLaunch() is {LegacyRcon:true,LegacySeries:"2.0"},"2.0 selects RCON after 2.1");
-        kit.RememberLaunch(false,61344,"2.1",mods);
+        kit.RememberLaunch(true,61344,mods);
+        Check(kit.PreferredLaunch() is {LegacyRcon:true},"2.0 selects RCON after 2.1");
+        kit.RememberLaunch(false,61344,mods);
         Check(!kit.PreferredLaunch()!.LegacyRcon,"2.1 selects native UDP after 2.0");
     }
 

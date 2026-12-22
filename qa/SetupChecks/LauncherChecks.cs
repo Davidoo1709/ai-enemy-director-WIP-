@@ -29,8 +29,18 @@ static class LauncherChecks
         return (process.ExitCode, output.Result.Trim(), error.Trim());
     }
 
-    static void WritePackage(string hash, string? series) => File.WriteAllText(Path.Combine(Package,"Package.json"),
-        JsonSerializer.Serialize(new { modFile=Mod, modSha256=hash, factorioSeries=series, minimumFactorio="2.1.25" }));
+    static void WriteManifest(string hash, string? series, string? minimum) => File.WriteAllText(Path.Combine(Package,"Package.json"),
+        JsonSerializer.Serialize(new { modFile=Mod, modSha256=hash, factorioSeries=series, minimumFactorio=minimum }));
+
+    static async Task WritePackage(string series, string minimum)
+    {
+        string game = Path.Combine(Package,Mod);
+        File.Delete(game);
+        using (var zip = ZipFile.Open(game,ZipArchiveMode.Create))
+        using (var writer = new StreamWriter(zip.CreateEntry("factorio-enemy-director_0.1.21/info.json").Open()))
+            writer.Write(JsonSerializer.Serialize(new { name="factorio-enemy-director", version="0.1.21", factorio_version=series }));
+        WriteManifest(await ArtifactCache.HashAsync(game,default),series,minimum);
+    }
 
     public static async Task RunAsync(string scratch)
     {
@@ -40,15 +50,10 @@ static class LauncherChecks
         var install = new Installation(Directory.CreateDirectory(Path.Combine(scratch,"launcher kit")).FullName);
         string mods = Directory.CreateDirectory(Path.Combine(scratch,"launcher mods")).FullName;
         string reason = Path.Combine(install.Data,"last-error.txt");
-        string game = Path.Combine(Package,Mod);
         try
         {
-            File.Delete(game);
-            using (var zip = ZipFile.Open(game,ZipArchiveMode.Create))
-            using (var writer = new StreamWriter(zip.CreateEntry("factorio-enemy-director_0.1.21/info.json").Open()))
-                writer.Write("""{"name":"factorio-enemy-director","version":"0.1.21","factorio_version":"2.1"}""");
             foreach (string name in HostFiles) File.WriteAllText(Path.Combine(Package,name),"fixture");
-            WritePackage(await ArtifactCache.HashAsync(game,default),"2.1");
+            await WritePackage("2.1","2.1.25");
 
             var stopped = Launch(install.Root,mods,"-Action","Stop");
             Check(stopped is (0,"The model host is already stopped.",""),"the launcher shows the result of Stop: "+stopped);
@@ -64,15 +69,24 @@ static class LauncherChecks
             File.WriteAllText(reason,"an older failure");
             Check(Launch(install.Root,mods,"-Action","Stop").Code==0 && !File.Exists(reason),"the reason of an earlier run is gone");
 
+            // The shortcut gets its transport from here: the console for 2.0, UDP for every version that the 2.1 package takes.
+            foreach (var (series,oldest) in ((string,string)[])[("2.0","2.0.77"),("2.1","2.1.25")])
+            {
+                await WritePackage(series,oldest);
+                string folder = Path.Combine(mods,series);
+                var remembered = Launch(install.Root,folder,"-Action","Play","-InstallOnly","-HostOnly","-GameVersion",oldest);
+                using var preference = JsonDocument.Parse(File.ReadAllText(Path.Combine(install.Root,"host-preference.json")));
+                Check(remembered.Code==0 && preference.RootElement.GetProperty("LegacyRcon").GetBoolean()==(series=="2.0") &&
+                    preference.RootElement.GetProperty("ModDirectory").GetString()==folder,"the transport of "+oldest+": "+remembered);
+            }
+
             // This setup was built without the checksums of a host, so it refuses before it downloads anything.
-            var refused = Launch(install.Root,mods,"-Action","Install","-HostOnly","-GameVersion","2.1.28","-Backend","cpu");
+            var refused = Launch(install.Root,Path.Combine(mods,"2.1"),"-Action","Install","-HostOnly","-GameVersion","2.1.28","-Backend","cpu");
             const string unpinned = "The host checksums are missing. Build setup with Build-Windows.ps1.";
             Check(refused.Code==1 && refused.Error==unpinned && File.ReadAllText(reason)==unpinned,"a failed installation says why: "+refused);
 
             // The window shows what the launcher says, without the script and line that PowerShell adds to an error.
-            WritePackage(new string('0',64),null);
-            File.WriteAllText(Path.Combine(install.Root,"host-preference.json"),
-                JsonSerializer.Serialize(new { LegacyRcon=false, Port=61344, ModDirectory=mods }));
+            WriteManifest(new string('0',64),null,null);
             string? shown = Window(install);
             Check(shown=="The mod ZIP failed its SHA-256 checksum.","the window shows the reason: "+shown);
         }

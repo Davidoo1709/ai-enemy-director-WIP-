@@ -40,9 +40,9 @@ internal static class Program
                                  --backend auto|cpu|vulkan|cuda-13.5|cuda-12.4
                                  Setup keeps the backend until another one or auto is named.
                     --start-host Start only the local host. Options: --factorio-series 2.0|2.1,
-                                 --port PORT, --legacy-rcon, --mod-directory PATH
+                                 --port PORT, --mod-directory PATH
                     --play       Start the host and Factorio through Steam. Options:
-                                 --mod-directory PATH, --factorio-series 2.0|2.1, --legacy-rcon
+                                 --mod-directory PATH, --factorio-series 2.0|2.1
                                  With --window, --start-host and --play show a failure in a message box.
                     --stop-host  Stop this installation's host and its workers.
                     --support    Save host diagnostics. Requires --output FILE.
@@ -58,7 +58,7 @@ internal static class Program
             }
             var verb = args[0];
             bool accept=false, decline=false;
-            string? series=null; bool legacyOverride=false; int? hostPort=null;
+            string? series=null; int? hostPort=null;
             string root=DefaultRoot; string? backend=null, import=null, output=null, modDirectory=null; bool offline=false;
             string? cancelEvent=null;
             for (int i=1;i<args.Length;i++)
@@ -82,7 +82,6 @@ internal static class Program
                     case "--offline": offline=true; break;
                     case "--factorio-series" when (verb is "--play" or "--start-host" or "--remember-launch") && i+1<args.Length:
                         series=args[++i]; if(series is not ("2.0" or "2.1")) throw new ArgumentException("Unknown Factorio release series."); break;
-                    case "--legacy-rcon" when verb is "--play" or "--start-host" or "--remember-launch": legacyOverride=true; break;
                     case "--port" when (verb is "--start-host" or "--remember-launch") && i+1<args.Length:
                         if (!int.TryParse(args[++i],out var port) || port is <1 or >65535) throw new ArgumentException("Invalid UDP port.");
                         hostPort=port; break;
@@ -108,7 +107,8 @@ internal static class Program
                 }
                 if (verb is "--review-project-notice" or "--check-project-notice") return 0;
             }
-            bool? legacy = legacyOverride ? true : series==null ? null : series=="2.0";
+            // Only 2.0 gets its replies over the local console.
+            bool? legacy = series==null ? null : series=="2.0";
             if (verb is "--install" or "--rollback" or "--start-host" or "--play" ||
                 (verb == "--stop-host" && ProjectNotice.Acknowledged(install.Data))) {
                 journal=install.Data;
@@ -125,12 +125,12 @@ internal static class Program
                 case "--check-rollback": return install.VerifiedRollbackAsync(default).GetAwaiter().GetResult() ? 0 : 3;
                 case "--remember-launch":
                     if (series==null || modDirectory==null) throw new ArgumentException("Select the game series and mod directory.");
-                    install.RememberLaunch(legacy!.Value,hostPort ?? LocalPorts.Host,series,modDirectory);
+                    install.RememberLaunch(legacy!.Value,hostPort ?? LocalPorts.Host,modDirectory);
                     return Success();
-                case "--start-host": install.StartHost(legacy,hostPort,series,modDirectory); return Success();
+                case "--start-host": install.StartHost(legacy,hostPort,modDirectory); return Success();
                 case "--stop-host": Console.WriteLine(install.StopHost() ? "Stopped the model host." : "The model host is already stopped."); return Success();
                 case "--play":
-                    var game=install.StartHost(legacy,series==null ? null : LocalPorts.Host,series,modDirectory);
+                    var game=install.StartHost(legacy,series==null ? null : LocalPorts.Host,modDirectory);
                     // A game that runs already holds its ports itself.
                     if (System.Diagnostics.Process.GetProcessesByName("factorio").Length==0) LocalPorts.RequireGame(game.Config!=null);
                     Installation.LaunchSteam(game.ModDirectory,game.Config); return Success();
