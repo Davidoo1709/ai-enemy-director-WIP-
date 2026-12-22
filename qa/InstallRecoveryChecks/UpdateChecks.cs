@@ -104,7 +104,7 @@ static class UpdateChecks
         Check(new DirectoryInfo(link).LinkTarget!=null,"the fixture has a link");
         links.Add(link);
     }
-    sealed class Reports(List<string> lines) : IProgress<string> { public void Report(string value) => lines.Add(value); }
+    internal sealed class Reports(List<string> lines) : IProgress<string> { public void Report(string value) => lines.Add(value); }
 
     // Serves the bytes it is given to one request after the other and counts them.
     sealed class Server : IDisposable

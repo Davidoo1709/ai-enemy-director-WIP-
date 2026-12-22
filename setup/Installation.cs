@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -175,7 +176,7 @@ public sealed class Installation(string root)
                 var verified = state.Current with { Device = device, Backend = backend };
                 if (verified != state.Current || state.RolledBack || state.Choice != choice)
                     Save(StatePath,state with { Current = verified, RolledBack = false, Choice = choice });
-                RefreshOwnedShortcuts();
+                RefreshOwnedShortcuts(progress);
                 RemoveLeftovers(state);
                 progress?.Report("Verified all installed files. The local installation is up to date.");
                 return verified;
@@ -243,7 +244,7 @@ public sealed class Installation(string root)
             var slot = new Slot(relative,backend,device);
             Directory.CreateDirectory(Data);
             Save(StatePath, new InstallationState(slot, previous, Choice:choice));
-            RefreshOwnedShortcuts();
+            RefreshOwnedShortcuts(progress);
             return slot;
         }
         finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
@@ -329,7 +330,9 @@ public sealed class Installation(string root)
 
     public bool StopHost() => EnemyDirector.Shared.HostControl.RequestStop(Data);
 
-    internal sealed record LaunchMode(bool LegacyRcon,int Port,string? LegacySeries=null,string? ModDirectory=null);
+    // Device is the one a started host was given. What the player prefers has none.
+    internal sealed record LaunchMode(bool LegacyRcon,int Port,string? ModDirectory=null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Device=null);
 
     private string PreferencePath => Path.Combine(Root,"host-preference.json");
     private LaunchMode? ReadMode(string path) => File.Exists(path)
@@ -337,10 +340,10 @@ public sealed class Installation(string root)
     internal LaunchMode? PreferredLaunch() => ReadMode(PreferencePath) ?? ReadMode(Path.Combine(Root,"host-start.json"));
     internal string? SelectedModDirectory() => PreferredLaunch()?.ModDirectory;
 
-    internal void RememberLaunch(bool legacyRcon, int port, string series, string mods)
+    internal void RememberLaunch(bool legacyRcon, int port, string mods)
     {
         using var setupLock = Lock();
-        var selection = new LaunchMode(legacyRcon,port,legacyRcon ? series : null,Path.GetFullPath(mods));
+        var selection = new LaunchMode(legacyRcon,port,Path.GetFullPath(mods));
         if (ReadMode(PreferencePath) != selection) Save(PreferencePath,selection);
     }
 
@@ -370,7 +373,7 @@ public sealed class Installation(string root)
         return legacy ? new ProcessStartInfo(entry) : ManagedApplication.Launch(entry);
     }
 
-    public GameLaunch StartHost(bool? legacyRcon=null,int? hostPort=null,string? series=null,string? modDirectory=null)
+    public GameLaunch StartHost(bool? legacyRcon=null,int? hostPort=null,string? modDirectory=null)
     {
         using var setupLock = Lock();
         string modeFile = Path.Combine(Root,"host-start.json");
@@ -378,24 +381,25 @@ public sealed class Installation(string root)
         var preferred = ReadMode(PreferencePath) ?? previous;
         // Older installations were shipped on 2.0 before the launcher stored a preference.
         bool requiresRcon=legacyRcon ?? preferred?.LegacyRcon ?? true;
-        var mode = new LaunchMode(requiresRcon,hostPort ?? preferred?.Port ?? 61344,
-            requiresRcon ? series ?? preferred?.LegacySeries ?? "2.0" : null,
+        var mode = new LaunchMode(requiresRcon,hostPort ?? preferred?.Port ?? LocalPorts.Host,
             modDirectory==null ? preferred?.ModDirectory : Path.GetFullPath(modDirectory));
         var state = Read() ?? throw new IOException("Run setup to install the model host first.");
         var slot = state.Current;
         string dir = Child(Root, slot.Directory);
         var info = SlotProcess(dir,out var entry);
-        var local = mode.LegacyRcon ? LocalGameLink.Prepare(Root,series:mode.LegacySeries!) : null;
+        var local = mode.LegacyRcon ? LocalGameLink.Prepare(Root) : null;
         var game = new GameLaunch(local?.Config,mode.ModDirectory);
-        if (previous != null && previous with {ModDirectory=mode.ModDirectory} == mode &&
+        var start = mode with { Device=slot.Device };
+        if (previous != null && previous with {ModDirectory=mode.ModDirectory} == start &&
             EnemyDirector.Shared.HostControl.IsRunning(Data, entry))
         {
-            if (previous!=mode) Save(modeFile,mode);
+            if (previous!=start) Save(modeFile,start);
             if (preferred!=mode) Save(PreferencePath,mode);
             RemoveLeftovers(state);
             return game;
         }
         StopHost(); // Switch only this installation's previous background host.
+        LocalPorts.RequireHost(mode.Port);
         info.UseShellExecute=false;
         info.CreateNoWindow=true;
         info.WorkingDirectory=dir;
@@ -405,9 +409,9 @@ public sealed class Installation(string root)
         if (local!=null) foreach (var arg in new[]{"--legacy-rcon-port",LocalGameLink.Port.ToString(),"--legacy-rcon-password-file",local.KeyFile})
             info.ArgumentList.Add(arg);
         using var started = Process.Start(info) ?? throw new IOException("Could not start the model host.");
-        if (started.WaitForExit(700) && !EnemyDirector.Shared.HostControl.IsRunning(Data, entry))
+        if (!EnemyDirector.Shared.HostControl.WaitForStart(Data, entry, started))
             throw new IOException($"The model host exited with code {started.ExitCode}. See data/host.log for details.");
-        Save(modeFile,mode);
+        Save(modeFile,start);
         if (preferred!=mode) Save(PreferencePath,mode);
         RemoveLeftovers(state);
         return game;
@@ -416,24 +420,26 @@ public sealed class Installation(string root)
     public void Shortcut(bool autostart)
     {
         using var setupLock=Lock();
-        UpdateShortcut(autostart,existingOnly:false);
+        string location=ShortcutFolder(autostart);
+        if (location.Length==0) throw new IOException("Windows could not locate the requested shortcut folder.");
+        UpdateShortcutAt(autostart,existingOnly:false,location,AppContext.BaseDirectory);
     }
 
-    private void RefreshOwnedShortcuts()
+    private static string ShortcutFolder(bool autostart) =>
+        Environment.GetFolderPath(autostart ? Environment.SpecialFolder.Startup : Environment.SpecialFolder.DesktopDirectory);
+
+    private void RefreshOwnedShortcuts(IProgress<string>? progress)
     {
-        UpdateShortcut(false,existingOnly:true);
-        UpdateShortcut(true,existingOnly:true);
+        foreach (bool autostart in new[]{false,true})
+            if (ShortcutFolder(autostart) is { Length:>0 } location) RefreshShortcutAt(autostart,location,AppContext.BaseDirectory,progress);
     }
 
-    private void UpdateShortcut(bool autostart,bool existingOnly)
+    // The host is installed by now, so a shortcut that Windows protects must not stop the mod and the game after it.
+    internal void RefreshShortcutAt(bool autostart,string location,string source,IProgress<string>? progress)
     {
-        var location=Environment.GetFolderPath(autostart ? Environment.SpecialFolder.Startup : Environment.SpecialFolder.DesktopDirectory);
-        if (string.IsNullOrEmpty(location))
-        {
-            if (existingOnly) return;
-            throw new IOException("Windows could not locate the requested shortcut folder.");
-        }
-        UpdateShortcutAt(autostart,existingOnly,location,AppContext.BaseDirectory);
+        try { UpdateShortcutAt(autostart,existingOnly:true,location,source); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or COMException)
+        { progress?.Report($"Windows did not let setup update the {(autostart ? "sign-in" : "desktop")} shortcut. It stays as it is, and setup goes on."); }
     }
 
     internal void UpdateShortcutAt(bool autostart,bool existingOnly,string location,string source)
@@ -454,7 +460,7 @@ public sealed class Installation(string root)
         string launcher=ManagedApplication.CopySetup(source,Path.Combine(Root,"tools"));
         string dotnet=ManagedApplication.Dotnet();
         string quotedRoot="\""+Root+new string('\\',Root.Length-Root.TrimEnd('\\').Length)+"\"";
-        string arguments="\""+launcher+"\" "+(autostart ? "--start-host" : "--play")+" --root "+quotedRoot;
+        string arguments="\""+launcher+"\" "+(autostart ? "--start-host" : "--play")+" --root "+quotedRoot+" --window";
         foreach (string path in targets)
         {
             dynamic link=shell.CreateShortcut(path);
@@ -472,7 +478,7 @@ public sealed class Installation(string root)
     internal static ProcessStartInfo SteamStart(string steam, string? modDirectory,string? config=null)
     {
         var info = new ProcessStartInfo(steam) { UseShellExecute=false };
-        foreach (var arg in new[]{"-applaunch","427520","--enable-lua-udp","61345"}) info.ArgumentList.Add(arg);
+        foreach (var arg in new[]{"-applaunch","427520","--enable-lua-udp",LocalPorts.Game.ToString()}) info.ArgumentList.Add(arg);
         if (modDirectory != null) {
             info.ArgumentList.Add("--mod-directory");
             info.ArgumentList.Add(Path.GetFullPath(modDirectory));

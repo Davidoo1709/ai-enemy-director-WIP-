@@ -9,7 +9,7 @@ namespace EnemyDirector.Shared;
 internal sealed class HostControl : IDisposable
 {
     private static readonly NamedWaitHandleOptions Scope = new() { CurrentUserOnly = true, CurrentSessionOnly = true };
-    private readonly EventWaitHandle stopEvent, runningEvent;
+    private readonly EventWaitHandle stopEvent, readyEvent, runningEvent;
     private readonly RegisteredWaitHandle subscription;
 
     private static string Key(string path) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
@@ -17,12 +17,33 @@ internal sealed class HostControl : IDisposable
     private static string StopName(string data) => "FactorioEnemyDirector-Stop-" + Key(data);
     private static string RunningName(string data, string executable) => "FactorioEnemyDirector-Running-" + Key(data) + "-" + Key(executable);
 
+    private static string ReadyName(string data, string executable) => "FactorioEnemyDirector-Ready-" + Key(data) + "-" + Key(executable);
+
     public HostControl(string data, string executable, CancellationTokenSource stop)
     {
         stopEvent = new(false, EventResetMode.ManualReset, StopName(data), Scope);
+        // Setup takes a host that runs without this event for one from before 0.34, so it comes before the other.
+        readyEvent = new(false, EventResetMode.ManualReset, ReadyName(data, executable), Scope);
         runningEvent = new(false, EventResetMode.ManualReset, RunningName(data, executable), Scope);
         subscription = ThreadPool.RegisterWaitForSingleObject(stopEvent,
             (_, _) => { _ = stop.CancelAsync(); }, null, Timeout.InfiniteTimeSpan, executeOnlyOnce:true);
+    }
+    // The host listens now.
+    public void Ready() => readyEvent.Set();
+
+    // Waits until the started host listens. False when it ended instead. A host that is still busy after the limit counts
+    // as started, and so does one from before 0.34, which never says that it is ready, once it has run for a moment.
+    public static bool WaitForStart(string data, string executable, Process host)
+    {
+        var wait = Stopwatch.StartNew();
+        while (wait.Elapsed < TimeSpan.FromSeconds(15))
+        {
+            if (host.WaitForExit(50)) return false;
+            if (!IsRunning(data, executable)) continue;
+            if (!EventWaitHandle.TryOpenExisting(ReadyName(data, executable), Scope, out var ready)) return !host.WaitForExit(700);
+            using (ready) { if (ready.WaitOne(0)) return true; }
+        }
+        return true;
     }
     public static bool IsRunning(string data, string executable)
     {
@@ -49,6 +70,7 @@ internal sealed class HostControl : IDisposable
     {
         subscription.Unregister(null);
         runningEvent.Dispose();
+        readyEvent.Dispose();
         stopEvent.Dispose();
     }
 }

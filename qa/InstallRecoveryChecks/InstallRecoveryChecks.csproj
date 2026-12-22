@@ -10,6 +10,7 @@
     <Compile Include="../../setup/Installation.cs" />
     <Compile Include="../../setup/ManagedApplication.cs" />
     <Compile Include="../../setup/LocalGameLink.cs" />
+    <Compile Include="../../setup/LocalPorts.cs" />
     <Compile Include="../../setup/ArtifactCache.cs" />
     <Compile Include="../../setup/Leftovers.cs" />
     <EmbeddedResource Include="../../packaging/Host-notice.txt" LogicalName="EnemyDirector.HostNotice" />

@@ -83,7 +83,7 @@ $sources[$modFile] = $ModZip
 $modHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $ModZip).Hash.ToLowerInvariant()
 $manifest = [ordered]@{
     hostVersion=$hostVersion; modFile=$modFile; modSha256=$modHash; factorioSeries=$series
-    minimumFactorio=$minimum[0].Substring(8); nativeMultiplayerUdpSince='2.1.25'
+    minimumFactorio=$minimum[0].Substring(8)
 } | ConvertTo-Json
 $directory = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
 $name = "$($info.name)-host_${hostVersion}.zip"

@@ -159,8 +159,8 @@ def installed(bundle, client, cache, report, download_d1, factorio, other=None, 
         def invoke(*args, kit=files, version=None):
             options = ["-ModVerzeichnis", mods, "-HostVerzeichnis", host, *args]
             if "-OhneSpiel" in args:
-                # The previous release may not know the backend; it picks its own.
-                if backend and kit == files:
+                # The previous release may not know the backend; it picks its own. Play keeps the installed one.
+                if backend and kit == files and "-Aktion" not in args:
                     options.extend(["-Backend", backend])
                 options.extend(["-HostPort", str(port)])
                 series = json.loads(manifest_for(kit).read_bytes())["factorioSeries"]
@@ -381,8 +381,8 @@ def installed(bundle, client, cache, report, download_d1, factorio, other=None, 
                         assert digest(current / name) == digest(kit / name)
                     mode = json.loads((host / "host-start.json").read_bytes())
                     use_console = series == "2.0"
-                    assert mode == {"LegacyRcon":use_console, "Port":port, "LegacySeries":series if use_console else None,
-                                    "ModDirectory":str(mods.resolve())}
+                    assert mode == {"LegacyRcon":use_console, "Port":port,
+                                    "ModDirectory":str(mods.resolve()), "Device":slot()["Device"]}
                     if use_console:
                         config = host / ("factorio-" + series + "-host") / "config.ini"
                         assert "local-rcon-socket=127.0.0.1:61346" in config.read_text(encoding="utf-8-sig")

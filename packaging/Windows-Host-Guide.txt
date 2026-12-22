@@ -107,6 +107,8 @@ changes. To read the text again, open Host-notice.txt or run
   .\Install-and-Play.ps1 -Action Play
       Start the active installation. After restoring a previous package, this
       keeps the restored version active. Start.cmd updates it to this release.
+      With -Backend and another backend than the active one, Play installs that
+      one first.
 
   .\Install-and-Play.ps1 -HostOnly
       Install and start the host. The terminal prints the exact Steam launch
@@ -146,6 +148,11 @@ and game exchange native loopback UDP. On 2.0.77 the game sends UDP and the
 host replies over local RCON at 127.0.0.1:61346. That series uses a private
 config.ini and rcon.key under factorio-2.0-host. Keep both files on the host.
 Other players join through Factorio.
+
+The host listens on UDP port 61344, the game on UDP 61345 and, on 2.0.77, on
+TCP 61346. If another program holds one of them, the launcher names it. If
+Windows has reserved it, which Hyper-V, WSL and Docker can cause, restart
+Windows and run the command that the launcher shows once as administrator.
 
 Files of Mother Brain
 

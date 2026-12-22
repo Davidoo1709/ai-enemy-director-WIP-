@@ -29,6 +29,10 @@ $installOptions=@(Get-InstallOptions 'C:\Director' '' '' '' $false)
 Check (($installOptions -join ' ') -ceq '--install --root C:\Director') 'Start.cmd passes an option that the player did not choose.'
 $installOptions=@(Get-InstallOptions 'C:\Director' 'cpu' 'cancel' 'D:\Models' $true)
 Check (($installOptions -join ' ') -ceq '--install --root C:\Director --backend cpu --cancel-event cancel --import D:\Models --offline') 'The launcher lost an option of the player.'
+. (Join-Path $PSScriptRoot '../packaging/Steam-GameVersion.ps1')
+foreach($key in @('HKCU:\Software',"HKCU:\Software\$([guid]::NewGuid())")) {
+    Check ($null -eq (Get-SteamDirectory $key)) 'A Steam entry without a path is an error of its own.'
+}
 $scratch=[IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) ("ai-director-archives-"+[guid]::NewGuid().ToString('N')))).FullName
 try {
     . (Join-Path $PSScriptRoot '../packaging/Release-Target.ps1')
@@ -59,6 +63,12 @@ try {
     }
     [IO.File]::WriteAllText((Join-Path $install 'active.json'),'{"Current":{"Directory":"bundles/fixture"}}')
     Check (Test-CurrentHost $install $scratch) 'Play updates an installation that has the host of this package.'
+    # A backend that the player names counts, also for Play. The one that is installed already changes nothing.
+    foreach($case in @(@('null','cpu','cpu',$false),@('null','cpu','auto',$true),@('"cpu"','cpu','cpu',$true),@('"cpu"','cpu','auto',$false),
+        @('"cpu"','cpu','vulkan',$false),@('"cpu"','vulkan','cpu',$false),@('"cpu"','cpu','',$true))) {
+        [IO.File]::WriteAllText((Join-Path $install 'active.json'),'{"Current":{"Directory":"bundles/fixture","Backend":"'+$case[1]+'"},"Choice":'+$case[0]+'}')
+        Check ((Test-CurrentHost $install $scratch $case[2]) -eq $case[3]) "Play with -Backend '$($case[2])' on choice $($case[0]) and backend $($case[1])."
+    }
     foreach($mode in @('dual','compact')) {
         [IO.File]::WriteAllText((Join-Path $install 'active.json'),'{"Current":{"Directory":"bundles/fixture","ModelMode":"'+$mode+'"}}')
         [IO.File]::WriteAllText((Join-Path $slot 'EnemyDirector.Host.dll'),'host of an earlier release')
