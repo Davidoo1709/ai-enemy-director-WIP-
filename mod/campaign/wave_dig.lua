@@ -2,19 +2,26 @@
 --
 -- * It never stands before a wall. The engine looks for the way to a target behind walls for
 --   every unit, and until it is found the units neither move nor strike back (field/dig). So a
---   wave that was sent and whose front neither moved nor hit anything for 60 ticks looks for the
---   way in itself and tears down the walls on it, one after another and all of it at the same
---   one. Then its order goes on.
+--   wave that was sent, or walks home, and whose front neither moved nor hit anything for 60
+--   ticks looks for the way in itself and tears down the walls on it, one after another and all of
+--   it at the same one. Then its order goes on.
+-- * It never stands under fire. Hits draw the units off their walk to a turret behind walls, and
+--   they stand before those though the way of their order is open. So a wave that was sent goes
+--   at the turret that has it in its reach, and then on (wave_orders.against). One on its walk to a
+--   staging point that stands in such a reach, or before a wall, leaves for its target from there
+--   (wave_dispatch.strike), and so does one on a trail march in a reach, for what it has found.
 -- * It breaks in at one place. In an attack on an area every unit tears at another wall, and a
 --   group that does takes no new order (wave_groups.pull_out). So a wave whose front hits a wall
 --   in such an attack leaves it: it goes in the same way, and attacks what stands at its goal
---   one by one (wave_orders.instead). A front that waits for its support group waits no more.
+--   one by one (wave_orders.instead). A front that waits for its support group waits no more. So
+--   does one that razes a building and hits only walls instead (wave_watch).
 -- * The way in is part of its plan: no breach calls the wave away from it (breach.suppresses),
 --   while the first wall that falls calls the others.
 --
 -- wave.stands={x, y, tick} is where the front last was a tile away from the place before and
--- when, wave.struck the tick its front last hit something, wave.torn the tick it last hit a wall on
--- an order that is no attack on one thing, and wave.dug the tick it last looked for a way in. One
+-- when, wave.struck the tick its front last hit something, wave.shot the same for its spitters and
+-- artillery, which shoot over the wall while the others stand, wave.torn the tick it last hit a wall on
+-- an order that is no attack on one thing, or beside what it razes, and wave.dug the tick it last looked for a way in. One
 -- wave looks in a slot: storage.fed_waves.dug is the tick.
 local dig=require('field.dig')
 local turret_cover=require('field.turret_cover')
@@ -128,7 +135,7 @@ function wave_dig.watch(wave,tick)
   wave.dug,s.dug=tick,tick
   local unit=middle(wave)
   if not unit then return end
-  if (wave.phase=='staging' or wave.march) and sets_out(wave,unit,tick) or wave.phase=='staging' then return end
+  if (wave.phase=='staging' or wave.march) and sets_out(wave,unit,tick) then return end
   local steps,walls=instead(wave,step,unit,torn)
   if not steps then return end
   table.remove(wave.steps,wave.step)

@@ -1939,7 +1939,7 @@ print('PASS a wave that is inside goes on to the end')
 do
   local D=defines.group_state
   local function hit(g,id,health,tick,kind)
-    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=id,type=kind or 'wall',prototype={}},final_damage_amount=5,final_health=health,tick=tick}
+    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=id,type=kind or 'container',prototype={}},final_damage_amount=5,final_health=health,tick=tick}
   end
   -- The wave fights on in every slot from one tick to the other; each(tick) comes first.
   local function fights(g,from,to,each)
@@ -2027,10 +2027,10 @@ do
   arrive(g,3700)
   local target=wave.target.sector
   assert(wave.focus and wave.focus.id==30)
-  fights(g,3715,4930,function(tick) hit(g,77,100,tick) end)
+  fights(g,3715,4930,function(tick) hit(g,77,100,tick,'wall') end)
   assert(wave.focus and wave.focus.id==20 and notes.of(wave).unreachable[target],'the wall won and the wave fights on: '..ahead(wave))
   assert(happened(wave,'gave_up'),'the wave log does not know that the wave gave an attack up')
-  fights(g,4945,6160,function(tick) hit(g,77,100,tick) end)
+  fights(g,4945,6160,function(tick) hit(g,77,100,tick,'wall') end)
   assert(wave.phase=='dispatched' and wave.focus.id==10,'the wave did not go on to the next: '..ahead(wave))
 
   -- Each target without headway is out, and once none is left the wave attacks what it
@@ -2054,7 +2054,7 @@ do
     'the wave attacks '..given)
   -- Nor after 18,000 ticks in which it got no order done, however much falls.
   local standing=wave.steps[wave.step]
-  fights(g,tick+15,tick+40000,function(now) hit(g,now,0,now,'container') end)
+  fights(g,tick+15,tick+40000,function(now) hit(g,now,0,now) end)
   assert(wave.phase=='dispatched' and wave.steps[wave.step]~=standing,'the ceiling sent a fighting wave home')
   -- What it only knows it does not go back for.
   sights={}

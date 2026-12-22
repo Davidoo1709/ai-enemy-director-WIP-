@@ -69,24 +69,23 @@ function dig.walls(surface,from,to,wide)
       end
     end
   end
-  -- The nearest tile that is not free on one side of the tile, within 2, and how far it is.
+  -- The nearest tile that is not free on one side of the tile, within 2.
   local function side(k,step)
     for d=1,2 do
       local x=k%SIDE+(math.abs(step)==1 and d*step or 0)
       local n=k+d*step
       if x<0 or x>=SIDE or n<0 or n>=SIDE*SIDE then return end
-      if walls[n] or closed[n] then return n,d end
+      if walls[n] or closed[n] then return n end
     end
   end
   -- The tiles whose walls must fall for the way over the tile, its own first.
   local function narrow(k)
     local list={walls[k] and k or nil}
     for _,step in ipairs(wide and {1,SIDE} or {}) do
-      local a,da=side(k,-step)
-      local b,db=side(k,step)
-      if a and b and da+db<=3 then
-        if da==1 and walls[a] then list[#list+1]=a end
-        if db==1 and walls[b] then list[#list+1]=b end
+      local a,b=side(k,-step),side(k,step)
+      if a and b then
+        if walls[a] then list[#list+1]=a end
+        if walls[b] then list[#list+1]=b end
       end
     end
     return list

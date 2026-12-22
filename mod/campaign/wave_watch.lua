@@ -130,6 +130,12 @@ local function headway(siege,event)
   elseif health<=0 then siege.beyond=math.min(event.tick,siege.beyond+WALL_TICKS) end
 end
 
+-- The wave razes a building that no member has hit for 200 ticks: what it hits is on no way to it.
+local function beside(wave,tick)
+  local focus=wave.focus
+  return focus~=nil and focus.raze==true and tick-math.max(focus.hit or 0,focus.tick)>LULL_TICKS
+end
+
 -- A member of a wave hit an entity: what it does to the wave's focused turret
 -- is the watch's clock. A group that attacks a turret behind a wall reads the
 -- same while it still tears the wall down. A building it destroyed inside is kept as a
@@ -148,7 +154,7 @@ function wave_watch.hit(event)
     local side=support and event.cause.commandable.parent_group==support.group and support or wave
     -- Spitters of the front that shoot over a wall do not bring its biters on.
     side[units.role(event.cause.name)=='ranged' and 'shot' or 'struck']=event.tick
-    if WALLS[event.entity.type] and side.issued~=defines.command.attack then side.torn=event.tick end
+    if WALLS[event.entity.type] and (side.issued~=defines.command.attack or beside(wave,event.tick)) then side.torn=event.tick end
   end
   local focus=wave and wave.focus
   if focus and focus.id==event.entity.unit_number then

@@ -1522,9 +1522,9 @@ do
     {type='attack_area',destination={x=240,y=0},radius=3,distraction='by_enemy',strike=true}},1
   wave_steps.advance(wave,900)
   wave.completed=900
-  new.state=defines.group_state.attacking_target
-  for tick=915,915+3600,15 do
-    wave_watch.hit{cause=new.members[1],entity={valid=true,unit_number=77,type='wall',prototype={}},final_damage_amount=1,final_health=5000-tick,tick=tick}
+  for tick=915,915+3600+30,15 do
+    wave.group.state=defines.group_state.attacking_target
+    wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=77,type='wall',prototype={}},final_damage_amount=1,final_health=5000-tick,tick=tick}
     waves.poll(tick,{})
   end
   assert(wave.group~=new and not new.valid and wave.step==2 and at(wave.group.command,240) and #wave.group.members==#units,
@@ -1655,11 +1655,10 @@ do
   wave_steps.advance(wave,310)
   fights(wave,315,375)
   assert(digging(wave.group) and wave.phase=='home','a wave on its way home stands before a wall')
-  local failed=require('campaign.wave_completion').failed
-  wave.group.command=nil
-  failed(wave,400)
-  wave.waiting=nil
-  failed(wave,470)
+  local completion=require('campaign.wave_completion')
+  completion.failed(wave,400)
+  completion.recover(wave,460)
+  completion.failed(wave,470)
   assert(wave.phase=='home' and wave.group.valid,'a wall it cannot tear down ends its way home')
   -- A group that walks needs a hole of three tiles.
   wave_steps.advance(wave,530)
@@ -1738,6 +1737,22 @@ do
   hit(g.members[1],77,'wall',910)
   fights(wave,915,915)
   assert(wave.group~=g and #wave.steps==1 and wave.steps[1].raze,'it tears at a wall beside its way')
+  -- One that razes a building and hits only walls, not the building for more than 200 ticks, tears at
+  -- something beside its way: it gets the same order in a new group.
+  for _,row in ipairs{{1115,false,false},{1135,true,false},{1135,false,true}} do
+    raise_walls()
+    wave,g=striking(180)
+    hit(g.members[1],77,'wall',910)
+    fights(wave,915,915)
+    local razing=wave.group
+    assert(wave.focus.raze and wave.focus.tick==915)
+    if row[2] then hit(razing.members[1],mill.unit_number,'assembling-machine',1000) end
+    hit(razing.members[1],77,'wall',row[1])
+    wave_registry.state().dug,wave.dug=nil,nil
+    fights(wave,1140,1140)
+    assert((wave.group~=razing)==row[3],'a wall hit at '..row[1]..(row[2] and ', the building at 1000' or ''))
+    assert(#wave.steps==1 and wave.group.command.target==mill,'it does not raze on')
+  end
   -- Far from its goal it goes on with the strike, in a new group; there, with nothing
   -- standing, it is done.
   mill.valid=false
@@ -1864,6 +1879,9 @@ do
   end
   wave,g=walking(175)
   assert(wave.phase=='staging' and wave.group==g,'it leaves where nothing holds it')
+  notes.of(wave).defenses={turret(12,194,0,true)}
+  for tick=390,450,15 do wave_dig.watch(wave,tick) end
+  assert(wave.phase=='staging' and wave.group==g,'it leaves for a turret that does not reach it')
   raise_walls(180)
   wave,g=walking(175)
   assert(wave.phase=='dispatched' and wave.sent and wave.group~=g and wave.support and log_of(wave)=='met','it stands before the wall in phase '..wave.phase..' '..log_of(wave))
@@ -1892,6 +1910,9 @@ do
   move(g,175)
   for tick=15,75,15 do wave_dig.watch(wave,tick) end
   assert(wave.phase=='dispatched' and not wave.clutch,'a clutch waits before the wall')
+  -- The window tells a wave under fire by the last hit on a member.
+  notes.hit{entity=wave.group.members[1],cause={valid=true,type='ammo-turret',force=f.player,position={x=500,y=0}},tick=77}
+  assert(wave.hurt==77,'the wave does not know that it is shot at')
   -- A wave whose march found a line, or that starts in the reach of a turret, stages nowhere.
   raise_walls()
   for _,x in ipairs{60,170} do

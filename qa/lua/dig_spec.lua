@@ -98,7 +98,7 @@ print('PASS it goes in where the line is thinnest, and round an end that is near
 -- line, and only as many as are missing.
 assert(way(tall{'.#.#..','a#.#.b','.#.#..'},true)=='2,42 2,41 2,43 4,42 4,41 4,43','the way of a group: '..way(tall{'.#.#..','a#.#.b','.#.#..'},true))
 assert(way(tall{'.#.','a.b','.#.'},true)=='2,41 2,43','a hole of one tile')
-assert(way(tall{'.#.','a.b','...','.#.'},true)=='2,41' or way(tall{'.#.','a.b','...','.#.'},true)=='2,44','a hole of two tiles')
+assert(way(tall{'.#.','a.b','...','.#.'},true)=='2,41' and way(tall{'.#.','...','a.b','.#.'},true)=='2,44','a hole of two tiles')
 assert(way(tall{'.#.','...','a.b','...','.#.'},true)=='','a hole of three tiles')
 -- Beside water one wall is missing at most, and what cannot fall does not count.
 assert(way(tall({'.#.','a.b','.~.'},'.~.'),true)=='2,41','a hole beside water')

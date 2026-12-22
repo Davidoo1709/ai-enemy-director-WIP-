@@ -231,6 +231,15 @@ do
 end
 print('PASS a wave holds at staging until its deadline and goes with its default plan')
 
+-- A wave stages 40 tiles before its target, or at its base where that is nearer.
+do
+  reset()
+  local far,close=staging.point(s,base.id,{x=300,y=0},'small-biter',{}),staging.point(s,base.id,{x=30,y=0},'small-biter',{})
+  assert(far.x==260 and close and close.x==0,'the staging point lies at '..far.x..' and '..tostring(close and close.x))
+  assert(staging.point(s,base.id,{x=300,y=0},'small-biter',{},12).x==288,'the way before a hole')
+end
+print('PASS a wave keeps 40 tiles from a target it knows no turret of')
+
 -- A walk is cut into legs the wave walks in at most 3,000 ticks at its
 -- group pace, so no order outlives the 3,600-tick stale window.
 do
