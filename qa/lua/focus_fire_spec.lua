@@ -1901,7 +1901,7 @@ do
   -- and not before it is inside.
   g,wave=behind({goal})
   local function hit(kind,health)
-    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=1,type=kind,prototype={is_building=kind~='character'}},
+    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=1,type=kind,position={x=200,y=0},prototype={is_building=kind~='character'}},
       final_damage_amount=5,final_health=health,tick=1000}
   end
   move(g,{x=150,y=0})
@@ -1939,7 +1939,7 @@ print('PASS a wave that is inside goes on to the end')
 do
   local D=defines.group_state
   local function hit(g,id,health,tick,kind)
-    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=id,type=kind or 'container',position={x=200,y=0},prototype={}},final_damage_amount=5,final_health=health,tick=tick}
+    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=id,type=kind or 'ammo-turret',position={x=200,y=0},prototype={}},final_damage_amount=5,final_health=health,tick=tick}
   end
   -- The wave fights on in every slot from one tick to the other; each(tick) comes first.
   local function fights(g,from,to,each)

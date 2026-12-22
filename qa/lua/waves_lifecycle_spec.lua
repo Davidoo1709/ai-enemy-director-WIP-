@@ -48,7 +48,7 @@ local unit_number=1000
 local function unit(name)
   unit_number=unit_number+1
   local u={valid=true,type='unit',name=name or 'small-biter',unit_number=unit_number,position={x=0,y=0},surface=surface,
-    force=enemy,commandable={},prototype={speed=0.2,collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}}
+    force=enemy,commandable={},prototype={speed=0.2,collision_mask={layers={player=true}},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}}
   u.die=function() error('the Director killed a unit') end
   u.destroy=function() error('the Director destroyed a unit') end
   return u
@@ -723,7 +723,7 @@ do
   -- The fight is over: 600 ticks without a hit and the wave in no fight of its own.
   waves.decide(1800,rules)
   assert(wave.defense.base==1,'the wave left before the fight was over')
-  wave_watch.hit{cause=g.list[1],entity={valid=true,type='car',name='car'},final_damage_amount=1,final_health=9,tick=1780}
+  wave_watch.hit{cause=g.list[1],entity={valid=true,type='car',name='car',position={x=0,y=0}},final_damage_amount=1,final_health=9,tick=1780}
   wave.fought=1860
   waves.decide(1860,rules)
   assert(wave.defense.base==1,'the wave turned its back on an attacker')

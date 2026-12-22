@@ -109,7 +109,7 @@ local function wave(id,x)
   local wave_steps=require('campaign.wave_steps')
   local g=group(id,x)
   local u={unit_number=id*10,valid=true,type='unit',name='small-biter',position={x=x,y=0},surface=surface,force=enemy,health=15,
-    prototype={speed=0.2,vision_distance=30,attack_parameters={range=1,cooldown=0},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},commandable={parent_group=g}}
+    prototype={speed=0.2,vision_distance=30,attack_parameters={range=1,cooldown=0},collision_mask={layers={player=true}},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},commandable={parent_group=g}}
   g.members={u}
   local w=wave_registry.register(g,nil,game.tick)
   w.steps={{type='go_to',destination={x=x-400,y=0},radius=8,distraction='none'}}
