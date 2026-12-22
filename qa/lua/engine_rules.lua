@@ -1,5 +1,7 @@
--- What the engine demands of its arguments, for the services the fixtures put in its place:
--- they raise where Factorio 2.0.77 and 2.1 raise, or do something the mod never means.
+-- What the engine demands of its arguments, for the services the fixtures put in its place.
+-- They raise where Factorio 2.0.77, 2.1.25 and 2.1.28 raised when each case was tried in them,
+-- and where the engine takes a mistake in silence: a field it does not know, a negative radius,
+-- a limit that is no whole number, a search without a place.
 local rules={}
 
 local function set(text)
@@ -15,13 +17,15 @@ local function place(p,what)
   assert(type(p)=='table' and finite(p.x or p[1]) and finite(p.y or p[2]),what..' is no position')
 end
 
--- What script.on_event takes: filters only for one event that knows them, and never a nil third argument.
+-- What script.on_event takes: filters only for one event that knows them. With several events
+-- even a nil third argument is refused.
 local FILTERED=set('on_entity_damaged on_entity_died on_built_entity on_robot_built_entity on_entity_cloned script_raised_built script_raised_revive')
 function rules.registration(event,handler,...)
   assert(event~=nil,'an event that does not exist')
   if select('#',...)==0 then return end
   local filters=...
-  assert(type(event)~='table' and type(filters)=='table','Filters can only be used when registering single non custom-input events.')
+  assert(type(event)~='table','Filters can only be used when registering single non custom-input events.')
+  if filters==nil then return end
   assert(FILTERED[event],tostring(event)..' takes no filters')
   for _,row in ipairs(filters) do
     assert(row.filter=='type' and type(row.type)=='string' or row.filter=='turret' or row.filter=='vehicle','no such filter: '..tostring(row.filter))
@@ -47,7 +51,15 @@ function rules.command(c)
   if name=='go_to_location' then assert(c.destination or c.destination_entity,'a walk without a destination') end
   if c.destination then place(c.destination,'the destination of '..name) end
   if c.radius then assert(finite(c.radius) and c.radius>=0,'the radius of '..name) end
-  if c.ticks_to_wait then assert(finite(c.ticks_to_wait) and c.ticks_to_wait>=0 and c.ticks_to_wait<2^32,'the wait of '..name) end
+  -- A stop may last without end, a wandering not.
+  if c.ticks_to_wait then
+    assert(c.ticks_to_wait>=0 and (name=='stop' or c.ticks_to_wait<2^32),'the wait of '..name)
+  end
+  if c.distraction then
+    local taken
+    for _,value in pairs(defines.distraction) do taken=taken or value==c.distraction end
+    assert(taken,'no such distraction: '..tostring(c.distraction))
+  end
   if c.target then assert(c.target.valid,'an attack on an entity that is gone') end
   if c.group then assert(c.group.valid,'a unit sent to a group that is gone') end
   for _,part in ipairs(c.commands or {}) do rules.command(part) end
@@ -68,7 +80,7 @@ end
 function rules.text(v)
   if type(v)~='table' then return end
   if v.valid~=nil then return end
-  assert(type(v[1])=='string','a localised string without its key')
+  assert(v[1]~=nil,'a localised string without its key')
   for i,part in pairs(v) do
     assert(type(i)=='number' and i<=21,'a localised string with more than 20 parameters')
     rules.text(part)
