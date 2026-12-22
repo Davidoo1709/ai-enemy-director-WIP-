@@ -127,7 +127,9 @@ changes. To read the text again, open Host-notice.txt or run
   .\Install-and-Play.ps1 -Action Stop
   .\Install-and-Play.ps1 -Action Diagnostics
 
-Diagnostics saves a local JSON report and prints its location.
+Diagnostics saves a local JSON report and prints its location. It lists the
+newest errors with their reasons. When a start fails, the window shows the
+reason, and data\last-error.txt in the host folder keeps it.
 Use "Save support report" in the mod window for in-game status and counters.
 Run "dotnet .\EnemyDirector.Setup.dll" for the advanced setup window.
 Its "Restore previous package" button reactivates a
@@ -143,7 +145,7 @@ advanced window can check for matching optional graphics drivers and open
 Windows Update, where you choose whether to install an update.
 
 The host and its logs normally live in %LOCALAPPDATA%\FactorioEnemyDirector.
-The launcher supplies --enable-lua-udp 61345. On Factorio 2.1.25 the host
+The launcher supplies --enable-lua-udp 61345. On Factorio 2.1 the host
 and game exchange native loopback UDP. On 2.0.77 the game sends UDP and the
 host replies over local RCON at 127.0.0.1:61346. That series uses a private
 config.ini and rcon.key under factorio-2.0-host. Keep both files on the host.

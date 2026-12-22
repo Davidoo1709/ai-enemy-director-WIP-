@@ -3,6 +3,7 @@
 MeasuredFigures fails until qa/war_figures.py --fill and docs/publication/draw_figures.py have put the figures
 of the last test series in. Everything else must pass at any time.
 """
+import json
 from pathlib import Path
 import re
 import unittest
@@ -90,12 +91,12 @@ class ChangelogTests(unittest.TestCase):
         self.assertTrue(self.raw.endswith(b'\r\n'))
 
     def test_the_sections_of_this_release_are_short_and_well_formed(self):
-        for version in ('0.33.21', '0.33.20'):
+        for version in ('0.34.21', '0.34.20'):
             with self.subTest(version):
                 self.assertEqual(faults(self.sections[version]), [])
 
     def test_both_editions_say_the_same(self):
-        one, other = ('\n'.join(self.sections[v]).replace(v, 'VERSION') for v in ('0.33.21', '0.33.20'))
+        one, other = ('\n'.join(self.sections[v]).replace(v, 'VERSION') for v in ('0.34.21', '0.34.20'))
         self.assertEqual(one, other)
 
     def test_the_check_finds_what_is_wrong(self):
@@ -131,6 +132,15 @@ class DocumentTests(unittest.TestCase):
         text = (ROOT / 'docs/publication/Portal-description.md').read_text(encoding='utf-8')
         summary = text.partition('<!-- SUMMARY -->')[2].partition('<!-- DESCRIPTION -->')[0].strip()
         self.assertTrue(0 < len(summary) <= 500, len(summary))
+
+    def test_the_portal_texts_and_the_readme_name_the_release(self):
+        for name in ('README.md', 'docs/publication/Portal-description.md', 'docs/publication/Portal-FAQ.md'):
+            text = (ROOT / name).read_text(encoding='utf-8')
+            for series in ('2.0', '2.1'):
+                version = json.loads((ROOT / f'packaging/Factorio-{series}.json').read_bytes())['version']
+                with self.subTest(name, series=series):
+                    linked = set(re.findall(rf'/releases/(?:tag|download)/v([\d.]+\.{series[0]}{series[2]})\b', text))
+                    self.assertEqual(linked, {version})
 
     def test_the_portal_texts_need_nothing_beside_them(self):
         for name in ('Portal-description.md', 'Portal-FAQ.md'):
@@ -178,6 +188,10 @@ class MeasuredFigures(unittest.TestCase):
     def test_no_marker_is_left(self):
         left = {path.name: sorted(set(figures.MARKER.findall(path.read_text(encoding='utf-8')))) for path in figures.TEXTS}
         self.assertEqual({name: marks for name, marks in left.items() if marks}, {})
+
+    def test_no_token_is_left(self):
+        left = {path.name: sorted(set(re.findall(r'\{\{\w+\}\}', path.read_text(encoding='utf-8')))) for path in figures.TEXTS}
+        self.assertEqual({name: tokens for name, tokens in left.items() if tokens}, {})
 
     def test_the_measured_images_are_there(self):
         self.assertEqual([path.name for path in sorted(MEASURED) if not path.is_file()], [])
