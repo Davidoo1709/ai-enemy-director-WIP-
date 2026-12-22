@@ -10,8 +10,8 @@
 --   takes its next step.
 -- * No headway (ruling T37-15): a strike or an attack in which the members fought for
 --   1,200 ticks and brought nothing to a new lowest health is given up like a stale
---   order: nothing can hurt its target, or repair of it or of what stands before it
---   wins. The target is out for this wave, and its notes tell the base that the sector
+--   order (a way in for another way first, wave_dig): nothing can hurt its target, or repair
+--   of it or of what stands before it wins. The target is out for this wave, and its notes tell the base that the sector
 --   is out of reach. The wave takes its next target, and once none is left it attacks
 --   what it sees again.
 -- * Slow walks: a wave whose walk home or to its staging point has run out of time, but
@@ -46,7 +46,8 @@ local REPAIR_TICKS=300
 -- No headway (wave.siege): over 1,200 ticks of a fight nothing fell to a new lowest
 -- health. At most 64 damaged things are kept. A fight at nothing but walls and gates goes
 -- stale like a walk: after 3,600 ticks, each wall that falls put off by 300. A group that
--- digs its way in fells them faster; one too weak for it scratches at the line for good.
+-- digs its way in fells them faster; one too weak for it scratches at the line for good. Both
+-- clocks run on over the steps of a way in (wave_dig), which are one fight.
 local SIEGE_TICKS,SIEGE_LOWS,WALL_TICKS=1200,64,300
 -- A walk has brought its wave on when it gained 16 tiles.
 local WALK_GAIN=16

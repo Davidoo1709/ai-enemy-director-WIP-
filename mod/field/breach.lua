@@ -667,14 +667,22 @@ function breach.next(s,wave,tick)
   return push(wave)
 end
 
+-- The wave tears down its own way in, or goes on through it to what it came for (wave_dig).
+local function goes_in(wave)
+  if not wave.steps[wave.step] then return false end
+  for _,step in ipairs(wave.steps) do
+    if step.dig then return true end
+  end
+  return false
+end
+
 -- The wave is in focus fire: out at its target with a step ahead that attacks
 -- a turret still standing, not a building it razes. What falls just now (dead)
--- stands until its death is reported. So is a wave on its way in through the walls: the hole is
--- its own, and it goes on through it to what it came for (wave_dig).
+-- stands until its death is reported. So is a wave on its way in (goes_in).
 local function suppresses(wave,dead)
-  if wave.phase~='dispatched' or not wave.steps[wave.step] then return false end
+  if wave.phase~='dispatched' then return false end
+  if goes_in(wave) then return true end
   for i,step in ipairs(wave.steps) do
-    if step.dig then return true end
     if i>=wave.step and step.type=='attack' and not step.raze and step.target_id~=dead
       and seen_turret.find(step.target_id,step) then return true end
   end
@@ -859,12 +867,12 @@ end
 
 -- The wave can take an order of the breach entry now: waiting at its base or defending a
 -- nest of it, on its way
--- to or at its staging point or out at a target, not inside, not in focus fire, and not
--- redirected within 1,800 ticks.
+-- to or at its staging point or out at a target, not inside, not in focus fire nor on its way in,
+-- and not redirected within 1,800 ticks.
 function breach.callable(wave,entry,tick)
   return wave.group.valid and CALLED[wave.phase] and not wave.release_due and not wave.clutch
     and not wave.inside and next(wave.members)~=nil and not (wave.redirected and tick-wave.redirected<WAVE_COOLDOWN)
-    and not suppresses(wave,entry.dead)
+    and not suppresses(wave,entry.dead) and not goes_in(wave)
 end
 
 -- The wave goes through the hole its plan leads through, and what fell lies elsewhere.

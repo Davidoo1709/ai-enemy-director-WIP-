@@ -1676,10 +1676,16 @@ do
   assert(fell==3 and wave.group.command.type==C.go_to_location and wave.group.command.destination.x==200,'it forgot its way home')
   -- A wave of an older save does not know when it got its order.
   wave,g=before_walls(180)
+  wave.ordered=nil
+  for tick=1000,1045,15 do wave_dig.watch(wave,tick) end
+  assert(not digging(wave.group))
+  wave_dig.watch(wave,1060)
+  assert(digging(wave.group),'a wave of an older save stands before the wall')
+  wave,g=before_walls(180)
   wave.ordered,wave.issued=nil,C.attack_area
   hit(g.members[1],placed[1].unit_number,'wall',400)
   wave_dig.watch(wave,405)
-  assert(digging(wave.group),'a wave of an older save stands before the wall')
+  assert(digging(wave.group),'a wave of an older save tears at the wall')
   wave,g=before_walls(180)
   wave.steps[wave.step]={type='attack',target_id=turret_id}
   for tick=315,615,15 do wave_dig.watch(wave,tick) end
@@ -1993,4 +1999,152 @@ do
   assert(#wave.steps==1 and wave.group==g,'it goes at a turret that is gone')
   raise_walls()
   print('PASS no wave stands under fire before a line, whatever its phase')
+
+  -- A way in that fails: nobody of the front hits what it was sent at for 200 ticks, or it makes no
+  -- headway for 1,200. Then it goes in elsewhere, once, and after that it attacks the area.
+  local function dug_at(wave) local e=digging(wave.group) return e and e.position.y end
+  local function gave_up(wave)
+    local n=0
+    for _,row in ipairs(require('campaign.wave_log').rows().waves) do
+      if row.id==wave.id then for _,event in ipairs(row.events or {}) do n=n+(event.what=='gave_up' and 1 or 0) end end
+    end
+    return n
+  end
+  wave,g=before_walls(180)
+  fights(wave,315,570)
+  local place=dug_at(wave)
+  assert(place and wave.focus.tick==375,'the case')
+  fights(wave,585,590)
+  assert(#wave.breakin.shut==1 and wave.met,'it stands before a wall that nobody hits')
+  fights(wave,600,615)
+  local elsewhere=dug_at(wave)
+  assert(elsewhere and math.abs(elsewhere-place)>8 and gave_up(wave)==1,'it goes in at the same place again: '..tostring(elsewhere))
+  -- What the front hits is no reason to leave, what only its spitters hit is.
+  local at_wall=digging(wave.group)
+  fights(wave,630,1005,function(tick) hit(wave.group.members[1],at_wall.unit_number,'wall',tick) end)
+  assert(digging(wave.group)==at_wall,'it leaves a wall that it hits')
+  fights(wave,1020,1320)
+  assert(wave.breakin.barred and wave.group.command.type==C.attack_area and wave.group.command.destination.x==190
+    and wave.steps[wave.step].strike and gave_up(wave)==2,'after two ways it does not turn on the area')
+  -- It looks for no third way, whatever it hits, until it has razed something behind the line.
+  local settled=wave.group
+  fights(wave,1335,2000,function(tick) hit(wave.group.members[1],at_wall.unit_number,'wall',tick) end)
+  assert(wave.group==settled and #wave.breakin.shut==2,'a barred wave looks for a way in')
+  wave_watch.hit{cause=settled.members[1],entity={valid=true,unit_number=5,type='furnace',position={x=190,y=0},prototype={}},final_damage_amount=5,final_health=0,tick=2005}
+  assert(not wave.breakin,'it never breaks in again')
+
+  -- The clocks run on over the walls: no headway at the first way for 1,200 ticks, none at the second,
+  -- then none at the area, which counts as stale. What falls or gets weaker is headway.
+  wave,g=before_walls(180)
+  local ended
+  local function scratch(wave,tick,health)
+    local e=digging(wave.group)
+    local id=e and e.unit_number or 4711
+    wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=id,type='wall',position={x=180,y=0},prototype={}},
+      final_damage_amount=5,final_health=health or 90,tick=tick}
+  end
+  local ways,seen={},{}
+  for tick=315,12000,15 do
+    if not wave_registry.state().records[wave.id] or wave.phase=='home' then ended=tick break end
+    fights(wave,tick,tick,function() scratch(wave,tick) end)
+    local y=dug_at(wave)
+    if y and not seen[y] then ways[#ways+1],seen[y]=tick,true end
+  end
+  assert(#ways==2 and ways[2]>=ways[1]+1200 and ways[2]<=ways[1]+1290,'the ways in begin at '..table.concat(ways,', '))
+  assert(ended and ended<8000 and wave.breakin.barred and gave_up(wave)==4,'a wave that cannot get in ends at '..tostring(ended)..' after '..gave_up(wave))
+  -- A wall that falls now and then keeps it at the line for 300 ticks more, not for good.
+  wave,g=before_walls(180,182,184)
+  ended=nil
+  local walls_down=0
+  for tick=315,30000,15 do
+    if not wave_registry.state().records[wave.id] or wave.phase=='home' then ended=tick break end
+    fights(wave,tick,tick,function() scratch(wave,tick,90-(tick%1125)/30) end)
+    local e=digging(wave.group)
+    -- As fast as one falls another is built.
+    if e and tick%1125==0 then
+      walls_down=walls_down+1
+      local p=e.position
+      scratch(wave,tick,0)
+      fall(e,wave.group,tick)
+      local new=f.entity('wall','stone-wall',p.x,p.y,f.player)
+      new.prototype.is_building=true
+      placed[#placed+1]=new
+      wave.dug=nil
+    end
+  end
+  assert(ended and walls_down>=2 and ended>315+3600,'a line that is built again holds the wave until '..tostring(ended)..', '..walls_down..' walls fell')
+  print('PASS a wave that cannot get in tries two ways and goes home in the end')
+
+  -- What a building costs is the time to tear it down: 12 biters get at a tile, more at a larger
+  -- building, every spitter hits, and what resists all they have is closed.
+  local function ticks(melee,spitters,health,size,resistances)
+    local list={}
+    for i=1,melee do list[i]=unit('small-biter',0,0) end
+    for _=1,spitters do list[#list+1]=unit('small-spitter',0,0) end
+    return order.felling(list)({get_max_health=function() return health end,tile_width=size,tile_height=size,resistances=resistances})
+  end
+  assert(ticks(10,0,1200,1)==60 and ticks(24,0,1200,1)==50 and ticks(24,0,1200,3)==25,'biters at a building')
+  assert(ticks(0,40,1440,1)==60 and ticks(24,40,2880,1)==60,'spitters at a building')
+  local hard={physical={decrease=0,percent=1}}
+  assert(ticks(10,0,1200,1,hard)==nil and ticks(10,10,360,1,hard)==60 and ticks(10,0,nil,1)==nil,'what they cannot hurt')
+
+  -- What it cannot get at: a turret it gave up is not the next it turns on, and before one whose way
+  -- is closed in every direction it attacks the area at once.
+  raise_walls()
+  reset()
+  wave_registry.state().dug=nil
+  local left,right=f.entity('ammo-turret','gun-turret',190,0,f.player),f.entity('ammo-turret','gun-turret',190,6,f.player)
+  left.prototype.is_building,right.prototype.is_building=true,true
+  book({},{turret(left.unit_number,190,0),turret(right.unit_number,190,6)})
+  g=mixed(175,0,8,0)
+  wave=wave_registry.register(g,base.id,0)
+  wave.phase,wave.sent,wave.aside='dispatched',true,{{id=left.unit_number,held=true}}
+  wave.steps={{type='go_to',destination={x=150,y=0},radius=8,distraction='by_damage'}}
+  wave_steps.advance(wave,900)
+  fights(wave,915,975)
+  assert(wave.group.command.target==right,'it turns on the turret it has given up')
+  local ways_of=require('field.dig')
+  local find_way=ways_of.way
+  ways_of.way=function() end
+  fights(wave,990,990)
+  ways_of.way=find_way
+  assert(wave.breakin.barred and wave.group.command.type==C.attack_area,'it stands before a turret it has no way to')
+  left.valid,right.valid=false,false
+
+  -- In an attack on an area every building outside of it is in the way, and one inside is what it
+  -- came for; a turret never is.
+  local function hits(kind,x)
+    local wave,g=striking(150)
+    wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=77,type=kind,position={x=x,y=0},prototype={}},final_damage_amount=5,final_health=50,tick=910}
+    return wave.torn==910
+  end
+  assert(hits('solar-panel',180) and hits('wall',195) and not hits('solar-panel',190) and not hits('ammo-turret',180),'what stands in the way of a strike')
+  print('PASS it turns on what it can get at, and knows what stands in its way')
+
+  -- A wave at a breach that digs is not called to its own hole, and what falls on its way in does not
+  -- clear the stale orders it has.
+  wave,g=before_walls(180)
+  wave.phase,wave.stale='breach',1
+  fights(wave,315,375)
+  assert(digging(wave.group) and not breach.callable(wave,{},4000),'a breach calls a wave at a breach off its way in')
+  fall(digging(wave.group),wave.group,400)
+  assert(wave.stale==1,'a wall that fell is an order done')
+  complete(wave.group,410)
+  assert(wave.stale==0)
+
+  -- The poll leaves a wave alone that ended as it left the line.
+  raise_walls()
+  wave,g=striking(190)
+  wave.focus={id=4712,name='gun-turret',position={x=200,y=0},surface='nauvis',tick=900,raze=true}
+  local leave_home=bases.home
+  bases.home=function() end
+  hit(g.members[1],77,'wall',910)
+  local outcomes=0
+  local cycle=require('campaign.wave_cycle')
+  local on_outcome=cycle.on_outcome
+  cycle.on_outcome=function(...) outcomes=outcomes+1 return on_outcome(...) end
+  fights(wave,915,915)
+  cycle.on_outcome,bases.home=on_outcome,leave_home
+  assert(not wave_registry.state().records[wave.id] and outcomes==1,'a wave that ended is polled on: '..outcomes)
+  print('PASS a way in is one fight, and its end the end')
 end
