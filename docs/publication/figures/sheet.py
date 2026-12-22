@@ -258,13 +258,13 @@ class Sheet:
 
     def title(self, title, lead):
         """The window with the picture's name and its one statement."""
-        side, gap = 132, 32
+        side, gap = 144, 32
         wide = max(self.wide(title, TITLE, "Bold"), self.wide(lead, LEAD))
         self.window((MARGIN, MARGIN, MARGIN + round(gap + side + gap + wide + 1.4 * gap), MARGIN + 56 + side))
         self.emblem(MARGIN + gap, MARGIN + 28, side)
         x = MARGIN + gap + side + gap
-        self.text(x, MARGIN + 98, title, TITLE, color=HEAD, weight="Bold")
-        self.text(x, MARGIN + 156, lead, LEAD)
+        self.text(x, MARGIN + 92, title, TITLE, color=HEAD, weight="Bold")
+        self.text(x, MARGIN + 168, lead, LEAD)
 
     def number(self, x, y, value, radius=32):
         self.disc(x, y, radius + 5, DARK, .8)

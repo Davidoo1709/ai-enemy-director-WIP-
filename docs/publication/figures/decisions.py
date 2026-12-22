@@ -16,10 +16,10 @@ def strike(world):
         world.add("laser-turret", 24, y, "west")
     world.add("solar-panel", 30, 2.5)
     world.add("solar-panel", 33, 2.5)
-    world.add("radar", 31.5, 9.5)
+    world.add("radar", 31.5, 7.8)
     for x, y, turn in column([(-6, 6.4), (11.5, 6.4)], 16, gap=2.9):
         world.unit("big-biter", x, y, turn)
-    ways = [[(13.5, 5.6), (17, 4), (20, 2.8), (27.5, 2.6)], [(13.5, 7.2), (17, 8.6), (20, 9.6), (28.5, 9.6)]]
+    ways = [[(13.5, 5.4), (17, 3.6), (20, 2.6), (27.5, 2.5)], [(13.5, 6.6), (17, 7), (20, 7.2), (28.5, 7.4)]]
     return ways
 
 
@@ -84,7 +84,7 @@ def who_decides(game):
         ways = scene(world)
 
         def under(canvas, factor):
-            ground = Sheet(game, quiet(canvas, .85, .75), factor)
+            ground = Sheet(game, quiet(canvas, .85, .73), factor)
             for way in ways:
                 ground.way([world.at(*point) for point in style.smooth(way, 3)], 14)
             return ground.image

@@ -113,7 +113,7 @@ def breakthrough(game, trace):
             world.unit(("big-biter", "medium-biter", "big-biter", "big-spitter")[index % 4], x, y, turn)
 
         def under(canvas, factor):
-            sheet = Sheet(game, quiet(canvas, .85, .7), factor)
+            sheet = Sheet(game, quiet(canvas, .84, .72), factor)
             for row, (left, top, right, bottom), _, fell in things:
                 if fell:
                     grow = .5 if row["name"] == "stone-wall" else .35
@@ -125,7 +125,7 @@ def breakthrough(game, trace):
 
     world, ground = view(-147, -54.5, 53, SIZE, 12)
     sheet = Sheet(game, ground)
-    sheet.title("A breakthrough", f"The strongest of {trace['runs']} test runs of mod {trace['mod']}.")
+    sheet.title("A breakthrough", f"The strongest of {trace['runs']} test runs.")
     # The nearer look goes where the most fell.
     near = 1064, 520
     wide, high = 26.6, 26.6 * near[1] / near[0]
@@ -139,25 +139,26 @@ def breakthrough(game, trace):
     panel = (MARGIN, 868, MARGIN + near[0] + 28, HEIGHT - MARGIN)
     sheet.window(panel)
     left, right = panel[0] + 36, panel[2] - 36
-    sheet.text(left, panel[1] + 62, "Lost inside the factory, in raw resources", LABEL, color=HEAD, weight="SemiBold")
-    for x, value, name, color in ((left, trace["value"], "with the mod", ENEMY),
+    sheet.text(left, panel[1] + 58, "Lost inside the factory, in raw resources", LABEL, color=HEAD, weight="SemiBold")
+    for x, value, name, color in ((left, trace["value"], f"with mod {trace['mod']} on {trace['difficulty'].capitalize()}", ENEMY),
                                   (left + 470, trace["base_value"], "base game, same start", "#a8a29a")):
-        sheet.block((x, panel[1] + 96, x + 10, panel[1] + 226), color, radius=4)
-        sheet.text(x + 34, panel[1] + 176, f"{value:,.0f}", 108, weight="Bold")
-        sheet.text(x + 34, panel[1] + 224, name, NOTE, color=SOFT)
-    begin = trace["hit"]["tick"]
+        sheet.block((x, panel[1] + 84, x + 10, panel[1] + 214), color, radius=4)
+        sheet.text(x + 34, panel[1] + 164, f"{value:,.0f}", 108, weight="Bold")
+        sheet.text(x + 34, panel[1] + 212, name, NOTE, color=SOFT)
+    events = [("The line of the factory breaks", trace["broken"], routes[0][1])]
+    if (hit := trace["hit"]) and hit["tick"] < trace["broken"]:
+        place, _, side = hit["at"].partition("-")
+        spot = next((x + .5, y + .5) for tick, _, x, y in trace["losses"] if tick >= hit["tick"]) if place == "main" else None
+        where = f"the {side} side" if spot else "an outpost first"
+        events.insert(0, (f"A wave of {trace['units']} hits {where}", hit["tick"], spot))
+    begin = events[0][1]
     clock = lambda tick: f"{(tick - begin) // 3600}:{(tick - begin) // 60 % 60:02d}"
-    place, _, side = trace["hit"]["at"].partition("-")
-    wave = f"A wave of {trace['units']} hits "
-    events = [(wave + f"the {side} side", begin, next((x + .5, y + .5) for tick, _, x, y in trace["losses"] if tick >= begin))
-              if place == "main" else (wave + "an outpost first", begin, None),
-              ("The line of the factory breaks", trace["broken"], routes[0][1])]
     if len(parts) > 1:
         second = parts[1][0][0]
         entry = next((tick for tick in trace["entered"][1:] if tick > second - 1500), second)
         events.append(("Another group comes in", entry, routes[1][1]))
     for index, (what, tick, spot) in enumerate(events, 1):
-        level = panel[1] + 272 + 60 * (index - 1)
+        level = panel[1] + 274 + 70 * (index - 1)
         sheet.number(left + 26, level, index, 26)
         sheet.text(left + 84, level + 14, what, LABEL)
         sheet.text(right, level + 14, clock(tick), LABEL, weight="SemiBold", anchor="rs")
@@ -168,7 +169,7 @@ def breakthrough(game, trace):
         px, py = world.at(x, y)
         sheet.number(px + (0 if out[0] else 58), py + (0 if out[1] else 58), index, 28)
     median = trace["median_value"]
-    for row, value in enumerate((f"In half of the runs the factory lost {f'{median:,.0f} or less' if median else 'nothing'} inside.",
-                                 "Orange marks what fell. The animals are drawn in.")):
-        sheet.text(left, panel[3] - 62 + 40 * row, value, NOTE, color=SOFT)
+    lost = f"{median:,.0f} or less" if median else "nothing"
+    sheet.text(left, panel[3] - 24, f"In half of the runs the factory lost {lost} inside.", NOTE, color=SOFT)
+    sheet.note("Orange: what fell. The animals are drawn in.", x=panel[2] + 60, anchor="ls")
     return sheet.image

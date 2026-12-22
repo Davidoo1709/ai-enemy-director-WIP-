@@ -16,7 +16,7 @@ def meadow(world, clear=()):
         world.scatter(name, share, clear)
 
 
-def quiet(canvas, light=.8, color=.72):
+def quiet(canvas, light=.8, color=.73):
     """The ground steps back behind what stands on it and what is drawn over it: darker and greyer."""
     return ImageEnhance.Brightness(ImageEnhance.Color(canvas).enhance(color)).enhance(light)
 
@@ -51,14 +51,15 @@ def edges(discs, step=.5):
             yield run
 
 
-def column(points, count, wide=4, gap=2.7, seed=5):
-    """Places for the animals of a wave along the last piece of its way, in loose rows, the first at the end of the points."""
-    draw = random.Random(seed)
+def column(points, count, wide=4, gap=2.7, apart=None, seed=5):
+    """Places for the animals of a wave along the last piece of its way, the first at the end of the points: loose rows
+    with a gap along the way, the animals of a row so far apart."""
+    draw, apart = random.Random(seed), apart or gap
     total, places = style.length(points), []
     for index in range(count):
         row, seat = divmod(index, wide)
         (x, y), turn = style.along(points, max(0, total - (row + draw.uniform(-.3, .3)) * gap))
-        aside = (seat - (wide - 1) / 2 + (.25 if row % 2 else -.25) + draw.uniform(-.2, .2)) * gap
+        aside = (seat - (wide - 1) / 2 + (.25 if row % 2 else -.25) + draw.uniform(-.2, .2)) * apart
         angle = math.tau * turn
         places.append((x + math.cos(angle) * aside, y + math.sin(angle) * aside, turn + draw.uniform(-.03, .03)))
     return places
@@ -142,9 +143,9 @@ def scouting_loop(game, trace):
     path, rows, weak, objective, trip = (trace[key] for key in ("path", "turrets", "weak_point", "objective", "trip"))
     assert trip["ended"] == "objective" and not trip["entered_reach"] and objective["tied_to"] == weak["at"]
     home = next(index for index, row in enumerate(path) if row[3] == "home")
-    out, back = ([(x, y) for _, x, y, _ in part] for part in (path[:home], path[home - 1:]))
+    out, back = ([(x, y) for _, x, y, _ in part] for part in (path[:home], path[home + 1:]))
     scout = game.roles.name("scout", 1)
-    # The line ends where the drawn animal begins.
+    # Both ways end clear of the animal that stands between them.
     share = 1 - 2.6 / math.dist(*out[-2:])
     short = tuple(a + (b - a) * share for a, b in zip(*out[-2:]))
 
@@ -169,7 +170,7 @@ def scouting_loop(game, trace):
             return sheet.image
         return world, world.draw(under)
 
-    world, ground = view(-62, -214.5, 190, SIZE, 13, 420)
+    world, ground = view(-62, -216.5, 190, SIZE, 13, 420)
     sheet = Sheet(game, ground)
     at = world.at
     # What it sees: the panel through the gap.

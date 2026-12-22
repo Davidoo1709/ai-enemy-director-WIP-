@@ -1,10 +1,17 @@
-"""Check the drawing of the gallery as far as it needs no installed game: ways, reach outlines, raids and sprite places."""
+"""Check the drawing of the gallery as far as it needs no installed game, and the scripts that write its measured data."""
+import contextlib
 from importlib.util import find_spec
-from pathlib import Path
+import io
 import json
 import math
+from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest import mock
+
+import war_figures
+import war_versions
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'docs/publication'))
@@ -62,15 +69,104 @@ class DrawingTests(unittest.TestCase):
 
 
 class DataTests(unittest.TestCase):
-    def test_the_figures_of_the_versions_have_a_row_for_each_arm(self):
+    def test_the_figures_of_the_versions_have_a_row_for_each_version(self):
         data = json.loads((GALLERY / 'versions.json').read_bytes())
-        self.assertIn(len(data['arms']), (2, 3))
+        self.assertEqual(len(data['versions']), 2)
         self.assertEqual(list(data['levels']), ['medium', 'hard', 'nightmare'])
+        rows = list(data.get('base', {}).values())
         for level in data['levels'].values():
-            for rows in level.values():
-                self.assertEqual(len(rows), len(data['arms']))
-                for row in filter(None, rows):
-                    self.assertTrue(row['between'][0] <= row['value'] <= row['between'][1])
+            for pair in level.values():
+                self.assertEqual(len(pair), 2)
+                rows += pair
+        for row in rows:
+            self.assertTrue(row['between'][0] <= row['value'] <= row['between'][1])
+
+
+def war(seed, arm, version=None, level='medium', value=100, losses=(), **changes):
+    """A result of qa/war_runs.py with what the figures read of it."""
+    inside = sum(worth for *_, worth in losses)
+    groups = [dict(id=7, kinds={'big-biter': 20}, sent=5, hit=dict(tick=10, at='main-west'), inside=dict(main=20))] if losses else []
+    mods = {'base': '2.1.28'} | ({'factorio-enemy-director': version} if version else {})
+    run = dict(seed=seed, ticks=600, mods=mods, value=dict(total=value), destroyed={'class': dict(turrets=2)}, aliens=dict(lost=value // 2),
+               inside=dict(main=dict(value=inside, **{'class': dict(power=inside)}), outposts=dict(value=0)), groups=groups,
+               places=[dict(half=48, kinds=dict(north='light'))], losses=[[tick, name, x, y, 7] for tick, name, x, y, _ in losses])
+    return dict(dict(engine='2.1.28', engine_sha256='e', scene_sha256='s', ticks=600, start_world_sha256=f'w{seed}', arm=arm, seed=seed,
+                     settings={} if level == 'medium' else {'fed-difficulty': level}, run=run), **changes)
+
+
+class WarFiles(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def folder(self, name, *rows):
+        (self.root / name).mkdir()
+        for row in rows:
+            (self.root / name / f"{row['engine']}-{row['arm']}-{row['seed']:04d}.json").write_text(json.dumps(row))
+        return str(self.root / name)
+
+    def versions(self, level):
+        return [self.folder(f'{level}-{version}', *(war(seed, 'alone', f'{version}.21', level, worth + seed) for seed in range(4)))
+                for version, worth in (('0.33', 200), ('0.34', 300))]
+
+
+class VersionsTests(WarFiles):
+    def setUp(self):
+        super().setUp()
+        self.levels = {level: self.versions(level) for level in war_versions.LEVELS}
+
+    def base(self, *more, **changes):
+        return self.folder('base', *(war(seed, 'base', value=100 + seed, **changes) for seed in range(4)), *more)
+
+    def test_the_base_game_stands_once_and_each_level_has_both_versions(self):
+        result = war_versions.collect(self.base(), self.levels)
+        self.assertEqual((result['engine'], result['seeds'], result['ticks'], result['versions']), ('2.1.28', 4, 600, ['0.33', '0.34']))
+        self.assertEqual(result['base']['value']['value'], 101.5)
+        for level in war_versions.LEVELS:
+            self.assertEqual([row['value'] for row in result['levels'][level]['value']], [201.5, 301.5])
+            self.assertEqual([row['value'] for row in result['levels'][level]['turrets']], [2, 2])
+
+    def test_the_folder_of_the_base_game_may_hold_another_arm(self):
+        base = self.base(*(war(seed, 'alone', '0.33.21') for seed in range(4)))
+        self.assertEqual(war_versions.collect(base, self.levels)['base']['value']['value'], 101.5)
+
+    def test_a_series_that_does_not_fit_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'is not a series on hard'):
+            war_versions.collect(self.base(), self.levels | dict(hard=self.levels['nightmare']))
+        with self.assertRaisesRegex(ValueError, 'different versions'):
+            war_versions.collect(str(self.root / 'base'), self.levels | dict(hard=self.levels['hard'][::-1]))
+
+    def test_other_start_saves_or_seeds_are_refused(self):
+        with self.assertRaisesRegex(ValueError, 'start_world_sha256'):
+            war_versions.collect(self.base(start_world_sha256='other'), self.levels)
+        with self.assertRaisesRegex(ValueError, 'differ in their seeds'):
+            war_versions.collect(self.folder('fewer', *(war(seed, 'base') for seed in range(3))), self.levels)
+
+    def test_the_command_writes_the_file(self):
+        output = self.root / 'versions.json'
+        arguments = ['war_versions.py', '--base', self.base(), '--output', str(output)]
+        for level, pair in self.levels.items():
+            arguments += [f'--{level}', *pair]
+        with mock.patch.object(sys, 'argv', arguments), contextlib.redirect_stdout(io.StringIO()):
+            war_versions.main()
+        self.assertEqual(list(json.loads(output.read_bytes())['levels']), list(war_versions.LEVELS))
+
+
+class BreakthroughTests(WarFiles):
+    def test_two_arms_give_the_breakthrough_and_leave_the_results_alone(self):
+        fallen = [(21, 'stone-wall', 48, 0, 0), (30, 'radar', 20, 0, 90)]
+        base = self.folder('base', *(war(seed, 'base') for seed in range(3)), *(war(seed, 'alone', '0.33.21') for seed in range(3)))
+        alone = self.folder('alone', *(war(seed, 'alone', '0.34.21', 'nightmare', losses=fallen if seed == 2 else ()) for seed in range(3)),
+                            *(war(seed, 'base', losses=fallen) for seed in range(3)))
+        output, results = self.root / 'breakthrough.json', self.root / 'results.json'
+        with mock.patch.object(sys, 'argv', ['war_figures.py', '--base', base, '--alone', alone, '--breakthrough', str(output),
+                                             '--results', str(results)]), contextlib.redirect_stdout(io.StringIO()):
+            war_figures.main()
+        trace = json.loads(output.read_bytes())
+        self.assertFalse(results.exists())
+        self.assertEqual({key: trace[key] for key in ('mod', 'difficulty', 'seed', 'runs', 'units', 'broken', 'buildings', 'value', 'median_value', 'base_value')},
+                         dict(mod='0.34', difficulty='nightmare', seed=2, runs=3, units=20, broken=20, buildings=1, value=90, median_value=0, base_value=0))
 
 
 if __name__ == '__main__':

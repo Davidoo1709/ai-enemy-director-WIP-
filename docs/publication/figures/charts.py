@@ -2,14 +2,16 @@
 
 gallery/versions.json, written by qa/war_versions.py, holds the runs that the first of them shows:
 
-    {"engine": "2.1.25", "ticks": 60000, "seeds": 32,
-     "arms": ["base", "0.33", "0.34"],
-     "levels": {"medium": {"value": [ROW, ROW, ROW], "inside": [...], "turrets": [...]}, "hard": {...}, "nightmare": {...}}}
+    {"engine": "2.1.28", "ticks": 60000, "seeds": 32,
+     "base": {"value": ROW, "inside": ROW, "turrets": ROW, "lost": ROW},
+     "versions": ["0.33", "0.34"],
+     "levels": {"medium": {"value": [ROW, ROW], "inside": [ROW, ROW], ...}, "hard": {...}, "nightmare": {...}}}
 
-arms are the base game (if it was played) and versions of the mod, the old one first. A ROW is {"value": mean of a run,
-"between": [low, high]} with the 95% interval, one for each arm in their order; null, or a measure left out, was not
-measured and is not drawn. value is all that fell, inside what fell inside the walls of the factory, both in raw
-resources; turrets are the turrets destroyed and lost the units that the enemy lost.
+A ROW is {"value": mean of a run, "between": [low, high]} with the 95% interval; a level has one for each version, the
+old one first. The difficulty is a setting of the mod, so the base game has one series: it is drawn as one line with its
+interval across all levels, never as a bar on each. value is all that fell, inside what fell inside the walls of the
+factory, both in raw resources; turrets are the turrets destroyed and lost the units that the enemy lost. A measure that
+is left out was not measured and is not drawn, and without base the two versions stand alone.
 """
 import math
 
@@ -32,7 +34,7 @@ def wall_scene(world):
             world.wreck("stone-wall", x + .5, 8.5)
         else:
             world.add("stone-wall", x + .5, 8.5)
-    for x in (66, 73, 80, 95, 102, 109):
+    for x in (80, 95, 102, 109):
         world.add("gun-turret", x, 11.2, "north")
     world.wreck("gun-turret", 87, 11.4)
     world.fire(87.5, 11.8)
@@ -69,17 +71,21 @@ def legend(sheet, right, y, entries):
         right -= 40 + 36
 
 
-def bars(sheet, box, title, groups, colors, size=LABEL, widest=92):
-    """A window with columns in groups. groups: [(name, [row or None for each colour])]."""
+def bars(sheet, box, title, groups, colors, size=LABEL, widest=92, line=None):
+    """A window with columns in groups. groups: [(name, [row for each colour])]. line: a row that holds for all groups."""
     sheet.window(box)
     sheet.text(box[0] + 32, box[1] + 60, title, LABEL, weight="SemiBold", color=HEAD)
     well = (box[0] + 18, box[1] + 92, box[2] - 18, box[3] - 18)
     sheet.well(well)
-    groups = [(name, [(color, row) for color, row in zip(colors, rows) if row]) for name, rows in groups]
-    groups = [(name, rows) for name, rows in groups if rows]
-    most = max(row["between"][1] for _, rows in groups for _, row in rows) or 1
+    groups = [(name, list(zip(colors, rows))) for name, rows in groups if rows]
+    most = max([row["between"][1] for _, rows in groups for _, row in rows] + ([line["between"][1]] if line else [])) or 1
     base, height = well[3] - 94, well[3] - well[1] - 94 - 84
-    room = (well[2] - well[0] - 40) / len(groups)
+    # The value of the line stands in a margin of its own at the right.
+    end = well[2] - 24 - (sheet.wide(f"{line['value']:,.0f}", size, "Bold") + 20 if line else 0)
+    room = (end - well[0] - 20) / len(groups)
+    if line:
+        low, at, high = (base - height * value / most for value in (line["between"][0], line["value"], line["between"][1]))
+        sheet.block((well[0] + 20, high, end, low), BASE, .22)
     thick = min(widest, room * .82 / max(len(rows) for _, rows in groups) - 14)
     for index, (name, rows) in enumerate(groups):
         middle = well[0] + 20 + room * (index + .5)
@@ -96,31 +102,32 @@ def bars(sheet, box, title, groups, colors, size=LABEL, widest=92):
                     sheet.block((centre - 12 - grow, level - 2 - grow, centre + 12 + grow, level + 2 + grow), ink)
             sheet.text(centre, high - 20, f"{row['value']:,.0f}", size, weight="Bold", anchor="ms")
         sheet.text(middle, base + 50, name, LABEL, anchor="ms", color="#e8e4de")
-    sheet.block((well[0] + 20, base, well[2] - 20, base + 3), "#6b6660")
+    if line:
+        sheet.line([(well[0] + 22, at), (end, at)], 5, BASE, dash=(22, 16), casing=3)
+        sheet.text(end + 16, min(at + size * .36, base), f"{line['value']:,.0f}", size, weight="Bold")
+    sheet.block((well[0] + 20, base, end, base + 3), "#6b6660")
 
 
 def versions(game, data):
-    """Versions of the mod on each difficulty, against the base game where it was played."""
-    arms, levels = data["arms"], data["levels"]
-    name = {arm: "Base game" if arm == "base" else f"Mod {arm}" for arm in arms}
-    colors = [BASE, OLD, NEW] if len(arms) == 3 else [BASE if arms[0] == "base" else OLD, NEW]
+    """Two versions of the mod on each difficulty, against the base game where it was played."""
+    (old, new), levels, base = data["versions"], data["levels"], data.get("base")
     sheet = backdrop(game, wall_scene)
-    title = "Against the base game" if arms[0] == "base" else f"{arms[-1]} against {arms[0]}"
-    sheet.title(title, f"{data['seeds']} test wars of {data['ticks'] / 3600:.0f} minutes for each bar.")
-    shown = [measure for measure in MEASURES if any(any(row for row in level.get(measure, [])) for level in levels.values())][:3]
-    halfway = MARGIN + (WIDTH - 2 * MARGIN) * (.62 if len(shown) > 1 else 1) - (GAP / 2 if len(shown) > 1 else 0)
-    foot = HEIGHT - 96
-    boxes = [(MARGIN, TOP, round(halfway), foot)]
-    if len(shown) > 1:
-        high = (foot - TOP - GAP * (len(shown) - 2)) / (len(shown) - 1)
-        tops = [TOP + (high + GAP) * k for k in range(len(shown) - 1)]
-        boxes += [(round(halfway + GAP), round(top), WIDTH - MARGIN, round(top + high)) for top in tops]
+    sheet.title(f"Mod {new} against " + ("the base game" if base else old),
+                f"{data['seeds']} test wars of {data['ticks'] / 3600:.0f} minutes for each bar" + (" and for the line." if base else "."))
+    shown = [measure for measure in MEASURES if any(measure in level for level in levels.values())][:3]
+    foot, middle = HEIGHT - 96, MARGIN + round((WIDTH - 2 * MARGIN) * .62)
+    high = (foot - TOP - GAP) / 2
+    boxes = ((MARGIN, TOP, middle - GAP // 2, foot), (middle + GAP // 2, TOP, WIDTH - MARGIN, round(TOP + high)),
+             (middle + GAP // 2, round(TOP + high + GAP), WIDTH - MARGIN, foot))
     for index, (measure, box) in enumerate(zip(shown, boxes)):
-        bars(sheet, box, MEASURES[measure], [(level.capitalize(), rows.get(measure, [])) for level, rows in levels.items()], colors,
-             *((46, 118) if index == 0 else (LABEL, 92)))
-    legend(sheet, boxes[0][2] - 32, TOP + 60, [(color, name[arm]) for color, arm in zip(colors, arms)])
-    sheet.note(f"Factorio {data['engine']}, same start saves, a script plays the defender. Thin lines: 95% intervals, the reach of chance.",
-               x=WIDTH / 2, y=HEIGHT - 42, anchor="ms")
+        bars(sheet, box, MEASURES[measure], [(level.capitalize(), rows.get(measure)) for level, rows in levels.items()], (OLD, NEW),
+             *((46, 118) if index == 0 else (LABEL, 92)), line=base and base[measure])
+    names = [(OLD, f"Mod {old}"), (NEW, f"Mod {new}")]
+    legend(sheet, boxes[0][2] - 32, TOP + 60, [(BASE, "Base game")] * bool(base) + names)
+    note = "same start saves, a script plays the defender. Thin lines"
+    if base:
+        note = "same start saves. The base game has no such difficulties: one series, one line. Thin lines and band"
+    sheet.note(f"Factorio {data['engine']}, {note}: 95% intervals.", x=WIDTH / 2, y=HEIGHT - 42, anchor="ms")
     return sheet.image
 
 

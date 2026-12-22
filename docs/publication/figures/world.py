@@ -15,6 +15,7 @@ TURN = {"north": 0, "east": .25, "south": .5, "west": .75}
 DECAL, ORE, FLOOR, WRECK, OBJECT, LIGHT = range(6)
 SUPER = 2  # The world is drawn at twice the size, then reduced.
 SHADOW = .5  # How dark the game's shadows lie on the ground.
+DAYLIGHT = .86  # The exponent that lifts the finished world.
 
 
 class World:
@@ -234,4 +235,6 @@ class World:
         flat((WRECK,))
         flat((OBJECT,))
         flat((LIGHT,))
-        return self.canvas.resize(self.size, Image.Resampling.LANCZOS)
+        # The game's daylight on a screen of its own is brighter than a picture between others on a page.
+        light = [round(255 * (value / 255) ** DAYLIGHT) for value in range(256)] * 3
+        return self.canvas.resize(self.size, Image.Resampling.LANCZOS).point(light)
