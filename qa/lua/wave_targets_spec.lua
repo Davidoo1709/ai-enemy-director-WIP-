@@ -333,6 +333,62 @@ do
 end
 print('PASS a trail leg keeps reach + 8 from every turret the wave has seen')
 
+-- So does the first one from those its base knows, while the base holds no building: after a
+-- scout that saw the line and nothing behind it. A gap of the base near the heading comes
+-- first, the places where its scouts stopped are none for a wave, and a turret whose spot the
+-- wave finds empty is in the way no more.
+do
+  pollution=rising
+  local function first_leg(prepare)
+    reset_book({},{gun(1,40,0,18)})
+    prepare()
+    local g=vanilla(6,0,3,36)
+    local wave=gathered(g,10)
+    assert(wave.march,'the wave does not march')
+    return g.command.destination,wave,g
+  end
+  local p,wave,g=first_leg(function() end)
+  assert(dist(p,{x=40,y=0})>=18+8-1e-6,'the march leads into a reach its base knows')
+  assert(#wave.march.trail.turrets==1 and wave.march.trail.turrets[1].seeded)
+  notes.of(wave).gone={[1]=90}
+  move(g,p)
+  g.command.destination={x=p.x,y=p.y+.01}
+  arrive(g,100)
+  assert(#wave.march.trail.turrets==0,'the march goes round a turret that is gone')
+  wave_steps.dissolve_all('disabled')
+  local straight=first_leg(function() base.book.defenses={} end)
+  wave_steps.dissolve_all('disabled')
+  p=first_leg(function() base.book.defenses,base.book.weak_points={},{{id='90,60',position={x=90,y=60},span=30,seen=5}} end)
+  assert(math.abs(straight.y)<1e-6 and heading({x=6,y=0},p)>25 and heading({x=6,y=0},p)<45,'the march does not head for the gap')
+  wave_steps.dissolve_all('disabled')
+  p=first_leg(function() base.book.defenses,base.book.stops={},{{position={x=90,y=60},dir={x=1,y=0},side=1,seen=5}} end)
+  assert(math.abs(p.y)<1e-6 and #base.book.stops==1,'the march took the place where a scout goes on')
+  base.book.stops=nil
+  wave_steps.dissolve_all('disabled')
+end
+print('PASS a march knows the turrets and gaps of its base')
+
+-- The weakest place of a line: the turret with the least fire on the way to it, its own
+-- included, of two alike the nearer one, then the lower unit number.
+do
+  reset_book({})
+  local function weakest(list) base.book.defenses=list return targets.weakest(s,base.id,list,100) end
+  local pair={gun(1,60,0,18),gun(2,60,10,18),gun(3,0,90,18)}
+  assert(weakest(pair).id==3,'the wave goes where two turrets fire')
+  assert(weakest{gun(4,0,90,18),gun(5,0,-60,18)}.id==5,'the farther of two alike')
+  assert(weakest{gun(7,0,60,18),gun(6,0,-60,18)}.id==6,'the higher number of two alike')
+  -- Beyond the 48 nearest it looks at none.
+  local many={}
+  for i=1,48 do many[i]=gun(i,60,i%2,18) end
+  many[49]=gun(49,0,300,18)
+  assert(weakest(many).id~=49,'the whole book was weighed')
+  table.remove(many,48)
+  assert(weakest(many).id==49,'the 48th was not weighed')
+  assert(not weakest{} and not targets.weakest(s,99999,{gun(1,0,60)},100),'a place without a turret or a base')
+  reset_book({})
+end
+print('PASS a wave without a known building goes at the weakest place of the known line')
+
 -- The first player building a member sees becomes the target: a wave
 -- without a base, which has no line to stage on, attacks it like a lead, and
 -- its loss would be filed in that sector.
@@ -467,13 +523,20 @@ do
   arrive(g,wave.march.deadline)
   assert(wave.phase=='home','a wave attacked a turret it saw fall')
   wave_steps.dissolve_all('disabled')
-  -- Nor is one only its base knows: the march found nothing there.
-  wave,g=marching(6,0)
-  arrive(g,100)
-  base.book.defenses={gun(1,0,200)}
-  arrive(g,wave.march.deadline)
-  assert(wave.phase=='home','a wave attacked a turret its members never saw')
-  wave_steps.dissolve_all('disabled')
+  -- One that saw none goes at the line its base knows, and not at a turret somebody saw gone.
+  for _,gone in ipairs{false,true} do
+    wave,g=marching(6,0)
+    arrive(g,100)
+    base.book.defenses={gun(1,0,200)}
+    base.book.defenses[1].unconfirmed=gone and 50 or nil
+    arrive(g,wave.march.deadline)
+    if gone then assert(wave.phase=='home','a wave attacked a turret a scout found gone')
+    else
+      assert(wave.phase=='staging' and wave.target.kind=='trail' and not wave.target.card and wave.target.goal.y==200,
+        'a wave went home although its base knows where the line stands')
+    end
+    wave_steps.dissolve_all('disabled')
+  end
   -- A wave whose card left the book and that finds no first leg of a march.
   reset_book({card(1,0,100,0)})
   g=vanilla(6,0,3,36)
