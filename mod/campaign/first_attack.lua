@@ -8,12 +8,13 @@
 --   the game itself come and go as ever, and so do scouts, colonies and the defence of nests.
 -- * Only a map that is new to the mod waits (state.unarmed): a save from before 0.40 goes on as it was.
 local weapons=require('compat.weapons')
+local defences=require('compat.defences')
 local first_attack={}
 
--- Whether an entity of the name is a turret that shoots.
+-- Whether an entity of the name is a turret that shoots: one that heals or collects loot is none.
 local function shoots(name)
   local proto=prototypes.entity[name]
-  return proto~=nil and weapons.profile(proto,name,proto.type).offensive
+  return proto~=nil and weapons.profile(proto,name,proto.type).offensive and not defences.fireless(name)
 end
 
 local recipes

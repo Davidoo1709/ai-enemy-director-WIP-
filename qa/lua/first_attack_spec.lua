@@ -7,7 +7,8 @@ local budget=require('campaign.wave_budget')
 
 local function entity(name,kind) return {name=name,type=kind,attack_parameters={range=18}} end
 prototypes={entity={['gun-turret']=entity('gun-turret','ammo-turret'),['stone-wall']={name='stone-wall',type='wall'},
-  ['modded-gun']=entity('modded-gun','electric-turret')},item={}}
+  ['modded-gun']=entity('modded-gun','electric-turret'),['modded-healer']=entity('modded-healer','electric-turret')},item={},
+  mod_data={['fed-turret-priors']={data={kinds={['modded-healer']='support'}}}}}
 for name in pairs(prototypes.entity) do prototypes.item[name]={place_result=prototypes.entity[name]} end
 local reads=0
 -- The engine gives the recipes that have a product of the filter.
@@ -21,7 +22,7 @@ prototypes.get_recipe_filtered=function(filters)
   end
   assert(kinds['ammo-turret'] and kinds['electric-turret'] and not kinds.wall)
   return {['gun-turret']={products={{type='fluid',name='water'},{type='item',name='gun-turret'}}},
-    ['gun-by-other-means']={products={{type='item',name='modded-gun'}}}}
+    ['gun-by-other-means']={products={{type='item',name='modded-gun'}}},['a-healer']={products={{type='item',name='modded-healer'}}}}
 end
 
 local enemy,neutral
@@ -54,6 +55,7 @@ for label,row in pairs{
   ['no fight and no base yet']={true,{blind={}}},
   ['a map without a player']={false,{player=armed}},
   ['another recipe for a turret']={false,{player=force(1,{['gun-by-other-means']=true})}},
+  ['a turret that only heals']={true,{player=force(1,{['a-healer']=true}),seen={{name='modded-healer'}}}},
   ['one of the players']={false,{players={{force=force(1)},{force=force(5,{['gun-turret']=true})}}}},
   ['the force of nobody']={true,{player=armed,players={{force=force(5)}}}},
   ['a friend of the enemy']={true,{players={{force=force(5,{['gun-turret']=true},'friend')}}}},
