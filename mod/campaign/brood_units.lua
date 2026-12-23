@@ -130,14 +130,17 @@ function units.sight(observer)
   return units.is_scout(observer.name) and vision or math.min(36,vision)
 end
 
--- How far a scout, and nobody else, makes out the turrets of a factory: the script reads them, the
--- vision of the animal stays 40. With a longer one it would run at everything it sees while it waits at its
--- nest, and the game warns of animals that see 50 tiles and more. At 40 it sees them as it sees everything.
-units.far_sight={guns=100}
-function units.gun_sight(observer)
+-- How far a scout, and nobody else, makes out the turrets of a factory and its important buildings: the
+-- script reads them, the vision of the animal stays 40. With a longer one it would run at everything it
+-- sees while it waits at its nest, and the game warns of animals that see 50 tiles and more. At 40 it sees
+-- them as it sees everything. Turrets go farther than buildings, so that those over a building are seen with it.
+units.far_sight={guns=100,buildings=80}
+local function far(observer,limit)
   local sight=units.sight(observer)
-  return units.is_scout(observer.name) and math.max(sight,units.far_sight.guns) or sight
+  return units.is_scout(observer.name) and math.max(sight,limit) or sight
 end
+function units.gun_sight(observer) return far(observer,units.far_sight.guns) end
+function units.building_sight(observer) return far(observer,units.far_sight.buildings) end
 function units.origin(unit)
   local s=storage and storage.fed_brood
   local record=s and unit.unit_number and s.stock[unit.unit_number]

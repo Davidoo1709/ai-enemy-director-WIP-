@@ -26,8 +26,9 @@ local fresh_ticks, report_ticks, search_ticks, memory_ticks = 1800, bases.report
 -- Trip guards are technical bounds, never a reason to turn home. book_cards
 -- bounds the book's current cards and its older ones alike.
 local trip_cards, trip_defenses, book_cards, book_defenses, searches_per_base = 24, 64, 12, 256, 2
--- The turrets a scout's far look reads at most.
-local far_defenses=256
+-- The turrets a scout's far look reads at most, and the buildings that one tells it of for the first time. Between
+-- two looks for buildings it walks 16 tiles.
+local far_defenses,far_cards,far_step=256,12,16
 -- A book and a trip hold their 16 newest breaches of walls and gates and their
 -- 16 newest of turrets. A wall breach stands for its line 24 tiles around.
 local kept_breaches,breach_gap=16,24
@@ -219,6 +220,14 @@ local function look_out(notes,unit,tick,arrived,outside_home)
   return turret_scan(unit,tick,outside_home)
 end
 
+-- The dated card of a building, without what covers it.
+local function card_of(e,unit,tick,origin)
+  local rank,evidence=purpose.observe(e,unit)
+  return {id=e.unit_number,kind=e.type,name=e.name,position=point(e.position),origin=origin,
+    seen=tick,hops=0,trail={origin},health=e.health,max_health=e.max_health,
+    force_index=e.force.index,purpose_rank=rank,purpose=evidence}
+end
+
 -- One scan from the scout's own position. Each card keeps the defenses seen
 -- covering its objective in the same scan. Defenses are no cards: every seen
 -- weapon becomes a dated defense sighting of the turret scan. Entities stay
@@ -247,10 +256,8 @@ local function inspect(unit,tick,origin,wanted,observe_shift,outside_home)
   end
   local cards={}
   for _,e in ipairs(found) do
-    local rank,evidence=purpose.observe(e,unit)
-    local card={id=e.unit_number,kind=e.type,name=e.name,position=point(e.position),origin=origin,
-      seen=tick,hops=0,trail={origin},productive=productive,health=e.health,max_health=e.max_health,
-      force_index=e.force.index,purpose_rank=rank,purpose=evidence}
+    local card=card_of(e,unit,tick,origin)
+    card.productive=productive
     card.front,card.risk,card.guns=contacts.front_key(unit,e,cover)
     -- A full scan has room for the complete eight-tile patch around this radar.
     card.isolated=e.type=="radar" and not seen.saturated and #seen<48 and not productive and dist(unit.position,e.position)<=(sight-8)^2
@@ -505,6 +512,59 @@ local function carry(notes,cards,defenses,home,wanted,lures)
   end
   file_defenses(notes,defenses)
   return merged
+end
+
+-- What a building seen from afar is worth is told by the straight way from the scout to it: the turrets of the same
+-- look that reach it (guns), and those that fire on the way there. A front key would see neither. Where
+-- the look for turrets did not go as far as the building both stay empty, and the card ranks behind the
+-- judged ones.
+local function judge_far(card,unit,turrets,radius)
+  card.guns,card.risk=nil,nil
+  if dist(unit.position,card.position)>radius^2 then return end
+  local way,guns=turret_cover.near_walk(turrets,{unit.position,card.position},0),0
+  for _,turret in ipairs(way) do
+    if turret_cover.fires_at(turret,card.position) then guns=guns+1 end
+  end
+  card.guns,card.risk=guns,math.min(3,guns)+math.min(3,#way-guns)
+end
+
+-- A scout looks for the important buildings of a factory beyond its view, after 16 tiles and once after the end of
+-- each walk of its way out, in an update without a full inspection and right after its look for turrets, the
+-- scan given: that shows what covers them. A messenger does not. At most 12 of them are new to its trip in one look,
+-- others the next time. One the trip has seen from near keeps what was seen there; one its base has keeps the front
+-- that was read there. A card of this look says so (far). Returns the cards of the look and all the trip
+-- saw, nil without a look.
+local function look_far(op,book,unit,tick,defenses,lures)
+  local notes,radius=op.field_notes,units.building_sight(unit)
+  if radius<=units.sight(unit) or op.spec.kind=='relay' or tick%30~=0 or work.phase(tick)==2 then return end
+  local last=notes.looked
+  if last and (notes.stage~='out' or dist(last,unit.position)<far_step^2) then return end
+  notes.looked=point(unit.position)
+  local turrets=defences.felt(defences.avoidable(defenses,defences.wave_reach),book.reaches,notes.reaches)
+  local home,origin,cards,held=op.nest.position,op.nest.unit_number,{},{}
+  for _,card in ipairs(notes.cards) do held[card.id]=card end
+  local found,fresh=contacts.far_buildings(unit,radius),0
+  -- The next look begins with others, so that those a full trip lets go do not hide the rest.
+  notes.looks=(notes.looks or 0)+1
+  local first=(notes.looks-1)*far_cards
+  for i=1,#found do
+    local e=found[(first+i-1)%#found+1]
+    local card=held[e.unit_number]
+    if card and card.far then card.seen=tick
+    elseif not card and fresh<far_cards and in_view(unit,e,radius) and dist(unit.position,e.position)>units.sight(unit)^2
+        and away(home,e) and not contacts.helper(e) then
+      local known=get(book.cards,e.unit_number)
+      card,fresh=card_of(e,unit,tick,origin),fresh+1
+      card.far,card.front=true,known and known.front
+    else card=nil end
+    if card then
+      judge_far(card,unit,turrets,defenses.radius)
+      cards[#cards+1]=card
+    end
+  end
+  if #cards==0 then return end
+  notes.bearer=unit.unit_number
+  return cards,carry(notes,cards,{},home,op.spec.contact_id or op.spec.shift_goal,lures)
 end
 
 -- Content alone turns a scout home: an unguarded worthwhile objective with a straight
@@ -1497,7 +1557,7 @@ local function watch(notes,book,unit,defenses,tick,home)
   perimeter.viewed(notes,unit,defenses.radius)
 end
 
--- The turrets due at this update (look_out), filed and taken over by the trail. True when the scan was full.
+-- The turrets due at this update (look_out), filed and taken over by the trail. Returns the scan.
 local function read_turrets(notes,book,unit,tick,home)
   local defenses=look_out(notes,unit,tick)
   if not defenses then return end
@@ -1506,7 +1566,7 @@ local function read_turrets(notes,book,unit,tick,home)
     notes.bearer=unit.unit_number
   end
   watch(notes,book,unit,defenses,tick,home)
-  return defenses.blind
+  return defenses
 end
 
 -- A trail scout scans from where it stands at each leg end and every 60 ticks
@@ -1519,10 +1579,10 @@ end
 -- way out turns it home like a full scan.
 local function follow_trail(s,op,unit,tick,arrived,rules)
   local notes,book=op.field_notes,bases.book(s,op.nest)
+  local t,cards,defenses,seen=notes.trail
   if notes.stage=='out' and (arrived or work.phase(tick)==2) then
-    local t=notes.trail
-    local cards,defenses=inspect(unit,tick,op.nest.unit_number,nil,false,op.nest.position)
-    local seen
+    cards,defenses=inspect(unit,tick,op.nest.unit_number,nil,false,op.nest.position)
+    if arrived then notes.looked=nil end
     if #cards>0 or #defenses>0 then
       seen=carry(notes,cards,defenses,op.nest.position,nil,bases.lures(book,tick))
       note_water(notes,unit,tick,cards)
@@ -1538,18 +1598,20 @@ local function follow_trail(s,op,unit,tick,arrived,rules)
     -- A full turret scan leaves the caution list incomplete: no leg, step or
     -- weak point can be judged from it.
     if defenses.blind then return way_home.return_home(s,op,unit,'blind') end
-    local worth=worthwhile(news(book,cards,tick),defenses,t.turrets,unit)
-    if #worth>0 then
-      if trail_legs.halfway(t,arrived,unit.position) or no_decoy(worth,seen) then return way_home.return_home(s,op,unit,'objective') end
-      if not t.passed_decoy then
-        t.passed_decoy=true
-        funnel.count('trail_end_lure_continue',1,op.spec.kind)
-      end
-    end
   else
     -- On the way out a full read judges nothing either; on the way home the
     -- scout only chooses among its own trail points.
-    if read_turrets(notes,book,unit,tick,op.nest.position) and notes.stage=='out' then return way_home.return_home(s,op,unit,'blind') end
+    defenses=read_turrets(notes,book,unit,tick,op.nest.position)
+    if defenses and defenses.blind and notes.stage=='out' then return way_home.return_home(s,op,unit,'blind') end
+    if defenses then cards,seen=look_far(op,book,unit,tick,defenses,bases.lures(book,tick)) end
+  end
+  local worth=cards and notes.stage=='out' and worthwhile(news(book,cards,tick),defenses,t.turrets,unit) or {}
+  if #worth>0 then
+    if trail_legs.halfway(t,arrived,unit.position) or no_decoy(worth,seen) then return way_home.return_home(s,op,unit,'objective') end
+    if not t.passed_decoy then
+      t.passed_decoy=true
+      funnel.count('trail_end_lure_continue',1,op.spec.kind)
+    end
   end
   return trail.step(s,op,unit,tick,arrived,rules)
 end
@@ -1610,7 +1672,8 @@ function intel.step(s,op,unit,tick,arrived,rules)
     if notes.stage~='home' then return follow_trail(s,op,unit,tick,arrived,rules) end
     -- The last walk may cross ground the scout has not seen.
     if not arrived then
-      read_turrets(notes,book,unit,tick,op.nest.position)
+      local defenses=read_turrets(notes,book,unit,tick,op.nest.position)
+      if defenses then look_far(op,book,unit,tick,defenses,lures) end
       local back=way_home.guard_home(s,op,unit)
       if back then return back end
     end
@@ -1624,6 +1687,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
       if #defenses>0 then notes.bearer=unit.unit_number end
       trip_caution.sight(notes,defenses,op.nest.position)
       confirm_defenses(notes,caution,book,unit,tick,defenses)
+      look_far(op,book,unit,tick,defenses,lures)
     end
     return way_home.guard(s,op,unit,arrived)
   end
@@ -1659,7 +1723,13 @@ function intel.step(s,op,unit,tick,arrived,rules)
     local joined=defenses and trip_caution.party_sight(notes,defenses)
     local blocked=(joined or v.kind=='relay') and not arrived
       and not trip_caution.way_clear(caution,unit.position,notes.standoff or goal) or astray
-    if defenses then confirm_defenses(notes,caution,book,unit,tick,defenses) end
+    if defenses then
+      confirm_defenses(notes,caution,book,unit,tick,defenses)
+      -- What a short scout sees open from afar ends its walk like what it sees from near.
+      local cards=not arrived and look_far(op,book,unit,tick,defenses,lures)
+      if cards and v.kind=='scout' and rules and rules.alternate_route and not v.shift_goal and not v.prediction
+          and #worthwhile(news(book,cards,tick),defenses,caution.turrets,unit)>0 then return turn_home(s,op,unit) end
+    end
     local reopened=caution.reopened and notes.standoff and not (arrived and dist(unit.position,goal)<=units.sight(unit)^2)
     caution.reopened=nil
     if blocked or reopened then
@@ -1708,7 +1778,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
     learn and v.kind=='scout' and not op.legacy_profile)
   local card=v.contact_id and get(cards,v.contact_id)
   if shift then notes.shift=shift end
-  notes.bearer=unit.unit_number
+  notes.bearer,notes.looked=unit.unit_number,nil
   if learn and v.kind=='scout' then notes.landmark,notes.landmark_tick=survey.landmark(unit),tick end
   carry(notes,cards,defenses,op.nest.position,goal,lures)
   confirm_trip(notes,book,unit,tick)

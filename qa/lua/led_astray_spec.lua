@@ -4,9 +4,9 @@
 -- 8 scouts died in the reach of a turret they knew, their group's centre ahead of them in it,
 -- and 5 more stood in a wood until their time was over or lost their group there.
 local fixture=dofile('qa/lua/front_fixture.lua')
--- The looks here go as far as a scout sees everything, 40 tiles, as in a place too dense for the far one
+-- The looks here go as far as a scout sees everything, 40 tiles, as in a place too dense for the far ones
 -- (scout_sight_spec has that).
-require('campaign.brood_units').far_sight.guns=40
+require('campaign.brood_units').far_sight={guns=40,buildings=40}
 local combat=require('field.engagements')
 local budget=require('campaign.wave_budget')
 local missions=require('field.missions')

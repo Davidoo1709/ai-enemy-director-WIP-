@@ -1,9 +1,9 @@
 -- Trail missions: a stocked scout follows rising pollution in 32-tile legs,
 -- keeps reach + 8 tiles from the turrets it has seen, minds its budget and
 -- walks home along its own leg endpoints. Every read lies inside its vision.
--- The looks here go as far as a scout sees everything, 40 tiles, as in a place too dense for the far one
+-- The looks here go as far as a scout sees everything, 40 tiles, as in a place too dense for the far ones
 -- (scout_sight_spec has that).
-require("campaign.brood_units").far_sight.guns=40
+require("campaign.brood_units").far_sight={guns=40,buildings=40}
 local intel=require("field.intelligence")
 local trail=require("field.trail")
 local trail_legs=require("field.trail_legs")

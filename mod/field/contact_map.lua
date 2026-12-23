@@ -380,6 +380,29 @@ function observations.scout_contacts(unit,sight)
   return seen
 end
 
+local works={}
+for _,kind in ipairs(weapons.facilities) do
+  if kind~='electric-pole' then works[#works+1]=kind end
+end
+-- The poles of a power line that a far look counts at most.
+local poles_read=16
+
+-- The buildings a scout makes out from afar: machines, power, labs and roboports, 48 at most, with the power
+-- plants of mods and the poles of a power line on top of them. No belts, small poles or walls.
+function observations.far_buildings(observer,radius)
+  local forces=hostile_forces(observer)
+  if #forces==0 then return {} end
+  local found=visible_entities(observer,radius,works,48,forces)
+  local _,_,plants=other_types()
+  for _,row in ipairs{{plants or {},plants_read},{weapons.line_poles(),poles_read}} do
+    local names,limit=row[1],row[2]
+    for _,e in ipairs(names[1] and observer.surface.find_entities_filtered{position=observer.position,radius=radius,name=names,force=forces,limit=limit} or {}) do
+      found[#found+1]=e
+    end
+  end
+  return found
+end
+
 -- A building stands on a card's spot within a tile of its position.
 local spot=1
 function observations.on_spot(a,b) return distance2(a,b)<=spot^2 end

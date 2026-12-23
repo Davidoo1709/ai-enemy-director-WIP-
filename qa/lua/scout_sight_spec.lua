@@ -315,3 +315,168 @@ do
   assert(gun.valid)
 end
 print("PASS a known turret gives a party no new order")
+
+-- The look for buildings, 80 tiles far: one behind a line ranks behind an open one that stands nearer, the
+-- straight way tells which is which, and only an open one ends the trip. Small poles are left out, those of a
+-- power line are not.
+local lookout=60
+do
+  local function pole(name,wire) return {name=name,type='electric-pole',is_building=true,get_max_wire_distance=function() return wire end} end
+  local function world(line)
+    local f=field(100,80)
+    prototypes.get_entity_filtered=function(filter) return filter[1].type=='electric-pole' and {pole('big-electric-pole',32),pole('medium-electric-pole',9)} or {} end
+    local op=f.trip(0)
+    op.scout.position=f.point(40)
+    if line then f.line('gun',85,-60,60,15) end
+    return f,op,op.field_notes
+  end
+  local f,op,notes=world(true)
+  local lab=f.building('lab','lab',111)
+  local big,small=f.building('electric-pole','big-electric-pole',110,20),f.building('electric-pole','medium-electric-pole',110,25)
+  local beyond,wall=f.building('lab','lab',121),f.building('wall','stone-wall',110,3)
+  f.step(op,lookout,false)
+  local seen={}
+  for _,card in ipairs(notes.cards) do seen[card.id]=card end
+  local card=seen[lab.unit_number]
+  assert(card and card.far and not card.front and card.guns==0 and card.risk==3,'the lab behind the line is judged '..tostring(card and card.risk))
+  assert(seen[big.unit_number],'the pole of a power line is not seen')
+  assert(not seen[small.unit_number] and not seen[beyond.unit_number] and not seen[wall.unit_number],'more was seen than the look shows')
+  equal(notes.stage,'out','the trip that sees a lab behind a line')
+  local open=f.building('lab','lab',50,30)
+  f.step(op,90,false)
+  equal(notes.cards[1].id,open.unit_number,'the best card, an open lab nearby')
+  -- The same lab under a gun.
+  f,op,notes=world()
+  f.building('lab','lab',111)
+  f.turret('gun',118,10)
+  f.step(op,lookout,false)
+  assert(notes.cards[1].guns==1 and notes.cards[1].risk==1,'a gun over a building seen from afar was not counted')
+
+  f,op,notes=world()
+  f.building('solar-panel','solar-panel',111)
+  f.step(op,lookout,false)
+  equal(notes.stage~='out' and notes.trail.ended,'objective','the trip that sees an open panel from afar')
+
+  f=field(100,80)
+  op=f.trip(0,'scout',{position=f.point(200)})
+  op.scout.position=f.point(40)
+  f.building('solar-panel','solar-panel',111)
+  f.step(op,lookout,false)
+  equal(op.field_notes.stage,'home','a short scout that sees an open panel from afar')
+  f=field(100,80)
+  op=f.trip(0,'relay',{position=f.point(200),receiver=f.nest})
+  op.scout.position=f.point(40)
+  f.building('solar-panel','solar-panel',111)
+  f.step(op,lookout,false)
+  equal(#op.field_notes.cards,0,'what a messenger looks for')
+
+  -- What the base knows from near is no news from afar, and keeps its front.
+  f,op,notes=world()
+  local panel=f.building('solar-panel','solar-panel',111)
+  f.book.cards={{id=panel.unit_number,kind='solar-panel',name='solar-panel',position=f.point(111),origin=40,seen=10,hops=0,trail={},
+    health=300,max_health=300,front='G0L0F0W0T0',guns=0,risk=0,purpose_rank=5,purpose='power supply'}}
+  f.step(op,lookout,false)
+  equal(notes.stage,'out','the trip that sees a panel its base knows')
+  equal(notes.cards[1].front,'G0L0F0W0T0','the front its base read')
+end
+print("PASS a building 71 tiles away is judged by the straight way to it")
+
+-- After a full look for turrets a far building is not judged: its card ranks behind every other.
+do
+  local f=field(100,80)
+  local op=f.trip(0)
+  op.scout.position=f.point(40)
+  for i=0,255 do f.turret('gun',85+i%16,-40+5*math.floor(i/16)) end
+  local lab=f.building('lab','lab',108,1)
+  f.step(op,lookout,false)
+  local card=op.field_notes.cards[1]
+  assert(card and card.id==lab.unit_number and card.risk==nil and card.guns==nil,'a building was judged without its turrets')
+  local near=f.building('lab','lab',60,0)
+  f.turret('gun',60,5)
+  op.scout.position=f.point(30)
+  f.step(op,90,false)
+  assert(op.field_notes.cards[1].id==near.unit_number and op.field_notes.cards[1].risk>0,'a building nobody judged ranks before a guarded one')
+end
+print("PASS without the turrets of the same look a far building stays unjudged")
+
+-- When it looks: right after its look for turrets, in an update without a full inspection, 16 tiles on, and once
+-- after the end of a walk, also on its way home. Twelve new buildings a look, the others the next time.
+do
+  local f=field(100,80)
+  local op=f.trip(0)
+  local u,notes=op.scout,op.field_notes
+  f.line('gun',85,-60,60,15)
+  for i=1,44 do f.building('lab','lab',104+i%10,-8+4*math.floor(i/10)) end
+  local last=f.building('solar-panel','solar-panel',104,4)
+  u.position=f.point(40)
+  f.step(op,45,false)
+  equal(#notes.cards,0,'buildings at an update without a look for turrets')
+  f.step(op,90,false)
+  equal(#notes.cards,0,'far buildings at a full inspection')
+  f.step(op,120,false)
+  equal(#notes.cards,12,'new buildings of a look')
+  u.position=f.point(40,15)
+  f.step(op,180,false)
+  equal(#notes.cards,12,'buildings 15 tiles on')
+  u.position=f.point(40,16)
+  f.step(op,240,false)
+  equal(#notes.cards,24,'buildings 16 tiles on')
+  local function holds(e)
+    for _,card in ipairs(notes.cards) do if card.id==e.unit_number then return true end end
+    return false
+  end
+  u.position=f.point(40)
+  f.step(op,300,false)
+  equal(#notes.cards,24,'buildings a trip carries')
+  assert(not holds(last),'the last building was among the first 36')
+  notes.looked=nil
+  f.step(op,300,false)
+  assert(holds(last),'the buildings a full trip lets go hide the last one')
+  f.step(op,301,true)
+  assert(notes.stage=='out' and not notes.looked,'the end of a walk asks for no look')
+  local late=f.building('solar-panel','solar-panel',100,1)
+  for _,e in ipairs(f.units) do if e.type=='lab' then e.valid=false end end
+  notes.hit=true
+  f.step(op,330,true)
+  equal(notes.stage~='out',true,'the scout that was hit goes home')
+  notes.looked=nil
+  f.step(op,360,false)
+  assert(holds(late),'no look on the way home after the last walk out')
+  local another=f.building('solar-panel','solar-panel',100,3)
+  u.position=f.point(38,40)
+  f.step(op,420,false)
+  assert(not holds(another),'a second look on the way home')
+end
+print("PASS a scout looks for buildings 16 tiles on and after a walk, twelve new ones at a time")
+
+-- What stands within 40 tiles is for the full inspection, and keeps what that read. Nobody makes a card of a helper
+-- nobody can select, nor of a building near home. A search looks after it stood at its goal.
+do
+  local f=field(100,80)
+  local op=f.trip(0,'search',{position=f.point(100),contact_id=1})
+  local u,notes=op.scout,op.field_notes
+  u.position=f.point(60)
+  local near=f.building('lab','lab',95)
+  f.building('solar-panel','solar-panel',10)
+  f.building('solar-panel','hidden-panel',125,0,{is_building=true,selectable_in_game=false})
+  notes.dense=true
+  f.step(op,75,false)
+  f.step(op,90,false)
+  assert(not notes.looked,'a look between two looks for turrets or beside a full inspection')
+  f.step(op,120,false)
+  equal(#notes.cards,0,'cards of what stands near, near home or hidden')
+  assert(notes.looked,'no look at all')
+  f.reach(op,121)
+  equal(notes.cards[1].id,near.unit_number,'the lab seen at the goal')
+  local front=notes.cards[1].front
+  local far=f.building('solar-panel','solar-panel',170,5)
+  u.position=f.point(110,45)
+  f.turret('gun',95,10)
+  f.step(op,180,false)
+  local cards={}
+  for _,card in ipairs(notes.cards) do cards[card.id]=card end
+  assert(cards[far.unit_number],'a search does not look after it stood at its goal')
+  local lab=cards[near.unit_number]
+  assert(lab.front==front and lab.guns==0 and not lab.far,'a look from afar changed what was read from near')
+end
+print("PASS a far look leaves out what is near, near home or hidden")

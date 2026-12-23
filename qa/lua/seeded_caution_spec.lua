@@ -3,9 +3,9 @@
 -- escort and search from the first step, a turret the scout finds missing
 -- leaves the trip and is unconfirmed in the book, and a trail first looks
 -- again through a filed gap near its heading.
--- The looks here go as far as a scout sees everything, 40 tiles, as in a place too dense for the far one
+-- The looks here go as far as a scout sees everything, 40 tiles, as in a place too dense for the far ones
 -- (scout_sight_spec has that).
-require("campaign.brood_units").far_sight.guns=40
+require("campaign.brood_units").far_sight={guns=40,buildings=40}
 local intel=require("field.intelligence")
 local trail=require("field.trail")
 local turret_cover=require("field.turret_cover")

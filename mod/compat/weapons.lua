@@ -54,6 +54,20 @@ function weapons.other_building_types()
   return other_buildings,plants
 end
 
+-- The names of the poles whose wire spans 24 tiles or more: they carry a power line across the land, and stand
+-- out from the small ones of a factory.
+local line_poles
+function weapons.line_poles()
+  if line_poles then return line_poles end
+  if not prototypes or not prototypes.get_entity_filtered then return {} end
+  line_poles={}
+  for _,p in pairs(prototypes.get_entity_filtered{{filter='type',type='electric-pole'}}) do
+    if p.type=='electric-pole' and p.get_max_wire_distance()>=24 and not weapons.hidden(p) then line_poles[#line_poles+1]=p.name end
+  end
+  table.sort(line_poles)
+  return line_poles
+end
+
 local base={['gun-turret']='gun',['laser-turret']='laser',['flamethrower-turret']='flame',
   ['artillery-turret']='artillery',['stone-wall']='wall',gate='gate'}
 local shapes={railgun='line',artillery='artillery',flame='stream',laser='beam',tesla='chain',gun='magazine'}

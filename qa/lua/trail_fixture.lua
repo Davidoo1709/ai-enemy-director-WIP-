@@ -1,7 +1,7 @@
 -- A nest at 0,0 and its trail scout on open ground, for specs that send the scout along
 -- lines of turrets. f.wet(p) and f.blocked(p) put water and obstacles on it: a tree, a
--- rock, a cliff or a building. Every read of the scout lies within its sight, of turrets alone
--- within the one it has for them: 40 tiles, or as many as the fixture is given.
+-- rock, a cliff or a building. Every read of the scout lies within its sight, of turrets alone and
+-- of machines without walls within the ones it has for them: 40 tiles, or as many as the fixture is given.
 local intel=require("field.intelligence")
 local trail=require("field.trail")
 local deadlines=require("field.deadlines")
@@ -11,8 +11,8 @@ local contacts=require("field.contact_map")
 local live=dofile("qa/lua/live_object.lua")
 local rules=dofile("qa/lua/engine_rules.lua")
 
-return function(guns)
-  units.far_sight.guns=guns or 40
+return function(guns,buildings)
+  units.far_sight={guns=guns or 40,buildings=buildings or 40}
   local f={rules={difficulty="medium",alternate_route=true,experience=false}}
   local observer
   local enemy={index=2,get_friend=function() return false end,get_cease_fire=function() return false end}
@@ -46,7 +46,11 @@ return function(guns)
       turrets=turrets and k:sub(-6)=='turret'
     end
     -- An area is a quarter of the view (contact_map).
-    if not q.area then watched(q.position,q.radius,turrets and units.far_sight.guns) end
+    local sight=turrets and units.far_sight.guns or not (kinds.wall or kinds.radar) and kinds.lab and units.far_sight.buildings
+      or q.name and units.far_sight.buildings
+    if not q.area then watched(q.position,q.radius,sight or nil) end
+    local names={}
+    for _,name in ipairs(q.name or {}) do names[name]=true end
     local function within(p)
       local a=q.area
       if a then return p.x>=a[1][1] and p.x<=a[2][1] and p.y>=a[1][2] and p.y<=a[2][2] end
@@ -54,7 +58,7 @@ return function(guns)
     end
     for _,e in ipairs(f.units) do
       if q.limit and #result>=q.limit then break end
-      if e.valid and kinds[e.type] and within(e.position) then result[#result+1]=e end
+      if e.valid and (kinds[e.type] or names[e.name]) and within(e.position) then result[#result+1]=e end
     end
     return result
   end

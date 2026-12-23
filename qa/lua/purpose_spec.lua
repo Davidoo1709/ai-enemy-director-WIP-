@@ -112,6 +112,9 @@ do
   row('electric-energy-interface','buffer-plant',1,2006,-4)
   row('beacon','beacon',11,2004,-8)
   assert(count('wind-turbine')==1 and count('buffer-plant')==1,'a plant is seen '..count('wind-turbine')..' and '..count('buffer-plant')..' times')
+  local far={}
+  for _,e in ipairs(contacts.far_buildings(unit,80)) do far[e.name]=true end
+  assert(far['wind-turbine'] and far['buffer-plant'] and not far.beacon,'a look from afar does not show the plants alone')
   assert(count('beacon')==11 and not select(2,count('beacon')),'the plants take the places of other buildings')
   for _,name in ipairs{'fence-post','lamp-post','hidden-core'} do row('electric-energy-interface',name,40,2004,name=='fence-post' and 2 or name=='lamp-post' and 6 or 10) end
   row('assembling-machine','assembling-machine',36,2004,14)

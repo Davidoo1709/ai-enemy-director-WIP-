@@ -3,9 +3,9 @@
 -- only as deep behind the line as its vision allows and reports what it saw.
 -- A card seen through a weak point is a wave target through that weak point
 -- (spec 5.2.12, R86).
--- The looks here go as far as a scout sees everything, 40 tiles, as in a place too dense for the far one
+-- The looks here go as far as a scout sees everything, 40 tiles, as in a place too dense for the far ones
 -- (scout_sight_spec has that).
-require("campaign.brood_units").far_sight.guns=40
+require("campaign.brood_units").far_sight={guns=40,buildings=40}
 local intel=require("field.intelligence")
 local trail=require("field.trail")
 local line_notes=require("field.line_notes")
