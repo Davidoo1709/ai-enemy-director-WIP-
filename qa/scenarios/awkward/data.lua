@@ -66,6 +66,8 @@ magazine('qa-long-shell','qa-shell',direct(damage(100)),1.25)
 ammo_turret('qa-cannon',{ammo_category='qa-shell',cooldown=60,range=28,min_range=10})
 -- A turret for the rockets of the game, with the 36 tiles of the one of Space Age.
 ammo_turret('qa-rocket-launcher',{ammo_category='rocket',cooldown=60,range=36})
+-- Rampant Arsenal: a gun of 45 tiles, which reaches farther than a scout sees everything.
+ammo_turret('qa-long-gun',{range=45})
 -- Rampant Arsenal: a wall that heals 60 health a second.
 local wall=table.deepcopy(data.raw.wall['stone-wall'])
 wall.name,wall.max_health,wall.healing_per_tick='qa-mending-wall',1000,1

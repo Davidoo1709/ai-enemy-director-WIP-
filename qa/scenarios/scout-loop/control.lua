@@ -580,6 +580,8 @@ end
 -- sees no deeper behind each turret type than reach + 8 allows.
 local perimeter_gap={}
 local margin,vision=8,40
+-- The depth is that of the look of 40 tiles, which a place too dense for the far looks falls back to.
+if variant()=='perimeter-gap' then units.far_sight={guns=vision,buildings=vision} end
 -- The engine walks a unit up to 4 tiles off the straight way the mod gave it: a unit on the
 -- move turns on an arc of some 25 ticks (1.7 tiles deep measured on 2.1.25, 3.2 on 2.0.77),
 -- a scout walks beside its group's path (2.6 tiles into a margin on 2.0.77), and the members
