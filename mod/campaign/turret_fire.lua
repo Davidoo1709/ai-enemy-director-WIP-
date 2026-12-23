@@ -90,11 +90,12 @@ local function bonus(forces,name,category)
   return damage,speed
 end
 
--- One of the forces can make the item.
+-- One of the forces can make the item. A mod whose data stage ran after ours may have taken a recipe away.
 local function makes(forces,item)
   for _,name in ipairs(defences.shots().made[item]) do
     for _,force in ipairs(forces) do
-      if force.recipes[name].enabled then return true end
+      local recipe=force.recipes[name]
+      if recipe and recipe.enabled then return true end
     end
   end
   return false

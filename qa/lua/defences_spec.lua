@@ -128,6 +128,11 @@ do
   assert(rate('gun-turret')==50,'the gun turret of the game lost its first magazine')
   game.forces.player=player
   assert(rate('bob-gun-turret-2')==62.5,'the magazine is still the first by the alphabet: '..rate('bob-gun-turret-2'))
+  -- A mod that loads after this one took the recipe away: it makes nothing.
+  local kept=player.recipes.rocket
+  player.recipes.rocket=nil
+  assert(rate('rocket-turret')==450,'the turret is not loaded with what can still be made: '..rate('rocket-turret'))
+  player.recipes.rocket=kept
 end
 print('PASS a turret counts as loaded with the weakest magazine a player can make')
 
