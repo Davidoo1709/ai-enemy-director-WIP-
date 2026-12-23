@@ -4,6 +4,10 @@
 --   turrets  each turret beside a unit that stands: what it is taken for, what it does to the unit against
 --            what the estimate expects, and from how far; and a fence, a healing wall and a
 --            turret of a force without players
+--   buildings  what a unit sees of a wind plant among belts, of helpers and of large buildings; the way into a line
+--            that a protected building closes; a wood that units walk through, and a ford
+--   recipes  the graph of what a player can build (campaign/brood_technology) with 5,000 recipes more. Its time is
+--            only in the log, as AWKWARD-TIME, and that of the data stage in the log of the engine.
 --
 -- Every variant logs its measured values as AWKWARD <variant> <json> and passes only when every
 -- expectation held.
@@ -14,6 +18,12 @@ local engagements=require('field.engagements')
 local defences=require('compat.defences')
 local weapons=require('compat.weapons')
 local fire=require('campaign.turret_fire')
+local dig=require('field.dig')
+local woods=require('field.woods')
+local walker=require('field.walker')
+local route=require('field.route')
+local seen_turret=require('field.seen_turret')
+local tech=require('campaign.brood_technology')
 
 local function at(o,x,y) return {x=o.x+x,y=o.y+y} end
 local function round(v) return math.floor(v*1000+0.5)/1000 end
@@ -171,6 +181,183 @@ function turrets.update(q,tick)
   local cannon=q.m.turrets['qa-cannon@33']
   expect(q,cannon.learned==1.25,'the longer reach of the shells was learned as '..tostring(cannon.learned))
   finish(q)
+end
+
+-- buildings -----------------------------------------------------------------
+
+local buildings={limit=2400}
+variants.buildings=buildings
+
+local function fill(s,name,o,x1,y1,x2,y2)
+  local tiles={}
+  for x=o.x+x1,o.x+x2 do
+    for y=o.y+y1,o.y+y2 do tiles[#tiles+1]={name=name,position={x,y}} end
+  end
+  s.set_tiles(tiles,false)
+end
+local function within(o,x1,y1,x2,y2) return {{o.x+x1,o.y+y1},{o.x+x2,o.y+y2}} end
+local function walk(q,label,s,from,to)
+  local unit=build(s,'small-biter',from,'enemy')
+  unit.commandable.set_command{type=defines.command.go_to_location,destination=to,radius=2,distraction=defines.distraction.none}
+  q.walks[label]={unit=unit,to=to}
+end
+
+function buildings.setup(q)
+  local s=game.surfaces.nauvis
+  s.peaceful_mode=false
+  game.map_settings.enemy_expansion.enabled=false
+  for _,e in ipairs(s.find_entities_filtered{force='enemy'}) do e.destroy() end
+  q.walks={}
+  local layers=walker.layers()
+
+  -- The protected part stands in a line that ends beyond what the search looks at: the way leads through a
+  -- wall beside it, and with nothing but it there is none.
+  local o={x=1000,y=-2000}
+  clear(s,o,-32,-48,64,48)
+  build(s,'qa-aerial',at(o,10.5,.5))
+  local core=build(s,'qa-aerial-core',at(o,10.5,.5))
+  core.destructible=false
+  local walls={}
+  for y=-40,40 do if y<-5 or y>5 then walls[#walls+1]=build(s,'stone-wall',at(o,10.5,y+.5)) end end
+  local unit=build(s,'small-biter',at(o,.5,.5),'enemy')
+  local function way(price)
+    return dig.way(s,unit.position,at(o,24.5,.5),{layers=layers,forces=contacts.hostile_forces(unit),price=function() return price end})
+  end
+  q.m.core={blocks=not s.can_place_entity{name='small-biter',position=at(o,13.5,3.5),force='enemy'},health=core.health}
+  local found=way(20)
+  q.m.core.way=found and #found
+  expect(q,q.m.core.blocks,'an energy interface lets units through')
+  expect(q,found and #found==1 and found[1].name=='stone-wall','the way in leads through '..serpent.line(found and found[1] and found[1].name))
+  expect(q,way(1000)==nil,'there is a way in through the protected part')
+
+  -- A plant among belts, and helpers.
+  o={x=1000,y=-1600}
+  clear(s,o,-64,-48,64,48)
+  unit=build(s,'small-biter',o,'enemy')
+  for i=0,39 do build(s,'transport-belt',at(o,6+i%10,2.5+math.floor(i/10))) end
+  local plant=build(s,'qa-wind-plant',at(o,11.5,10.5))
+  local helpers={}
+  for i,name in ipairs{'qa-field-helper','qa-flag-helper','qa-box-helper'} do helpers[name]=build(s,name,at(o,-12.5,4*i-8)) end
+  local _,cards=intel.wave_scan({cards={},defenses={}},unit,game.tick,at(o,-400,0))
+  local by_id={}
+  for _,card in ipairs(cards) do by_id[card.id]=card end
+  local card=by_id[plant.unit_number]
+  q.m.plant={rank=card and card.purpose_rank,is_building=plant.prototype.is_building,power=plant.power_production}
+  expect(q,card and card.purpose_rank==5,'the wind plant is seen as '..serpent.line(q.m.plant))
+  q.m.helpers={}
+  for name,e in pairs(helpers) do
+    q.m.helpers[name]={selectable=e.prototype.selectable_in_game,helper=contacts.helper(e)}
+    expect(q,contacts.helper(e) and not by_id[e.unit_number],name..' is a target')
+  end
+  expect(q,not contacts.helper(plant),'the wind plant is a helper')
+  -- The product hears of a hit on it.
+  q.plant=plant
+  plant.damage(5,'enemy')
+  expect(q,q.struck,'no event tells of a hit on an energy interface')
+  -- Which types are buildings to the game. Only measured.
+  q.m.is_building={}
+  for name,p in pairs(prototypes.entity) do
+    if p.type:find('^simple%-entity') or p.type=='electric-energy-interface' then q.m.is_building[p.type]=p.is_building end
+  end
+
+  -- A building of 21 tiles, and one beside its centre.
+  o={x=1000,y=-1200}
+  clear(s,o,-64,-48,64,48)
+  unit=build(s,'small-biter',at(o,-14,0),'enemy')
+  local tower,aside=build(s,'qa-tower',at(o,.5,.5)),build(s,'qa-aside',at(o,-14,14))
+  _,cards=intel.wave_scan({cards={},defenses={}},unit,game.tick,at(o,-400,0))
+  by_id={}
+  for _,row in ipairs(cards) do by_id[row.id]=row end
+  local function place(e) return {name=e.name,position=e.position,surface=s.name} end
+  for label,e in pairs{tower=tower,aside=aside} do
+    local _,looked=contacts.look(unit,{id=e.unit_number,position=e.position})
+    q.m[label]={card=by_id[e.unit_number]~=nil,looked=looked==e,found=seen_turret.find(e.unit_number,place(e))==e}
+  end
+  expect(q,q.m.tower.card and q.m.tower.looked and q.m.tower.found,'the large building is not found again: '..serpent.line(q.m.tower))
+  found=dig.way(s,unit.position,tower.position,{layers=layers,forces=contacts.hostile_forces(unit),price=function() return 20 end})
+  expect(q,found and #found==0,'the way to the large building leads through another')
+
+  -- Three walks of 56 tiles: over grass, through a wood that bars nobody, and through one that does.
+  q.m.woods={}
+  for i,name in ipairs{'open','qa-soft-tree','tree-01'} do
+    o={x=1000,y=-900+i*100}
+    clear(s,o,-16,-32,80,32)
+    if name~='open' then
+      for x=0,48,2 do for y=-14,14,2 do build(s,name,at(o,x+.5,y+.5),'neutral') end end
+      build(s,'qa-rock-helper',at(o,24,4),'neutral')
+    end
+    local line={at(o,0,0),at(o,48,0)}
+    q.m.woods[name]=round(woods.on_walk(line))
+    walk(q,name,s,at(o,-4,.2),at(o,52,.2))
+  end
+  expect(q,q.m.woods['qa-soft-tree']==0 and q.m.woods['tree-01']>woods.thick,'the woods count '..serpent.line(q.m.woods))
+
+  -- A river without an end, first without and then with a ford.
+  o={x=1000,y=0}
+  clear(s,o,-96,-160,128,160)
+  fill(s,'deepwater',o,20,-160,31,159)
+  local from,to=at(o,-10,0),at(o,60,0)
+  local before=route.find(from,to,{},0)
+  fill(s,'water-shallow',o,20,-6,31,5)
+  local ford,river=within(o,21,-5,30,4),within(o,21,20,30,40)
+  local function bars(area) return s.count_tiles_filtered{area=area,collision_mask=layers} end
+  q.m.ford={before=before~=nil,after=route.find(from,to,{},0)~=nil,bars=bars(ford),river=bars(river),
+    water=s.count_tiles_filtered{area=ford,collision_mask='water_tile'},tile=s.get_tile(o.x+25,o.y).name}
+  expect(q,not q.m.ford.before and q.m.ford.after,'the ways over the river are '..serpent.line(q.m.ford))
+  expect(q,q.m.ford.bars==0 and q.m.ford.river>0 and q.m.ford.water>0,'the tiles that bar a unit are '..serpent.line(q.m.ford))
+  walk(q,'ford',s,from,to)
+end
+
+function buildings.damaged(q,event)
+  if event.entity==q.plant then q.struck=true end
+end
+
+function buildings.update(q,tick)
+  local left=0
+  for label,row in pairs(q.walks) do
+    if not row.ticks then
+      left=left+1
+      local p=expect(q,row.unit.valid,'the unit of the walk '..label..' is gone') and row.unit.position or row.to
+      if (p.x-row.to.x)^2+(p.y-row.to.y)^2<=16 then row.ticks=tick-q.start end
+    end
+  end
+  if left>0 and tick<q.start+buildings.limit-60 then return end
+  q.m.ticks={}
+  for label,row in pairs(q.walks) do q.m.ticks[label]=row.ticks or 'never' end
+  local open,soft=q.walks.open.ticks,q.walks['qa-soft-tree'].ticks
+  expect(q,open and soft and soft<=1.2*open,'the walks take '..serpent.line(q.m.ticks))
+  expect(q,q.walks.ford.ticks,'the unit does not wade through the ford')
+  finish(q)
+end
+
+-- recipes -------------------------------------------------------------------
+
+local recipes={limit=600}
+variants.recipes=recipes
+
+function recipes.setup(q)
+  local force=game.forces.player
+  local graph=prototypes.mod_data['fed-nauvis-counter-supply'].data
+  q.m.rules=#graph.rules
+  expect(q,q.m.rules>5000,'the graph kept '..q.m.rules..' rules')
+  force.enable_all_recipes()
+  game.forces.enemy.set_evolution_factor(1,'nauvis')
+  tech.invalidate()
+end
+
+-- The graph is worked out, asked again within its 300 ticks, and worked out again after them.
+function recipes.update(q,tick)
+  local label=({[60]='first',[90]='kept',[420]='again'})[tick-q.start]
+  if not label then return end
+  local profiler=helpers.create_profiler()
+  local allowed=tech.allowed(game.forces.enemy,false)
+  profiler.stop()
+  log{'','AWKWARD-TIME ',label,' ',profiler}
+  local n=0
+  for _,open in pairs(allowed) do if open then n=n+1 end end
+  q.m[label]=n
+  expect(q,n>0,'no role unit has a counter')
+  if label=='again' then finish(q) end
 end
 
 -- events --------------------------------------------------------------------

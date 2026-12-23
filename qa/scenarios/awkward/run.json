@@ -1,3 +1,5 @@
 [
-  {"name":"turrets","inMod":true,"runtimeGlobalSettings":{"fed-map-enabled":false}}
+  {"name":"turrets","inMod":true,"runtimeGlobalSettings":{"fed-map-enabled":false}},
+  {"name":"buildings","inMod":true,"runtimeGlobalSettings":{"fed-map-enabled":false}},
+  {"name":"recipes","inMod":true,"seconds":600,"runtimeGlobalSettings":{"fed-map-enabled":false},"startupSettings":{"fed-role-units":"on"}}
 ]
