@@ -484,3 +484,85 @@ do
   assert(lab.front==front and lab.guns==0 and not lab.far,'a look from afar changed what was read from near')
 end
 print("PASS a far look leaves out what is near, near home or hidden")
+
+-- A tour: the scout sees its places one after the other, whatever the air reads, and turns home. Those round a
+-- centre move out of every reach the trip knows, also of a turret it sees on the way. One it cannot come nearer to is
+-- left out, and no line on the way makes it look for a gap.
+do
+  local function tour(places,centre,build)
+    local f=field(100)
+    f.air=function() return 0 end
+    if build then build(f) end
+    local op=f.trip(0,'trail',{tour={places=places,centre=centre}})
+    local ends={}
+    local tick=0
+    assert(op.field_notes.trail,'the tour did not leave')
+    while op.field_notes.stage=='out' do
+      tick=tick+1
+      ends[tick]=f.point(op.destination.x,op.destination.y)
+      assert(tick<40 and not op.field_notes.trail.perimeter,'the tour does not end, or follows a line')
+      for _,turret in ipairs(op.field_notes.trail.turrets) do
+        assert(f.dist2(ends[tick],turret.position)>=(turret.reach+8)^2-1e-6,'a leg ends in the margin of a turret')
+      end
+      f.reach(op,tick)
+    end
+    local function near(x,y,room)
+      for _,p in ipairs(ends) do if f.dist2(p,{x=x,y=y})<=(room or 14)^2 then return true end end
+      return false
+    end
+    local result=f.run_home(op,tick)
+    equal(result.outcome,'success','the tour')
+    return op.field_notes.trail,near,f
+  end
+  local function at(x,y) return {x=x,y=y} end
+  local places={at(80,0),at(80,90),at(0,90)}
+  local t,near,f=tour(places)
+  assert(near(80,0) and near(80,90) and near(0,90),'the tour left out a place')
+  assert(not near(80,0,1),'the scout walks up to a place it stands near')
+  equal(t.ended,'toured','the end of the tour')
+  equal(#places,3,'the places of the order')
+  equal(#(f.book.dead_ends or {}),0,'dead ends after a tour that saw nothing')
+
+  -- Round a turret at the centre the places lie in its reach: they move out, away from the centre.
+  t,near=tour({at(120,-20),at(140,0),at(120,20)},at(120,0),function(f) f.turret('laser',120,0) end)
+  assert(near(120,-36,1) and near(156,0,14) and near(120,36,14),'the places did not move out')
+  -- Moved out of one reach a place may lie in the next, in whichever order the trip holds the two.
+  for _,first in ipairs{0,45} do
+    t,near=tour({at(20,30)},at(20,0),function(f) f.turret('gun',20,first+30) f.turret('gun',20,75-first) end)
+    assert(near(20,105,1),'the place moved from one reach into the next')
+  end
+  -- One that would have to move farther than 128 tiles is left out.
+  t,near=tour({at(20,30)},at(20,0),function(f) f.line('gun',20,30,210,20) end)
+  assert(t.ended=='toured' and not near(20,240,60),'the tour follows a place out along a line')
+  -- What the base knows of lines is not for a tour.
+  local stop
+  t,near,f=tour(places,nil,function(f)
+    stop={position=at(0,-100),dir=at(1,0),side=1,seen=0}
+    f.book.stops={stop}
+    f.book.weak_points={{id='100,0',position=at(100,0),span=40,seen=0,far=at(1,0)}}
+  end)
+  assert(f.book.stops[1]==stop and not t.resume and not t.revisit and not t.filed and near(0,90),'the tour went to a line its base knows')
+  -- Without a centre a place in a reach is left out, and so is one behind water.
+  t,near=tour({at(60,0),at(110,0),at(60,60)},nil,function(f) f.line('gun',110,-60,60,20) end)
+  assert(near(60,0) and near(60,60) and t.ended=='toured','a place behind a line ended the tour')
+  t,near=tour({at(60,0),at(200,0),at(60,60)},nil,function(f) f.wet=function(p) return p.x>95 end end)
+  assert(near(60,60),'a place behind water ended the tour')
+end
+print("PASS a tour leads from place to place and stays out of every reach")
+
+-- Where the factory of a base lies: the middle of most of what it knows together, and how far that reaches.
+local tours=require("field.tours")
+do
+  local f=field(100)
+  local function card(x,y,seen) return {id=x*1000+y,kind='lab',name='lab',position=f.point(x,y),seen=seen or 100,hops=0,trail={}} end
+  assert(not tours.factory(f.book,100),'a base that knows nothing knows a factory')
+  f.book.cards={card(600,0),card(200,0),card(260,0),card(230,50,-36001)}
+  f.book.defenses={f.sighting('gun',1,230,30,100),f.sighting('gun',2,900,0,100)}
+  f.book.defenses[3]=f.sighting('gun',3,230,-40,100)
+  f.book.defenses[3].destroyed=100
+  local middle,radius=tours.factory(f.book,100)
+  assert(middle.x==230 and middle.y==10,'the middle lies at '..middle.x..','..middle.y)
+  equal(radius,38,'how far the factory reaches')
+  assert(tours.fits(f.point(0),{f.point(100),f.point(100,220)}) and not tours.fits(f.point(0),{f.point(100),f.point(100,221)}),'the length of a tour')
+end
+print("PASS a base knows where its factory lies")
