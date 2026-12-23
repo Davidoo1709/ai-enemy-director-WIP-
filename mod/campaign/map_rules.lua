@@ -79,6 +79,7 @@ function world.get()
     native_map_pacing = live('fed-native-map-pacing'),
     native_pathing = live('fed-native-pathing'),
     exploring = live('fed-exploring'),
+    first_attack = live('fed-first-attack'),
     economy = read_economy(),
     dynamic_pauses = live('fed-dynamic-pauses'),
     experience = live('fed-experience'),

@@ -7,6 +7,7 @@ local technology=require('campaign.brood_technology')
 local panel = require("interface.director_panel")
 local player_notice = require("interface.player_notice")
 local budget = require("campaign.wave_budget")
+local first_attack = require("campaign.first_attack")
 local brood = require("campaign.brood")
 local planner = require("campaign.operation_planner")
 local nest_help = require("campaign.nest_help")
@@ -59,7 +60,10 @@ local function initialize()
   missions.migrate(storage.fed_combat)
   battle.migrate(storage.fed_combat)
   engagements.migrate(storage.fed_combat)
-  if not storage.fed_director then storage.fed_director = budget.new(game.tick,budget.rules(options)) end
+  if not storage.fed_director then
+    storage.fed_director = budget.new(game.tick,budget.rules(options))
+    first_attack.begin(storage.fed_director)
+  end
   budget.migrate(storage.fed_director)
   brood.migrate()
   if not storage.fed_generation then storage.fed_generation = 1 end
@@ -157,6 +161,7 @@ on_event(defines.events.on_gui_selected_tab_changed, function(event) panel.selec
 local live_settings = {
   ["fed-native-map-pacing"] = true, ["fed-native-pathing"] = true,
   ["fed-difficulty"] = true, ["fed-dynamic-pauses"] = true, ["fed-exploring"] = true,
+  ["fed-first-attack"] = true,
   ["fed-experience"] = true, ["fed-reference-mode"] = true,
   ["fed-host-port"]=true,["fed-game-port"]=true
 }
@@ -312,7 +317,10 @@ local function update(event)
   local rules = budget.rules(options)
   rules.model_missions=not options.reference
   -- The bank earns whether or not a host is there to ask for an offer.
-  if phase==0 then budget.advance(state,rules,event.tick,storage.fed_combat) end
+  if phase==0 then
+    budget.advance(state,rules,event.tick,storage.fed_combat)
+    first_attack.update(state,storage.fed_combat,event.tick,rules)
+  end
   -- The wave layer decides under the budget's pause (defense_only).
   local wave_rules=commanding and budget.wave_rules(state,rules,event.tick)
   if commanding then

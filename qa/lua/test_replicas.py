@@ -250,7 +250,7 @@ class ReplicaTest(unittest.TestCase):
         host.g.profile_phases(True)
         guest = Peer(False, host)
         for machine in (host, guest, plainly):
-            machine.lua.execute("game.forces={enemy={get_evolution_factor=function() return 0 end},neutral={}}")
+            machine.lua.execute("game.forces.enemy.get_evolution_factor=function() return 0 end game.forces.neutral={}")
             machine.g.join()
             machine.g.advance(140)
         self.assertEqual(plain(host.g.storage), plain(guest.g.storage))

@@ -27,11 +27,14 @@ local enemy = {get_friend=function() return false end,get_cease_fire=function() 
 local surface = {name='nauvis',index=1,count_tiles_filtered=function() return 0 end,count_entities_filtered=function() return 0 end,get_random_chunk=function() end,peaceful_mode=false,
   get_tile=function() return {collides_with=function() return false end} end,
   is_chunk_generated=function() return true end,find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end}
-prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
-local player = {index=1,valid=true,admin=true,display_resolution={width=1920,height=1080},display_scale=1,force={index=1},gui={screen=gui(nil,{})}}
+prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},
+  item={['gun-turret']={place_result={name='gun-turret'}}},
+  get_recipe_filtered=function() return {['gun-turret']={products={{type='item',name='gun-turret'}}}} end}
+prototypes.entity['gun-turret']={type='ammo-turret'}
+local player = {index=1,valid=true,admin=true,display_resolution={width=1920,height=1080},display_scale=1,force={index=1,recipes={['gun-turret']={enabled=false}}},gui={screen=gui(nil,{})}}
 local mp = false
 game={tick=0,forces={enemy=enemy,neutral={is_chunk_visible=function() return false end}},surfaces={nauvis=surface},map_settings={unit_group={max_unit_group_size=200},path_finder={general_entity_collision_penalty=10}},is_multiplayer=function() return mp end,
-  connected_players={player},get_player=function(i) return i==1 and player end}
+  players={player},connected_players={player},get_player=function(i) return i==1 and player end}
 local wire, packets, received = {}, {}, {}
 helpers={table_to_json=function(m) packets[#packets+1]=m return tostring(#packets) end,
   json_to_table=function(k) return packets[tonumber(k)] end,
@@ -100,9 +103,14 @@ handlers.on_player_joined_game{player_index=1}
 notice=assert(player.gui.screen.enemy_director_notice,'deferring was recorded as acknowledgment')
 click(1,notice.actions.read)
 assert(not player.gui.screen.enemy_director_notice,'acknowledgment left the notice open')
+-- A map that is new to the mod waits with the first attack; a save from before 0.40, which does not
+-- know the wait, goes on as it was.
+assert(storage.fed_director.unarmed==true,'a new map waits for no turret')
+storage.fed_director.unarmed=nil
 configure()
 handlers.on_player_joined_game{player_index=1}
 assert(not player.gui.screen.enemy_director_notice,'acknowledged notice reappeared after configuration or rejoin')
+assert(storage.fed_director.unarmed==nil,'an old save waits with its next attack')
 click(1,buttons.enemy_director_open)
 click(1,assert(player.gui.screen.enemy_director_panel.titlebar.notice, 'notice link missing from title bar'))
 notice=assert(player.gui.screen.enemy_director_notice,'first player could not reopen notice')
@@ -482,7 +490,7 @@ print('PASS commanded waves are answered in their completion event and dissolved
 
 -- The budget's pause reaches the Director clutches through the real 15-tick
 -- wiring: in every phase 0 the cycle knows whether the budget holds to defense
--- (the grace period). Under peaceful mode it is not updated at all, so no clutch goes
+-- (the grace period), and whether the first attack waits for a turret. Under peaceful mode it is not updated at all, so no clutch goes
 -- alone then (ruling WS-6).
 do
   setup()
@@ -497,13 +505,17 @@ do
   step(120)
   storage.fed_director.grace_until=game.tick
   step(180)
-  surface.peaceful_mode=true
+  local turret=player.force.recipes['gun-turret']
+  turret.enabled=true
   step(240)
-  surface.peaceful_mode=false
+  turret.enabled=false
+  surface.peaceful_mode=true
   step(300)
+  surface.peaceful_mode=false
+  step(360)
   cycle.update=update
   local got=table.concat(paused,', ')
-  assert(got=='60 true, 120 true, 180 false, 300 false','the cycle ran at '..got)
+  assert(got=='60 true, 120 true, 180 true, 240 false, 360 false','the cycle ran at '..got)
 end
 print('PASS the budget pause reaches the clutches through the real wiring')
 
@@ -569,7 +581,7 @@ do
   storage.fed_waves.groups[906]=w.id
   group_of(906,units[2])
   w.members[units[2].unit_number]=true
-  local function paused(tick) return budget.wave_rules(storage.fed_director,budget.rules(map_rules.get()),tick).defense_only end
+  local function paused(tick) return budget.defense_only(storage.fed_director,budget.rules(map_rules.get()),tick) end
   local function building(kind,force)
     return {unit_number=991,valid=true,type=kind,name=kind,health=0,max_health=300,destructible=true,position={x=22,y=0},
       surface=surface,force=force or player.force}
@@ -832,7 +844,7 @@ do
   local sync=economy.sync
   economy.sync=function() end
   for name,row in pairs{['fed-difficulty']={'difficulty','hard'},['fed-native-map-pacing']={'native_map_pacing',true},
-      ['fed-native-pathing']={'native_pathing',false},['fed-exploring']={'exploring','off'},['fed-dynamic-pauses']={'dynamic_pauses',false},
+      ['fed-native-pathing']={'native_pathing',false},['fed-exploring']={'exploring','off'},['fed-first-attack']={'first_attack',30},['fed-dynamic-pauses']={'dynamic_pauses',false},
       ['fed-experience']={'experience',false},['fed-reference-mode']={'reference',true}} do
     local before=raw[name].value
     for _,value in ipairs{row[2],before} do

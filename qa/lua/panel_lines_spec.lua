@@ -4,10 +4,10 @@
 local gui=dofile('qa/lua/gui_fixture.lua')
 
 local snapshot={enabled=true,reference=false,difficulty='medium',exploring='scouts-and-attacks',recruitment='free-units',
-  surface_scope='nauvis',dynamic_pauses=true,experience=true,native_pathing=true,native_map_pacing=false,economy={}}
+  surface_scope='nauvis',dynamic_pauses=true,experience=true,native_pathing=true,native_map_pacing=false,first_attack=0,economy={}}
 local FIELDS={['fed-difficulty']='difficulty',['fed-exploring']='exploring',['fed-dynamic-pauses']='dynamic_pauses',
   ['fed-experience']='experience',['fed-native-pathing']='native_pathing',['fed-native-map-pacing']='native_map_pacing',
-  ['fed-reference-mode']='reference'}
+  ['fed-reference-mode']='reference',['fed-first-attack']='first_attack'}
 settings={global=setmetatable({},{__index=function(_,key) return {value=snapshot[assert(FIELDS[key],key)]} end})}
 local toolbar=gui(nil,{})
 package.preload['mod-gui']=function() return {get_button_flow=function() return toolbar end,button_style='button'} end
@@ -341,6 +341,11 @@ do
   local before=changes
   click(content.exploring['scouts-and-attacks'],'waiting')
   is(changes,before,'a click on the chosen button changed the setting')
+  for _,minute in ipairs{120,60,30,0} do
+    click(content.first_attack['m'..minute],'waiting')
+    is(snapshot.first_attack,minute)
+    for _,other in ipairs{0,30,60,120} do is(content.first_attack['m'..other].toggled,other==minute,other) end
+  end
   for setting,field in pairs{['fed-dynamic-pauses']='dynamic_pauses',['fed-experience']='experience',['fed-native-pathing']='native_pathing',
       ['fed-native-map-pacing']='native_map_pacing'} do
     local box=content.behaviour[setting].box
@@ -416,7 +421,7 @@ do
   assert(not tab('overview','waiting').facts.visible,'another player sees the figures')
   local content=tab('settings','waiting')
   local before=changes
-  for _,button in ipairs{content.difficulty.easy.button,content.exploring.off} do
+  for _,button in ipairs{content.difficulty.easy.button,content.exploring.off,content.first_attack.m30} do
     assert(not button.enabled and render(button.tooltip)=='Only admins can change this.')
     click(button,'waiting')
   end

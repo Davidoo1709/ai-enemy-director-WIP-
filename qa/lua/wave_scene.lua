@@ -26,7 +26,7 @@ settings={global={},startup={['fed-role-units']={value='off'}}}
 data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
 dofile(module_dir..'/settings.lua')
 helpers.send_udp,helpers.recv_udp=function() end,function() end
-game.connected_players={}
+game.connected_players,game.players={},{}
 game.get_player=function() end
 game.is_multiplayer=function() return true end
 f.enemy.name,f.enemy.index,f.player.name='enemy',2,'player'
@@ -46,6 +46,8 @@ prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
   get_ammo_type=function() return {action=damage(5,'physical'),range_modifier=1} end}}
 prototypes.get_item_filtered=function() return prototypes.item end
 prototypes.get_entity_filtered=function() return {} end
+-- Nobody makes a turret: the first attack leaves once a base has heard of one.
+prototypes.get_recipe_filtered=function() return {} end
 local BOX={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}
 local function unit_prototype(name)
   if not prototypes.entity[name] then

@@ -32,6 +32,8 @@ local function prepare()
   s.clear_pollution()
   s.peaceful_mode=false
   game.map_settings.enemy_expansion.enabled=false
+  -- The Director's first attack waits for nobody to learn how turrets are made.
+  game.forces.player.recipes['gun-turret'].enabled=true
   game.map_settings.pollution.enabled=false
   game.forces.enemy.set_evolution_factor(EVOLUTION,s)
 end

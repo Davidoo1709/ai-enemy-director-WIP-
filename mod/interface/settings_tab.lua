@@ -7,6 +7,8 @@ local settings_tab={}
 local DIFFICULTIES={{value='easy',animal='small'},{value='medium',animal='medium'},{value='hard',animal='big'},
   {value='nightmare',animal='behemoth'}}
 local EXPLORING={'off','scouts','scouts-and-attacks'}
+-- The minutes the window offers for the first attack; the Mod settings take any other.
+local FIRST_ATTACK={0,30,60,120}
 local BEHAVIOUR={{setting='fed-dynamic-pauses',field='dynamic_pauses'},{setting='fed-experience',field='experience'},
   {setting='fed-native-pathing',field='native_pathing'},{setting='fed-native-map-pacing',field='native_map_pacing'}}
 
@@ -37,6 +39,14 @@ function settings_tab.build(content)
     button.style.padding=0
   end
 
+  elements.heading(content,'first_attack_title',{'mod-setting-name.fed-first-attack'}).style.top_margin=6
+  row=elements.flow(content,'first_attack','horizontal',6)
+  for _,minute in ipairs(FIRST_ATTACK) do
+    local button=row.add{type='button',name='m'..minute,caption=tostring(minute),tags=choice('fed-first-attack',minute)}
+    button.style.width=(elements.width-18)/4
+    button.style.padding=0
+  end
+
   elements.heading(content,'behaviour_title',{'fed-panel.behaviour'}).style.top_margin=6
   local behaviour=elements.flow(content,'behaviour','vertical',6)
   for _,option in ipairs(BEHAVIOUR) do elements.checkbox(behaviour,option.setting,{'fed-panel.note-'..option.setting}) end
@@ -63,6 +73,11 @@ function settings_tab.update(content,view)
     local button=content.exploring[value]
     elements.put(button,'toggled',options.exploring==value)
     elements.allow(button,view.admin,{'mod-setting-description.fed-exploring'})
+  end
+  for _,minute in ipairs(FIRST_ATTACK) do
+    local button=content.first_attack['m'..minute]
+    elements.put(button,'toggled',options.first_attack==minute)
+    elements.allow(button,view.admin,{'mod-setting-description.fed-first-attack'})
   end
   for _,option in ipairs(BEHAVIOUR) do elements.update_checkbox(content.behaviour,option.setting,options[option.field],view.admin) end
 end

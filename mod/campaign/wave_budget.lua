@@ -77,6 +77,8 @@ local young_below = .2
 -- Whatever the limit of active animals, so many places stay for scouts and a small clutch.
 local least_stock = 8
 local blow_lifetime = 18000
+-- So long after scouts begin to roam the first attack waits for no turret any more (first_attack).
+local armed_after = 216000
 local recruitment=require('field.recruitment')
 local open_ground=require('field.open_ground')
 local bases=require('field.bases')
@@ -105,6 +107,8 @@ function director.rules(options)
     roam = explore.roam and tier.roam or nil,
     help = tier.help,
     dynamic_pauses = options.dynamic_pauses,
+    armed_by = (tier.roam or difficulty.medium.roam).after + armed_after,
+    first_attack = (options.first_attack or 0) * 3600,
     brood_stock = wealth.stock,
     brood_clutches = wealth.clutches,
     clutch_share = wealth.share,
@@ -484,11 +488,11 @@ end
 
 -- The rules the wave layer decides under: the map's rules with the budget's
 -- pause (defense_only), which pauses Director clutches as it paused the 0.20
--- assaults. Without a bank nothing pauses.
+-- assaults, and as long as the first attack waits (first_attack). Without a bank nothing pauses.
 function director.wave_rules(state,rules,tick)
   local paced={}
   for key,value in pairs(rules) do paced[key]=value end
-  paced.defense_only=state~=nil and director.defense_only(state,rules,tick)
+  paced.defense_only=state~=nil and (director.defense_only(state,rules,tick) or state.unarmed==true or tick<rules.first_attack)
   return paced
 end
 

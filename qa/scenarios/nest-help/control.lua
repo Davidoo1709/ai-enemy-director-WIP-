@@ -75,6 +75,8 @@ local function prepare()
   s.clear_pollution()
   s.peaceful_mode=false
   game.map_settings.enemy_expansion.enabled=false
+  -- The Director's first attack waits for nobody to learn how turrets are made.
+  game.forces.player.recipes['gun-turret'].enabled=true
 end
 
 -- The attacker, a car where nothing else is said, stands 34 tiles from the nest, where the nest
