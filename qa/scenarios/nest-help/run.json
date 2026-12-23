@@ -4,4 +4,5 @@
  {"name":"siege","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium","fed-wave-start":0,"fed-wave-income":0},"ticks":62000,"seconds":600},
  {"name":"away-character","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard","fed-wave-income":0,"fed-wave-loss":0},"seconds":230},
  {"name":"away-tank","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard","fed-wave-income":0,"fed-wave-loss":0},"seconds":230},
- {"name":"away-quiet","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard","fed-wave-income":0,"fed-wave-loss":0},"seconds":230}]
+ {"name":"away-quiet","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard","fed-wave-income":0,"fed-wave-loss":0},"seconds":230},
+ {"name":"day","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard","fed-night-attacks":true}}]

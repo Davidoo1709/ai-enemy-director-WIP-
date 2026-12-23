@@ -13,6 +13,9 @@
 --              than a whole wave asks for and earns nothing. More than ten seconds into the attack the other base
 --              buys what the bank pays, and that leaves as soon as it has hatched. away-quiet is the same
 --              without the attack: nobody buys and nobody leaves
+--   day        with attacks at night only a wave large enough to leave waits at its nest by day. A character
+--              comes near and shoots at nobody: the wave goes for it, waits on once it is gone, in one
+--              piece, and leaves when it gets dark
 -- The shots of car, character and tank are damage by script with them as the cause, and so are those of the
 -- turret at a nest that it leaves alone. Everything the enemy does
 -- is the product's and the engine's.
@@ -22,6 +25,7 @@ local intelligence=require('field.intelligence')
 local recruitment=require('field.recruitment')
 local adoption=require('campaign.wave_adoption')
 local waves=require('campaign.waves')
+local night=require('campaign.night')
 local wave_registry=require('campaign.wave_registry')
 
 local O={x=700,y=0}
@@ -82,7 +86,7 @@ end
 -- The attacker, a car where nothing else is said, stands 34 tiles from the nest, where the nest
 -- still sees it, and shoots at it once a second. The units at the nest do not see it.
 local function shoot(q,tick)
-  if not q.car or (tick-q.first)%60~=0 then return end
+  if not q.car or q.calm or (tick-q.first)%60~=0 then return end
   q.nest.health=q.nest.max_health
   q.nest.damage(5,game.forces.player,'physical',q.car)
 end
@@ -462,6 +466,63 @@ local function away(attacker)
   return variant
 end
 variants['away-character'],variants['away-tank'],variants['away-quiet']=away('character'),away('tank'),away()
+
+-- day -----------------------------------------------------------------------
+-- The scene begins 5,000 ticks before the dark, which begins at 0.35 of a day.
+local BEFORE_DARK,SIZE=5000,30
+local day={}
+variants.day=day
+
+function day.setup(q)
+  local s=game.surfaces.nauvis
+  s.always_day,s.freeze_daytime=false,false
+  s.daytime=(s.dusk+s.evening)/2-BEFORE_DARK/s.ticks_per_day
+  assert(night.awaited(s),'it is not day')
+  q.nest=build('biter-spawner',at(0,0),'enemy')
+  q.lab=build('lab',at(300,0),'player')
+  q.calm=true
+end
+
+local function living(wave)
+  local n,far=0,0
+  for _,u in pairs(wave.members) do
+    if u.valid then n,far=n+1,math.max(far,distance(u.position,wave.group.position)) end
+  end
+  return n,far
+end
+
+function day.update(q,tick)
+  strip(q.nest,q.wave and q.wave.members or {})
+  if tick==q.start+120 then
+    q.wave=send(at(6,-6),at(0,-6),SIZE,tick)
+    intelligence.impact(engagements.state(),q.nest,q.lab,tick)
+  end
+  local wave=q.wave
+  if not wave then return end
+  assert(wave.group.valid and wave_registry.state().records[wave.id],'the wave is gone: '..wave.phase..' '..serpent.line(storage.fed_waves.released))
+  -- Nobody is near for ten seconds, then the character stands where the wave sees it.
+  if tick==q.start+720 then q.car,q.first=build('character',at(0,-22),'player'),tick end
+  if q.car and q.hitter and not q.met then q.met=tick-q.first end
+  if q.met and q.car and tick>=q.first+q.met+600 then
+    q.car.destroy()
+    q.car,q.over=nil,tick
+  end
+  if tick%60~=0 then return end
+  if night.awaited(game.surfaces.nauvis) then
+    assert(wave.phase=='gathering','the wave is '..wave.phase..' by day')
+    if q.car then assert(tick-q.first<1800,'the wave lets a character stand beside it') end
+    return
+  end
+  q.dark=q.dark or tick
+  assert(q.over,'nobody went for the character by day')
+  if wave.phase=='gathering' then
+    assert(tick-q.dark<=300,'the wave waits on in the dark')
+    return
+  end
+  local n,far=living(wave)
+  assert(n==SIZE and #wave.group.members==SIZE,'of '..SIZE..' units '..#wave.group.members..' leave, '..n..' live')
+  return {met=q.met,waited=q.dark-wave.gathers,left=tick-q.dark,units=n,spread=far,phase=wave.phase}
+end
 
 script.on_event(defines.events.on_tick,(function(native)
   return function(event)
