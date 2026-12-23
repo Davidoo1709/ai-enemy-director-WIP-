@@ -9,6 +9,7 @@
 -- * wave_completion: what follows an order that ended; wave_groups: a group the engine took.
 -- * wave_march: what a wave on its way does about what it meets there.
 -- * wave_dig: the way in through a closed line.
+-- * wave_hunt: a player beside a wave, and a turret set down there.
 -- * wave_watch: a fight that brings nothing.
 --
 -- What holds for all of them:
@@ -48,6 +49,7 @@ local wave_completion=require('campaign.wave_completion')
 local wave_groups=require('campaign.wave_groups')
 local wave_march=require('campaign.wave_march')
 local wave_dig=require('campaign.wave_dig')
+local wave_hunt=require('campaign.wave_hunt')
 local wave_watch=require('campaign.wave_watch')
 local engagements=require('field.engagements')
 local waves={poll_budget=4}
@@ -267,7 +269,7 @@ end
 -- is gone, has its members settled, then at most 4 records
 -- round-robin by unique_id get the full check (with the scan and the
 -- delivery), then every wave that stands before walls goes in (wave_dig), every one that is shot at on
--- its way decides about it (wave_march), every wave that
+-- its way decides about it (wave_march), every other slot each looks for a player beside it (wave_hunt), every wave that
 -- fights is noted (a fight reads otherwise for 2 ticks of every 30, which every visit of a
 -- wave may meet), its fight without headway is given up, also one in which it only stands
 -- under fire, and every focused wave's turret is watched. A marked wave stays
@@ -321,6 +323,7 @@ function waves.poll(tick,rules)
     local wave=s.records[id]
     if wave and wave.group.valid then wave_march.watch(wave,tick) end
   end
+  wave_hunt.poll(ids,tick)
   local followed=0
   for _,id in ipairs(ids) do
     -- A wave that ended there has no record any more.

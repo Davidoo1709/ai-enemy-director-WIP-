@@ -7,6 +7,8 @@
 --               widen at the dead guns, tore at walls and went home past three drills
 --   live_shore  14 biters on a lake shore from where every order failed. On 0.35 the base took its whole west
 --               for out of reach
+--   player_*    a character five tiles from a wave that tears its way through a drill inside, with three empty turrets
+--               round him. On 0.35 nobody turned on him before the drill fell. none is the same without him
 --
 -- Every variant logs its measured values as LIVE-WALL <variant> <json> and passes only when every
 -- expectation held.
@@ -21,6 +23,9 @@ local wave_log=require('campaign.wave_log')
 local waves=require('campaign.waves')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
+-- 0.35 hunts nobody and has no such module.
+local hunts,prey=pcall(require,'field.prey')
+local wave_hunt=hunts and require('campaign.wave_hunt')
 
 local variants={}
 local function at(o,x,y) return {x=o.x+x,y=o.y+y} end
@@ -389,6 +394,126 @@ function shore.update(q,tick)
   expect(q,left==0,left..' targets stand')
   finish(q)
 end
+
+-- player_* --------------------------------------------------------------------
+
+-- Nobody plays here: a character made by script stands for the player, and moves by script. Its health is given back where
+-- the variant is about what he can win while he lives (immortal).
+local WALK=.15
+local stand={limit=1800}
+local function player(name,row) variants['player_'..name]=setmetatable(row,{__index=stand}) end
+
+function stand.setup(q)
+  local row=variants[q.variant]
+  q.o={x=4000,y=4000}
+  q.s=prepare(q.o,-96,-96,192,96)
+  local base=base_at(q,170,0)
+  q.works={}
+  for i=0,8 do q.works[i+1]=build(q.s,'electric-mining-drill',at(q.o,-6-6*(i%3),math.floor(i/3)*8-8)) end
+  local first=q.works[4]
+  for i,e in ipairs(q.works) do base.book.cards[i]=card(e,3) end
+  for i,y in ipairs{-7,7,10} do base.book.defenses[i]=sighting(build(q.s,'gun-turret',at(q.o,8,y)),game.tick) end
+  q.waves={}
+  for i=1,row.waves or 1 do
+    local wave=adopt(group_at(q.s,at(q.o,4,0),{{'small-biter',34},{'medium-biter',6}}),game.tick)
+    wave.target={kind='sector',card=base.book.cards[4],sector=contacts.sector(first.position),goal={x=first.position.x,y=first.position.y}}
+    wave.phase,wave.arrival,wave.staging,wave.dispatch_slots,wave.sent='dispatched',nil,at(q.o,60,0),wave.slots,true
+    wave.inside={position=at(q.o,30,0),tick=game.tick,slots=wave.slots}
+    wave.steps,wave.step={{type='attack',target_id=first.unit_number,name=first.name,position={x=first.position.x,y=first.position.y},
+      surface='nauvis',distraction='none',dig=true},orders.strike_at(wave,wave.target.goal)},1
+    wave_steps.advance(wave,game.tick)
+    q.waves[i]=wave
+  end
+  q.bodies,q.m.bites,q.m.wall_bites,q.m.most,q.m.hunting={},0,0,0,0
+  for i,p in ipairs(row.bodies or {{4,-6}}) do q.bodies[i]=build(q.s,'character',at(q.o,p[1],p[2])) end
+  if row.walled then
+    for _,y in ipairs{-8,-3} do wall(q,-1,y,9,y) end
+    for _,x in ipairs{-1,9} do wall(q,x,-8,x,-3) end
+  end
+  if row.car then q.car=build(q.s,'car',at(q.o,4,-6)) end
+  if hunts then
+    prey.players=function()
+      local list={}
+      for i,body in ipairs(storage.qa_live_wall.bodies) do
+        if body.valid then list[#list+1]={index=i,character=body,physical_vehicle=storage.qa_live_wall.car} end
+      end
+      return list
+    end
+  end
+end
+
+function stand.damaged(q,event)
+  local e,cause=event.entity,event.cause
+  if not (cause and cause.valid and cause.type=='unit') then return end
+  if e.type=='wall' then q.m.wall_bites=q.m.wall_bites+1 end
+  if e.type~='character' then return end
+  q.m.bites=q.m.bites+1
+  q.m.bitten=q.m.bitten or event.tick-q.start
+  if variants[q.variant].immortal and event.final_health>0 then e.health=e.max_health end
+end
+
+function stand.update(q,tick)
+  local row,m,t=variants[q.variant],q.m,tick-q.start
+  for i,body in ipairs(q.bodies) do
+    if body.valid and row.move then
+      local x,y=row.move(t,i)
+      body.teleport(at(q.o,x,y))
+      if q.car and q.car.valid then q.car.teleport(at(q.o,x,y)) end
+    end
+  end
+  if row.loads and t%120==0 and q.bodies[1].valid and t<=600 then
+    local gun=build(q.s,'gun-turret',at(q.o,14,-22+t/40))
+    gun.insert{name='firearm-magazine',count=10}
+    -- As if he had set it down by hand.
+    if hunts then wave_hunt.built{entity=gun,player_index=1,tick=tick} end
+  end
+  if t%15~=0 then return end
+  if q.bodies[1] and not q.bodies[1].valid and not m.dead then m.dead=t end
+  local each,parties,living={},0,0
+  for _,wave in pairs(wave_registry.state().records) do
+    living=living+table_size(wave.members)
+    if wave.hunt then
+      parties=parties+1
+      each[wave.hunt.player]=(each[wave.hunt.player] or 0)+table_size(wave.members)
+      m.first=m.first or t
+    end
+  end
+  for _,n in pairs(each) do m.most=math.max(m.most,n) end
+  if parties>0 then m.hunting,m.last=m.hunting+15,t end
+  if t<row.limit then return end
+  m.razed,m.living,m.events=#q.works-standing(q.works),living,events(q,q.waves[1])
+  if hunts then row.judge(q,m) end
+  finish(q)
+end
+
+player('none',{bodies={},judge=function(q,m) expect(q,m.most==0,'somebody is hunted') end})
+player('stands',{judge=function(q,m)
+  expect(q,m.first and m.first<=60,'nobody hunts him within 60 ticks')
+  expect(q,m.dead and m.dead<=300,'he lives after 300 ticks')
+  expect(q,m.razed>=3,'only '..m.razed..' drills fell')
+end})
+-- He stands 24 tiles off, sets down a turret every 120 ticks and loads it.
+player('loads',{loads=true,bodies={{16,-24}},judge=function(q,m)
+  expect(q,m.first and m.first<=180,'he sets down turrets and nobody hunts him')
+end})
+player('slow',{move=function(t) return 4+t*WALK*.7,-6-t*WALK*.7 end,judge=function(q,m)
+  expect(q,m.bitten,'who walks away is not caught')
+end})
+player('fast',{move=function(t) return 4,-6-math.min(t*.3,80) end,judge=function(q,m)
+  expect(q,m.hunting<=270,'who runs is hunted for '..m.hunting..' ticks')
+  expect(q,m.razed>=3,'only '..m.razed..' drills fell')
+end})
+-- m.razed beside that of player_none: at least 80 % of it.
+player('circles',{immortal=true,limit=3600,move=function(t) return 12*math.cos(t/80),12*math.sin(t/80) end,judge=function(q,m)
+  expect(q,m.hunting<=1245 and m.most<=24,'he draws '..m.most..' animals for '..m.hunting..' ticks')
+end})
+player('car',{car=true,move=function(t) return 4+t*.4%120,-6 end,judge=function(q,m) expect(q,m.most==0,'a car is hunted') end})
+player('walled',{walled=true,judge=function(q,m)
+  expect(q,m.most==0 and m.wall_bites==0,'they hunt through a wall, or bit '..m.wall_bites..' times at it')
+end})
+player('two',{waves=2,immortal=true,bodies={{4,-6},{4,6}},judge=function(q,m)
+  expect(q,m.first and m.most<=24,m.most..' animals on one player')
+end})
 
 -- events ----------------------------------------------------------------------
 

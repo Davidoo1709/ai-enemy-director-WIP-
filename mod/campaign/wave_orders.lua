@@ -12,7 +12,8 @@
 -- plan from its compound dispatch or its focus fire on, which a re-plan
 -- replaces. strike marks the attack_area that goes at targets, not at a place on
 -- the way, and raze the attack on a building it left standing (orders.left_standing).
--- gun is the id of the turret an attack_area widens a hole at.
+-- gun is the id of the turret an attack_area widens a hole at. hunt is the index of the player whose character an
+-- attack goes for (wave_hunt), position where he was last seen.
 -- dig marks the attack on a building of the way in (wave_dig), and serves is the step it is made for; the turns of a
 -- wave that finds no way in have it as well (orders.around).
 --
@@ -863,37 +864,44 @@ function orders.merge(host,donor,tick)
   return moved
 end
 
--- A wave above 150 slots, or of more units than max_unit_group_size, splits: a
--- new group at its position takes the highest-numbered tracked units until it
--- holds half the slots. The new wave (registered through register(group, base,
--- tick), the wave layer's service) shares the target, staging point and
--- dispatch, and waits 60 ticks before its first step. Each half plans again with
--- the units it has. slots(unit) counts a unit's slots. Returns the new wave, or
--- nil when the wave is not above either.
-function orders.split(wave,tick,register,slots)
-  local most=game.map_settings.unit_group.max_unit_group_size
-  if wave.slots<=orders.split_slots and table_size(wave.members)<=most then return end
-  local units={}
-  for _,unit in ipairs(wave.group.members) do
-    if unit.valid and wave.members[unit.unit_number] then units[#units+1]=unit end
-  end
-  table.sort(units,function(a,b) return a.unit_number>b.unit_number end)
-  local group=game.surfaces.nauvis.create_unit_group{position=wave.group.position,force=wave.group.force}
-  local moved=0
+-- The units leave the wave for a new wave of the same base, registered through register(group, base, tick), the wave
+-- layer's service. It shares the target, staging point and corridor, and gets the given steps before those the wave
+-- still has. The group stands where the first of them does, or at the given place. Returns the new wave.
+function orders.detach(wave,units,first,tick,register,place)
+  local group=game.surfaces.nauvis.create_unit_group{position=place or units[1].position,force=wave.group.force}
   for _,unit in ipairs(units) do
-    if moved>=wave.slots/2 then break end
     wave.members[unit.unit_number]=nil
     group.add_member(unit)
-    moved=moved+slots(unit)
   end
   local second=register(group,wave.base,tick)
   second.target,second.staging,second.corridor,second.hold_from=wave.target,wave.staging,wave.corridor,wave.hold_from
   second.aim=wave.aim
   second.plan,wave.planned=wave.plan,nil
   second.phase='dispatched'
-  second.steps,second.step={{type='stop',ticks=orders.split_delay,distraction='by_enemy'}},1
+  second.steps,second.step={first},1
   for i=wave.step,#wave.steps do second.steps[#second.steps+1]=wave.steps[i] end
   return second
+end
+
+-- A wave above 150 slots, or of more units than max_unit_group_size, splits: a
+-- new group at its position takes the highest-numbered tracked units until it
+-- holds half the slots (orders.detach), and waits 60 ticks before its first step. Each half plans again with
+-- the units it has. slots(unit) counts a unit's slots. Returns the new wave, or
+-- nil when the wave is not above either.
+function orders.split(wave,tick,register,slots)
+  local most=game.map_settings.unit_group.max_unit_group_size
+  if wave.slots<=orders.split_slots and table_size(wave.members)<=most then return end
+  local units,leaving,moved={},{},0
+  for _,unit in ipairs(wave.group.members) do
+    if unit.valid and wave.members[unit.unit_number] then units[#units+1]=unit end
+  end
+  table.sort(units,function(a,b) return a.unit_number>b.unit_number end)
+  for _,unit in ipairs(units) do
+    if moved>=wave.slots/2 then break end
+    leaving[#leaving+1]=unit
+    moved=moved+slots(unit)
+  end
+  return orders.detach(wave,leaving,{type='stop',ticks=orders.split_delay,distraction='by_enemy'},tick,register,wave.group.position)
 end
 
 return orders

@@ -131,7 +131,7 @@ local function nearest_to(wave,p)
 end
 
 -- The goal, or the place 28 tiles on the way there: the search is a small one.
-local function ahead(from,goal)
+function wave_dig.ahead(from,goal)
   local d=math.sqrt((goal.x-from.x)^2+(goal.y-from.y)^2)
   if d<=NEAR then return goal end
   return {x=from.x+(goal.x-from.x)*NEAR/d,y=from.y+(goal.y-from.y)*NEAR/d}
@@ -166,7 +166,7 @@ local function headway(wave,step,tick)
   if not nearest then return gain.tick end
   if not gain.area then
     local p=wave.group.position
-    local q=ahead(p,goal)
+    local q=wave_dig.ahead(p,goal)
     gain.area={{math.min(p.x,q.x)-BESIDE,math.min(p.y,q.y)-BESIDE},{math.max(p.x,q.x)+BESIDE,math.max(p.y,q.y)+BESIDE}}
   end
   -- True when the measure fell by that much.
@@ -196,7 +196,7 @@ local function way_in(wave,unit,goal,wide)
     local ticks=felling(proto,quality)
     return ticks and ticks*pace
   end
-  return dig.way(unit.surface,unit.position,ahead(unit.position,goal),{layers=unit.prototype.collision_mask.layers,
+  return dig.way(unit.surface,unit.position,wave_dig.ahead(unit.position,goal),{layers=unit.prototype.collision_mask.layers,
     forces=contacts.hostile_forces(unit),price=price,wide=wide,shut=wave.breakin and wave.breakin.shut,apart=APART})
 end
 
@@ -350,7 +350,8 @@ end
 function wave_dig.watch(wave,tick)
   local step=wave.steps[wave.step]
   local still=stands(wave,tick)
-  if not (WALKS[wave.phase] and step) or wave.waiting or wave.release_due then return end
+  -- For a player nobody tears a wall down (wave_hunt).
+  if not (WALKS[wave.phase] and step) or step.hunt or wave.waiting or wave.release_due then return end
   local gained=(step.dig or SENT[wave.phase]) and headway(wave,step,tick) or nil
   if step.dig then
     if tick-math.max(wave.stands.tick,wave.ordered,gained or 0)>=IDLE then wave_dig.fail(wave,tick) end

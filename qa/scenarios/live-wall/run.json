@@ -1,4 +1,13 @@
 [{"name":"live_round","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
  {"name":"live_sixth","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
  {"name":"live_hole","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
- {"name":"live_shore","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}}]
+ {"name":"live_shore","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+ {"name":"player_none","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+ {"name":"player_stands","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+ {"name":"player_loads","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+ {"name":"player_slow","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+ {"name":"player_fast","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+ {"name":"player_circles","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+ {"name":"player_car","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+ {"name":"player_walled","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+ {"name":"player_two","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}}]
