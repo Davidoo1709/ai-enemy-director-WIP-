@@ -13,7 +13,7 @@
 -- replaces. strike marks the attack_area that goes at targets, not at a place on
 -- the way, and raze the attack on a building it left standing (orders.left_standing).
 -- gun is the id of the turret an attack_area widens a hole at. hunt is the index of the player whose character an
--- attack goes for (wave_hunt), position where he was last seen.
+-- attack goes for (wave_hunt), position where he was last seen. blind marks the strike of a push that goes in to look, at nothing it knows of.
 -- dig marks the attack on a building of the way in (wave_dig), and serves is the step it is made for; the turns of a
 -- wave that finds no way in have it as well (orders.around).
 --
@@ -351,10 +351,12 @@ function orders.gone(step,wave)
 end
 
 -- The step that has lost what the wave is on its way to, nil while that stands: a widening at a turret it
--- knows to be dead, however far it has come, and an attack on one it still tears its way in to.
+-- knows to be dead, however far it has come, and an attack on one it still tears its way in to. A strike at no building
+-- (blind) has done its work once the wave is inside.
 function orders.fallen(wave)
   local i,last=wave.step,wave.steps[#wave.steps]
   if last and last.gun then return dead(wave,last.gun) and #wave.steps or nil end
+  if wave.inside and wave.steps[i] and wave.steps[i].blind then return i+1 end
   while wave.steps[i] and wave.steps[i].dig do i=i+1 end
   local step=wave.steps[i]
   return i>wave.step and step~=nil and step.type=='attack' and dead(wave,step.target_id) and i or nil
@@ -492,6 +494,23 @@ function orders.through(way,after)
   return steps
 end
 
+-- The target of a wave that goes on to the card.
+function orders.onward_to(card)
+  return {kind='further',card=card,sector=contacts.sector(card.position),goal={x=card.position.x,y=card.position.y}}
+end
+
+-- The plan option for the best of the rows (target_order.further), which is the goal of the wave once; nil without one.
+function orders.toward(s,wave,rows,tick)
+  local option=order.further(s,wave,rows,tick)
+  if not option then return end
+  if option.held then wave_cards.take_back(wave,rows) end
+  option.kind,option.corridor.avoided='peripheral',order.avoided(wave) or nil
+  if option.corridor.estimate.band=='low' then option.steps={planned(wave,option.target.goal,option.target.card)}
+  else option.steps=orders.plan_steps(wave,option) end
+  wave_cards.set_aside(wave,{id=option.target.card.id})
+  return option
+end
+
 -- Where a wave goes on once its steps are done (5.2.14 point 5, rulings T37-10 and
 -- T37-11, WS-1): it looks around, and the cards and turrets it knows within 64 tiles,
 -- seen within 36,000 ticks, are its next targets in the razing order, the turrets after
@@ -509,18 +528,10 @@ function orders.further(s,wave,tick)
   for _,card in ipairs(cards) do
     local d=dist(card.position,from)
     if d<=RAZE_NEAR and card.seen<=tick and tick-card.seen<=targets.card_ticks then
-      rows[#rows+1]={card=card,d=d,held=again[card.id],turret=card.reach~=nil,target={kind='further',card=card,
-        sector=contacts.sector(card.position),goal={x=card.position.x,y=card.position.y}}}
+      rows[#rows+1]={card=card,d=d,held=again[card.id],turret=card.reach~=nil,target=orders.onward_to(card)}
     end
   end
-  local option=order.further(s,wave,wave_cards.raze_order(rows),tick)
-  if not option then return end
-  if option.held then wave_cards.take_back(wave,rows) end
-  option.kind,option.corridor.avoided='peripheral',order.avoided(wave) or nil
-  if option.corridor.estimate.band=='low' then option.steps={planned(wave,option.target.goal,option.target.card)}
-  else option.steps=orders.plan_steps(wave,option) end
-  wave_cards.set_aside(wave,{id=option.target.card.id})
-  return option
+  return orders.toward(s,wave,wave_cards.raze_order(rows),tick)
 end
 
 -- The attack of the plan on the one seen turret.

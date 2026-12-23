@@ -425,11 +425,11 @@ play(9300)
 gather(-3,3,12,0)
 play(12000)
 gather(2,602,155,0)
-play(14400)
+play(13200)
 -- A nest of the first base is attacked while a small wave waits there.
 gather(-3,3,5,0)
 attack={nest=west,cause=f.entity('character','character',20,0,f.player)}
-play(15000)
+play(13800)
 attack=nil
 play(17400)
 -- On Nightmare a base that never had a wave starts its own cycle once it knows a target, and
@@ -441,7 +441,7 @@ for i=1,8 do raise('on_entity_spawned',{spawner=lone,entity=unit('small-biter',2
 local shed=build('assembling-machine','assembling-machine-1',100,1200,30000)
 built[#built+1]=shed
 local shed_facts=facts(shed)
-for tick=17700,27000,300 do
+for tick=17700,30000,300 do
   -- The books see their factories standing and in reach, whatever the waves told them.
   local first,second,third=bases.book(storage.fed_combat,west),bases.book(storage.fed_combat,south),bases.book(storage.fed_combat,lone)
   second.cards,third.cards={card(far_facts)},{card(shed_facts)}

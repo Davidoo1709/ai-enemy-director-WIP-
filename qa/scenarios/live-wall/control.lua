@@ -231,8 +231,8 @@ end
 
 -- A double wall with a hole of three tiles, and behind it many walls, three drills, four poles and forty belts; 70 tiles on a
 -- furnace and two drills that the base knows. The entry of the hole is 2,400 ticks old and names two guns that are gone.
--- The last three demands are the work of the search inside and of the look that walls do not fill (research-live.md 4,
--- repairs 3 and 4): until those are built they fail.
+-- The last three demands are the work of the search inside (wave_search) and of the look that walls do not fill. A wave goes home
+-- only after it looked around three times for nothing.
 local hole={limit=6000}
 variants.live_hole=hole
 local NEAR_DRILLS,FAR_DRILLS={{18,-14},{22,10},{26,-4}},{{74,-6},{78,6}}

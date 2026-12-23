@@ -979,7 +979,7 @@ do
   assert(g.command.type==defines.command.attack_area and g.command.destination.x==200,'the witness of the last turret did not push')
   -- T37-1b: after the push the wave goes on with what it knows within 64 tiles of where
   -- it stands, one after another by purpose rank, then distance, without the building
-  -- it saw missing, then it goes home.
+  -- it saw missing, then it looks for more inside (wave_search).
   base.book.defenses={}
   table.remove(base.book.cards,1)
   base.book.cards[7].position,base.book.cards[7].purpose_rank={x=200,y=-60},4
@@ -987,14 +987,14 @@ do
   local razed={}
   for tick=4000,4900,100 do
     arrive(g,tick)
-    if wave.phase=='home' then break end
+    if wave.searched then break end
     local c=g.command
     assert(wave.phase=='dispatched' and not wave.breach and c.type==defines.command.attack_area and c.radius==16
       and c.distraction==defines.distraction.by_enemy)
     razed[#razed+1]=string.format('%.0f,%.0f',c.destination.x,c.destination.y)
   end
   assert(table.concat(razed,';')=='230,0;240,4;200,40;212,5;180,-50;200,-60;160,-40','after its push the wave razed '..table.concat(razed,';'))
-  assert(wave.phase=='home','the wave did not go home after the razing')
+  assert(wave.searched==1 and g.command.type==defines.command.go_to_location,'the wave did not look further inside after the razing')
 end
 print('PASS a wave in focus fire keeps its plan at a breach, and goes on after a push')
 

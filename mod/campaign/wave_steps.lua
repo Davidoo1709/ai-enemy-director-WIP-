@@ -33,6 +33,7 @@ local notes=require('campaign.wave_notes')
 local cycle=require('campaign.wave_cycle')
 local roster=require('campaign.wave_roster')
 local chain=require('campaign.wave_chain')
+local wave_search=require('campaign.wave_search')
 local wave_log=require('campaign.wave_log')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps={stale_ticks=3600}
@@ -195,7 +196,11 @@ end
 -- by_damage), a push attack_area at its point (16, by_enemy), each at the end of the
 -- walk there, which leads over the order's way first where it has one.
 function wave_steps.breach_steps(wave,order)
-  if order.kind=='push' then return orders.strike(wave,orders.strike_at(wave,order.position),order.way) end
+  if order.kind=='push' then
+    local strike=orders.strike_at(wave,order.position)
+    strike.blind=order.blind
+    return orders.strike(wave,strike,order.way)
+  end
   return orders.strike(wave,{type='attack_area',destination=order.position,radius=breach.widen_radius,distraction='by_damage',
     gun=order.gun},order.way)
 end
@@ -232,7 +237,7 @@ local function queued(wave,tick)
 end
 
 -- The wave's steps are done: it goes on to the next target around it, out of a breach
--- as well, or in through the open hole it stands at, or walks home. While other waves
+-- as well, or searches on inside (wave_search), or goes in through the open hole it stands at, or walks home. While other waves
 -- look it stops and fights back.
 local function onward(wave,tick)
   local wait=queued(wave,tick)
@@ -243,13 +248,19 @@ local function onward(wave,tick)
     return
   end
   wave_steps.inside(wave,tick)
-  local option=orders.further(storage.fed_combat,wave,tick)
+  local s=storage.fed_combat
+  local option=orders.further(s,wave,tick) or wave_search.option(s,wave,tick)
+  local leg=not option and wave_search.leg(s,wave)
+  if option or leg then wave.phase,wave.breach,wave.breach_sector='dispatched',nil,nil end
   if option then
-    wave.phase,wave.breach,wave.breach_sector='dispatched',nil,nil
+    wave.searched=nil
     wave.steps,wave.step=orders.take(wave,option),1
     wave_log.event(wave,'further',option.target.goal,nil,tick)
+  elseif leg then
+    wave.steps,wave.step={leg},1
+    wave_log.event(wave,'searches',leg.to,nil,tick)
   else
-    local order=breach.enter(storage.fed_combat,wave,tick)
+    local order=breach.enter(s,wave,tick)
     if not order then return wave_steps.walk_home(wave,tick) end
     wave_log.event(wave,'breach',order.position,nil,tick)
     wave.phase='breach'

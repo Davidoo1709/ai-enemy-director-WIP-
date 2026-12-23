@@ -1103,12 +1103,12 @@ print('PASS the turret a wave came for is no goal behind the line')
 -- A wave that was sent and finds nothing more to attack does not go home from an open hole
 -- within 24 tiles: it goes in through it once, 32 tiles. So does one that got no move
 -- because its base had just called. Not a wave that is inside, that has just pushed, that
--- stands farther off, or before a trap.
+-- stands farther off, or before a trap. (Seven slots: with eight it would search on inside, wave_search.)
 do
   local function done(o)
     reset()
     wave_registry.state().looked=nil
-    local w,g=wave_at(0,0,8,not o.baseless and base.id or nil,{target={kind='trail',goal={x=10,y=0},sector='x'},staging={x=-30,y=0}})
+    local w,g=wave_at(0,0,7,not o.baseless and base.id or nil,{target={kind='trail',goal={x=10,y=0},sector='x'},staging={x=-30,y=0}})
     if not o.called then breach.state().called[base.id],w.called=90,90 end
     if o.called or not o.known then kill(turret(10,0),100,g.members[1]) end
     if o.known then base.book.breaches={{position={x=10,y=0},tick=100,type='ammo-turret',near={}}} end
