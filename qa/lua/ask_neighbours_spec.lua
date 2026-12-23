@@ -159,6 +159,19 @@ do
   assert(weigh(s)[1].card.id==510,'artillery over the whole country kept the target back')
   assert(targets.candidates(s,1,TICK,40)[1].seen_turrets==0 and targets.outpost(books[1],get(books[1].cards,510),TICK),'it counts on the way there')
 end
+-- A turret beside an outpost that is no weapon, as the loot collector of Angel's Exploration (1.1.0),
+-- does not end it; a gun does.
+do
+  local s,_,books=pair()
+  weigh(s)
+  local far=get(books[1].cards,510)
+  require('compat.defences').shots().kinds['angels-gathering-turret']='none'
+  prototypes.entity['angels-gathering-turret']={attack_parameters={range=60}}
+  books[1].defenses={gun(620,point(-90,200))}
+  assert(not targets.outpost(books[1],far,TICK),'an outpost has a gun beside it')
+  books[1].defenses[1].name,books[1].defenses[1].reach='angels-gathering-turret',0
+  assert(targets.outpost(books[1],far,TICK),'a loot collector guards an outpost')
+end
 -- A possible decoy.
 do
   local s,_,books=pair()

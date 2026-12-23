@@ -349,13 +349,15 @@ local function side(from,p,q)
   return cross<0 and 'left' or 'right'
 end
 
--- The witness's seen turrets around the breach, left and right of its
+-- The witness's seen turrets around the breach that a unit has to do with, left and right of its
 -- approach.
 local function sides(wave,entry)
   local from=wave.staging or wave.origin
   local left,right=0,0
   for _,t in ipairs(entry.turrets) do
-    if side(from,entry.position,t.position)=='left' then left=left+1 else right=right+1 end
+    if defences.reaches_units(t.name) then
+      if side(from,entry.position,t.position)=='left' then left=left+1 else right=right+1 end
+    end
   end
   return left,right
 end
@@ -484,7 +486,7 @@ local function begin(wave,entry,from,tick)
 end
 
 -- The turrets the wave widens at, in its order: those it sees standing
--- within 24 tiles of its breach and has not attacked, by the length of its
+-- within 24 tiles of its breach that a unit has to do with and has not attacked, by the length of its
 -- walk to each from where it stands inside the reach of the other turrets
 -- it sees standing, then nearest the breach, then the lower id.
 local function widen_order(wave,b)
@@ -492,7 +494,7 @@ local function widen_order(wave,b)
   for _,d in ipairs(defences.planned(notes.of(wave))) do
     if not d.destroyed then
       all[#all+1]=d
-      if not b.done[d.id] and dist2(d.position,b.point)<=NEAR^2 then list[#list+1]=d end
+      if not b.done[d.id] and defences.reaches_units(d.name) and dist2(d.position,b.point)<=NEAR^2 then list[#list+1]=d end
     end
   end
   local from=point(wave.group.position)

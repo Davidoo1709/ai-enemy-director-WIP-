@@ -556,6 +556,27 @@ do
   waves.field(5060,rules())
   assert(attack(og,16,'by_enemy',5,0),'a wave without an approach did not push at the breach')
 end
+-- A turret that is no weapon holds nobody at the hole (0.40, compat/defences): the witness does not count
+-- it, and a called wave does not go for it.
+do
+  reset()
+  f.priors.data.kinds['medic-turret']='support'
+  local w=wave_at(0,0,5,base.id)
+  local t,medic,gun=turret(10,0),f.entity('ammo-turret','medic-turret',10,8,f.player),turret(10,-15)
+  saw(w,{t,medic})
+  notes.of(w).defenses[2].reach=0
+  local a,ag=wave_at(-30,0,3,base.id,{target={kind='sector',goal={x=60,y=0}}})
+  saw(a,{medic,gun})
+  notes.of(a).defenses[1].reach=0
+  local entry=kill(t,100,w.group.members[1])
+  w.dispatch_slots=100
+  assert(#entry.turrets==1 and breach.move(w,entry)=='push','a healer beside the hole holds the witness')
+  waves.field(120,rules())
+  assert(attack(ag,12,'by_damage',10,-15),'the wave went for the healer first')
+  gone[gun.unit_number]=true
+  complete(ag,400)
+  assert(a.breach.pushed,'the wave goes for the healer')
+end
 print('PASS called waves widen at the neighbouring turrets, then push behind the line or 32 tiles inward')
 
 -- T37-3: what a wave loses on the orders of a breach, and on its way back from

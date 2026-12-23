@@ -137,10 +137,11 @@ local function outpost(book,card,tick,turrets)
     if not member[other.id] and within_gap(list,other.position) then return false end
   end
   -- Every defense sighting counts here, destroyed or standing, so the
-  -- coverage below only matters for turrets reaching beyond 64 tiles.
+  -- coverage below only matters for turrets reaching beyond 64 tiles. A turret
+  -- that is no weapon guards nothing.
   for _,held in ipairs{book.defenses or {},turrets} do
     for _,d in ipairs(held) do
-      if within_gap(list,d.position) then return false end
+      if defences.reaches_units(d.name) and within_gap(list,d.position) then return false end
     end
   end
   for _,c in ipairs(list) do
