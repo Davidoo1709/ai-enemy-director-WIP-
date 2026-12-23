@@ -8,8 +8,6 @@ local arrival=require("field.arrival")
 local bases=require("field.bases")
 local route=require("field.route")
 local trip_caution=require("field.trip_caution")
--- A minimum expansion distance is configurable on the 2.1 branch.
-local supports_expansion_minimum=not (script and script.active_mods and script.active_mods.base:match("^2%.0%."))
 local colonies={
   sample=sites.sample,observe=sites.observe,deliver=sites.deliver,on_damage=sites.on_damage,
   on_built=sites.on_built,on_build_arrived=sites.on_build_arrived,next_origin=sites.next_origin
@@ -155,19 +153,16 @@ local function nearby_supplier(e,tick)
 end
 
 local function next_clearing(e,tick,previous)
-  local range=(game.map_settings.enemy_expansion.max_expansion_distance or 7)*32
-  local minimum=(supports_expansion_minimum and game.map_settings.enemy_expansion.min_expansion_distance or 1)*32
   local fallback
   for _,site in ipairs(e.clearings) do
-    local d=sites.distance(e.nest.position,site.p)
-    if tick-site.seen<=(site.won and won_places.memory or 21600) and d>=minimum^2 and d<=range^2
+    if tick-site.seen<=(site.won and won_places.memory or 21600) and sites.in_distance(e.nest,site.p)
         and (not previous or sites.distance(previous,site.p)>12^2) and not closed(e,site.p,tick)
         and sites.safe(e.nest,site.p,tick) and won_places.allows(e.nest,site.p,tick,site.won) then
       local warning=e.route_warning
       local dx,dy=site.p.x-e.nest.position.x,site.p.y-e.nest.position.y
       if not warning or not warning.p or tick-warning.tick>3600 then return site.p end
       local origin=e.nest.position
-      local projection=((warning.p.x-origin.x)*dx+(warning.p.y-origin.y)*dy)/d
+      local projection=((warning.p.x-origin.x)*dx+(warning.p.y-origin.y)*dy)/(dx^2+dy^2)
       local along=math.max(0,math.min(1,projection))
       local nearest={x=origin.x+dx*along,y=origin.y+dy*along}
       if sites.distance(nearest,warning.p)>12^2 then return site.p end

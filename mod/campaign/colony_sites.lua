@@ -13,6 +13,8 @@ local intelligence=require("field.intelligence")
 local weapons=require("compat.weapons")
 local defences=require("compat.defences")
 local sites={}
+-- A minimum expansion distance is configurable on the 2.1 branch.
+local supports_expansion_minimum=not (script and script.active_mods and script.active_mods.base:match("^2%.0%."))
 local observer_limit=512
 -- What lies within so many tiles of each other is one place.
 sites.place_radius=32
@@ -80,6 +82,15 @@ end
 
 function sites.expanding()
   return game.map_settings and game.map_settings.enemy_expansion and game.map_settings.enemy_expansion.enabled
+end
+
+-- The place lies within the distances of the map's own expansion from the nest.
+function sites.in_distance(n,p)
+  local expansion=game.map_settings.enemy_expansion
+  local most=(expansion.max_expansion_distance or 7)*32
+  local least=(supports_expansion_minimum and expansion.min_expansion_distance or 1)*32
+  local d=sites.distance(n.position,p)
+  return d>=least^2 and d<=most^2
 end
 
 function sites.get(n)

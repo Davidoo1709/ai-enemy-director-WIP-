@@ -793,6 +793,31 @@ do
   w.units(near,9)
   raze(w,n,100,1000);report(n,1000)
   assert(goes(near,1100)==100 and not goes(n,1100),"the place went to a member farther away")
+  -- But only to one from which the map lets founders go: not nearer than its least distance, not beyond the greatest.
+  local function members(near,far,change)
+    w,n=scene()
+    game.map_settings.enemy_expansion.min_expansion_distance=3
+    n.active=false
+    local list={}
+    for i,x in ipairs{near,far} do
+      list[i]=w.nest(100-x,0)
+      w.units(list[i],9)
+      storage.fed_combat.nests[i+1]={id=list[i].unit_number,nest=list[i]}
+      storage.fed_combat.index[list[i].unit_number]=i+1
+    end
+    bases.migrate(storage.fed_combat)
+    for i=2,3 do assert(storage.fed_combat.nests[i].base==wave.base,"the scene has two bases") end
+    raze(w,n,100,1000);report(n,1000)
+    return goes(list[1],1100)==100,goes(list[2],1100)==100
+  end
+  local first,second=members(80,110)
+  assert(not first and second,"the place went to a member too near to it")
+  first,second=members(95,96)
+  assert(not first and second,"the least distance of the map")
+  first,second=members(96,110)
+  assert(first and not second,"the place went to a member farther away than need be")
+  first,second=members(80,90)
+  assert(not first and not second and wave.ruins and not storage.fed_colonies.won,"a place out of the map's distances was won")
   w,n=scene()
   n.active=false
   raze(w,n,100,1000)
@@ -824,7 +849,9 @@ do
   assert(goes(n,1100)==224,"the place at the end of the distance")
   w,n=conquer(225)
   assert(not goes(n,1100),"founders go beyond the map's own distance")
+  assert(wave.ruins,"the wave forgot a place that nobody may go to")
   game.map_settings.enemy_expansion.max_expansion_distance=8
+  report(n,1100)
   assert(goes(n,1100)==225,"the distance is not that of the map")
 
   -- Every reach the base knows, as it was felt and all around the turret.
@@ -991,6 +1018,7 @@ do
 
   -- 16 places at most, and those that are over go.
   w,n=scene()
+  game.map_settings.enemy_expansion.max_expansion_distance=200
   for i=1,20 do
     raze(w,n,100*i,1000+i)
     report(n,1000+i)

@@ -77,12 +77,13 @@ local function lasts(row,tick)
   return stands(row) or tick-(row.fell or row.founded)<sites.rest_ticks
 end
 
--- The living member nest of the base nearest to the place, ties to the lower unit number.
+-- The living member nest of the base nearest to the place among those that may send founders so far, ties to the lower
+-- unit number.
 local function nearest(s,base,p)
   local best,least
   for _,entry in ipairs(bases.members(s,base)) do
     local n=entry.nest
-    if sites.usable(n) then
+    if sites.usable(n) and sites.in_distance(n,p) then
       local d=sites.distance(n.position,p)
       if not best or d<least then best,least=n,d end
     end
