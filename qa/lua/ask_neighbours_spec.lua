@@ -232,6 +232,17 @@ for _,y in ipairs{190,210} do
   books[2].cards[1].seen=19800
   assert(not intel.ask(s,1,320,TICK) and get(books[1].cards,510).seen==19500,'a base without a free place asked')
 end
+-- Told ones too old to be a target hold no place.
+do
+  local s,_,books=pair()
+  weigh(s)
+  for i=1,6 do
+    books[1].cards[#books[1].cards+1]=card(820+i,point(-200,-8*i),TICK-36001)
+    books[1].cards[#books[1].cards].hops=1
+  end
+  books[2].cards={card(510,point(-120,200),19500)}
+  assert(intel.ask(s,1,320,TICK) and get(books[1].cards,510),'targets it forgot long ago kept a base from asking')
+end
 
 -- The nearest 8 bases are asked, and the best 6 targets come.
 do

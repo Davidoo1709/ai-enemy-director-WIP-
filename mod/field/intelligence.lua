@@ -1168,7 +1168,7 @@ end
 -- around them. Nobody answers with what he was told himself. True when it learned of one.
 -- * The best are those with the least risk seen, then the highest purpose, then the nearest to
 --   the base (ranked).
--- * It takes in only until 6 cards of its book are told ones, those of messengers counted: a base
+-- * It takes in only until 6 current cards of its book are told ones, those of messengers counted: a base
 --   does not forget for them what its own scouts saw. They keep their places at a question, so
 --   none pushes out another in turn; without a free place it does not ask.
 -- * The question goes from nest to nest at once, as a breach call does: messengers are few,
@@ -1180,7 +1180,7 @@ function intel.ask(s,base_id,radius,tick)
   if not (base and radius) then return false end
   local held,room={},told_cards
   for _,card in ipairs(base.book.cards) do
-    if card.hops>0 then held[card.id],room=true,room-1 end
+    if card.hops>0 and tick-card.seen<=memory_ticks then held[card.id],room=true,room-1 end
   end
   if room<=0 then return false end
   local links,guns=bases.links(s,base,radius,tick),standing(base.book)

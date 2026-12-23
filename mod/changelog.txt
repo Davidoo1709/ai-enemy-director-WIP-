@@ -32,7 +32,8 @@ Date: 2026-12-23
       it is hit.
     - A base sees that a wave stands under fire even while a few of it walk. The wave then attacks
       the turret that holds it before it takes an open way.
-    - A wave that finds no way in leaves your fire after about three seconds.
+    - A wave that finds no way in and only stands under fire gives up after about three seconds. It
+      takes another target or goes home.
   Changes:
     - The 2.1 edition needs Factorio 2.1.28 or later. The 2.0 edition still needs 2.0.77.
     - Radar contacts are gone, with their alerts on the map, I'll take it and Need ammunition. The
@@ -90,7 +91,8 @@ Date: 2026-12-23
       it is hit.
     - A base sees that a wave stands under fire even while a few of it walk. The wave then attacks
       the turret that holds it before it takes an open way.
-    - A wave that finds no way in leaves your fire after about three seconds.
+    - A wave that finds no way in and only stands under fire gives up after about three seconds. It
+      takes another target or goes home.
   Changes:
     - The 2.1 edition needs Factorio 2.1.28 or later. The 2.0 edition still needs 2.0.77.
     - Radar contacts are gone, with their alerts on the map, I'll take it and Need ammunition. The

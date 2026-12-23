@@ -179,7 +179,7 @@ python qa/lua/test_replicas.py
 | `wave_targets`, `outpost`, `target_order` | Where a wave goes and what it attacks first. |
 | `woods` | What a wood costs a wave, and the barer way through it. |
 | `wave_staging`, `attack_chain`, `focus_fire` | The place before the defense, front and support, one turret after another. Also what a front does that stands or waits under fire. |
-| `fire_arc`, `turret_cover` | Which ground a turret covers: a flamethrower turret only the side it faces, every other one all around. |
+| `fire_arc`, `turret_cover` | Which ground a turret covers: a flamethrower turret only the side it faces, a gun or laser turret all around. |
 | `dig` | The way in through a closed line: the fastest one, how wide it must be, and what is closed. |
 | `route` | The way round the end of a line: the least exposed way, the cap of twice the direct way, the crossing where the fewest turrets fire. |
 | `focus_way`, `killing_ground`, `fire_weight` | The front row first, the dead behind the same turrets, a turret counted by its damage. |
