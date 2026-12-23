@@ -16,9 +16,13 @@
 --   plans a way, a place to stage or a target leaves out one that reaches too far to be
 --   walked round, as it always left out artillery: everything lies in its fire.
 -- * Reach felt. Some ammunition carries farther than its gun. Nobody looks into a magazine: a
---   party learns it from the hits it takes. reaches={[name]=factor}, at most 24, are the kinds of
---   guns that were felt to fire so many times as far as their prototype says, and
---   far={[name]=factor} those of a first such hit. A sighting keeps the reach it was filed with;
+--   party learns it from the hits it takes. reaches={[name]={factor, tick}}, the 24 newest, are the kinds of
+--   guns that were felt to fire so many times as far as their prototype says, and when that was proven
+--   last. Like an observed rate it holds for 36,000 ticks: the player may load something else.
+--   far={[name]={factor, tick}} those of a first such hit. One shot may hit many times, so the second
+--   counts from 120 ticks later on: a shell flies for less. Damage that strays from where the
+--   gun aimed teaches nothing (turret_priors): a rocket hits a unit that walks off far beyond the
+--   reach it was fired from. A sighting keeps the reach it was filed with;
 --   who reads it multiplies (defences.felt). In the notes of a wave or a trip, and in a book.
 -- * Fences. A small building that bars the way and hurts who hits it, as the beams of a laser fence, is a
 --   wall, whatever the type its mod gave it.
@@ -127,9 +131,17 @@ function defences.longest(turrets)
   return most
 end
 
+-- How far apart two hits are at least that count as two shots, and how long what was felt holds: as long as a
+-- sighting counts (bases.memory_ticks).
+defences.apart,defences.memory=120,36000
+local function holds(row) return row~=nil and game.tick-row.tick<=defences.memory end
+
 -- How many times as far as its prototype says a kind of gun was felt to fire, by either list.
 local function factor(name,reaches,own)
-  return math.max(reaches and reaches[name] or 1,own and own[name] or 1)
+  local times=1
+  if reaches and holds(reaches[name]) then times=reaches[name].factor end
+  if own and holds(own[name]) then times=math.max(times,own[name].factor) end
+  return times
 end
 
 -- The sightings with the reach their guns were felt to have; the list itself where nothing was felt.
@@ -149,16 +161,18 @@ function defences.felt(turrets,reaches,own)
   return list
 end
 
--- Takes over what another list holds, the longer reach of each kind. A full list learns no new
--- kind.
+-- Takes over what another list holds, of each kind the longer reach, and of two alike the later proof. Of a full
+-- list the oldest goes. Lists share their rows: nobody changes one.
 function defences.learn(holder,reaches)
   local names={}
   for name in pairs(reaches or {}) do names[#names+1]=name end
   table.sort(names)
   for _,name in ipairs(names) do
-    holder.reaches=holder.reaches or {}
-    if holder.reaches[name] or table_size(holder.reaches)<defences.kept then
-      holder.reaches[name]=factor(name,holder.reaches,reaches)
+    local new,old=reaches[name],holder.reaches and holder.reaches[name]
+    if holds(new) and (not holds(old) or new.factor>old.factor or new.factor==old.factor and new.tick>old.tick) then
+      holder.reaches=holder.reaches or {}
+      holder.reaches[name]=new
+      defences.bound_rates(holder.reaches)
     end
   end
 end
@@ -175,30 +189,34 @@ function defences.reaches_of(turrets,reaches)
   return part
 end
 
--- A hit that only a longer reach explains. The second one proves what both show; what the first or
--- the second shows beyond that waits for another.
-function defences.note_far(notes,name,times)
+-- A hit={factor, tick} that only a longer reach explains. One of a second shot proves what both show; what
+-- the first or the second shows beyond that waits for another.
+function defences.note_far(notes,name,hit)
   local far=notes.far or {}
   local first=far[name]
-  if first then defences.learn(notes,{[name]=math.min(first,times)}) end
-  far[name]=(not first or first~=times) and math.max(first or 1,times) or nil
+  if not holds(first) then far[name]=hit
+  elseif math.abs(hit.tick-first.tick)>=defences.apart then
+    defences.learn(notes,{[name]={factor=math.min(first.factor,hit.factor),tick=math.max(first.tick,hit.tick)}})
+    if first.factor==hit.factor then far[name]=nil
+    elseif first.factor<hit.factor then far[name]=hit end
+  end
   notes.far=next(far) and far
 end
 
--- A turret hit a unit of the party at the place, whose base knows the reaches given. From past half the
--- way between the reach known and that of the least ammunition that explains the hit it was no
--- blast beside its target and no rocket that followed a unit. A rocket that hit from beyond every
--- ammunition explains nothing.
-function defences.hit(notes,known,turret,at)
-  local lengths=defences.shots().lengths
-  lengths=lengths and lengths[turret.name]
-  if not lengths then return end
-  local p=turret.position
+-- A turret hit a unit of the party (on_entity_damaged), whose base knows the reaches given. Only from past half the
+-- way between the reach known and that of the least ammunition that explains the hit it shows the longer one: a unit
+-- goes a few steps while a shell flies. A hit from beyond every ammunition explains nothing. One that the reach
+-- known explains, and that of the gun alone does not, proves that anew.
+function defences.hit(notes,known,event)
+  local turret,shots=event.cause,defences.shots()
+  local lengths=shots.lengths and shots.lengths[turret.name]
+  if not lengths or shots.stray[turret.name][event.damage_type.name] then return end
+  local p,at=turret.position,event.entity.position
   local reach=weapons.walker_reach(weapons.of(turret),turret.quality and turret.quality.range_multiplier)
   local off,times=math.sqrt((p.x-at.x)^2+(p.y-at.y)^2)/reach,factor(turret.name,known,notes.reaches)
   for _,longer in ipairs(lengths) do
-    if longer>times and off<=longer then
-      if off>(times+longer)/2 then defences.note_far(notes,turret.name,longer) end
+    if longer>=times and off<=longer then
+      if off>((longer>times and times or 1)+longer)/2 then defences.note_far(notes,turret.name,{factor=longer,tick=event.tick}) end
       return
     end
   end

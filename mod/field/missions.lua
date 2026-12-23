@@ -535,7 +535,7 @@ function missions.wounded(s,event)
   notes.hit=true
   if not (turret and turret.valid and contacts.player_defense(turret)) then return end
   local base=bases.get(s,op.base)
-  defences.hit(notes,base and base.book.reaches,turret,unit.position)
+  defences.hit(notes,base and base.book.reaches,event)
 end
 
 -- The party's living member nearest the entity (ties to the lower unit

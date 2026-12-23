@@ -556,6 +556,27 @@ do
   waves.field(5060,rules())
   assert(attack(og,16,'by_enemy',5,0),'a wave without an approach did not push at the breach')
 end
+-- A turret that is no weapon holds nobody at the hole (0.40, compat/defences): the witness does not count
+-- it, and a called wave does not go for it.
+do
+  reset()
+  f.priors.data.kinds['medic-turret']='support'
+  local w=wave_at(0,0,5,base.id)
+  local t,medic,gun=turret(10,0),f.entity('ammo-turret','medic-turret',10,8,f.player),turret(10,-15)
+  saw(w,{t,medic})
+  notes.of(w).defenses[2].reach=0
+  local a,ag=wave_at(-30,0,3,base.id,{target={kind='sector',goal={x=60,y=0}}})
+  saw(a,{medic,gun})
+  notes.of(a).defenses[1].reach=0
+  local entry=kill(t,100,w.group.members[1])
+  w.dispatch_slots=100
+  assert(#entry.turrets==1 and breach.move(w,entry)=='push','a healer beside the hole holds the witness')
+  waves.field(120,rules())
+  assert(attack(ag,12,'by_damage',10,-15),'the wave went for the healer first')
+  gone[gun.unit_number]=true
+  complete(ag,400)
+  assert(a.breach.pushed,'the wave goes for the healer')
+end
 print('PASS called waves widen at the neighbouring turrets, then push behind the line or 32 tiles inward')
 
 -- T37-3: what a wave loses on the orders of a breach, and on its way back from
@@ -980,7 +1001,7 @@ do
   assert(#entry.turrets==1 and entry.turrets[1].id==right.unit_number)
   assert(breach.move(w,entry)=='right','a witness pushed through the reach of a turret beyond 24 tiles')
   -- What the witness felt of its kind goes along with the call, and with nothing else.
-  notes.of(w).reaches={['gun-turret']=1.25,other=1.5}
+  notes.of(w).reaches={['gun-turret']={factor=1.25,tick=0},other={factor=1.5,tick=0}}
   assert(breach.move(w,entry)=='right')
   notes.of(w).reaches=nil
   -- One that faces away from the passage does not.
@@ -1002,12 +1023,12 @@ do
   local t,right=turret(10,0),turret(10,8)
   saw(w,{t,right})
   notes.of(w).defenses[2].dead=15
-  notes.of(w).reaches={['gun-turret']=1.25,other=1.5}
+  notes.of(w).reaches={['gun-turret']={factor=1.25,tick=0},other={factor=1.5,tick=0}}
   local entry=kill(t,100,w.group.members[1])
   assert(entry.turrets[1].dead==15,'the call tells of no dead zone')
-  assert(entry.reaches['gun-turret']==1.25 and not entry.reaches.other,'the call tells of other guns, or of none')
+  assert(entry.reaches['gun-turret'].factor==1.25 and not entry.reaches.other,'the call tells of other guns, or of none')
   breach.join(called,entry,110)
-  assert(notes.of(called).reaches['gun-turret']==1.25,'a called wave does not learn how far the guns there fire')
+  assert(notes.of(called).reaches['gun-turret'].factor==1.25,'a called wave does not learn how far the guns there fire')
 end
 print('PASS the witness weighs its push by the turrets its push goes past')
 

@@ -96,12 +96,12 @@ return function()
         {type='direct',action_delivery={type='instant',target_effects={{type='create-fire',entity_name='fire-flame'}}}}}}},
     projectile={
       ['shotgun-pellet']={type='projectile',name='shotgun-pellet',action={type='direct',action_delivery=damage(5,'physical')}},
-      rocket={type='projectile',name='rocket',action={type='direct',action_delivery=damage(200,'explosion')}},
-      ['explosive-rocket']={type='projectile',name='explosive-rocket',action={type='direct',action_delivery={type='instant',target_effects={
+      rocket={type='projectile',name='rocket',turn_speed=0.003,action={type='direct',action_delivery=damage(200,'explosion')}},
+      ['explosive-rocket']={type='projectile',name='explosive-rocket',turn_speed=0.003,action={type='direct',action_delivery={type='instant',target_effects={
         {type='damage',damage={amount=50,type='explosion'}},
         {type='nested-result',action={type='area',radius=3.5,action_delivery=damage(100,'explosion')}}}}}},
       -- The bomb sends its waves out from there; what they deal stands here for all of them.
-      ['atomic-rocket']={type='projectile',name='atomic-rocket',action={type='direct',action_delivery=damage(900,'explosion')}},
+      ['atomic-rocket']={type='projectile',name='atomic-rocket',turn_speed=0.003,action={type='direct',action_delivery=damage(900,'explosion')}},
       ['test-rocket']={type='projectile',name='test-rocket',
       action={type='direct',action_delivery=damage(10,'physical')},
       final_action={type='area',radius=3,action_delivery=damage(40,'explosion')}}},

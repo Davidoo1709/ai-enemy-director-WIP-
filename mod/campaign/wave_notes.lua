@@ -26,8 +26,8 @@
 --     fire={[key]={damage, ticks, hits, tick}}|nil, -- what seen turrets dealt the
 --                                 -- wave, over the ticks they fired and in how many
 --                                 -- hits (notes.hit); no hits in a note of a 0.33 save
---     reaches={[name]=factor}|nil, -- the kinds of turrets that hit the wave from beyond
---                                 -- their reach, and far those of one such hit (defences)
+--     reaches={[name]={factor, tick}}|nil, -- the kinds of turrets that hit the wave from beyond
+--                                 -- their reach, and far those of one such hit, with its tick (defences)
 --     water={[sector]={seen=tick}}|nil, -- as in the book, below
 --     unreachable={[sector]={seen=tick}}|nil, -- as in the book, below
 --     firing={[turret id]={from, last, till}}|nil, -- the turrets firing on it now
@@ -53,8 +53,9 @@
 --                                         -- fires, and the mean damage of one of
 --                                         -- its hits (nil in a row of a 0.33
 --                                         -- save); target_order reads it
---   book.reaches = {[name]=factor}        -- how many times as far as its prototype says
---                                         -- a kind of turret was felt to fire, 24 at most
+--   book.reaches = {[name]={factor, tick}} -- how many times as far as its prototype says
+--                                         -- a kind of turret was felt to fire, and when that
+--                                         -- was proven last, 24 at most
 --   book.water = {[sector]={seen=tick}}   -- keyed by the target sector whose
 --                                         -- approach witnesses saw cross water
 --                                         -- (bases.note_water), the 32 newest;
@@ -144,7 +145,7 @@ function notes.hit(event)
   if wave then wave.hurt=event.tick end
   if not (wave and contacts.player_defense(turret)) then return end
   local own,base=notes.of(wave),bases.get(storage.fed_combat,wave.base)
-  defences.hit(own,base and base.book.reaches,turret,unit.position)
+  defences.hit(own,base and base.book.reaches,event)
   if distance(unit.position,turret.position)>units.sight(unit)^2 then return end
   local profile,tick=weapons.of(turret),event.tick
   local id,till=turret.unit_number,tick+FIRE_PAUSE+(profile.cooldown or 0)

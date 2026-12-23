@@ -77,9 +77,10 @@ end
 do
   local s,_,books=pair()
   books[2].defenses={gun(620,point(-120,240))}
-  books[2].reaches={['gun-turret']=1.1,other=1.5}
+  books[2].reaches={['gun-turret']={factor=1.1,tick=7},other={factor=1.5,tick=7}}
   weigh(s)
-  assert(books[1].reaches['gun-turret']==1.1 and not books[1].reaches.other,'the reach told')
+  local row=books[1].reaches['gun-turret']
+  assert(row.factor==1.1 and row.tick==7 and not books[1].reaches.other,'the reach told')
 end
 
 -- A gun that reaches the building is told however far it stands (0.40), one that does not within 48 tiles.
@@ -91,7 +92,7 @@ do
     return g
   end
   books[2].defenses={away(620,255,60),away(621,256,54),away(622,247,18),away(623,250,18)}
-  books[2].reaches={['gun-turret']=1.05}
+  books[2].reaches={['gun-turret']={factor=1.05,tick=0}}
   weigh(s)
   local told={}
   for i=620,623 do told[i]=get(books[1].defenses,i)~=nil end
@@ -158,6 +159,19 @@ do
   books[1].defenses[3]=books[2].defenses[1]
   assert(weigh(s)[1].card.id==510,'artillery over the whole country kept the target back')
   assert(targets.candidates(s,1,TICK,40)[1].seen_turrets==0 and targets.outpost(books[1],get(books[1].cards,510),TICK),'it counts on the way there')
+end
+-- A turret beside an outpost that is no weapon, as the loot collector of Angel's Exploration (1.1.0),
+-- does not end it; a gun does.
+do
+  local s,_,books=pair()
+  weigh(s)
+  local far=get(books[1].cards,510)
+  require('compat.defences').shots().kinds['angels-gathering-turret']='none'
+  prototypes.entity['angels-gathering-turret']={attack_parameters={range=60}}
+  books[1].defenses={gun(620,point(-90,200))}
+  assert(not targets.outpost(books[1],far,TICK),'an outpost has a gun beside it')
+  books[1].defenses[1].name,books[1].defenses[1].reach='angels-gathering-turret',0
+  assert(targets.outpost(books[1],far,TICK),'a loot collector guards an outpost')
 end
 -- A possible decoy.
 do

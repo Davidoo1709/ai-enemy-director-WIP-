@@ -936,6 +936,27 @@ do
   assert(other.target and #base.book.dead_ends==2,'a march that ends at a turret is a dead end')
   f.map.get_pollution,base.book.dead_ends=haze,nil
 end
+-- A march keeps out of the guns it saw and can keep out of, each with the reach felt.
+do
+  local trail=require('campaign.wave_trail')
+  -- The rocket turret of Krastorio 2 (2.1.5): too long for a wave, not for a scout.
+  local ROCKETS='kr-rocket-turret'
+  prototypes.entity[ROCKETS]={name=ROCKETS,type='electric-turret',attack_parameters={range=80}}
+  local function long(id) local g=gun(id,30,200,80) g.name,g.type=ROCKETS,'electric-turret' return g end
+  local haze=f.map.get_pollution
+  reset()
+  book({})
+  f.map.get_pollution=function(p) return p.x>0 and p.x or 0 end
+  local wave=gathered(vanilla(5,0,3),0)
+  local own=notes.of(wave)
+  own.defenses,own.scanned={gun(72,150,60),long(73)},100
+  own.reaches={['gun-turret']={factor=1.5,tick=0}}
+  wave.march.deadline=1000
+  trail.step(s,wave,100)
+  local kept=wave.march.trail.turrets
+  assert(#kept==1 and kept[1].id==72 and kept[1].reach==27,'the guns the march keeps out of')
+  f.map.get_pollution=haze
+end
 print('PASS a march that comes to nothing sends the next one elsewhere')
 
 -- A wave falling under 1 slot inside the call radius delivers before it

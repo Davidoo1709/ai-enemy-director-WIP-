@@ -8,6 +8,8 @@
 --            that a protected building closes; a wood that units walk through, and a ford
 --   recipes  the graph of what a player can build (campaign/brood_technology) with 5,000 recipes more. Its time is
 --            only in the log, as AWKWARD-TIME, and that of the data stage in the log of the engine.
+--   rocket   one explosive rocket at a unit that walks off: in how many events it hits, how far away, and that
+--            nobody learns a longer reach from it
 --
 -- Every variant logs its measured values as AWKWARD <variant> <json> and passes only when every
 -- expectation held.
@@ -60,6 +62,43 @@ local function clear(s,o,x1,y1,x2,y2)
 end
 local function build(s,name,p,force)
   return (assert(s.create_entity{name=name,position=p,force=force or 'player'},'could not place '..name))
+end
+
+-- rocket --------------------------------------------------------------------
+
+-- The rocket follows its target far beyond the 36 tiles it was fired from (compat/defences, stray damage).
+local rocket={limit=1200}
+variants.rocket=rocket
+function rocket.setup(q)
+  local s=game.surfaces.nauvis
+  game.map_settings.enemy_expansion.enabled=false
+  for _,e in ipairs(s.find_entities_filtered{force='enemy'}) do e.destroy() end
+  local o={x=1000,y=0}
+  clear(s,o,-16,-16,240,16)
+  q.turret=s.create_entity{name='qa-rocket-launcher',position=o,force='player',direction=defines.direction.east}
+  q.turret.insert{name='explosive-rocket',count=1}
+  q.walker=build(s,'qa-walker',at(o,22,0),'enemy')
+  q.walker.commandable.set_command{type=defines.command.go_to_location,destination=at(o,230,0),distraction=defines.distraction.none}
+  q.notes,q.m.hits={},{}
+end
+
+function rocket.damaged(q,event)
+  if event.entity~=q.walker then return end
+  local p,o=q.walker.position,q.turret.position
+  q.m.hits[#q.m.hits+1]={after=event.tick-q.start,cause=event.cause and event.cause.name or 'none',type=event.damage_type.name,
+    damage=round(event.final_damage_amount),off=round(math.sqrt((p.x-o.x)^2+(p.y-o.y)^2))}
+  if event.cause==q.turret then defences.hit(q.notes,nil,event) end
+end
+
+function rocket.update(q,tick)
+  if tick<q.start+900 then return end
+  local first=q.m.hits[1]
+  if expect(q,first,'the rocket hit nothing') then
+    expect(q,first.off>36,'the rocket hit within its range, at '..first.off..' tiles: the scene shows nothing')
+    for _,hit in ipairs(q.m.hits) do expect(q,hit.cause=='qa-rocket-launcher','the cause of a hit is '..hit.cause) end
+  end
+  expect(q,not (q.notes.far or q.notes.reaches),'a rocket that followed a unit taught a longer reach')
+  finish(q)
 end
 
 -- turrets -------------------------------------------------------------------
@@ -153,7 +192,7 @@ function turrets.damaged(q,event)
   row.cause=event.cause and event.cause.name or 'none'
   row.first=row.first or event.tick
   if event.tick-row.first<WINDOW then row.total=row.total+event.final_damage_amount end
-  if event.cause==row.turret then defences.hit(row.notes,nil,row.turret,event.entity.position) end
+  if event.cause==row.turret then defences.hit(row.notes,nil,event) end
 end
 
 function turrets.died(q,event)

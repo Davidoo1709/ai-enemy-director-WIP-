@@ -569,7 +569,7 @@ do
     return entity(kind,x,force or player,{name=name,prototype={is_building=true,attack_parameters={range=18,cooldown=cooldown}}})
   end
   local function hit(cause,tick,damage,victim)
-    notes.hit{entity=victim or unit,cause=cause,tick=tick,original_damage_amount=damage,final_damage_amount=damage/2}
+    notes.hit{entity=victim or unit,cause=cause,tick=tick,damage_type={name='physical'},original_damage_amount=damage,final_damage_amount=damage/2}
   end
   local left,right=turret('ammo-turret','gun-turret',810,6),turret('ammo-turret','gun-turret',812,6)
   -- Two guns fire 5 raw damage every 6 ticks: 50 per second each, whoever of
@@ -646,17 +646,20 @@ do
   assert(notes.deliver(s,host,3100) and base.book.fire.gun.rate==60,'the merged rate')
   assert(fire==notes.of(host).fire and not fire.gun and fire.flame.ticks==20,'too little fire was not kept for later')
   -- A turret that fires farther than its prototype says, from where the member does not see it:
-  -- two hits tell, of one wave or of two that merge, and the base learns it.
-  local long=entity('ammo-turret',750,player,{name='rocket-turret',prototype={is_building=true,attack_parameters={range=36,cooldown=120}}})
-  require('compat.defences').shots().lengths={['rocket-turret']={1.5}}
-  local one,two=wave_at(31,800),wave_at(32,800)
+  -- two shots tell, at one wave or at two that merge, and the base learns it. One that hits both is one.
+  local long=entity('ammo-turret',750,player,{name='long-cannon',prototype={is_building=true,attack_parameters={range=36,cooldown=120}}})
+  local shots=require('compat.defences').shots()
+  shots.lengths,shots.stray={['long-cannon']={1.5}},{['long-cannon']={}}
+  local one,two,three=wave_at(31,800),wave_at(32,800),wave_at(33,800)
   hit(long,4000,200,one.group.members[1])
-  assert(one.notes.far['rocket-turret']==1.5 and not one.notes.fire,'a hit from out of sight counts for a rate')
-  hit(long,4000,200,two.group.members[1])
+  hit(long,4000,200,three.group.members[1])
+  notes.absorb(s,one,three)
+  assert(one.notes.far['long-cannon'].factor==1.5 and not one.notes.reaches and not one.notes.fire,'a hit from out of sight counts for a rate')
+  hit(long,3880,200,two.group.members[1])
   notes.absorb(s,one,two)
-  assert(one.notes.reaches['rocket-turret']==1.5 and not one.notes.far,'two waves with a hit each know nothing')
+  assert(one.notes.reaches['long-cannon'].factor==1.5 and not one.notes.far,'two waves with a hit each know nothing')
   move(one.group,100)
-  assert(notes.deliver(s,one,4100) and base.book.reaches['rocket-turret']==1.5 and not one.notes.reaches,'the base did not learn the reach')
+  assert(notes.deliver(s,one,4100) and base.book.reaches['long-cannon'].factor==1.5 and not one.notes.reaches,'the base did not learn the reach')
   base.book.reaches=nil
   -- 24 kinds of turrets at most, in the notes, after a merge and in the book: the oldest goes.
   local function kinds(from,tick)
