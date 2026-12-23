@@ -134,7 +134,7 @@ local function shooter(wave,unit)
   local best,nearest,out
   for _,t in ipairs(order.seen(storage.fed_combat,wave)) do
     local d=(t.position.x-unit.position.x)^2+(t.position.y-unit.position.y)^2
-    if d<turret_cover.reach2(t) then
+    if turret_cover.fires_at(t,unit.position) then
       local given=orders.gave_up(wave,t)
       if not best or out and not given or out==given and (d<nearest or d==nearest and t.id<best.id) then best,nearest,out=t,d,given end
     end

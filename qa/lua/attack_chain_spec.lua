@@ -48,6 +48,7 @@ local wave_steps=require('campaign.wave_steps')
 local wave_watch=require('campaign.wave_watch')
 local chain=require('campaign.wave_chain')
 local order=require('campaign.target_order')
+local weapons=require('compat.weapons')
 local breach=require('field.breach')
 local notes=require('campaign.wave_notes')
 local engagements=require('field.engagements')
@@ -562,6 +563,10 @@ do
   assert(at(support.command,126),'it waits in the reach beside the way')
   support=blocked(aside)
   assert(at(support.command,130,-8),'free ground outside every reach was not taken')
+  -- In the back of one that fires into an arc.
+  beside.arc=weapons.edges({turn_range=1/3},0)
+  support=blocked(aside,{beside})
+  assert(at(support.command,130,-8),'it does not wait behind a turret that faces away')
   support=blocked(function(p) return p.x==130 and {x=131.5,y=0} or {x=p.x,y=p.y} end)
   assert(at(support.command,131.5),'free ground just outside the reach was not taken')
   -- The reach the front is in is open to it.
@@ -1976,6 +1981,13 @@ do
   notes.of(wave).defenses={turret(12,194,0,true)}
   for tick=390,450,15 do wave_dig.watch(wave,tick) end
   assert(wave.phase=='staging' and wave.group==g,'it leaves for a turret that does not reach it')
+  -- One that has it in its reach and faces the other way.
+  wave,g=walking(175)
+  local away=turret(13,185,0,true)
+  away.arc=weapons.edges({turn_range=1/3},4)
+  notes.of(wave).defenses={away}
+  for tick=390,450,15 do wave_dig.watch(wave,tick) end
+  assert(wave.phase=='staging' and wave.group==g,'it leaves for a turret that faces away')
   raise_walls(180)
   wave,g=walking(175)
   assert(wave.phase=='dispatched' and wave.sent and wave.group~=g and wave.support and log_of(wave)=='met','it stands before the wall in phase '..wave.phase..' '..log_of(wave))

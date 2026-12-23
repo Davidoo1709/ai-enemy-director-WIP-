@@ -74,7 +74,7 @@ local function dist2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
 local function clear(seen,p)
   for _,t in ipairs(seen) do
-    if dist2(t.position,p)<(t.reach+STAND_OFF)^2 then return false end
+    if dist2(t.position,p)<(t.reach+STAND_OFF)^2 and turret_cover.aims(t,p,STAND_OFF) then return false end
   end
   return true
 end

@@ -257,10 +257,12 @@ do
   local dead,fine=turret(10,0),turret(10,8)
   saw(teller,{dead,fine})
   notes.of(teller).defenses[2].quality='legendary'
+  notes.of(teller).defenses[2].arc={{x=0,y=1},{x=1,y=0}}
   local told=wave_at(-20,0,3,base.id)
   kill(dead,100,teller.group.members[1])
   waves.field(120,rules())
   assert(notes.of(told).defenses[1].quality=='legendary','the called wave lost the quality of a seen turret')
+  assert(notes.of(told).defenses[1].arc[2].x==1,'the called wave does not know which way a seen turret faces')
   -- A turret the called wave already saw destroyed stays destroyed for it
   -- unless the witness saw it standing later.
   reset()
@@ -749,7 +751,12 @@ do
     local b,bg=wave_at(x,y,3,base.id,{target={kind='sector',sector='nauvis/1,0',goal={x=60,y=0}}})
     saw(b,{turret(10,-30),turret(10,26)})
     -- A turret behind the line, nearer the hole's side than the one in the line.
-    if rear then saw(b,{turret(40,3)}) end
+    if rear then
+      saw(b,{turret(40,3)})
+      for _,d in ipairs(notes.of(b).defenses) do
+        if d.position.x==40 then d.reach,d.arc=rear.reach or d.reach,rear.arc end
+      end
+    end
     kill(hole,100,w.group.members[1])
     waves.field(120,rules())
     assert(b.phase=='breach' and b.breach.pushed,'the wave was not called to push')
@@ -769,8 +776,14 @@ do
   assert(way(b)=='-26,-2;-10,-2;10,-2','a wave along the line went '..way(b))
   b=called(-60,0,true)
   assert(way(b)=='-10,0;10,0','a wave went through a wall at '..way(b))
-  b=called(-60,0,false,true)
+  b=called(-60,0,false,{})
   assert(way(b)=='-10,-2;10,-2','a turret behind the line flanked the gap: '..way(b))
+  -- One that reaches over the line, but faces away from it, does not keep the wave farther out.
+  local edges=require('compat.weapons').edges
+  b=called(-60,0,false,{reach=60,arc=edges({turn_range=1/3},4)})
+  assert(way(b)=='-10,-2;10,-2','a turret that faces away keeps the wave out: '..way(b))
+  b=called(-60,0,false,{reach=60,arc=edges({turn_range=1/3},12)})
+  assert(way(b)~='-10,-2;10,-2','the wave forms up in the arc of a turret')
   -- The wave forms up and goes out where its largest member can stand: at -10,0 there is no
   -- ground, at -14,0 the nearest is a tile aside; at -26,-2 out from the line there is none.
   local find=f.map.find_non_colliding_position
@@ -958,6 +971,12 @@ do
   w.slots,w.dispatch_slots=6,12
   assert(#entry.turrets==1 and entry.turrets[1].id==right.unit_number)
   assert(breach.move(w,entry)=='right','a witness pushed through the reach of a turret beyond 24 tiles')
+  -- One that faces away from the passage does not.
+  entry.type='wall'
+  far.arc=require('compat.weapons').edges({turn_range=1/3},0)
+  assert(breach.move(w,entry)=='push','a turret that faces away kept a witness from pushing')
+  far.arc=nil
+  assert(breach.move(w,entry)=='right','a witness pushed through the reach of two turrets')
   far.destroyed=110
   assert(breach.move(w,entry)=='push','a witness did not push through the reach of one turret')
 end
