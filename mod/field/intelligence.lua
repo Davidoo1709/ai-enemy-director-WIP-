@@ -31,6 +31,8 @@ local trip_cards, trip_defenses, book_cards, book_defenses, searches_per_base = 
 local kept_breaches,breach_gap=16,24
 -- A turret whose reach comes this near a walk is one a way round may meet.
 local way_margin=24
+-- A base asks this many others for open targets, until told ones fill half of its current cards.
+local asked_bases,told_cards=8,book_cards/2
 -- A messenger tells of the turrets this near the building it reports.
 local guard_radius=48
 -- A book remembers the 32 cards it heard gone last.
@@ -824,6 +826,13 @@ local function guards(book,card)
   return list
 end
 
+-- What goes with a report of the book to another base: the turrets around its building and a
+-- copy of the gap it is tied to, as they stand.
+local function parcel(book,report)
+  local gap=report.weak_point and line_notes.find_weak_point(book.weak_points or {},report.weak_point)
+  return guards(book,report),gap and gap_copy(gap)
+end
+
 -- Relays carry reports only between bases: one relay per report and receiving
 -- base, between the closest pair of living members, under the same identity
 -- whichever member proposes it. It goes to the nearest base that no messenger failed
@@ -849,14 +858,22 @@ local function relay(s,base,book,tick,rules)
         local pursuit="relay:"..link.base..":"..report.id..":"..report.seen
         if live(to) and not visited(s,report,link.base) and not pursued(s,base,pursuit) then
           local v=spec(link.from,"relay",to.position,to.unit_number..":"..report.id..":"..report.seen)
-          v.receiver,v.payload,v.pursuit,v.guns=to,report,pursuit,guards(book,report)
-          local gap=report.weak_point and line_notes.find_weak_point(book.weak_points or {},report.weak_point)
-          if gap then v.gap=gap_copy(gap) end
+          v.receiver,v.payload,v.pursuit=to,report,pursuit
+          v.guns,v.gap=parcel(book,report)
           return v
         end
       end
     end
   end
+end
+
+-- The turrets the book counts as standing.
+local function standing(book)
+  local list={}
+  for _,d in ipairs(book.defenses) do
+    if bases.standing(d) then list[#list+1]=d end
+  end
+  return list
 end
 
 local function has_spare(n,rules)
@@ -1095,31 +1112,103 @@ function intel.begin(s,op,tick)
   return start
 end
 
-local function deliver_relay(s,op,tick,learn)
-  local v=op.spec
-  local to=v.receiver
-  local source=v.payload
-  if not source or not live(to) or tick-source.seen>report_ticks then return false end
+-- The base of the nest takes in a report of another base with its parcel. The reports of the set
+-- wanted, by id, stay in a full book, as one tied to a gap does: the limit drops others first.
+-- The caller settles the turrets of the book then (settle_defenses).
+local function take_in(s,to,source,guns,gap,tick,learn,wanted)
   local book,base=bases.book(s,to)
-  if not book then return false end
   -- The report itself names the receiver too: a base that does not take it in is told
   -- once. A newer sighting is a report of its own.
-  source.trail[#source.trail+1]=to.unit_number
+  if not visited(s,source,base.id) then source.trail[#source.trail+1]=to.unit_number end
   local copy=clone(source)
   copy.trail=clone(source.trail)
   copy.hops=source.hops+1
   -- The receiver files the gap the card is tied to, none at a trap, as a scout's
   -- base does, and holds the card it ties.
-  local held
-  if v.gap and not traps.at(book,v.gap.position) then
+  local held=wanted
+  if gap and not traps.at(book,gap.position) then
     book.weak_points=book.weak_points or {}
-    if line_notes.file_weak_point(book.weak_points,gap_copy(v.gap),kept.weak_points) then held={[copy.id]=true} end
+    if line_notes.file_weak_point(book.weak_points,gap_copy(gap),kept.weak_points) then held=held or {[copy.id]=true} end
   end
   if accept(book,copy,learn,base.anchor,tick,held) then registry.witness(s,to.unit_number,tick) end
-  -- Without the turrets around it the building would look unguarded there. Those of a
-  -- relay under way as the rules changed were seen with the old reaches.
-  for _,sighting in ipairs(not op.legacy_profile and v.guns or {}) do file_defense(book,sighting) end
+  -- Without the turrets around it the building would look unguarded there.
+  for _,sighting in ipairs(guns) do file_defense(book,sighting) end
+end
+
+local function deliver_relay(s,op,tick,learn)
+  local v=op.spec
+  local to=v.receiver
+  local source=v.payload
+  local book,base=bases.book(s,to)
+  if not source or not live(to) or tick-source.seen>report_ticks or not book then return false end
+  -- The turrets of a relay under way as the rules changed were seen with the old reaches.
+  take_in(s,to,source,not op.legacy_profile and v.guns or {},v.gap,tick,learn)
   settle_defenses(book,base.anchor)
+  return true
+end
+
+-- The cards of another base's book that are news to the asking one and stand open: its own
+-- units saw them and counted no gun over them (a mere hit counts none), and no turret that
+-- either base counts as standing (guns are those of the asking one) reaches them. No decoy, and
+-- none the asking base heard is gone.
+local function open_news(book,guns,theirs,tick)
+  local list,lured,others={},contacts.lured(theirs.cards,bases.lures(theirs,tick)),standing(theirs)
+  for _,card in ipairs(theirs.cards) do
+    local own,gone=get(book.cards,card.id),get(book.vanished or {},card.id)
+    if card.hops==0 and not card.shelled and card.guns==0 and not lured[card.id] and tick-card.seen<=memory_ticks
+        and not (own and own.seen>=card.seen or gone and gone.seen>=card.seen)
+        and not turret_cover.in_reach(others,card.position) and not turret_cover.in_reach(guns,card.position) then list[#list+1]=card end
+  end
+  return list
+end
+
+-- A base whose every known target has guns on the way or cost lives lately (wave_targets.weigh)
+-- asks the nearest bases a messenger of its difficulty would reach, at most 8, for targets
+-- that stand open, and takes in the best of them, dated as they were seen and with the turrets
+-- around them. Nobody answers with what he was told himself. True when it learned of one.
+-- * The best are those with the least risk seen, then the highest purpose, then the nearest to
+--   the base (ranked).
+-- * It takes in only until 6 cards of its book are told ones, those of messengers counted: a base
+--   does not forget for them what its own scouts saw. They keep their places at a question, so
+--   none pushes out another in turn; without a free place it does not ask.
+-- * The question goes from nest to nest at once, as a breach call does: messengers are few,
+--   and a base that waits for one goes on dying at the strongest line meanwhile.
+-- * A base that knows no target at all does not ask: its wave follows the smoke.
+-- * The work is bounded by 8 books of 24 cards, each against 512 turrets.
+function intel.ask(s,base_id,radius,tick)
+  local base=bases.get(s,base_id)
+  if not (base and radius) then return false end
+  local held,room={},told_cards
+  for _,card in ipairs(base.book.cards) do
+    if card.hops>0 then held[card.id],room=true,room-1 end
+  end
+  if room<=0 then return false end
+  local links,guns=bases.links(s,base,radius,tick),standing(base.book)
+  local from,cards={},{}
+  for i=1,math.min(asked_bases,#links) do
+    local link=links[i]
+    local theirs=bases.get(s,link.base).book
+    for _,card in ipairs(open_news(base.book,guns,theirs,tick)) do
+      local other=from[card.id]
+      if not other or card.seen>other.card.seen then from[card.id]={card=card,book=theirs,nest=link.from} end
+    end
+  end
+  for _,id in ipairs(ordered.keys(from)) do cards[#cards+1]=from[id].card end
+  local best={}
+  for _,card in ipairs(ranked(cards,base.anchor)) do
+    -- A newer sighting of a told one takes its place.
+    if held[card.id] or room>0 then
+      if not held[card.id] then held[card.id],room=true,room-1 end
+      best[#best+1]=card
+    end
+  end
+  if not best[1] then return false end
+  for _,card in ipairs(best) do
+    local row=from[card.id]
+    local guns,gap=parcel(row.book,row.card)
+    take_in(s,row.nest,row.card,guns,gap,tick,learning(),held)
+  end
+  settle_defenses(base.book,base.anchor)
   return true
 end
 

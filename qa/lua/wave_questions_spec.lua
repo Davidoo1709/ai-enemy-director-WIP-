@@ -8,7 +8,9 @@
 -- naming an option not offered) is counted late and changes nothing.
 package.path='mod/?.lua;'..package.path
 local f=dofile('qa/lua/front_fixture.lua')()
-settings={global={['fed-experience']={value=true}}}
+settings={global={}}
+data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
+dofile('mod/settings.lua')
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 prototypes=dofile('qa/lua/roles_fixture.lua').install(prototypes)
 local allowed={}
@@ -47,7 +49,8 @@ local tick
 local function world(o)
   o=o or {}
   storage={fed_generation=1,fed_link={roles={operation='ready',tactic='ready'},session='s',world='w',
-    seq=0,pending={},host_port=10},fed_waves={records={}}}
+    seq=0,pending={},host_port=10},fed_waves={records={}},
+    enemy_director={enabled=true,recruitment='free-units',surface_scope='nauvis',initialized_tick=0}}
   link=storage.fed_link
   base={id=3,anchor={x=0,y=0},surface=1,members={},book={cards=o.cards or {card(60,200,0,3),card(61,0,-200,1)},
     defenses=o.defenses or {gun(1,60,5),gun(2,100,5),gun(3,140,5)},visits={},radars={}}}

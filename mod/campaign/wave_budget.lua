@@ -5,7 +5,7 @@ local director = {}
 -- units per call. Without it the units at the nest fight on their own.
 -- relay: how far a messenger carries a report to a nest of another base, where units defend
 -- their nests (reserve). On Nightmare the bases around a factory hear of it from the first
--- one that found it.
+-- one that found it. As far a base asks for a target that stands open (intel.ask).
 -- roam: how many tiles a scout walks out to look for a factory whose smoke reaches no nest,
 -- and from which tick of the map on. Easy colonies do not.
 local difficulty = {

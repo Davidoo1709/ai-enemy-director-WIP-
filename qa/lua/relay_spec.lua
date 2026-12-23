@@ -178,6 +178,33 @@ do
   assert(relay(s,nests[1],3210).receiver==nests[3],'a lost messenger left no trace')
 end
 
+-- A full book holds the report of a messenger that is tied to a gap.
+do
+  local f,s,nests=world{point(0),point(200)}
+  local book,there=bases.book(s,nests[1]),bases.book(s,nests[2])
+  book.weak_points={{id='100,280',position=point(100,280),span=30,seen=1000}}
+  book.cards={card(500,point(100,300),1000)}
+  book.cards[1].weak_point={id='100,280',position=point(100,280),seen=1000}
+  for i=1,12 do
+    there.cards[i]=card(700+i,point(200,100+i),1000)
+    there.cards[i].risk=0
+  end
+  assert(deliver(s,leave(f,s,relay(s,nests[1],1100),1100),point(200),1300).outcome=='success')
+  local held=false
+  for _,c in ipairs(there.cards) do held=held or c.id==500 end
+  assert(held and #there.cards==12,'a full book let the target behind a gap go')
+end
+
+-- The registry forgot the receiving nest on the way: the report is not delivered.
+do
+  local f,s,nests=world{point(0),point(200)}
+  bases.book(s,nests[1]).cards={card(500,point(100,300),1000)}
+  local op=leave(f,s,relay(s,nests[1],1100),1100)
+  s.index[nests[2].unit_number]=nil
+  arrive(s,op,point(200),1300)
+  assert(not op.field_notes.delivered,'a nest nobody knows took a report in')
+end
+
 -- The links a game of 0.33 kept do not name their nests by number; they are worked out
 -- anew, as they are when a nest was forgotten and came back to another base.
 do
