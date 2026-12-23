@@ -160,7 +160,14 @@ do
     local wave=wave_at(110,0,24,own)
     wave.notes={cards={},defenses=line(true)}
     if change then change(wave,own) end
-    return select(2,order.options(s,wave,0,true,wave.is_sent)),wave,storage.fed_funnel or {}
+    local chosen=select(2,order.options(s,wave,0,true,wave.is_sent))
+    -- It looks at what its base heard one decision later.
+    if wave.heard then
+      assert(wave.heard==0 and chosen.kind=='suppress' and chosen.estimate.band=='low','the wave looks twice in one step')
+      chosen=select(2,order.options(s,wave,60,true,wave.is_sent))
+    end
+    assert(not wave.heard,'the wave never stops looking')
+    return chosen,wave,storage.fed_funnel or {}
   end
   local chosen,wave,count=play()
   assert(chosen.kind=='peripheral' and chosen.target.card.id==20 and #chosen.corridor.set==0,'the wave went on at its line: '..chosen.kind)
@@ -173,7 +180,7 @@ do
   assert(chosen.kind=='suppress' and count.waves_asked==1 and #book.cards==1,'the wave asked twice')
   -- Not to a target beside a gun that the wave alone knows, though it would win there.
   chosen,wave,count=play(function(w) table.insert(w.notes.defenses,gun(900,-190,100)) end)
-  assert(order.peripheral(s,wave,0).corridor.estimate.band~='low','the case needs a gun that the wave beats')
+  assert(order.peripheral(s,wave,60).corridor.estimate.band~='low','the case needs a gun that the wave beats')
   assert(chosen.kind=='suppress' and count.waves_asked==1 and not count.waves_turned,'it turned to a target it has to fight for')
   -- Nor a wave that goes for a gun that shells nests, nor one that the operation model sent.
   chosen,wave,count=play(function(_,own) own.shelled=true end)
@@ -183,6 +190,41 @@ do
   -- A wave that wins asks nobody.
   chosen,wave,count=play(function(w) w.notes=nil end)
   assert(chosen.kind=='direct' and not wave.asked and not count.waves_asked,'a wave with a good plan asked')
+  -- At its staging point such a wave stays for its next decision and goes then, or at once under fire. An answer of the
+  -- operation model decides before what its base heard.
+  local decisions,dispatch=require('campaign.wave_decisions'),require('campaign.wave_dispatch')
+  local waves=require('campaign.waves')
+  local function staged()
+    local _,wave=play(function() theirs.cards={} end)
+    theirs.cards={told(20,-200,100)}
+    wave.target.sector=require('field.contact_map').sector(wave.target.goal)
+    wave.asked,wave.id,wave.phase,wave.hold_from,wave.hold_deadline=nil,900,'holding',0,5000
+    wave.group.unique_id,wave.group.set_command,wave.group.command=900,function() end,nil
+    storage.fed_waves={records={[900]=wave},groups={},cursor=0,registrations={},marked={},released={}}
+    for _,unit in ipairs(wave.group.members) do wave.members[unit.unit_number]=unit end
+    local seen=wave.notes.defenses
+    wave.notes=nil
+    require('campaign.wave_notes').of(wave).defenses=seen
+    storage.fed_questions,storage.fed_link=nil,nil
+    return wave,decisions.at_staging(s,wave,10)
+  end
+  local decision
+  wave,decision=staged()
+  assert(decision.hold and wave.heard==10 and wave.plan=='suppress','the wave goes on its low plan before it looked')
+  local rules=dispatch.rules_now(10)
+  waves.decide(70,rules)
+  assert(wave.phase=='dispatched' and wave.plan=='peripheral' and wave.target.card.id==20 and not wave.heard,'the wave did not go for what its base heard of')
+  wave=staged()
+  dispatch.go(wave,10,rules)
+  assert(wave.phase=='dispatched' and wave.plan=='suppress','the wave looked again in the same step')
+  -- One that met a line on its way since goes on from where it stands.
+  wave=staged()
+  dispatch.strike(wave,70,rules)
+  assert(wave.phase=='dispatched' and wave.target.card.id==1,'a wave under fire looks for another target')
+  wave=staged()
+  storage.fed_questions.waves[900]={choice='wave:900:go:'..wave.target.sector,aim=wave.target}
+  waves.decide(70,rules)
+  assert(wave.phase=='dispatched' and wave.plan=='suppress','the answer of the model was not followed')
   theirs.cards={}
   book.fire=nil
 end
