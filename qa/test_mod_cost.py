@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from mod_cost import made_for_both, slots, updates
+from mod_cost import made_for_both, scouting, slots, updates
 import scout_reads
 
 
@@ -33,6 +33,14 @@ class SlotTests(unittest.TestCase):
     def test_what_the_game_plays_after_the_end_does_not_count(self):
         after = '  12.345 Script @__factorio-enemy-director-qa__/control.lua:8: PHASES-FINISHED\n'
         self.assertEqual(slots(f'{slot_log(120)}\n{after}{slot_log(90)}', 120), slots(slot_log(120), 120))
+
+    def test_the_slots_while_scouts_are_out_are_told_apart(self):
+        out = '  12.345 Script @__factorio-enemy-director-qa__/control.lua:7: SCOUTS-OUT {} {}'
+        log = '\n'.join([out.format(0, 0), slot_log(120), out.format(60, 2), out.format(120, 0)])
+        self.assertEqual(scouting(log, 120), [.6, .75, .9, 1.05])
+        self.assertEqual(scouting(slot_log(120) + '\n' + '\n'.join(out.format(tick, 0) for tick in (0, 60, 120)), 120), [])
+        with self.assertRaises(ValueError):
+            scouting(slot_log(120), 120)
 
     def test_a_log_with_gaps_is_refused(self):
         with self.assertRaises(ValueError):
