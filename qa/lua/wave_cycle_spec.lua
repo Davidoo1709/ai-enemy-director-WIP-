@@ -901,22 +901,23 @@ do
     assert(got==want,label..': '..got)
     assert(not struck==not blow,label..': the blow is '..tostring(struck))
   end
-  -- Small biters walk 0.1 tiles a tick: 197 tiles in 1,970 ticks, 297 in 2,970, 100 in 997.
-  expect('the base whose wait is over waits for the longer walk',{at={{-100,0}},ready={0,1140}},'2220 1200',true)
-  expect('one that waits less goes at once',{at={{-100,0}},ready={1140,0}},'2220 1200',true)
-  expect('at most 1,800 ticks',{at={{-600,0}},ready={0,1140}},'3000 1200',true)
+  -- Small biters walk 0.1 tiles a tick: 197 tiles in 1,970 ticks, 297 in 2,970, 100 in 997. The ways of two
+  -- bases take two updates first.
+  expect('the base whose wait is over waits for the longer walk',{at={{-100,0}},ready={0,1140}},'2340 1320',true)
+  expect('one that waits less goes at once',{at={{-100,0}},ready={1140,0}},'2340 1320',true)
+  expect('at most 1,800 ticks',{at={{-600,0}},ready={0,1140}},'3120 1320',true)
   expect('no target, no part',{at={{-100,0}},ready={0,1140},blind=2,till=3000},'1200 -')
   expect('no target, no call',{at={{-100,0}},ready={0,1140},blind=1,till=3000},'- 2340')
-  expect('two fronts, the longest wait first',{at={{-100,0},{-200,0}},ready={0,1140,1080},fronts=2},'3000 2340 1200',true)
+  expect('two fronts, the longest wait first',{at={{-100,0},{-200,0}},ready={0,1140,1080},fronts=2},'3120 2340 1320',true)
   expect('one front',{at={{-100,0}},ready={0,1140},fronts=1},'1200 2340')
   expect('not on Hard',{level='hard',at={{-100,0}},ready={0,3600},till=7260},'3600 7200')
   -- A clutch waits up to 3,600 ticks for one that another base hatches, and goes with it.
-  expect('the other hatches in time',{at={{-100,0}},ready={0},hatching=2,hatched=2400},'3480 2460',true)
+  expect('the other hatches in time',{at={{-100,0}},ready={0},hatching=2,hatched=2400},'3600 2580',true)
   expect('the other hatches too late',{at={{-100,0}},ready={0},hatching=2,till=6000},'3600 -')
   expect('one front waits for nobody',{at={{-100,0}},ready={0},hatching=2,fronts=1,till=3000},'1200 -')
   expect('Hard waits for nobody',{level='hard',at={{-100,0}},ready={0},hatching=2,till=4200},'3600 -')
   -- A pause takes the time to leave away: after it the base looks for a target again.
-  expect('a pause in between',{at={{-600,0}},ready={0,1140},pause=1260,till=6000},'1860 1200',true)
+  expect('a pause in between',{at={{-600,0}},ready={0,1140},pause=1380,till=6000},'1980 1320',true)
 end
 print('PASS clutches that are ready together strike together')
 
@@ -3025,6 +3026,11 @@ do
   is(leaves{level='medium',ready=-10000},33780,'Medium')
   is(leaves{hole=3000},3000,'an open hole')
   is(leaves{joint=3000},3120,'a joint strike that has begun')
+  -- What was found out the evening before about a way is forgotten.
+  leaves{till=600}
+  row().clutch.walk=100
+  pass(660)
+  is(row().clutch.walk,nil,'the way of the last evening')
   is(leaves{now=600,off=true},600,'a clutch told to strike now')
   is(leaves{now=600},DARK,'a clutch told at night that hatched by day')
 
