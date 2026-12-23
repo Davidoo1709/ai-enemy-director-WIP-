@@ -109,6 +109,9 @@ function waves.on_command_completed(event)
     wave_groups.settle(wave,event.tick)
     return true
   end
+  -- Nobody of it lives, though its group is still there: no unit to plan for, and the next check ends the wave. Both
+  -- engines report no completed order of an emptied group, so this only keeps a script error out.
+  if next(wave.members)==nil then return true end
   if own~=wave.group then return chain.completed(wave_registry.state(),wave,event) end
   if own.unique_id~=event.unit_number then return false end
   local current=wave.group.command
