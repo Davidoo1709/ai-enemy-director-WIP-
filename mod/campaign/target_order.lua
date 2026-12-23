@@ -266,7 +266,7 @@ local function resisted(hits,resistances)
 end
 
 -- How long the units need to tear a building down, as a function of its prototype and its quality: the ticks, nil
--- for one they cannot hurt. Biters need room beside it: 12 get at a wall of one tile, and 8 more at
+-- for one they cannot hurt, or that heals as fast. Biters need room beside it: 12 get at a wall of one tile, and 8 more at
 -- each tile a building is larger (30 small biters: 300 ticks for a wall, as measured); spitters
 -- all shoot.
 function order.felling(members)
@@ -289,7 +289,7 @@ function order.felling(members)
       if kind.ranged then far=far+dps else near,biters=near+dps,biters+kind.count end
     end
     local room=4+4*(proto.tile_width+proto.tile_height)
-    local dps=far+near*math.min(1,room/math.max(1,biters))
+    local dps=far+near*math.min(1,room/math.max(1,biters))-(proto.healing_per_tick or 0)*60
     return health and dps>0 and health/dps*60 or nil
   end
 end

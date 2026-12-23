@@ -345,3 +345,22 @@ do
   assert(scanned()==6 and storage.fed_combat.fought[3] and not storage.fed_combat.fought[2],'a turret that hit a unit is still hidden')
 end
 print('PASS a healer guards nothing, and the turrets of a machine count once they hit a unit')
+
+-- A wall that heals itself, as the mending wall of Rampant Arsenal (fork 1.0.4), 1000 health and 1 a
+-- tick, takes the longer to tear down, and never falls to units that do not hurt it faster.
+do
+  local order=require('campaign.target_order')
+  local function felled(healing,count)
+    local units={}
+    for i=1,count do
+      units[i]={name='small-biter',prototype={attack_parameters={cooldown=35,damage_modifier=1,
+        ammo_type={action={{type='direct',action_delivery={instant(damage(7,'physical'))}}}}}}}
+    end
+    return order.felling(units)({get_max_health=function() return 1000 end,tile_width=1,tile_height=1,healing_per_tick=healing})
+  end
+  -- Twelve small biters get at a wall and deal 144 a second.
+  assert(math.abs(felled(nil,12)-1000/144*60)<1e-6 and math.abs(felled(1,12)-1000/84*60)<1e-6,'the wall falls in '..tostring(felled(1,12)))
+  assert(felled(1,6) and not felled(1,5),'a wall that heals 60 a second falls to 60 a second')
+  assert(not felled(3,40),'more biters than get at it tear down what heals faster')
+end
+print('PASS a wall that heals itself takes longer to tear down, or never falls')
