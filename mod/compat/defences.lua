@@ -12,8 +12,11 @@
 -- * Rates. What a base observed of a turret, its fire and its repair, is filed by its class for
 --   those of the base game and of Space Age, as every save holds it, and by its name for any
 --   other: seven turrets of a mod may share a class and nothing else.
+-- * Guns nobody can stay out of. The estimate of a fight counts every gun with its true reach. What
+--   plans a way, a place to stage or a target leaves out one that reaches too far to be
+--   walked round, as it always left out artillery: everything lies in its fire.
 local weapons=require('compat.weapons')
-local defences={kept=24}
+local defences={wave_reach=64,kept=24}
 
 -- The classes whose rates a book holds by their class.
 local CLASSES={gun=true,laser=true,flame=true,artillery=true,wall=true,gate=true,railgun=true,tesla=true}
@@ -70,5 +73,37 @@ function defences.bound_rates(rates)
     rates[oldest]=nil
   end
 end
+
+-- How far a gun may reach that a scout of the sight can still keep out of: it runs up to 9 tiles
+-- between two looks, and keeps 8 from the reach. Sights below 80 tiles do not decide: with those
+-- a scout learns of a longer gun from others.
+function defences.scout_reach(sight) return sight<80 and 92 or sight-17 end
+
+local ranges={}
+-- The range of the prototype, without quality and ammunition: so no turret of the base game is
+-- ever too long.
+local function range(name)
+  if not ranges[name] then
+    local proto=prototypes.entity[name]
+    local attack=proto and proto.attack_parameters
+    ranges[name]=attack and attack.range or 0
+  end
+  return ranges[name]
+end
+
+-- The gun reaches farther than the limit, and nobody plans his way by it.
+function defences.beyond(name,limit) return range(name)>limit end
+
+-- The turrets of the list, in its order, that a plan can keep out of.
+function defences.avoidable(turrets,limit)
+  local list={}
+  for _,t in ipairs(turrets) do
+    if not defences.beyond(t.name,limit) then list[#list+1]=t end
+  end
+  return #list<#turrets and list or turrets
+end
+
+-- The sightings a book or the notes of a wave hold that a wave plans by.
+function defences.planned(holder) return defences.avoidable(holder.defenses or {},defences.wave_reach) end
 
 return defences

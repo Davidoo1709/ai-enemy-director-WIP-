@@ -9,6 +9,7 @@
 --   turret the scout saw the line out), seen.
 -- * stop: position, dir and side of the walk along the line, seen, and round, the place behind
 --   the end of the line, for one beside an end.
+local defences=require('compat.defences')
 local bases=require('field.bases')
 local plane=require('field.plane')
 local turret_cover=require('field.turret_cover')
@@ -98,7 +99,7 @@ end
 function line_notes.close_ends(book)
   local list,carriers=book.line_ends or {},{}
   if #list==0 then return end
-  for _,d in ipairs(book.defenses) do
+  for _,d in ipairs(defences.planned(book)) do
     if bases.standing(d) then carriers[#carriers+1]=d end
   end
   for i=#list,1,-1 do
@@ -106,10 +107,10 @@ function line_notes.close_ends(book)
   end
 end
 function line_notes.close_gaps(book)
-  local list=book.weak_points or {}
+  local list,turrets=book.weak_points or {},defences.planned(book)
   for i=#list,1,-1 do
     local w=list[i]
-    for _,d in ipairs(book.defenses) do
+    for _,d in ipairs(turrets) do
       if d.seen>w.seen and bases.standing(d) and turret_cover.covered({d},w.position) then
         table.remove(list,i)
         break
@@ -122,11 +123,11 @@ end
 -- then that no turret covers it, and no turret the base knows does (spec 5.2.7). looked(trap)
 -- gives the tick of such a look, or nil.
 function line_notes.open_traps(book,looked)
-  local list=book.traps or {}
+  local list,turrets=book.traps or {},defences.planned(book)
   for i=#list,1,-1 do
     local look=looked and looked(list[i])
     local gone,guarded=look and look>list[i].seen,false
-    for _,d in ipairs(book.defenses) do
+    for _,d in ipairs(turrets) do
       if turret_cover.covered({d},list[i].position) then
         guarded=guarded or bases.standing(d)
         gone=gone or math.max(d.destroyed or 0,d.unconfirmed or 0)>list[i].seen

@@ -33,6 +33,7 @@
 --   dissolved: its members are free units of their nest again. When that nest is dead they go
 --   to the nearest one of its base. Without a nest to go to, or when the walk fails, it is
 --   dissolved where it stands.
+local defences=require('compat.defences')
 local engagements=require('field.engagements')
 local intelligence=require('field.intelligence')
 local recruitment=require('field.recruitment')
@@ -137,7 +138,8 @@ local function lost(s,around,at,tick)
   return most
 end
 
--- The turrets the bases around know as standing, by the latest that any of them heard.
+-- The turrets the bases around know as standing, by the latest that any of them heard, but for those
+-- nobody can keep out of.
 local function standing(around)
   local rows,by_id={},{}
   for _,base in ipairs(around) do
@@ -155,7 +157,7 @@ local function standing(around)
   for _,row in ipairs(rows) do
     if bases.standing(row.turret) then list[#list+1]=row.turret end
   end
-  return list
+  return defences.avoidable(list,defences.wave_reach)
 end
 
 -- Whether the straight way from a place to the fight is free of guns, as a function that joins

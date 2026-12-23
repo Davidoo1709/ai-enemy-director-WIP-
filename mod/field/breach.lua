@@ -101,6 +101,7 @@
 -- id]=true}, pushed, own=true for the witness}; wave.breach_sector is the sector of the
 -- breach it was called to, none once it pushes at its own goal (wave_notes); an order
 -- is {kind="widen"|"push", position, way=the points it walks through the passage first}.
+local defences=require('compat.defences')
 local notes=require('campaign.wave_notes')
 local exposure=require('field.walk_exposure')
 local turret_cover=require('field.turret_cover')
@@ -422,7 +423,7 @@ end
 -- point: those its push at a breach there goes past.
 local function standing_near(wave,p)
   local list={}
-  for _,d in ipairs(notes.of(wave).defenses) do
+  for _,d in ipairs(defences.planned(notes.of(wave))) do
     if not d.destroyed and dist2(d.position,p)<=(NEAR+d.reach)^2 then list[#list+1]=d end
   end
   return list
@@ -484,7 +485,7 @@ end
 -- it sees standing, then nearest the breach, then the lower id.
 local function widen_order(wave,b)
   local list,all={},{}
-  for _,d in ipairs(notes.of(wave).defenses) do
+  for _,d in ipairs(defences.planned(notes.of(wave))) do
     if not d.destroyed then
       all[#all+1]=d
       if not b.done[d.id] and dist2(d.position,b.point)<=NEAR^2 then list[#list+1]=d end

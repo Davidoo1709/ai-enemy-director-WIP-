@@ -20,6 +20,7 @@
 --
 -- wave.march = {trail=t, deadline=tick}: the trail scout's notes shape, so
 -- the trail planner reads it unchanged.
+local defences=require('compat.defences')
 local trail=require('field.trail')
 local trip_caution=require('field.trip_caution')
 local trail_legs=require('field.trail_legs')
@@ -59,7 +60,7 @@ end
 -- scout stopped on its way along a line are the next scout's.
 local function told(base)
   local book=base and base.book
-  return book and {defenses=book.defenses,weak_points=book.weak_points,traps=book.traps,dead_ends=book.dead_ends}
+  return book and {defenses=defences.planned(book),weak_points=book.weak_points,traps=book.traps,dead_ends=book.dead_ends}
 end
 
 -- Starts the march and returns its first step: {position=} for the first leg,
@@ -102,8 +103,8 @@ function wave_trail.step(s,wave,tick)
   local unit=notes.observer(wave)
   if not unit then return {home=true} end
   if tick>=march.deadline then return ending(s,wave,tick,'budget') end
-  local seen={}
-  for _,d in ipairs(own.defenses) do
+  local seen={sight=units.sight(unit)}
+  for _,d in ipairs(defences.planned(own)) do
     if not d.destroyed then seen[#seen+1]=d end
   end
   trip_caution.sight(march,seen)

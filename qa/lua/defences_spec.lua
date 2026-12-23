@@ -71,7 +71,8 @@ turret('ammo-turret','lost-turret',{cooldown=60,range=25,ammo_category='lost-she
 turret('ammo-turret','empty-turret',{cooldown=60,range=25,ammo_category='nothing'})
 
 local priors=require('campaign.turret_priors').build(raw)
-prototypes={entity={},quality={},mod_data={['fed-turret-priors']={data=priors}}}
+prototypes={entity={},quality={},mod_data={['fed-turret-priors']={data=priors},
+  ['fed-roles']={data={units={['fed-scout-biter-1']={role='scout'}}}}}}
 script.active_mods['space-age']='2.1.28'
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 for _,kind in ipairs{'ammo-turret','electric-turret','fluid-turret','turret'} do
@@ -189,6 +190,46 @@ do
 end
 print('PASS a turret of a mod has a rate of its own, and a book holds 24 of them')
 
+-- Guns nobody can keep out of: by the range of the prototype alone, so that no turret of the game is one of
+-- them at any quality. What a scout can keep out of follows from how far it sees.
+do
+  turret('electric-turret','kr-laser-artillery-turret',{cooldown=120,range=224,min_range=32})
+  prototypes.entity['kr-laser-artillery-turret']={name='kr-laser-artillery-turret',type='electric-turret',attack_parameters={range=224,min_range=32,turn_range=1}}
+  prototypes.entity['kr-rocket-turret']={name='kr-rocket-turret',type='ammo-turret',attack_parameters={range=80,min_range=35,turn_range=1/7}}
+  local list={{id=1,name='railgun-turret',reach=100},{id=2,name='kr-laser-artillery-turret',reach=224},{id=3,name='gone-turret',reach=300},
+    {id=4,name='kr-rocket-turret',reach=80}}
+  local function ids(limit)
+    local out={}
+    for i,t in ipairs(defences.avoidable(list,limit)) do out[i]=t.id end
+    return table.concat(out,',')
+  end
+  assert(defences.wave_reach==64 and ids(64)=='1,3' and ids(80)=='1,3,4' and ids(224)=='1,2,3,4','the guns to plan by are '..ids(64))
+  assert(defences.scout_reach(40)==92 and defences.scout_reach(80)==63 and defences.scout_reach(100)==83)
+  -- The base keeps a gap that nothing else covers, and a scout is told of the guns it can keep out of.
+  local line_notes,trip_caution=require('field.line_notes'),require('field.trip_caution')
+  local book={defenses={{id=2,name='kr-laser-artillery-turret',position={x=0,y=0},reach=224,seen=5}},
+    weak_points={{id='100,0',position={x=100,y=0},span=30,seen=1}},traps={{position={x=100,y=0},seen=1,lost=5}},
+    line_ends={{id='e',position={x=100,y=0},heading=180,open=74,seen=1}}}
+  line_notes.close_gaps(book)
+  line_notes.close_ends(book)
+  line_notes.open_traps(book,function() return 3 end)
+  assert(#book.weak_points==1 and #book.line_ends==1 and #book.traps==0,'a gun that covers the country closes a gap or guards a trap')
+  local scout={type='unit',name='fed-scout-biter-1',position={x=0,y=0},prototype={vision_distance=40}}
+  local rows={}
+  for i,t in ipairs(list) do rows[i]={id=t.id,name=t.name,position={x=300,y=0},reach=t.reach,seen=0} end
+  local told=trip_caution.known(rows,0,scout,8,{true,true,true,true})
+  assert(#told==3 and told[2].id==3 and told[3].id==4,'the scout keeps out of what it cannot')
+  local t={turrets={}}
+  rows.sight=40
+  trip_caution.party_sight(t,rows)
+  assert(#t.turrets==3,'the scout took the artillery over from a look')
+  t.turrets,t.margin={},8
+  trip_caution.sight({caution=t},rows,{x=0,y=0})
+  assert(#t.turrets==3,'the scout took the artillery over on its way')
+  assert(#trip_caution.of_base{defenses=rows}.turrets==2,'settlers keep out of what they cannot')
+end
+print('PASS a gun nobody can keep out of closes no gap and no way')
+
 -- What a unit sees of them: a healer stands over a building and guards nothing, and the turrets a
 -- mod keeps in a force of its own are part of a machine until one of them hits a unit.
 do
@@ -215,13 +256,17 @@ do
   local panel=put('solar-panel','solar-panel',10,player)
   put('ra-medic','ammo-turret',12,player)
   assert(select(3,contacts.front_key(scout,panel))==0,'a healer guards the building beside it')
+  put('kr-laser-artillery-turret','electric-turret',50,player)
+  scout.position.x,scout.prototype.vision_distance=15,36
+  assert(select(3,contacts.front_key(scout,panel))==0,'what covers the whole country guards the building')
+  scout.position.x,scout.prototype.vision_distance=0,30
   put('gun-turret','ammo-turret',12,player)
   assert(select(3,contacts.front_key(scout,panel))==1,'the gun beside it guards nothing')
   local hidden=put('kr-tesla-coil-turret','turret',14,inner)
   put('gun-turret','ammo-turret',14,settlers)
   local function scanned() return #contacts.turrets(scout,30,64) end
-  assert(scanned()==4,'the scan shows '..scanned()..' of the player and of another force with players')
+  assert(scanned()==5,'the scan shows '..scanned()..' of the player and of another force with players')
   contacts.fired(storage.fed_combat,hidden)
-  assert(scanned()==5 and storage.fed_combat.fought[3] and not storage.fed_combat.fought[2],'a turret that hit a unit is still hidden')
+  assert(scanned()==6 and storage.fed_combat.fought[3] and not storage.fed_combat.fought[2],'a turret that hit a unit is still hidden')
 end
 print('PASS a healer guards nothing, and the turrets of a machine count once they hit a unit')

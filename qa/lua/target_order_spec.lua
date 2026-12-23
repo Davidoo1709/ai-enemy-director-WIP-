@@ -652,6 +652,42 @@ do
 end
 print('PASS a filed gap beside the way is gone through from a place before it')
 
+-- 0.40: the laser artillery of Krastorio 2 (2.1.5) reaches 224 tiles, over the wave, its base and every
+-- way. Nobody can keep out of that: the plan is the one without it, and no wave goes for it
+-- first. The estimate counts its fire.
+do
+  local LASER='kr-laser-artillery-turret'
+  prototypes.entity[LASER]={name=LASER,type='electric-turret',get_max_health=function() return 1000 end,
+    attack_parameters={cooldown=120,damage_modifier=1,range=224,min_range=32,turn_range=1}}
+  f.priors.data.turrets[LASER]={hits={{amount=1000,type='laser'},{amount=250,type='kr-explosion'}},cooldown=120,category='laser'}
+  local goal={x=400,y=-150}
+  local card=panel(9,goal.x,goal.y)
+  card.weak_point={id='300,-200',position={x=300,y=-200},seen=0}
+  local gaps={{id='300,-200',position={x=300,y=-200},span=44,seen=0}}
+  local function planned(extra)
+    local line=wall(-408,200,-200)
+    line[#line+1]=extra
+    local by,kinds,_,wave=ways({card},line,goal)(gaps)
+    return by.weak,kinds,wave
+  end
+  local plain,kinds=planned()
+  local laser={id=6000,name=LASER,type='electric-turret',position={x=200,y=0},reach=224,seen=0}
+  local under,same,wave=planned(laser)
+  assert(same==kinds,'the ways are '..same..' under fire everywhere, not '..kinds)
+  assert(under.staging.x==plain.staging.x and under.staging.y==plain.staging.y and #under.set==#plain.set,'the wave stages elsewhere, or goes for the artillery first')
+  assert(under.estimate.damage_taken>plain.estimate.damage_taken and under.estimate.time_under_fire>plain.estimate.time_under_fire
+    and under.estimate.win<plain.estimate.win,'the estimate does not count its fire')
+  assert(#order.known(s,wave)==#order.seen(s,wave)+1,'the wave forgot the artillery')
+  -- Where it covers all targets, one that nothing else guards is still open.
+  reset({panel(1,0,0),panel(2,-100,60)},{laser,gun(1,0,0)})
+  local strike=order.peripheral(s,wave_of(units(20),{kind='sector',card=book.cards[1],goal={x=0,y=0}}),0)
+  assert(strike.target.card.id==2 and #strike.corridor.set==0)
+  local open=order.further(s,wave_of(units(20)),{{target={kind='further',card=book.cards[1],goal={x=0,y=0}}},
+    {target={kind='further',card=book.cards[2],goal={x=-100,y=60}}}},0)
+  assert(open.target.card.id==2,'no target is open under the artillery')
+end
+print('PASS a wave plans past a gun that nobody can keep out of, and counts its fire')
+
 -- A weak point under fire does not hold back a way round that is not, where a scout saw that
 -- way open: it filed the end of the line it leads round. Without that, with the end of
 -- another line or one that looks the other way the weak point keeps its rank: a closed wall

@@ -67,6 +67,7 @@ local breach=require('field.breach')
 local traps=require('field.traps')
 local route=require('field.route')
 local fire=require('campaign.turret_fire')
+local defences=require('compat.defences')
 local intel=require('field.intelligence')
 local budget=require('campaign.wave_budget')
 local map_rules=require('campaign.map_rules')
@@ -80,7 +81,7 @@ local function point(p) return {x=p.x,y=p.y} end
 
 local function current(card,tick) return card.seen<=tick and tick-card.seen<=CARD_TICKS end
 
--- The base's seen turrets: its defense sightings that count as standing.
+-- All seen turrets of the base: its defense sightings that count as standing.
 local function standing(book)
   local list={}
   for _,d in ipairs(book.defenses or {}) do
@@ -88,6 +89,9 @@ local function standing(book)
   end
   return list
 end
+
+-- Those of them that a wave can keep out of (defences): any other fires on every way alike.
+local function planned(book) return defences.avoidable(standing(book),defences.wave_reach) end
 
 -- The seen turrets of the base, or none without a base.
 function targets.seen(s,base_id)
@@ -150,7 +154,7 @@ end
 -- every defense sighting of the book, no seen turret covers any of them, and none
 -- was seen with guns over it. Whether turrets fire on the way there is for the caller to ask (seen_turrets).
 -- The seen turrets are the book's, or for a wave those it counts as standing.
-function targets.outpost(book,card,tick,seen) return outpost(book,card,tick,seen or standing(book)) end
+function targets.outpost(book,card,tick,seen) return outpost(book,card,tick,seen or planned(book)) end
 
 -- The order of the sectors: those out of reach last, before them the lured
 -- cards, those that stand alone after the others, then lower score, higher purpose rank, nearer goal,
@@ -306,7 +310,7 @@ end
 function targets.candidates(s,base_id,tick,slots)
   local base=bases.get(s,base_id)
   if not base then return {} end
-  local turrets=standing(base.book)
+  local turrets=planned(base.book)
   local rows,found={},representatives(base,tick)
   local way,power=ways(base,found,turrets),targets.firepower(base.book,tick)
   for _,row in pairs(found) do survey(s,base,row,turrets,tick,way,power) end

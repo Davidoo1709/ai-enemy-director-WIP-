@@ -119,11 +119,12 @@ local line_types=weapons.defenses
 local weapon_class={["ammo-turret"]="G",["electric-turret"]="L",["fluid-turret"]="F"}
 local cover_code={G=1,L=2,F=3,W=4}
 
--- What the front key needs of a building. fires: it is a turret that has to do with units.
+-- What the front key needs of a building. fires: it is a turret that has to do with units, and not one
+-- that covers all the country alike.
 local function row_of(e)
   local p=weapons.of(e)
   return {id=e.unit_number or e,type=e.type,position=e.position,profile=p,wall=e.type=='wall' or e.type=='gate',
-    fires=p.offensive and defences.reaches_units(e.name),facing=e.direction,quality=e.quality and e.quality.range_multiplier}
+    fires=p.offensive and defences.reaches_units(e.name) and not defences.beyond(e.name,defences.wave_reach),facing=e.direction,quality=e.quality and e.quality.range_multiplier}
 end
 
 -- The hostile buildings of the list within the sight of the observer.

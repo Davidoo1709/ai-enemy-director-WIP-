@@ -153,10 +153,10 @@ local function away(outside_home,e) return not outside_home or dist(outside_home
 -- (none for vanilla artillery, nor for a turret that is no weapon) and the name of its quality, which its health
 -- depends on. Given a home, the scan leaves out the turrets within 36 tiles of
 -- it. A full scan marks the sightings blind. Standing names every turret the
--- scan found, also those near home.
+-- scan found, also those near home, and sight how far it saw.
 local function turret_scan(unit,tick,outside_home)
   local turrets=contacts.turrets(unit,units.sight(unit),trip_defenses)
-  local defenses={blind=turrets.blind,standing={}}
+  local defenses={blind=turrets.blind,standing={},sight=units.sight(unit)}
   for _,e in ipairs(turrets) do
     defenses.standing[e.unit_number]=true
     local p=in_view(unit,e) and away(outside_home,e) and weapons.of(e)
@@ -289,7 +289,7 @@ end
 
 -- A turret the base knows to stand covers the place.
 local function guarded(book,p)
-  for _,d in ipairs(book.defenses) do
+  for _,d in ipairs(defences.planned(book)) do
     if bases.standing(d) and turret_cover.covered({d},p) then return true end
   end
   return false
@@ -300,12 +300,13 @@ end
 -- the base is told (intel.open_traps).
 function intel.note_open_traps(notes,book,unit,tick,defenses)
   local open,view={},math.max(0,units.sight(unit)-traps.radius)^2
+  local seen=defences.avoidable(defenses,defences.wave_reach)
   for _,trap in ipairs(book and book.traps or {}) do
     local p=trap.position
     local id=place(trap)
     open[id]=notes.open_traps and notes.open_traps[id]
     if not defenses.blind and dist(unit.position,p)<=view then
-      open[id]=not (turret_cover.covered(defenses,p) or guarded(book,p)) and tick or nil
+      open[id]=not (turret_cover.covered(seen,p) or guarded(book,p)) and tick or nil
     end
   end
   notes.open_traps=next(open) and open
@@ -868,10 +869,10 @@ local function relay(s,base,book,tick,rules)
   end
 end
 
--- The turrets the book counts as standing.
+-- The turrets the book counts as standing and a wave can keep out of.
 local function standing(book)
   local list={}
-  for _,d in ipairs(book.defenses) do
+  for _,d in ipairs(defences.planned(book)) do
     if bases.standing(d) then list[#list+1]=d end
   end
   return list

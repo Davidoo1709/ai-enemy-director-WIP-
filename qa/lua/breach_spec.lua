@@ -979,6 +979,10 @@ do
   assert(breach.move(w,entry)=='right','a witness pushed through the reach of two turrets')
   far.destroyed=110
   assert(breach.move(w,entry)=='push','a witness did not push through the reach of one turret')
+  -- A gun that nobody can keep out of covers every passage: the laser artillery of Krastorio 2 (2.1.5).
+  prototypes.entity['kr-laser-artillery-turret']={attack_parameters={range=224}}
+  far.destroyed,far.name,far.reach=nil,'kr-laser-artillery-turret',224
+  assert(breach.move(w,entry)=='push','artillery over the whole country keeps a witness from pushing')
 end
 print('PASS the witness weighs its push by the turrets its push goes past')
 

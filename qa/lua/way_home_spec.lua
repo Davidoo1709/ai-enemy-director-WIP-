@@ -62,8 +62,8 @@ local function scene(x,turrets,options)
   intel.begin(s,op,0)
   standing={}
   u.position=point(x)
-  local seen={}
-  for i,row in ipairs(turrets or {}) do seen[i]={id=100+i,position=point(row[1],row[2]),reach=row[3]} end
+  local seen={sight=40}
+  for i,row in ipairs(turrets or {}) do seen[i]={id=100+i,name='gun-turret',position=point(row[1],row[2]),reach=row[3]} end
   trip_caution.sight(op.field_notes,seen,home_nest.position)
   return op,u,op.field_notes.trail
 end
@@ -235,7 +235,7 @@ do
   local op,u,t=scene(76)
   at(turn(op,u),0,0,"way home without a turret")
   u.position=point(74)
-  trip_caution.sight(op.field_notes,{{id=101,position=point(45),reach=3}})
+  trip_caution.sight(op.field_notes,{sight=40,{id=101,name='gun-turret',position=point(45),reach=3}})
   at(intel.step(s,op,u,15,false,rules).position,around-2,16,"way around the turret seen on the last walk")
   equal(t.homing.walks,1,"walks without a gain after one cut short")
 end
@@ -304,7 +304,7 @@ do
     -- The trip sees it only on the last walk.
     op,u=scene(60,{},{others={{0,row[3]}}})
     at(turn(op,u),0,0,"way home before the turret is seen")
-    trip_caution.sight(op.field_notes,{{id=101,position=point(0,row[1]),reach=row[2]}},home_nest.position)
+    trip_caution.sight(op.field_notes,{sight=40,{id=101,name='gun-turret',position=point(0,row[1]),reach=row[2]}},home_nest.position)
     at(intel.step(s,op,u,15,false,rules).position,0,row[3],"way home once the turret is seen")
     -- The same choice for a party that keeps only a caution list.
     op,u=scene(60,{},{others={{0,row[3]}}})
@@ -358,7 +358,7 @@ end
 -- A wave on the march has no nest to return to: it keeps off the whole reach.
 do
   local op,_,t=scene(76)
-  trip_caution.sight(op.field_notes,{{id=101,position=point(30),reach=18}})
+  trip_caution.sight(op.field_notes,{sight=40,{id=101,name='gun-turret',position=point(30),reach=18}})
   equal(t.turrets[1].reach,18,"reach a wave keeps its margin from")
 end
 

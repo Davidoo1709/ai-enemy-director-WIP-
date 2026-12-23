@@ -235,7 +235,7 @@ function trail.begin(op,routes,tick,length,book,seen)
   t.turrets=trip_caution.known(book and book.defenses,tick,unit,t.margin,in_view)
   local told={}
   for _,turret in ipairs(t.turrets) do told[turret.id]=true end
-  for _,d in ipairs(seen or {}) do
+  for _,d in ipairs(seen and trip_caution.avoidable(seen) or {}) do
     if not told[d.id] then t.turrets[#t.turrets+1]={id=d.id,position=point(d.position),reach=d.reach} end
   end
   local function allowed(heading) return escort or not (open and lost_routes.avoids(recent,heading)) end

@@ -123,6 +123,16 @@ do
   weigh(s)
   assert(get(books[1].cards,510),'a fallen turret or an older report of its end kept the target back')
 end
+-- A gun that nobody can keep out of, as the laser artillery of Krastorio 2 (2.1.5), closes no target.
+do
+  local s,_,books=pair()
+  prototypes.entity['kr-laser-artillery-turret']={attack_parameters={range=224}}
+  books[2].defenses={gun(620,point(-120,300))}
+  books[2].defenses[1].name,books[2].defenses[1].reach='kr-laser-artillery-turret',224
+  books[1].defenses[3]=books[2].defenses[1]
+  assert(weigh(s)[1].card.id==510,'artillery over the whole country kept the target back')
+  assert(targets.candidates(s,1,TICK,40)[1].seen_turrets==0 and targets.outpost(books[1],get(books[1].cards,510),TICK),'it counts on the way there')
+end
 -- A possible decoy.
 do
   local s,_,books=pair()
