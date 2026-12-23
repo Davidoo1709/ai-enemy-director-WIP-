@@ -151,6 +151,14 @@ local function in_view(unit,e)
 end
 local function away(outside_home,e) return not outside_home or dist(outside_home,e.position)>trip_caution.near_home^2 end
 
+-- The dated sighting of a turret with the profile.
+local function sighted(e,p,tick)
+  local reach=defences.reach(p,e.name,e.quality and e.quality.range_multiplier)
+  return {id=e.unit_number,name=e.name,type=e.type,position=point(e.position),
+    reach=reach,quality=e.quality and e.quality.name,
+    arc=weapons.edges(p,e.direction),dead=reach>0 and defences.dead(p) or nil,seen=tick}
+end
+
 -- The turret scan from the scout's own position: every offensive turret in
 -- view becomes a dated defense sighting with the reach a walking unit meets
 -- (none for vanilla artillery, nor for a turret that is no weapon), how near to it it cannot fire (dead), and the name of its quality, which its health
@@ -163,12 +171,7 @@ local function turret_scan(unit,tick,outside_home)
   for _,e in ipairs(turrets) do
     defenses.standing[e.unit_number]=true
     local p=in_view(unit,e) and away(outside_home,e) and weapons.of(e)
-    if p and p.offensive then
-      local reach=defences.reach(p,e.name,e.quality and e.quality.range_multiplier)
-      defenses[#defenses+1]={id=e.unit_number,name=e.name,type=e.type,position=point(e.position),
-        reach=reach,quality=e.quality and e.quality.name,
-        arc=weapons.edges(p,e.direction),dead=reach>0 and defences.dead(p) or nil,seen=tick}
-    end
+    if p and p.offensive then defenses[#defenses+1]=sighted(e,p,tick) end
   end
   return defenses,turrets
 end
@@ -217,6 +220,24 @@ end
 -- Every turret the scout sees is a dated defense sighting of its trip.
 local function file_defenses(notes,defenses)
   for _,sighting in ipairs(defenses) do record(notes.defenses,sighting,trip_defenses) end
+end
+
+-- A turret hit the carrier: the shot shows where it stands and what it is, however far off, so the trip takes
+-- it over like one it saw. A trail turns home at any hit (trail.step), and a way home is judged at every
+-- update. A party on its way out judges its walk anew (astray), and one shot at by a gun that nobody can keep
+-- out of goes home (flees), but a messenger: it is as near to its goal.
+function intel.shot_by(op,turret,tick)
+  local notes,unit,p=op.field_notes,op.scout,weapons.of(turret)
+  if not p.offensive then return end
+  local shooter={sight=units.sight(unit),sighted(turret,p,tick)}
+  file_defenses(notes,shooter)
+  notes.bearer=unit.unit_number
+  local caution=notes.caution
+  if notes.trail or caution and notes.stage~='out' then trip_caution.sight(notes,shooter,op.nest.valid and op.nest.position)
+  elseif caution then
+    if trip_caution.party_sight(notes,shooter) then notes.astray=true end
+    notes.flees=op.spec.kind~='relay' and defences.beyond(turret.name,defences.scout_reach(shooter.sight)) or notes.flees
+  end
 end
 
 -- A turret the trip found gone: destroyed when a member saw it die,
@@ -432,14 +453,25 @@ local function carry(notes,cards,defenses,home,wanted,lures)
   return merged
 end
 
--- Content alone turns a scout home: an unguarded worthwhile objective. A
--- blind scan cannot show that an objective is unguarded, and a turret the
--- trip saw earlier still covers what lies in its reach.
-local function worthwhile(cards,defenses,turrets)
+-- Content alone turns a scout home: an unguarded worthwhile objective with a straight
+-- way to it, from where the scout stands, that no turret it knows fires on. Behind a line
+-- there is always one that no gun covers. A blind scan cannot show that an objective
+-- is unguarded, and a turret the trip saw earlier still covers what lies in its reach.
+local function worthwhile(cards,defenses,turrets,unit)
   local list={}
   for _,card in ipairs(defenses.blind and {} or cards) do
-    if card.guns==0 and card.purpose_rank>=3 and not (turrets and turret_cover.in_reach(turrets,card.position)) then list[#list+1]=card end
+    if card.guns==0 and card.purpose_rank>=3 and not turret_cover.in_reach(turrets,card.position)
+        and turret_cover.free_way(turrets,unit.position,card.position) then list[#list+1]=card end
   end
+  return list
+end
+
+-- The turrets a party without a trail knows, with those of a scan that it has not taken over yet.
+local function known_turrets(notes,defenses)
+  local caution=notes.caution or {}
+  local list={}
+  for _,turret in ipairs(caution.turrets or {}) do list[#list+1]=turret end
+  for _,d in ipairs(trip_caution.avoidable(caution,notes,defenses)) do list[#list+1]=d end
   return list
 end
 
@@ -1448,7 +1480,7 @@ local function follow_trail(s,op,unit,tick,arrived,rules)
     -- A full turret scan leaves the caution list incomplete: no leg, step or
     -- weak point can be judged from it.
     if defenses.blind then return way_home.return_home(s,op,unit,'blind') end
-    local worth=worthwhile(news(book,cards,tick),defenses,t.turrets)
+    local worth=worthwhile(news(book,cards,tick),defenses,t.turrets,unit)
     if #worth>0 then
       if trail_legs.halfway(t,arrived,unit.position) or no_decoy(worth,seen) then return way_home.return_home(s,op,unit,'objective') end
       if not t.passed_decoy then
@@ -1501,6 +1533,10 @@ function intel.step(s,op,unit,tick,arrived,rules)
   local astray=notes.astray
   notes.astray=nil
   if notes.bearer and notes.bearer~=unit.unit_number then return {outcome="failure",reason="Field report carrier lost"} end
+  if notes.flees then
+    notes.flees=nil
+    if notes.stage=='out' then return turn_home(s,op,unit) end
+  end
   -- A held scout goes on as after a walk whose order failed for good: a relay turns home, a
   -- walk to the nest is given anew, and any other ends where the scout stands.
   if is_held(op,notes,unit,tick,arrived) then
@@ -1545,7 +1581,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
     end
     confirm_trip(notes,book,unit,tick)
     -- Only news can end the walk. A known, unchanged target was reported already.
-    if #worthwhile(news(book,cards,tick),defenses)>0 then return turn_home(s,op,unit) end
+    if #worthwhile(news(book,cards,tick),defenses,known_turrets(notes,defenses),unit)>0 then return turn_home(s,op,unit) end
   end
   -- A cautious party reads the turrets in view every 15 ticks on its way
   -- out, as a trail does, and where it stands off from its goal; a turret

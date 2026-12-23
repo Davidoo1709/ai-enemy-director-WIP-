@@ -226,7 +226,8 @@ local function sweep(notes,probe,anchor,unit,tick)
 end
 
 -- The trip's weak points as the scout knows them now: those no seen turret
--- has come to cover, and every objective in sight that no seen turret covers.
+-- has come to cover, and every objective in sight that no seen turret covers, neither it nor the
+-- straight way to it: what stands behind a line is open to nobody.
 local function survey(notes,unit)
   local t=notes.trail
   local list={}
@@ -235,7 +236,8 @@ local function survey(notes,unit)
   end
   local sight=units.sight(unit)
   for _,card in ipairs(notes.cards) do
-    if dist2(unit.position,card.position)<=sight^2 and not turret_cover.covers(t.turrets,card.position,0) then
+    if dist2(unit.position,card.position)<=sight^2 and not turret_cover.covers(t.turrets,card.position,0)
+        and turret_cover.free_way(t.turrets,unit.position,card.position) then
       line_notes.file_weak_point(list,line_notes.weak_point(card.position,0,card.seen),weak_guard)
     end
   end

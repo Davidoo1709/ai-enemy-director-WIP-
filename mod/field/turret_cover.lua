@@ -133,6 +133,16 @@ function turret_cover.exposure(turrets,path)
   return count
 end
 
+-- No turret of the list fires on the straight way from a to b. One whose reach a trip has cut
+-- (trip_caution.cut_reach) still fires as far as it does.
+function turret_cover.free_way(turrets,a,b)
+  for _,turret in ipairs(turrets) do
+    local d=exposure.aimed2(turret,a,b,0)
+    if d and d<(turret.actual or turret.reach)^2-slack then return false end
+  end
+  return true
+end
+
 -- The straight way from a to b keeps reach + 8 tiles from every seen turret.
 function turret_cover.open_way(turrets,a,b)
   for _,turret in ipairs(turrets) do
