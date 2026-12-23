@@ -682,6 +682,12 @@ do
   local mine=f.building('mining-drill','electric-mining-drill',30,150)
   local op=f.trip(20,'line',v)
   assert(f.book.lines[1].position.x==90 and f.book.lines[1].seen==20,'the end was not noted as the scout left')
+  op.base=require("field.bases").of(f.s,f.nest).id
+  f.s.missions={[1]=op}
+  local noted=f.book.lines
+  f.book.lines=nil
+  assert(not offers(f,30).line,'two trips along a line of one base at once')
+  f.s.missions,f.book.lines=nil,noted
   local tick,places=20,0
   while op.field_notes.stage=='out' do
     tick=tick+60-tick%60
@@ -738,6 +744,8 @@ do
       f.book.defenses[1].position.x=104
     end
     local op=f.trip(told and 40 or 0)
+    local first=op.field_notes.trail.turrets[1]
+    assert(first and (first.arc~=nil)==(range>40),'the arc of a gun in view as the scout leaves')
     op.scout.position=f.point(20)
     if not told then f.step(op,30,false) end
     local t=op.field_notes.trail
