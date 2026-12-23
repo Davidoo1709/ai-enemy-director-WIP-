@@ -280,6 +280,13 @@ function bases.note_water(holder,sector,seen) note_sector(holder,'water',sector,
 -- headway (ruling T37-15).
 function bases.note_unreachable(holder,sector,seen) note_sector(holder,'unreachable',sector,seen) end
 
+-- The note of that tick was wrong and goes; a newer one of the sector stays.
+function bases.forget_unreachable(holder,sector,seen)
+  local rows=holder.unreachable
+  if rows and rows[sector] and rows[sector].seen==seen then rows[sector]=nil end
+  if rows and next(rows)==nil then holder.unreachable=nil end
+end
+
 -- Merge two dated lists newest first, within the limit. Rows with the same
 -- identity keep the newer copy; equal dates keep the order of arrival.
 function bases.merge(into,from,limit,date,identity)

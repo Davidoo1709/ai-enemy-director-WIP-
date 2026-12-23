@@ -125,6 +125,7 @@ function waves.on_command_completed(event)
     if wave.waiting then wave_completion.recover(wave,event.tick) else wave_steps.advance(wave,event.tick) end
   elseif wave.waiting and not wave.release_due then wave_completion.recover(wave,event.tick)
   elseif event.result==defines.behavior_result.success then
+    wave_completion.succeeded(wave)
     wave_completion.strike_on(wave)
     wave_completion.proceed(wave,event.tick)
   else wave_groups.failed(wave,function() wave_completion.failed(wave,event.tick) end) end

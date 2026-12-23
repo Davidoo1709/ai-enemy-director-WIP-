@@ -21,6 +21,8 @@ local wave_dispatch=require('campaign.wave_dispatch')
 local wave_home=require('campaign.wave_home')
 local wave_completion={}
 
+-- Two failures within 4 tiles of each other are failures at one place.
+local SAME_PLACE=4
 local SPACING,RESTAGES=limits.spacing,wave_dispatch.restages
 -- A released wave that failed its walk home twice is dissolved where it stands.
 local HOME_REISSUES=1
@@ -81,6 +83,34 @@ local function cut_off(wave)
   return strike.type=='attack_area' and strike.destination.x==goal.x and strike.destination.y==goal.y
 end
 
+-- The wave could not get to its target: its notes tell the sector. But where the way to another target
+-- failed at the same place already, the place is at fault and not the targets, as for a group whose
+-- bodies find no room on a shore: what was noted there is taken back, from the wave and from the book it
+-- was delivered to, and no more is noted there. wave.blocked={x, y=the place, goal, sector, seen=the tick
+-- of the note, nil once the place is at fault}.
+local function cannot_reach(wave,tick)
+  local p,target,own=wave.group.position,wave.target,notes.of(wave)
+  local place,goal=wave.blocked,target.goal
+  if not place or (p.x-place.x)^2+(p.y-place.y)^2>SAME_PLACE^2 then
+    place={x=p.x,y=p.y,goal={x=goal.x,y=goal.y},sector=target.sector,seen=tick}
+    wave.blocked=place
+  end
+  if not place.seen then return end
+  if goal.x==place.goal.x and goal.y==place.goal.y then
+    place.seen=tick
+    return bases.note_unreachable(own,target.sector,tick)
+  end
+  local base=bases.get(storage.fed_combat,wave.base)
+  for _,holder in ipairs{own,base and base.book} do bases.forget_unreachable(holder,place.sector,place.seen) end
+  place.seen=nil
+end
+
+-- An order of the wave succeeded: it is not caught where it failed before. A stop proves nothing.
+function wave_completion.succeeded(wave)
+  local step=wave.steps[wave.step]
+  if step and step.type~='stop' then wave.blocked=nil end
+end
+
 -- The trail march ends here, as at its deadline.
 function wave_completion.end_march(wave,tick)
   wave.march.deadline=tick
@@ -91,7 +121,7 @@ end
 -- at its deadline. A wave that does not reach the staging point it was moved to
 -- takes its decision where it stands, and moves no more for its target (ruling
 -- N-3). Any other wave takes its next step, and one that could not get to its
--- target notes the sector (ruling T37-2).
+-- target notes the sector (ruling T37-2, cannot_reach).
 function wave_completion.give_up(wave,tick)
   if wave.march and not digs(wave) then return wave_completion.end_march(wave,tick) end
   if wave.phase=='staging' and wave.restaged and not wave.steps[wave.step+1] then
@@ -105,7 +135,7 @@ function wave_completion.give_up(wave,tick)
   end
   wave_log.event(wave,'gave_up',wave.group.position,nil,tick)
   orders.give_up(wave,wave.steps[wave.step])
-  if cut_off(wave) then bases.note_unreachable(notes.of(wave),wave.target.sector,tick) end
+  if cut_off(wave) then cannot_reach(wave,tick) end
   wave_steps.next_step(wave,tick)
 end
 

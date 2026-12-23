@@ -51,6 +51,7 @@ local waves=require('campaign.waves')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_watch=require('campaign.wave_watch')
+local wave_completion=require('campaign.wave_completion')
 local roster=require('campaign.wave_roster')
 -- The first event of the kind in the wave's row of the support report's log.
 local function happened(wave,what)
@@ -1090,6 +1091,68 @@ do
     assert(fails==3 and not (lost and lost[island]),part..': a walk elsewhere put the sector out of reach')
     assert((lost~=nil)==(part=='raze') and (not lost or lost[contacts.sector({x=230,y=0})]),part..': the wrong sector is out of reach')
   end
+  -- A place from which nothing can be reached (0.40): 14 animals on a shore gave up four targets there, and the
+  -- base took its whole west for closed. Red on 0.35: the sectors stay in the book.
+  local at_fault=card(52,220,45,2)
+  for _,case in ipairs{'stuck','delivered','moved','again','arrived'} do
+    reset()
+    book({far},{})
+    base.book.unreachable=nil
+    local g=vanilla(5,0,10)
+    local wave=gathered(g,0)
+    local tick=0
+    local function sector_of(c) return contacts.sector(c.position) end
+    local function noted(c) return wave.notes.unreachable and wave.notes.unreachable[sector_of(c)] end
+    -- The order fails until the wave gives it up.
+    local function fail()
+      local target=wave.target
+      while wave.target==target and wave.phase=='dispatched' do
+        tick=tick+60
+        g=complete(wave.group,tick,wave.waiting and 'success' or 'fail')
+      end
+    end
+    while wave.phase~='dispatched' do
+      tick=tick+60
+      if g.command.destination then move(g,g.command.destination) end
+      g=complete(g,tick)
+    end
+    move(wave.group,{x=180,y=0})
+    book({far,at_fault,card(53,190,-50,1)},{})
+    local first=wave.target
+    fail()
+    assert(wave.target.card==at_fault and noted(far),case..': the first failure notes nothing')
+    if case=='delivered' then base.book.unreachable={[sector_of(far)]={seen=noted(far).seen},x={seen=1}} end
+    if case=='moved' then move(wave.group,{x=185,y=0}) end
+    if case=='arrived' then
+      wave_completion.succeeded(wave)
+      assert(not wave.blocked)
+    end
+    local function again()
+      wave.phase,wave.target,wave.steps,wave.step='dispatched',first,{orders.strike_at(wave,first.goal)},1
+      wave_steps.advance(wave,tick)
+    end
+    if case=='again' then again() end
+    fail()
+    if case=='stuck' or case=='delivered' then
+      assert(not wave.notes.unreachable,case..': a place without a way out puts targets out of reach')
+      assert(case=='stuck' or not base.book.unreachable[sector_of(far)] and base.book.unreachable.x,'the book keeps the false note')
+      -- Nor does the third failure there.
+      if wave.phase=='dispatched' then fail() end
+      if wave.group.valid then
+        again()
+        fail()
+      end
+      assert(not wave.notes.unreachable,'the place puts a third target out of reach')
+    else assert(noted(far) and (case=='again' or noted(at_fault)),case..': a target out of reach is not noted') end
+  end
+  -- A stop that ends proves nothing, and a newer note of a sector stays.
+  local waits={steps={{type='stop'}},step=1,blocked={}}
+  wave_completion.succeeded(waits)
+  assert(waits.blocked,'a stop frees the wave')
+  local holder={unreachable={a={seen=2},b={seen=1}}}
+  bases.forget_unreachable(holder,'a',1)
+  bases.forget_unreachable(holder,'b',1)
+  assert(holder.unreachable.a and not holder.unreachable.b,'the wrong note went')
   -- The notes of a merged wave go along; the newest 32 sectors are kept.
   local a,b={base=base.id,group={position={x=0,y=0}}},{base=base.id,group={position={x=0,y=0}}}
   for i=1,33 do bases.note_unreachable(notes.of(b),'nauvis/'..i..',0',i) end
