@@ -993,8 +993,10 @@ do
   local w,called=wave_at(0,0,3,base.id,{dispatch_slots=6,staging={x=-20,y=0}}),wave_at(-40,0,3,base.id,{staging={x=-20,y=0}})
   local t,right=turret(10,0),turret(10,8)
   saw(w,{t,right})
+  notes.of(w).defenses[2].dead=15
   notes.of(w).reaches={['gun-turret']=1.25,other=1.5}
   local entry=kill(t,100,w.group.members[1])
+  assert(entry.turrets[1].dead==15,'the call tells of no dead zone')
   assert(entry.reaches['gun-turret']==1.25 and not entry.reaches.other,'the call tells of other guns, or of none')
   breach.join(called,entry,110)
   assert(notes.of(called).reaches['gun-turret']==1.25,'a called wave does not learn how far the guns there fire')

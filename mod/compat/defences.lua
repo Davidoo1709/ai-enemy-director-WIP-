@@ -21,7 +21,7 @@
 --   far={[name]=factor} those of a first such hit. A sighting keeps the reach it was filed with;
 --   who reads it multiplies (defences.felt). In the notes of a wave or a trip, and in a book.
 local weapons=require('compat.weapons')
-local defences={wave_reach=64,kept=24}
+local defences={wave_reach=64,kept=24,dead_zone=8}
 
 -- The classes whose rates a book holds by their class.
 local CLASSES={gun=true,laser=true,flame=true,artillery=true,wall=true,gate=true,railgun=true,tesla=true}
@@ -56,6 +56,12 @@ end
 -- The reach of a turret of the profile that a walking unit meets.
 function defences.reach(profile,name,quality)
   return defences.reaches_units(name) and weapons.walker_reach(profile,quality) or 0
+end
+
+-- How near to the turret it cannot fire, where that is worth knowing: a flamethrower's few
+-- tiles are not, the next one reaches there.
+function defences.dead(profile)
+  return profile.min_range>defences.dead_zone and profile.min_range or nil
 end
 
 -- The name a rate observed of the turret, or of another building, is filed by.

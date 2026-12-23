@@ -56,7 +56,7 @@
 --   observed with the rate (book.fire hit): the ammunition loaded may hit harder. It
 --   fires while the walk is inside its own reach, and on, while it covers the
 --   corridor, until it dies in focus order (a turret outside the set until the
---   set is dead).
+--   set is dead). Within its dead zone it does not (turret_cover).
 -- * Priors (campaign/turret_fire): a turret firing on the wave with an unknown prior and no
 --   observed rate counts as two gun turrets, makes the estimate prior_known=false and its
 --   chance medium at best: a guess is no reason to go before a way that is known.
@@ -228,7 +228,8 @@ end
 local function covered(t,points)
   local x,y,limit,n=t.position.x,t.position.y,turret_cover.reach2(t),0
   for _,p in ipairs(points) do
-    if (p.x-x)^2+(p.y-y)^2<limit and turret_cover.aims(t,p) then n=n+1 end
+    local d2=(p.x-x)^2+(p.y-y)^2
+    if d2<limit and not turret_cover.too_near(t,d2) and turret_cover.aims(t,p) then n=n+1 end
   end
   return n
 end
@@ -563,11 +564,12 @@ function order.estimate(s,wave,corridor,set,tick,unfocused,view)
   local hopeless={ttk=ttk,focus=focus,killable=false,win=0,band='low',destroyed_value=0}
   -- A group that cannot move comes to no turret.
   if not killable or row[1] and not (pace>0) then return hopeless end
-  local dies,killing={},0
+  local dies,killing,stops={},0,{}
   for _,t in ipairs(row) do
-    local p=t.position
+    local p,before=t.position,killing
     killing=killing+walk(dist(from,p)+dist(p,goal)-dist(from,goal),pace)+ttk[t.id]
     dies[t.id],from=killing,p
+    stops[#stops+1]={position=p,ticks=killing-before,done=killing}
   end
   if unfocused then
     for _,id in ipairs(focus) do dies[id]=killing end
@@ -579,11 +581,22 @@ function order.estimate(s,wave,corridor,set,tick,unfocused,view)
   if exposed>0 and not (pace>0) then return hopeless end
   local slow=slowness(way,corridor.path)
   local time_under_fire=walk(exposed,pace)*slow+killing
+  -- How long the turret fires while the wave fights: until it dies, or the set is dead. A wave that
+  -- stands at a turret of the set in its dead zone, or at the turret itself, has peace of it.
+  local function fires(t)
+    local till=dies[t.id] or (way.covered[t.id]>0 and killing or 0)
+    if not t.dead then return till end
+    local ticks=0
+    for _,stop in ipairs(stops) do
+      if stop.done<=till and not turret_cover.too_near(t,dist2(stop.position,t.position)) then ticks=ticks+stop.ticks end
+    end
+    return ticks
+  end
   local incoming,taken_all,prior_known={},0,true
   for _,t in ipairs(way.seen) do
     local gun=gun_of(view,t)
     if gun.proto then
-      local ticks=walk(exposure.within(t,corridor.path),pace)*slow+(dies[t.id] or (way.covered[t.id]>0 and killing or 0))
+      local ticks=walk(exposure.within(t,corridor.path),pace)*slow+fires(t)
       if ticks>0 and not gun.shot.known then prior_known=false end
       if gun.shot.per_second>0 and ticks>0 then
         local amount=gun.shot.per_second*ticks/60

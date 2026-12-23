@@ -279,6 +279,30 @@ do
 end
 print('PASS win bands at 0.6 and 0.3, the prior replaced by the observed rate')
 
+-- A turret does not fire on a wave that stands at its foot, in its dead zone (0.40): the rocket turret of
+-- Krastorio 2 (2.1.5) none within 35 tiles. It fires on the way in, and while the wave tears down what
+-- stands outside that zone.
+do
+  local t=gun(961,0,0,80)
+  t.dead=35
+  reset(nil,{t})
+  local corridor={path={{x=-150,y=0},{x=-120,y=0},{x=0,y=0}}}
+  local wave=wave_of(units(10))
+  -- 45 of the 80 tiles at pace 0.125: 360 ticks at 50 a second, and none of the 240 it takes to kill it.
+  local e=order.estimate(s,wave,corridor,{t},0)
+  assert(e.ttk[961]==240 and near(e.damage_taken,300) and e.time_under_fire==600,'the turret fires at its own foot: '..e.damage_taken)
+  -- A gun 20 tiles beside it falls in its shelter; one 50 tiles before it does not.
+  local beside,before=gun(962,0,20,1),gun(963,-50,0,1)
+  local alone=order.estimate(s,wave,corridor,{t,beside},0).damage_taken
+  local out=order.estimate(s,wave,corridor,{t,before},0).damage_taken
+  assert(alone<out and near(alone,300),'the turret fires into its dead zone: '..alone..', and not before it: '..out)
+  assert(near(order.estimate(s,wave,corridor,{t,gun(964,60,0,1)},0).damage_taken,300),'a fallen turret fires on')
+  -- Not in the set, it fires until the set is dead, but not on those that stand in its shelter.
+  assert(near(order.estimate(s,wave,corridor,{beside},0).damage_taken,300),'a turret outside the set fires into its dead zone')
+  assert(order.suppression_set({t},{path={{x=0,y=0},{x=-20,y=0},{x=0,y=0}}})[1]==nil,'a corridor inside its dead zone is covered')
+end
+print('PASS a wave at the foot of a turret with a dead zone is not under its fire')
+
 -- Focus order: from the staging point the turret with the least walk and time to kill
 -- together, then on from there (more in focus_way_spec).
 do

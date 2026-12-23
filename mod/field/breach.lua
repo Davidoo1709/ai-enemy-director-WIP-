@@ -191,7 +191,7 @@ local function filed(own,p)
 end
 
 local function copy(d) return {id=d.id,name=d.name,type=d.type,position=point(d.position),reach=d.reach,quality=d.quality,
-  arc=d.arc,seen=d.seen} end
+  arc=d.arc,dead=d.dead,seen=d.seen} end
 
 -- Nearest the point first, ties to the lower id.
 local function by_distance(list,p)

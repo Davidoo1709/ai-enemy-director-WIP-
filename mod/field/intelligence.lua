@@ -150,7 +150,7 @@ local function away(outside_home,e) return not outside_home or dist(outside_home
 
 -- The turret scan from the scout's own position: every offensive turret in
 -- view becomes a dated defense sighting with the reach a walking unit meets
--- (none for vanilla artillery, nor for a turret that is no weapon) and the name of its quality, which its health
+-- (none for vanilla artillery, nor for a turret that is no weapon), how near to it it cannot fire (dead), and the name of its quality, which its health
 -- depends on. Given a home, the scan leaves out the turrets within 36 tiles of
 -- it. A full scan marks the sightings blind. Standing names every turret the
 -- scan found, also those near home, and sight how far it saw.
@@ -161,9 +161,10 @@ local function turret_scan(unit,tick,outside_home)
     defenses.standing[e.unit_number]=true
     local p=in_view(unit,e) and away(outside_home,e) and weapons.of(e)
     if p and p.offensive then
+      local reach=defences.reach(p,e.name,e.quality and e.quality.range_multiplier)
       defenses[#defenses+1]={id=e.unit_number,name=e.name,type=e.type,position=point(e.position),
-        reach=defences.reach(p,e.name,e.quality and e.quality.range_multiplier),quality=e.quality and e.quality.name,
-        arc=weapons.edges(p,e.direction),seen=tick}
+        reach=reach,quality=e.quality and e.quality.name,
+        arc=weapons.edges(p,e.direction),dead=reach>0 and defences.dead(p) or nil,seen=tick}
     end
   end
   return defenses,turrets
