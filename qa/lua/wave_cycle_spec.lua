@@ -1438,8 +1438,10 @@ for _,case in ipairs{'fails','stale'} do
   local clutch,wave=called()
   local record,ready,tick=clutch.clutch,clutch.clutch.ready,game.tick
   if case=='stale' then wave_steps.release(clutch,'stale') else
+    local failures=0
     while clutch.phase=='staging' do
-      tick=tick+60
+      tick,failures=tick+60,failures+1
+      assert(failures<100,'the clutch never gives up')
       if clutch.waiting then complete(clutch.group,tick) else
         clutch.group.command,game.tick=nil,tick
         -- The engine names the group that failed: after its first failure the clutch stands in a new one.
