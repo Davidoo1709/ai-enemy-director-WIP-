@@ -23,7 +23,7 @@ INCOMPATIBLE = (
     "real-bug-evolution", "night-raids", "Migration-Paths", "landing-party", "Nightfall", "biter_factions", "Swarmageddon",
     "Hive_Mind", "biter_hunt_group", "sl-biters-rebuild-their-bases", "Hive_Mind_MitchPlay", "Skymageddon", "they-are-biters",
     "heavy-waves", "extra_biter_control", "sl-biters-attack-radar", "territorial-biters", "Enhanced_Biters", "WildNight",
-    "Nightmare_Creatures", "Big-Monsters")
+    "Nightmare_Creatures", "Big-Monsters", "hive-commander-evolved", "advanced-biters")
 
 
 def digest(path):

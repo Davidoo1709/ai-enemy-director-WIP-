@@ -24,10 +24,10 @@ def manifest(path):
 
 
 class IncompatibilityTests(unittest.TestCase):
-    def test_the_list_names_49_distinct_enemy_ai_mods(self):
-        self.assertEqual(len(archives.INCOMPATIBLE), 49)
-        self.assertEqual(len(set(archives.INCOMPATIBLE)), 49)
-        self.assertEqual(archives.INCOMPATIBLE[-1], "Big-Monsters")
+    def test_the_list_names_51_distinct_enemy_ai_mods(self):
+        self.assertEqual(len(archives.INCOMPATIBLE), 51)
+        self.assertEqual(len(set(archives.INCOMPATIBLE)), 51)
+        self.assertEqual(archives.INCOMPATIBLE[-1], "advanced-biters")
         self.assertFalse(set(NOT_BLOCKED) & set(archives.INCOMPATIBLE))
 
     def test_each_edition_declares_exactly_the_list(self):
