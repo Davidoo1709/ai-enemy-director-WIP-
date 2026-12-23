@@ -635,6 +635,24 @@ do
   assert(fire.gun.damage==400 and fire.gun.ticks==400 and fire.gun.tick==3000 and fire.flame.ticks==20,'the merge lost fire')
   assert(notes.deliver(s,host,3100) and base.book.fire.gun.rate==60,'the merged rate')
   assert(fire==notes.of(host).fire and not fire.gun and fire.flame.ticks==20,'too little fire was not kept for later')
+  -- 24 kinds of turrets at most, in the notes, after a merge and in the book: the oldest goes.
+  local function kinds(from,tick)
+    local rows={}
+    for i=from,from+23 do rows[string.format('t%02d',i)]={damage=100,ticks=300,rate=1,tick=tick+i} end
+    return rows
+  end
+  local many=wave_at(10,100)
+  notes.of(many).fire,notes.of(many).repair=kinds(1,4000),kinds(1,4000)
+  notes.note_repair(many,'t25',1,4100)
+  assert(table_size(many.notes.repair)==24 and many.notes.repair.t25 and not many.notes.repair.t01,'the notes hold every repair')
+  local more=wave_at(10,100)
+  notes.of(more).fire,notes.of(more).repair=kinds(20,4000),kinds(20,4000)
+  notes.absorb(s,many,more)
+  assert(table_size(many.notes.fire)==24 and many.notes.fire.t43 and not many.notes.fire.t19
+    and table_size(many.notes.repair)==24 and not many.notes.repair.t19,'a merged wave holds every kind')
+  base.book.fire=kinds(1,3500)
+  assert(notes.deliver(s,many,4200) and table_size(base.book.fire)==24 and base.book.fire.t43 and not base.book.fire.t19,'the book holds every kind')
+  base.book.fire,base.book.repair=nil,nil
   -- The notes follow at most 64 turrets at once and forget those that rest.
   local crowd={}
   for i=1,70 do crowd[i]=turret('ammo-turret','gun-turret',110,6) end
@@ -658,4 +676,4 @@ do
   storage.fed_waves=crowd
   observer=nil
 end
-print('PASS a wave files the observed fire rate of each turret class')
+print('PASS a wave files the observed fire rate of each kind of turret')

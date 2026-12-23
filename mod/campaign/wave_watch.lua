@@ -120,11 +120,11 @@ function wave_watch.lift(wave,tick,why)
 end
 
 -- The repair abort (5.2.14): the wave files the repair rate it saw for the
--- turret's class (the damage its members did to the turret plus the health
+-- turret's kind (the damage its members did to the turret plus the health
 -- the turret gained, per second) and takes its next step.
 local function abort(wave,e,focus,tick)
-  local class,rate=order.repair(e,focus.dealt+e.health-focus.health,tick-focus.tick)
-  notes.of(wave).repair[class]={rate=rate,tick=tick}
+  local key,rate=order.repair(e,focus.dealt+e.health-focus.health,tick-focus.tick)
+  notes.note_repair(wave,key,rate,tick)
   wave_steps.next_step(wave,tick)
 end
 

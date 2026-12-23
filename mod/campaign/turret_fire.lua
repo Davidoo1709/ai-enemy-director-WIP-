@@ -1,5 +1,5 @@
 -- What a seen turret fires on a wave (spec 5.2.14 point 4): the rate the base observed for its
--- class, else the prior of its prototype. Read by the estimate of a wave (target_order) and by
+-- kind (defences.key), else the prior of its prototype. Read by the estimate of a wave (target_order) and by
 -- the order of the candidates (wave_targets).
 --
 -- * The prior comes from the fed-turret-priors mod-data, which the data stage builds from
@@ -16,7 +16,6 @@
 --   missed a part, or a script deals it) counts as two gun turrets until it was seen
 --   firing, and is not known.
 local bases=require('field.bases')
-local weapons=require('compat.weapons')
 local defences=require('compat.defences')
 local fire={yardstick='gun-turret',magazine='firearm-magazine',guess=2,least=0.5,most=4}
 
@@ -125,10 +124,10 @@ local function turret_attack(name)
   return {hits=hits,cooldown=row.cooldown,prior_known=not row.uncertain}
 end
 
--- The row with the rate the book or notes hold for the class in the field, or nil: none, or
+-- The row with the rate the book or notes hold in the field by the key (defences.key), or nil: none, or
 -- one that expired (ruling T37-5).
-function fire.observed(held,field,class,tick)
-  local row=held[field] and held[field][class]
+function fire.observed(held,field,key,tick)
+  local row=held[field] and held[field][key]
   return row and tick-row.tick<=bases.memory_ticks and row or nil
 end
 
@@ -142,10 +141,10 @@ local function scaled(hits,mean)
   return list
 end
 
--- What the turret of the class fires as the book knows it at the tick: {hits={{amount, type}},
+-- What the turret of the prototype fires as the book knows it at the tick: {hits={{amount, type}},
 -- raw=the damage of a volley, per_second=, known=}.
-function fire.of(book,name,class,tick)
-  local a,row=turret_attack(name),fire.observed(book,'fire',class,tick)
+function fire.of(book,name,proto,tick)
+  local a,row=turret_attack(name),fire.observed(book,'fire',defences.key(name,proto),tick)
   local hits,known=a.hits,row~=nil or a.prior_known
   if row and row.hit then hits=scaled(hits,row.hit) end
   local total=raw(hits)
@@ -158,7 +157,7 @@ end
 -- defines it.
 function fire.rate(book,name,tick)
   local proto=prototypes.entity[name]
-  return proto and fire.of(book,name,weapons.profile(proto,name,proto.type).class,tick).per_second
+  return proto and fire.of(book,name,proto,tick).per_second
 end
 
 -- What a turret of the name fires in gun turrets, as the book knows both at the tick: from

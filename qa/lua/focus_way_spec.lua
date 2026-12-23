@@ -95,7 +95,7 @@ do
   assert(first(estimate{gun(2,150,8),gun(1,150,-8)}.focus)=='1,2' and first(estimate{gun(1,150,-8),gun(2,150,8)}.focus)=='1,2',
     'a tie does not go to the lower unit number')
   -- What it cannot kill comes last, though it stands nearest.
-  book.repair={['ammo-emplacement']={rate=1e6,tick=0}}
+  book.repair={['tough-turret']={rate=1e6,tick=0}}
   e=estimate{gun(1,130,0,'tough-turret'),gun(2,150,8),gun(3,150,-8)}
   book.repair=nil
   assert(not e.killable and first(e.focus)=='2,3,1','a turret that repair keeps up is not the last: '..first(e.focus))

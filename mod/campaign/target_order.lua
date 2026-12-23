@@ -28,7 +28,7 @@
 --   prototype without one resists nothing.
 -- * Time to kill: the turret's health as seen (entity.health while a member
 --   sees it, else the prototype's maximum at the quality it was seen with)
---   over the wave's DPS less the repair rate for the turret's class, in ticks
+--   over the wave's DPS less the repair rate for the turret's kind, in ticks
 --   rounded up: the higher of the base's (book.repair) and the wave's own,
 --   filed in its notes and not delivered yet, 0 when never observed or not for
 --   36,000 ticks. A turret whose repair reaches the DPS is unkillable: it has
@@ -47,7 +47,7 @@
 -- * Time under fire: the corridor path's length inside seen reach at the
 --   wave's group pace, plus the time to kill of the set and the walks between its turrets:
 --   what the way to each is longer than going on to the goal.
--- * Damage taken: each seen turret fires at its class's observed rate
+-- * Damage taken: each seen turret fires at the observed rate of its kind (defences.key)
 --   (book.fire, damage per second before its victims' resistances, while the
 --   base has one of the last 36,000 ticks), else at the prior of its shot
 --   (campaign/turret_fire). Resistances
@@ -127,7 +127,7 @@ local route=require('field.route')
 local traps=require('field.traps')
 local breach=require('field.breach')
 local intel=require('field.intelligence')
-local weapons=require('compat.weapons')
+local defences=require('compat.defences')
 local fire=require('campaign.turret_fire')
 local units=require('campaign.brood_units')
 local roster=require('campaign.wave_roster')
@@ -291,8 +291,8 @@ function order.felling(members)
   end
 end
 
-local function repair_rate(held,class,tick)
-  local row=fire.observed(held,'repair',class,tick)
+local function repair_rate(held,key,tick)
+  local row=fire.observed(held,'repair',key,tick)
   return row and row.rate or 0
 end
 
@@ -364,9 +364,9 @@ local function gun_of(view,t)
     local a=kind.attack
     if a and a.cooldown>0 then gun.dps=gun.dps+#kind.units*resisted(a.hits,proto.resistances)*60/a.cooldown end
   end
-  local class=weapons.profile(proto,t.name,t.type).class
-  gun.repair=math.max(repair_rate(view.book,class,view.tick),repair_rate(view.own,class,view.tick))
-  gun.shot=fire.of(view.book,t.name,class,view.tick)
+  local key=defences.key(t.name,proto)
+  gun.repair=math.max(repair_rate(view.book,key,view.tick),repair_rate(view.own,key,view.tick))
+  gun.shot=fire.of(view.book,t.name,proto,view.tick)
   return gun
 end
 
@@ -792,12 +792,12 @@ local function sightings(s,wave)
   return table.concat(ids,',')..';'..table.concat(shut,' ')
 end
 
--- The repair rates in the wave's own notes as their classes and ticks in
+-- The repair rates in the wave's own notes as their keys and ticks in
 -- order.
 local function repairs(wave)
   local rows=wave.notes and wave.notes.repair
   local list={}
-  for i,class in ipairs(ordered.keys(rows)) do list[i]=class..'='..rows[class].tick end
+  for i,key in ipairs(ordered.keys(rows)) do list[i]=key..'='..rows[key].tick end
   return table.concat(list,',')
 end
 
@@ -842,9 +842,9 @@ function order.refresh(s,wave,corridor,tick,view,from)
 end
 
 -- The repair a focused turret shows (5.2.14 repair abort): the health it was
--- given back over the ticks. Returns the turret's class and the rate per second.
+-- given back over the ticks. Returns the turret's key and the rate per second.
 function order.repair(entity,health,ticks)
-  return weapons.profile(entity.prototype,entity.name,entity.type).class,health*60/ticks
+  return defences.key(entity.name,entity.prototype),health*60/ticks
 end
 
 -- The way round from where the wave stands to its target's goal, at most as long as the

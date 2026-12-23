@@ -73,6 +73,7 @@ turret('ammo-turret','empty-turret',{cooldown=60,range=25,ammo_category='nothing
 local priors=require('campaign.turret_priors').build(raw)
 prototypes={entity={},quality={},mod_data={['fed-turret-priors']={data=priors}}}
 script.active_mods['space-age']='2.1.28'
+table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 for _,kind in ipairs{'ammo-turret','electric-turret','fluid-turret','turret'} do
   for name,p in pairs(raw[kind]) do
     local a=p.attack_parameters
@@ -107,7 +108,7 @@ do
     local p=profile(name)
     assert(p.class==old[1] and defences.reach(p,name)==old[2] and defences.reach(p,name,1.5)==old[2]*1.5 and not defences.kind(name),name..' is another turret')
     assert(fire.weight({},name,0)==old[3] and math.abs(rate(name)-old[4])<1e-6,name..' fires '..rate(name)..', weight '..fire.weight({},name,0))
-    assert(fire.of({},name,p.class,0).known,name..' is not known')
+    assert(fire.of({},name,of(name),0).known,name..' is not known')
   end
 end
 print('PASS the turrets of the game keep their class, reach and fire, and a rocket turret fires rockets')
@@ -134,7 +135,7 @@ do
   assert(math.abs(rate('ra-shotgun')-12*5*1.5*60/45)<1e-9,'the pellets of a shell count '..rate('ra-shotgun'))
   assert(rate('shotgun-21')==60 and rate('bomber-21')==5,'the pellets of 2.1 count '..rate('shotgun-21')..', the shots of a bomb '..rate('bomber-21'))
   assert(rate('poison-turret')==16,'a poison cloud deals '..rate('poison-turret'))
-  assert(rate('fp-minigun')==120 and fire.of({},'fp-minigun','ammo-emplacement',0).known,'a light trail hides the damage')
+  assert(rate('fp-minigun')==120 and fire.of({},'fp-minigun',of('fp-minigun'),0).known,'a light trail hides the damage')
   bonus['shotgun-shell']=1
   assert(math.abs(rate('ra-shotgun')-240)<1e-9,'research does not count')
   bonus={}
@@ -147,7 +148,7 @@ do
     for _,name in ipairs{...} do
       assert(defences.kind(name)==kind,name..' is '..tostring(defences.kind(name)))
       assert(defences.reach(profile(name),name)==reach,name..' reaches '..defences.reach(profile(name),name))
-      local seen=fire.of({},name,profile(name).class,0)
+      local seen=fire.of({},name,of(name),0)
       if kind=='unread' then assert(not seen.known and seen.per_second==100 and fire.weight({},name,0)==2,name..' does not count as two gun turrets')
       elseif kind then assert(seen.known and seen.per_second==0,name..' fires') end
     end
@@ -159,10 +160,34 @@ do
   is('unread',20,'kr-tesla-coil-turret')
   is(nil,60,'ground')
   -- What was seen firing is known.
-  local seen=fire.of({fire={['emplacement']={rate=70,tick=0}}},'kr-tesla-coil-turret','emplacement',0)
+  local seen=fire.of({fire={['kr-tesla-coil-turret']={rate=70,tick=0}}},'kr-tesla-coil-turret',of('kr-tesla-coil-turret'),0)
   assert(seen.known and seen.per_second==70)
 end
 print('PASS healers, collectors and turrets against aircraft are no guns, and a script counts as two')
+
+-- A rate observed is that of the class for the turrets of the game, as every save holds it, and of the
+-- name for all others: what a medic does says nothing about a sniper.
+do
+  for name,key in pairs{['gun-turret']='gun',['laser-turret']='laser',['flamethrower-turret']='flame',['tesla-turret']='tesla',
+      ['railgun-turret']='railgun',['rocket-turret']='rocket-turret',['ra-shotgun']='ra-shotgun',flak='flak'} do
+    assert(defences.key(name,of(name))==key,name..' is filed as '..defences.key(name,of(name)))
+    assert(defences.rated(key))
+  end
+  assert(defences.key('stone-wall',{type='wall'})=='wall' and defences.key('chest',{type='container'})=='unknown')
+  assert(not defences.rated('ammo-emplacement') and not defences.rated('gone-turret'),'a rate nobody reads is kept')
+  local book={fire={['ra-shotgun']={rate=500,tick=0}}}
+  assert(fire.rate(book,'ra-shotgun',0)==500 and fire.rate(book,'bob-gun-turret-2',0)==62.5,'two turrets of a type share a rate')
+  -- 24 kinds at most, the oldest goes first, of two as old the first by name.
+  local rates={}
+  for i=1,24 do rates[string.format('t%02d',i)]={rate=1,tick=100+i} end
+  rates.t05.tick,rates.t04.tick=50,50
+  defences.bound_rates(rates)
+  assert(rates.t04 and rates.t05)
+  rates.new={rate=1,tick=200}
+  defences.bound_rates(rates)
+  assert(not rates.t04 and rates.t05 and rates.new)
+end
+print('PASS a turret of a mod has a rate of its own, and a book holds 24 of them')
 
 -- What a unit sees of them: a healer stands over a building and guards nothing, and the turrets a
 -- mod keeps in a force of its own are part of a machine until one of them hits a unit.

@@ -397,7 +397,7 @@ do
   local a,b=gun(991,190,0),{id=992,name='plain-turret',type='electric-turret',position={x=150,y=0},reach=18,seen=0}
   reset({objective},{a,b})
   -- The laser-like turret on the direct way out-repairs the wave.
-  book.repair={['electric-emplacement']={rate=1000,tick=0}}
+  book.repair={['plain-turret']={rate=1000,tick=0}}
   local wave=wave_of(units(10,'small-biter',50,0),{kind='sector',card=objective,goal={x=200,y=0}})
   local list=order.corridors(s,wave,100)
   local kinds={}
@@ -448,18 +448,17 @@ print('PASS every uncovered filed weak point near the walk is a corridor, one pe
 -- medium at best (0.40; before, it left none).
 do
   local corridor={path={{x=-100,y=0},{x=-50,y=0},{x=0,y=0}}}
-  for _,row in ipairs{{'robot-turret','ammo-emplacement'},
-      {'partial-turret','electric-emplacement'}} do
-    local t={id=995,name=row[1],type=prototypes.entity[row[1]].type,position={x=0,y=0},reach=7.5,seen=0}
+  for _,name in ipairs{'robot-turret','partial-turret'} do
+    local t={id=995,name=name,type=prototypes.entity[name].type,position={x=0,y=0},reach=7.5,seen=0}
     reset(nil,{t})
     local wave=wave_of(units(10))
     local e=order.estimate(s,wave,corridor,{t},0)
-    assert(e.prior_known==false and e.damage_taken==500 and near(e.win,.5) and e.band=='medium',row[1]..' does not count as two gun turrets')
+    assert(e.prior_known==false and e.damage_taken==500 and near(e.win,.5) and e.band=='medium',name..' does not count as two gun turrets')
     e=order.estimate(s,wave_of(units(40)),corridor,{t},0)
-    assert(e.win>=.3 and e.win<.6 and e.band=='medium',row[1]..' with an unknown prior gave a high chance: '..e.win)
-    book.fire={[row[2]]={rate=50,tick=0}}
+    assert(e.win>=.3 and e.win<.6 and e.band=='medium',name..' with an unknown prior gave a high chance: '..e.win)
+    book.fire={[name]={rate=50,tick=0}}
     e=order.estimate(s,wave,corridor,{t},0)
-    assert(e.prior_known==true and near(e.win,.8),row[1]..' with an observed rate was not estimated: '..e.win)
+    assert(e.prior_known==true and near(e.win,.8),name..' with an observed rate was not estimated: '..e.win)
   end
 end
 print('PASS a damage nobody can read counts as two gun turrets and never gives a high chance')

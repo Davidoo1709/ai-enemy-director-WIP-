@@ -79,12 +79,11 @@ do
   prototypes.entity['twin-turret']={name='twin-turret',type='ammo-turret',get_max_health=proto.get_max_health,
     attack_parameters={cooldown=6,damage_modifier=1,range=18}}
   f.priors.data.turrets['twin-turret']={hits={{amount=6,type='physical'},{amount=2,type='fire'}},cooldown=6}
-  local class=require('compat.weapons').profile(prototypes.entity['twin-turret'],'twin-turret','ammo-turret').class
   local twin=gun(200,150,0)
   twin.name='twin-turret'
   book.defenses={twin}
   local function share(hit)
-    book.fire={[class]={rate=100,hit=hit,tick=0}}
+    book.fire={['twin-turret']={rate=100,hit=hit,tick=0}}
     return order.estimate(s,wave_of('medium-biter',20),corridor,{twin},0).win
   end
   -- 6 and 2 are 4 on the mean: the same as without a row for the hits.

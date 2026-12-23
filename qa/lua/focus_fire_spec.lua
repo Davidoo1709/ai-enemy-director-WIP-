@@ -330,8 +330,7 @@ do
   waves.poll(4890,{})
   assert(wave.phase=='dispatched' and wave.step==from+1 and wave.focus.id==20 and g.command.target==live[20],
     'a repaired turret did not end the attack on it')
-  local class=weapons.profile(prototypes.entity['light-turret'],'light-turret','ammo-turret').class
-  local filed=notes.of(wave).repair[class]
+  local filed=notes.of(wave).repair['light-turret']
   -- 70 damage done and 30 health regained over 300 ticks; what was done
   -- before they started again does not count.
   assert(filed and math.abs(filed.rate-20)<1e-9 and filed.tick==4890,'the repair rate was not filed: '..tostring(filed and filed.rate))

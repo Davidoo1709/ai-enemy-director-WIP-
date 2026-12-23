@@ -9,8 +9,14 @@
 --   no reach for a unit. One that only slows units down ('hinder') keeps its reach and has no
 --   fire. One whose shot nobody can read ('unread') keeps its reach, and its fire is
 --   guessed (turret_fire).
+-- * Rates. What a base observed of a turret, its fire and its repair, is filed by its class for
+--   those of the base game and of Space Age, as every save holds it, and by its name for any
+--   other: seven turrets of a mod may share a class and nothing else.
 local weapons=require('compat.weapons')
-local defences={}
+local defences={kept=24}
+
+-- The classes whose rates a book holds by their class.
+local CLASSES={gun=true,laser=true,flame=true,artillery=true,wall=true,gate=true,railgun=true,tesla=true}
 
 local shots
 function defences.shots()
@@ -42,6 +48,27 @@ end
 -- The reach of a turret of the profile that a walking unit meets.
 function defences.reach(profile,name,quality)
   return defences.reaches_units(name) and weapons.walker_reach(profile,quality) or 0
+end
+
+-- The name a rate observed of the turret, or of another building, is filed by.
+function defences.key(name,proto)
+  local profile=weapons.profile(proto,name,proto.type)
+  return (profile.known or not profile.stationary) and profile.class or name
+end
+
+-- Whether anything in this game still reads a rate filed by that name.
+function defences.rated(key) return CLASSES[key] or prototypes.entity[key]~=nil end
+
+-- At most 24 rates stay, the newest (ties: the first by name goes).
+function defences.bound_rates(rates)
+  while table_size(rates)>defences.kept do
+    local oldest
+    for key,row in pairs(rates) do
+      local old=oldest and rates[oldest]
+      if not old or row.tick<old.tick or row.tick==old.tick and key<oldest then oldest=key end
+    end
+    rates[oldest]=nil
+  end
 end
 
 return defences

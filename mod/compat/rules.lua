@@ -2,8 +2,10 @@
 -- units of the nests, the walls and this mod's own startup settings. A patch of Factorio or
 -- another mod that changes none of them leaves the knowledge as it is.
 local bases=require('field.bases')
+local ordered=require('field.ordered')
 local trail=require('field.trail')
 local weapons=require('compat.weapons')
+local defences=require('compat.defences')
 local units=require('campaign.brood_units')
 local families=require('compat.enemy_families')
 local rules={}
@@ -134,17 +136,33 @@ local function parties(combat)
   return list
 end
 
+-- The rates of turrets that no mod defines any more, and those that a save before 0.40 filed for all
+-- turrets of a type alike.
+local function sweep_rates(holder)
+  for _,rates in ipairs{holder.repair or {},holder.fire or {}} do
+    for _,key in ipairs(ordered.keys(rates)) do
+      if not defences.rated(key) then rates[key]=nil end
+    end
+  end
+end
+
 -- A building whose prototype went with its mod is no target, whatever else stayed the same.
 local function forget_removed()
   local combat=storage.fed_combat
-  for _,book in ipairs(combat and bases.books(combat) or {}) do sweep(book.cards) end
+  for _,book in ipairs(combat and bases.books(combat) or {}) do
+    sweep(book.cards)
+    sweep_rates(book)
+  end
   for _,party in ipairs(combat and parties(combat) or {}) do
     local spec=party.spec
     if party.field_notes then sweep(party.field_notes.cards) end
     if spec and spec.payload and removed(spec.payload) then spec.payload=nil end
   end
   for _,wave in pairs(storage.fed_waves and storage.fed_waves.records or {}) do
-    if wave.notes then sweep(wave.notes.cards) end
+    if wave.notes then
+      sweep(wave.notes.cards)
+      sweep_rates(wave.notes)
+    end
   end
 end
 
