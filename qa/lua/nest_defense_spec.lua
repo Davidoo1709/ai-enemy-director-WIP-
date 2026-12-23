@@ -782,22 +782,23 @@ do
 end
 print('PASS a base holds one gun, whatever fires')
 
--- 3,600 ticks after its last shot the card goes; what a unit saw of the same building stays.
+-- 36,000 ticks after its last shot the card goes; what a unit saw of the same building stays.
 do
   local w=shelling()
   w.labs(1,150,3,4)
+  w.book.cards[1].seen=2200
   local gun=w.gun('artillery-wagon',-200)
   w.shell(gun,1000)
   w.shell(gun,2000)
-  help.update(5599,w.rules,false)
+  help.update(37999,w.rules,false)
   equal(#(w.known()),1,'the card went before its time')
-  help.update(5600,w.rules,false)
+  help.update(38000,w.rules,false)
   local guns,others=w.known()
   assert(#guns==0 and others==1 and not w.base.shelled,'a gun that fell silent stays, or took another card along')
-  w.shell(gun,5700)
+  w.shell(gun,38100)
   equal(#(w.known()),1,'a gun that fires again is no card')
   w.known()[1].shelled=nil
-  help.update(20000,w.rules,false)
+  help.update(80000,w.rules,false)
   equal(#w.book.cards,2,'a card a unit brought home went with the shots')
 end
 print('PASS a gun that falls silent is forgotten')

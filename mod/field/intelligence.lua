@@ -764,10 +764,12 @@ end
 --   again: the factory stays in the book, and guns that fire in turns do not turn a wave
 --   round on its way. The same gun renews its card, where it stands now, once in 600 ticks.
 --   Another gun takes its place when that card is gone.
--- * It goes when a unit saw nothing at its spot, as every card, and 3,600 ticks after the last
---   shot (intel.forget_shooters). A relay does not carry it: the base that is shot at answers.
+-- * It goes when a unit saw nothing at its spot, as every card, and 36,000 ticks after the last
+--   shot (intel.forget_shooters): a gun without a nest in its range is silent, and still there.
+-- * The base that is shot at answers. No relay carries the card, but the bases that a messenger reaches hear of it
+--   (intel.hear_shelling), as a report with its hops. Who goes for it, one base at a time, is settled in wave_targets.
 -- base.shelled={id=,tick=} names the gun and its last noted shot.
-local shelled_ticks,shelled_rank,shelled_life=600,5,3600
+local shelled_ticks,shelled_rank,shelled_life=600,5,36000
 local shooters={['artillery-wagon']=true}
 for _,kind in ipairs(weapons.turrets) do shooters[kind]=true end
 
@@ -782,6 +784,12 @@ function intel.shelled(s,event)
     or contacts.at_nest(n,gun) or not registry.remember(s,n,tick) then return end
   local book,base=bases.book(s,n)
   if not book then return end
+  -- What shells the base itself counts for more than what it heard of.
+  local told=base.shelled and shooter_card(base)
+  if told and told.hops>0 and told.id~=gun.unit_number then
+    intel.drop_cards(book.cards,{[told.id]=told.seen})
+    base.shelled=nil
+  end
   local last=base.shelled
   if last and (tick-last.tick<shelled_ticks or last.id~=gun.unit_number and shooter_card(base)) then return end
   base.shelled={id=gun.unit_number,tick=tick}
@@ -791,7 +799,7 @@ function intel.shelled(s,event)
   registry.witness(s,n.unit_number,tick)
 end
 
--- The guns that shot at no nest for 3,600 ticks leave the books.
+-- The guns that shot at no nest for 36,000 ticks leave the books.
 function intel.forget_shooters(s,tick)
   for _,base in pairs(s.bases or {}) do
     if base.shelled and tick-base.shelled.tick>=shelled_life then
@@ -1414,7 +1422,7 @@ function intel.ask(s,base_id,radius,tick)
   if not (base and radius) then return false end
   local held,room={},told_cards
   for _,card in ipairs(base.book.cards) do
-    if card.hops>0 and tick-card.seen<=memory_ticks then held[card.id],room=true,room-1 end
+    if card.hops>0 and not card.shelled and tick-card.seen<=memory_ticks then held[card.id],room=true,room-1 end
   end
   if room<=0 then return false end
   local links,guns=bases.links(s,base,radius,tick),standing(base.book)
@@ -1444,6 +1452,27 @@ function intel.ask(s,base_id,radius,tick)
   end
   settle_defenses(base.book,base.anchor)
   return true
+end
+
+-- A base that holds no gun that shells nests hears of one from the nearest of the 8 bases that a messenger of its
+-- difficulty would reach and that is shot at itself, with the turrets around it. True when it did.
+function intel.hear_shelling(s,base_id,radius,tick)
+  local base=bases.get(s,base_id)
+  if not (base and radius) or base.shelled and shooter_card(base) then return false end
+  local links=bases.links(s,base,radius,tick)
+  for i=1,math.min(asked_bases,#links) do
+    local other=bases.get(s,links[i].base)
+    local card=other.shelled and shooter_card(other)
+    local gone=card and get(base.book.vanished or {},card.id)
+    if card and card.hops==0 and not (gone and gone.seen>=card.seen) then
+      local guns,gap,reaches=parcel(other.book,card)
+      base.shelled={id=other.shelled.id,tick=other.shelled.tick}
+      take_in(s,links[i].from,card,guns,gap,reaches,tick,learning())
+      settle_defenses(base.book,base.anchor)
+      return true
+    end
+  end
+  return false
 end
 
 -- A delivered card is witnessed by the member nest that received it.

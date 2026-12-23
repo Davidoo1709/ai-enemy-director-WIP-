@@ -6,8 +6,7 @@
 --              of the base attacks the turret
 --   siege      the turret shells the nests of two bases for five minutes, and is silent then: which
 --              bases have it as a target, and for how long after its last shell
---   siege-waves, siege-gone  waves against that turret, and a turret that is taken away. They wait
---              for package 4.3 of 0.40 and are not in run.json: see there
+--   siege-waves, siege-gone  waves against that turret, and a turret that is taken away
 --   away-*     a character or a tank attacks a nest for long, while another base, too far off to help
 --              and within reach of a messenger, knows a building of the factory. The bank holds less
 --              than a whole wave asks for and earns nothing. More than ten seconds into the attack the other base
@@ -254,7 +253,7 @@ end
 -- siege ---------------------------------------------------------------------
 -- KEPT is the time the bases go by a gun that fell silent (field/intelligence.lua); the last shell
 -- they noted may be 600 ticks older than the last one.
-local SHELLED,KEPT,NOTED=18000,3600,600
+local SHELLED,KEPT,NOTED=18000,36000,600
 local siege={limit=60000}
 variants.siege=siege
 
@@ -326,10 +325,6 @@ function siege.update(q,tick)
   return {first=q.shot-q.start,shells=q.shells,card=q.card,holders=q.most,kept=kept}
 end
 
--- WAITS FOR PACKAGE 4.3 OF 0.40 (artillery that shells nests stays a target). Both variants fail
--- before it is built, so run.json does not hold them. Who builds 4.3 adds them there, with the
--- settings of siege, and raises KEPT to the time a silent gun stays a target then.
---
 -- siege-waves: one base at a time goes for the gun. While a wave of the first base is on its way to
 -- it, one of the second base leaves for something else. When the first base has no wave any more, the
 -- next one of the second base takes the gun.

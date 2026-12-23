@@ -319,4 +319,85 @@ do
   assert(best==6 and others==0,'not the best six came: '..best..' and '..others)
 end
 
+-- A gun that shells the nests of a base (0.40). One base at a time goes for it, and one that only heard of it as
+-- long as the base it shells has no wave.
+local function shelled(places,difficulty)
+  local s,nests,books=world(places or {point(0),point(0,200),point(0,400)},difficulty)
+  storage.fed_waves={records={},groups={},cursor=0,registrations={},marked={},released={}}
+  local function artillery(id,x,y)
+    return {type='artillery-turret',name='artillery-turret',unit_number=id,valid=true,active=true,destructible=true,
+      position=point(x,y),health=2000,max_health=2000,force=game.forces.player,surface=nests[1].surface}
+  end
+  local gun_entity=artillery(900,200,200)
+  local function shell(i,tick,by)
+    intel.shelled(s,{entity=nests[i],cause=by or gun_entity,final_damage_amount=5,tick=tick or 19000})
+  end
+  local function first(i) return targets.weigh(s,{id=90+i,base=i,slots=40},TICK)[1] end
+  local function goes(i,id,target,phase)
+    storage.fed_waves.records[id]={id=id,base=i,phase=phase or 'dispatched',target=target}
+  end
+  return s,books,shell,first,goes,artillery
+end
+do
+  local s,books,shell,first,goes,artillery=shelled()
+  local id=900
+  shell(1)
+  shell(2,18000)
+  books[1].defenses={gun(620,point(180,200))}
+  local own=first(1)
+  assert(own and own.card.id==id and own.card.hops==0,'the shelled base does not go for the gun')
+  assert(first(2).card.id==id,'a base without a rival does not go for the gun')
+  -- A third base hears of it, with the guns around it, and keeps its own books in order.
+  local told=first(3)
+  assert(told and told.card.id==id and told.card.hops==1 and told.card.shelled,'the neighbour did not hear of the gun')
+  assert(told.card~=own.card and told.card~=books[2].cards[1] and s.bases[3].shelled~=s.bases[2].shelled,'two books share a report')
+  assert(s.bases[3].shelled.id==id and s.bases[3].shelled.tick==18000,'its date changed on the way')
+  -- The second base sends a wave to it: the gun is nobody else's target until that is over.
+  goes(2,7,{kind='sector',card=books[2].cards[1]})
+  assert(not first(1) and not first(3) and first(2).card.id==id,'two bases go for one gun')
+  assert(not targets.known(s,1,TICK) and targets.known(s,2,TICK),'the gun counts as known to a base that may not go for it')
+  goes(2,7,{kind='sector',card=books[2].cards[1]},'home')
+  assert(first(1).card.id==id and first(3).card.id==id,'a wave on its way home holds the gun')
+  -- A wave of the shelled base at something else: that base may go, the one that only heard may not.
+  goes(2,7,{kind='trail'})
+  assert(first(1).card.id==id and not first(3),'the neighbour goes though the shelled base has a wave')
+  goes(1,7,{kind='trail'})
+  assert(first(3).card.id==id,'a wave of a base the report does not come from holds it back')
+  -- Its sector has another card: that stands for it then.
+  goes(1,7,{kind='sector',card=books[1].cards[1]})
+  books[2].cards[2]=card(500,point(202,202),nil,1)
+  assert(first(2).card.id==500,'the gun hides the building beside it')
+  storage.fed_waves.records={}
+  -- What a base heard is gone does not come back by hearsay, and does not count as a told target.
+  intel.forget_cards(books[3],{[id]=TICK})
+  assert(not intel.hear_shelling(s,3,320,TICK) and not first(3) and #books[3].cards==0,'a gun it saw gone came back')
+  books[3].vanished=nil
+  first(3)
+  for i=1,5 do books[3].cards[1+i]=card(820+i,point(-200,-8*i)) books[3].cards[1+i].hops=1 end
+  books[2].cards[3]=card(510,point(-120,200))
+  assert(intel.ask(s,3,320,TICK),'the gun it heard of takes the place of a told target')
+  -- A gun that shells it itself takes the place of the one it heard of.
+  local other=artillery(901,-300,400)
+  shell(3,19900,other)
+  assert(s.bases[3].shelled.id==other.unit_number and not get(books[3].cards,id) and get(books[3].cards,other.unit_number).hops==0,
+    'a base holds on to a gun it heard of while another shells it')
+  -- The gun of its own stays, whatever the neighbours have.
+  shell(3,19950)
+  assert(s.bases[3].shelled.id==other.unit_number and not intel.hear_shelling(s,3,320,TICK),'a base took in a second gun')
+end
+-- As far as a messenger goes, and from a base that is shelled itself only.
+for _,case in ipairs{{'medium',90,false},{'hard',140,true},{'hard',150,false},{'nightmare',310,true}} do
+  local _,books,shell,first=shelled({point(0),point(0,case[2])},case[1])
+  shell(1)
+  assert((first(2)~=nil)==case[3],case[1]..' at '..case[2]..' tiles')
+  assert(#books[2].cards==(case[3] and 1 or 0))
+end
+do
+  local _,books,shell,first=shelled({point(0),point(0,300),point(0,600)})
+  shell(1)
+  first(2)
+  assert(#books[2].cards==1 and not first(3) and #books[3].cards==0,'what a base heard goes on to the next')
+end
+print('PASS one base at a time goes for a gun that shells nests, and neighbours hear of it')
+
 print('PASS a base under fire on every way asks its neighbours for an open target')

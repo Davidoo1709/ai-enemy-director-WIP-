@@ -44,6 +44,8 @@
 --    nothing else after the others. A sector a wave of the base could not walk
 --    to, or attacked without headway, in the last 18,000 ticks comes last of all
 --    (rulings T37-2 and T37-15): no path is checked in advance.
+--    One base at a time goes for a gun that shells nests (intelligence.shelled), and one that only heard of it as
+--    long as the base it shot at has no wave: for any other base the gun is no target meanwhile.
 -- 4. No witnessed target (no current card, or no base): the wave marches the
 --    pollution trail (wave_trail), at whose end it may go at the weakest place of the line
 --    its base knows (targets.weakest).
@@ -71,6 +73,7 @@ local defences=require('compat.defences')
 local intel=require('field.intelligence')
 local budget=require('campaign.wave_budget')
 local map_rules=require('campaign.map_rules')
+local wave_registry=require('campaign.wave_registry')
 local targets={card_ticks=36000,unreachable_ticks=18000,death_weight=0.5,weak_point=2,outpost_gap=64,outpost_chain=32}
 
 local CARD_TICKS,DEATH_WEIGHT,WEAK_POINT=targets.card_ticks,targets.death_weight,targets.weak_point
@@ -185,11 +188,32 @@ local function unreachable(book,sector,tick)
   return row~=nil and tick-row.seen<targets.unreachable_ticks
 end
 
+-- The gun that shells nests and that is another base's matter now, by its id, or nil: a wave of that base is on its
+-- way to it, or the base only heard of it and the one it shot at has a wave of its own.
+local function taken(s,base)
+  local id=base.shelled and base.shelled.id
+  if not id then return end
+  local shot_at
+  for _,card in ipairs(base.book.cards) do
+    if card.id==id then
+      local entry=s.nests[s.index[card.origin] or 0]
+      shot_at=entry and entry.base
+    end
+  end
+  for _,wave in pairs(wave_registry.state().records) do
+    if wave.base~=base.id and wave.phase~='home' then
+      local card=wave.target and wave.target.card
+      if card and card.id==id or shot_at and wave.base==shot_at then return id end
+    end
+  end
+end
+
 -- Each sector's representative card among the base's current cards, by sector.
-local function representatives(base,tick)
+local function representatives(s,base,tick)
   local rows,lured,alone={},targets.lured(base.book,tick)
+  local elsewhere=taken(s,base)
   for _,card in ipairs(base.book.cards or {}) do
-    if current(card,tick) then
+    if current(card,tick) and card.id~=elsewhere then
       local sector=contacts.sector(card.position)
       local row={card=card,sector=sector,lured=lured[card.id] or false,alone=alone[card.id] or false,
         unreachable=unreachable(base.book,sector,tick),score=0,rank=card.purpose_rank or 0,distance=distance(base.anchor,card.position)}
@@ -207,7 +231,7 @@ end
 function targets.known(s,base_id,tick)
   local base=bases.get(s,base_id)
   local best
-  for _,row in pairs(base and representatives(base,tick) or {}) do
+  for _,row in pairs(base and representatives(s,base,tick) or {}) do
     if not row.alone and not row.unreachable and (not best or before(row,best)) then best=row end
   end
   return best and best.card
@@ -312,7 +336,7 @@ function targets.candidates(s,base_id,tick,slots)
   local base=bases.get(s,base_id)
   if not base then return {} end
   local turrets=planned(base.book)
-  local rows,found={},representatives(base,tick)
+  local rows,found={},representatives(s,base,tick)
   local way,power=ways(base,found,turrets),targets.firepower(base.book,tick)
   for _,row in pairs(found) do survey(s,base,row,turrets,tick,way,power) end
   for _,row in pairs(found) do
@@ -334,10 +358,13 @@ end
 -- The candidates of the wave's base for its slots, worked out now. The wave keeps its last
 -- list, for the decisions of the same tick and the support report's row (wave_log), which
 -- drops it: wave.weighed={tick, slots, list}. Where even the best has guns on the way or cost
--- lives lately the base first asks its neighbours for one that stands open (intel.ask).
+-- lives lately the base first asks its neighbours for one that stands open (intel.ask). Of a gun that shells a nest of
+-- theirs it hears before (intel.hear_shelling).
 function targets.weigh(s,wave,tick)
+  local radius=budget.rules(map_rules.get()).relay_radius
+  intel.hear_shelling(s,wave.base,radius,tick)
   local list=targets.candidates(s,wave.base,tick,wave.slots)
-  if list[1] and list[1].score>0 and intel.ask(s,wave.base,budget.rules(map_rules.get()).relay_radius,tick) then
+  if list[1] and list[1].score>0 and intel.ask(s,wave.base,radius,tick) then
     list=targets.candidates(s,wave.base,tick,wave.slots)
   end
   wave.weighed={tick=tick,slots=wave.slots,list=list}
