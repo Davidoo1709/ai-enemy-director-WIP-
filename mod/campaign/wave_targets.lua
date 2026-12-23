@@ -41,7 +41,9 @@
 --    lured card (5.7.6: unguarded, with at most two others beside it, near a spot where a
 --    wave found no more, targets.lured) comes after every other: it stands for its sector, and is a
 --    target, only when nothing else is left, one that stands alone where a wave found
---    nothing else after the others. A sector a wave of the base could not walk
+--    nothing else after the others. Before those come the sectors that hold nothing but infrastructure, as belts and
+--    pipes (purpose rank 0), and that a turret guards the way to: a wave is not worth a belt. One whose way is open
+--    keeps its place. A sector a wave of the base could not walk
 --    to, or attacked without headway, in the last 18,000 ticks comes last of all
 --    (rulings T37-2 and T37-15): no path is checked in advance.
 --    One base at a time goes for a gun that shells nests (intelligence.shelled), and one that only heard of it as
@@ -161,13 +163,14 @@ end
 function targets.outpost(book,card,tick,seen) return outpost(book,card,tick,seen or planned(book)) end
 
 -- The order of the sectors: those out of reach last, before them the lured
--- cards, those that stand alone after the others, then lower score, higher purpose rank, nearer goal,
--- lower card id. Rows carry unreachable, lured, alone, score (0 while unscored), rank,
+-- cards, those that stand alone after the others, before them mere infrastructure behind turrets, then lower score, higher purpose rank, nearer goal,
+-- lower card id. Rows carry unreachable, lured, alone, guarded_belt (nil while unscored), score (0 while unscored), rank,
 -- distance, card.
 local function before(a,b)
   if a.unreachable~=b.unreachable then return b.unreachable end
   if a.lured~=b.lured then return b.lured end
   if a.alone~=b.alone then return b.alone end
+  if a.guarded_belt~=b.guarded_belt then return b.guarded_belt end
   if a.score~=b.score then return a.score<b.score end
   if a.rank~=b.rank then return a.rank>b.rank end
   if a.distance~=b.distance then return a.distance<b.distance end
@@ -344,6 +347,7 @@ function targets.candidates(s,base_id,tick,slots)
     row.score=row.power+DEATH_WEIGHT*row.loss-(row.weak and WEAK_POINT or 0)
     row.first=slots~=nil and not (row.lured or row.unreachable) and not row.guns[1] and open(row.loss,slots)
       and outpost(base.book,row.card,tick,turrets)
+    row.guarded_belt=row.card.purpose_rank==0 and row.guns[1]~=nil
     rows[#rows+1]=row
   end
   table.sort(rows,ahead)
