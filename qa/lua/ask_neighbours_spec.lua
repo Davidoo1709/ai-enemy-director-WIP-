@@ -361,6 +361,11 @@ do
   -- A wave of the shelled base at something else: that base may go, the one that only heard may not.
   goes(2,7,{kind='trail'})
   assert(first(1).card.id==id and not first(3),'the neighbour goes though the shelled base has a wave')
+  -- Also once the nest that it hit is dead.
+  local hit=s.index[books[3].cards[1].origin]
+  s.index[books[3].cards[1].origin]=nil
+  assert(not first(3),'the neighbour goes though the base that lost the nest has a wave')
+  s.index[books[3].cards[1].origin],s.bases[3].links=hit,nil
   goes(1,7,{kind='trail'})
   assert(first(3).card.id==id,'a wave of a base the report does not come from holds it back')
   -- Its sector has another card: that stands for it then.

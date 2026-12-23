@@ -791,7 +791,8 @@ end
 -- * The base that is shot at answers. No relay carries the card, but the bases that a messenger reaches hear of it
 --   (intel.hear_shelling), as a report with its hops. Who goes for it, one base at a time, is settled in wave_targets.
 -- * It holds how far the gun was from the nest it shot at, the longest such shot (shot_range).
--- base.shelled={id=,tick=} names the gun and its last noted shot.
+-- base.shelled={id=,tick=,at=} names the gun and its last noted shot, and in a base that only heard of it the base it
+-- shot at.
 local shelled_ticks,shelled_quiet,shelled_rank,shelled_life=600,3600,5,36000
 local shooters={['artillery-wagon']=true}
 for _,kind in ipairs(weapons.turrets) do shooters[kind]=true end
@@ -1562,7 +1563,7 @@ function intel.hear_shelling(s,base_id,radius,tick)
     local gone=card and get(base.book.vanished or {},card.id)
     if card and card.hops==0 and not (gone and gone.seen>=card.seen) then
       local guns,gap,reaches=parcel(other.book,card)
-      base.shelled={id=other.shelled.id,tick=other.shelled.tick}
+      base.shelled={id=other.shelled.id,tick=other.shelled.tick,at=links[i].base}
       take_in(s,links[i].from,card,guns,gap,reaches,tick,learning())
       settle_defenses(base.book,base.anchor)
       return true

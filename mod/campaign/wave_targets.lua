@@ -200,28 +200,21 @@ end
 
 -- The gun that shells nests and that is another base's matter now, by its id, or nil: a wave of that base is on its
 -- way to it, or the base only heard of it and the one it shot at has a wave of its own.
-local function taken(s,base)
-  local id=base.shelled and base.shelled.id
-  if not id then return end
-  local shot_at
-  for _,card in ipairs(base.book.cards) do
-    if card.id==id then
-      local entry=s.nests[s.index[card.origin] or 0]
-      shot_at=entry and entry.base
-    end
-  end
+local function taken(base)
+  local gun=base.shelled
+  if not gun then return end
   for _,wave in pairs(wave_registry.state().records) do
     if wave.base~=base.id and wave.phase~='home' then
       local card=wave.target and wave.target.card
-      if card and card.id==id or shot_at and wave.base==shot_at then return id end
+      if card and card.id==gun.id or gun.at and wave.base==gun.at then return gun.id end
     end
   end
 end
 
 -- Each sector's representative card among the base's current cards, by sector.
-local function representatives(s,base,tick)
+local function representatives(base,tick)
   local rows,lured,alone={},targets.lured(base.book,tick)
-  local elsewhere=taken(s,base)
+  local elsewhere=taken(base)
   for _,card in ipairs(base.book.cards or {}) do
     if current(card,tick) and card.id~=elsewhere then
       local sector=contacts.sector(card.position)
@@ -241,7 +234,7 @@ end
 function targets.known(s,base_id,tick)
   local base=bases.get(s,base_id)
   local best
-  for _,row in pairs(base and representatives(s,base,tick) or {}) do
+  for _,row in pairs(base and representatives(base,tick) or {}) do
     if not row.alone and not row.unreachable and (not best or before(row,best)) then best=row end
   end
   return best and best.card
@@ -377,7 +370,7 @@ function targets.candidates(s,base_id,tick,slots)
   local base=bases.get(s,base_id)
   if not base then return {} end
   local turrets=planned(base.book)
-  local rows,found={},representatives(s,base,tick)
+  local rows,found={},representatives(base,tick)
   local way,power=ways(base,found,turrets),targets.firepower(base.book,tick)
   for _,row in pairs(found) do survey(s,base,row,turrets,tick,way,power) end
   local known=neighbours(s,base,tick)
