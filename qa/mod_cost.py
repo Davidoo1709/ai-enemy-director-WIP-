@@ -44,9 +44,9 @@ SLOT = re.compile(r'work phase (\d) tick (\d+) Duration: ([\d.]+)ms')
 HANDLERS = re.compile(r'event handlers until tick (\d+) Duration: ([\d.]+)ms')
 
 
-# No step of the game takes ten minutes. A clock that was set back while the engine measured gives the time as
-# a number just below 2^64, and one such tick would make up the whole mean.
-LONGEST_MS = 600_000
+# No step of the game takes five seconds. A clock that was set back while the engine measured gives the time as
+# a number just below 2^64, one that was set forward as the time it jumped: one such tick would move the whole mean.
+LONGEST_MS = 5_000
 
 
 def checked(times):

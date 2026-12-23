@@ -54,6 +54,10 @@ class UpdateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'jumped during the run: 1 of 2 times'):
             updates(update_log([1500000, 18446744071442252313]), 2, ['war-map', 'base'])
 
+    def test_a_clock_that_was_set_forward_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'jumped during the run: 1 of 2 times'):
+            updates(update_log([1500000, 90_000_000_000]), 2, ['war-map', 'base'])
+
     def test_a_missing_update_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'every update'):
             updates(update_log([1500000, 250000]), 3, ['base', 'war-map'])
