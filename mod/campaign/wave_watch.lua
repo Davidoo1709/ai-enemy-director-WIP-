@@ -21,6 +21,7 @@
 local bases=require('field.bases')
 local breach=require('field.breach')
 local contacts=require('field.contact_map')
+local defences=require('compat.defences')
 local seen_turret=require('field.seen_turret')
 local units=require('campaign.brood_units')
 local orders=require('campaign.wave_orders')
@@ -137,7 +138,7 @@ local function headway(siege,event)
   elseif low and health>=low or not low and table_size(siege.lows)>=SIEGE_LOWS then return
   else siege.lows[id]=health end
   siege.from=event.tick
-  if not breach.walls[event.entity.type] then siege.beyond=event.tick
+  if not WALLS[defences.line_type(event.entity)] then siege.beyond=event.tick
   elseif health<=0 then siege.beyond=math.min(event.tick,siege.beyond+WALL_TICKS) end
 end
 
@@ -145,8 +146,8 @@ end
 -- turret, on an order that is no attack on it. In an attack on an area a building in that area is
 -- what it came for; one that razes something must not have hit that for 200 ticks.
 local function in_the_way(wave,side,e,tick)
-  local wall=WALLS[e.type]
-  if not wall and contacts.role(e.type)=='defense' then return false end
+  local wall=WALLS[defences.line_type(e)]
+  if not wall and contacts.role_of(e)=='defense' then return false end
   if side.issued==defines.command.attack then
     local focus=wave.focus
     return focus~=nil and focus.raze==true and focus.id~=e.unit_number and tick-math.max(focus.hit or 0,focus.tick)>LULL_TICKS
@@ -163,7 +164,7 @@ end
 -- fact of its way in.
 function wave_watch.hit(event)
   local wave=roster.of(event.cause)
-  if wave and event.final_health<=0 and contacts.is_objective(event.entity) and contacts.role(event.entity.type)~='defense'
+  if wave and event.final_health<=0 and contacts.is_objective(event.entity) and contacts.role_of(event.entity)~='defense'
     and wave_steps.inside(wave,event.tick) then
     wave.inside.razed=true
   end
@@ -177,11 +178,11 @@ function wave_watch.hit(event)
     side[units.role(event.cause.name)=='ranged' and 'shot' or 'struck']=event.tick
     if in_the_way(wave,side,event.entity,event.tick) then
       side.torn=event.tick
-      if WALLS[event.entity.type] then side.torn_wall=event.tick end
+      if WALLS[defences.line_type(event.entity)] then side.torn_wall=event.tick end
     end
     -- Behind the line it may break in again elsewhere.
     local focus=wave.focus
-    if event.final_health<=0 and not WALLS[event.entity.type] and not (focus and focus.dig) then wave.breakin=nil end
+    if event.final_health<=0 and not WALLS[defences.line_type(event.entity)] and not (focus and focus.dig) then wave.breakin=nil end
   end
   local focus=wave and wave.focus
   if focus and focus.id==event.entity.unit_number then

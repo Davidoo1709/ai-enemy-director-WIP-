@@ -51,7 +51,8 @@
 -- uncertain=true|nil}}, magazines={[name]={{item, hits, cooldown, category, improved=true|nil}}}, by item,
 -- kinds={[name]=kind}, made={[item]={recipe}} for the items of the magazines,
 -- lengths={[name]={factor}}, how many times as far as the ammo turret the ammunition that lengthens
--- its reach carries, the least first};
+-- its reach carries, the least first},
+-- fences={name}, the small buildings that hurt who hits them, by name};
 -- category is the attack's ammo category (nil without
 -- one), which the runtime uses for the hostile force's ammo damage modifier.
 local families=require('compat.enemy_families')
@@ -334,6 +335,34 @@ local function mark_improved(raw,rows,made)
   end
 end
 
+-- A thing of one tile that a player builds, that hurts who hits it, and that neither holds, makes nor uses
+-- anything: a part of a fence. Walls, gates and turrets are told by their type.
+local NO_FENCE={wall=true,gate=true}
+for _,kind in ipairs(HELPERS) do NO_FENCE[kind]=true end
+local function is_fence(raw,p,targets)
+  local box=p.collision_box
+  if not (p.attack_reaction and box) or p.inventory_size or p.energy_source or p.crafting_categories
+      or (box[2][1]-box[1][1])>1 or (box[2][2]-box[1][2])>1 then return false end
+  local built=false
+  for _,flag in ipairs(p.flags or {}) do built=built or flag=='player-creation' end
+  for _,reaction in ipairs(built and list(p.attack_reaction) or {}) do
+    local shot=new_shot(1,targets)
+    walk(raw,reaction.action,shot,0,1)
+    if #shot.hits>0 or shot.unread then return true end
+  end
+  return false
+end
+local function fences(raw,targets)
+  local names={}
+  for kind,things in pairs(raw) do
+    for name,p in pairs(NO_FENCE[kind] and {} or things) do
+      if type(p)=='table' and is_fence(raw,p,targets) then names[#names+1]=name end
+    end
+  end
+  table.sort(names)
+  return names
+end
+
 -- The fed-turret-priors data from the final data.raw.
 function priors.build(raw)
   local data,targets,by_category={turrets={},magazines={},kinds={},lengths={}},prey(raw),ammunition(raw)
@@ -355,6 +384,7 @@ function priors.build(raw)
     else data.kinds[name]=aims(turret) and kind_of(shots) or 'none' end
   end
   data.made=makers(raw,data.magazines)
+  data.fences=fences(raw,targets)
   for _,rows in pairs(data.magazines) do mark_improved(raw,rows,data.made) end
   return data
 end

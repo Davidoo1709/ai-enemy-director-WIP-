@@ -143,6 +143,8 @@ local function keep_best(cards,from,limit,lured,held)
   end
 end
 
+local function is_wall(kind) return kind=='wall' or kind=='gate' end
+
 local function in_view(unit,e)
   return contacts.hostile(unit,e) and dist(unit.position,e.position)<=units.sight(unit)^2
 end
@@ -185,12 +187,12 @@ local function inspect(unit,tick,origin,wanted,observe_shift,outside_home)
   local cover={saturated=seen.saturated or #seen>=48}
   for _,e in ipairs(seen) do
     if contacts.is_objective(e) and in_view(unit,e) then
-      if contacts.role(e.type)~='defense' then
+      if contacts.role_of(e)~='defense' then
         if away(outside_home,e) then
           if industry[e.type] and e.status==defines.entity_status.working then productive=true end
           found[#found+1]=e
         end
-      elseif e.type=='wall' or e.type=='gate' then cover[#cover+1]=e end
+      elseif is_wall(defences.line_type(e)) then cover[#cover+1]=e end
     end
   end
   for _,e in ipairs(turrets) do
@@ -242,15 +244,13 @@ function intel.mark_gone(book,id,mark,tick)
   if entry and entry.seen<=tick then entry[mark]=tick end
 end
 
-local function line(b) return b.type=='wall' or b.type=='gate' end
-
 -- A list of breaches, newest first, within its two bounds: walls and gates
 -- never push out a turret, nor turrets a wall.
 local function bound_breaches(list)
   local result,walls,turrets={},0,0
   for _,b in ipairs(list) do
-    if line(b) then walls=walls+1 else turrets=turrets+1 end
-    if (line(b) and walls or turrets)<=kept_breaches then result[#result+1]=b end
+    if is_wall(b.type) then walls=walls+1 else turrets=turrets+1 end
+    if (is_wall(b.type) and walls or turrets)<=kept_breaches then result[#result+1]=b end
   end
   return result
 end
@@ -338,9 +338,9 @@ function intel.file_breaches(book,list) book.breaches=intel.merge_breaches(book.
 -- turrets the member saw standing at its spot: they do not stand for one
 -- rebuilt there.
 function intel.defense_died(op,unit,e,tick)
-  local notes,p=op.field_notes,point(e.position)
+  local notes,p,kind=op.field_notes,point(e.position),defences.line_type(e)
   notes.breaches=notes.breaches or {}
-  if line(e) then
+  if is_wall(kind) then
     for _,b in ipairs(notes.breaches) do
       if dist(b.position,p)<=breach_gap^2 then return end
     end
@@ -349,7 +349,7 @@ function intel.defense_died(op,unit,e,tick)
     local t=notes.trail or notes.caution
     if t then trip_caution.forget(t,e.unit_number) end
   end
-  table.insert(notes.breaches,1,{position=p,tick=tick,type=e.type,near=contacts.standing_at(e,unit)})
+  table.insert(notes.breaches,1,{position=p,tick=tick,type=kind,near=contacts.standing_at(e,unit)})
   notes.breaches=bound_breaches(notes.breaches)
   notes.bearer=op.scout.unit_number
 end
@@ -570,7 +570,7 @@ end
 
 function intel.impact(s,n,target,tick)
   -- A hit on a wall or turret is no card.
-  if contacts.role(target.type)=='defense' then return end
+  if contacts.role_of(target)=='defense' then return end
   local book,base=bases.book(s,n)
   if not book then return end
   field_hit(book,base.anchor,n,target.unit_number,target.name,target.type,target.position,target.health,tick,tick,tick)

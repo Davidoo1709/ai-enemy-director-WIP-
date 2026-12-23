@@ -246,20 +246,20 @@ function breach.record(event)
   local wave,unit=witness(event)
   if not wave then return end
   local tick=event.tick
-  local p=point(e.position)
+  local p,kind=point(e.position),defences.line_type(e)
   local near=contacts.standing_at(e,unit)
   local own=notes.of(wave)
   for _,d in ipairs(own.defenses) do
     if d.id==e.unit_number and not d.destroyed then d.destroyed,own.sightings_changed=tick,true end
   end
-  if not (WALLS[e.type] and filed(own,p)) then
+  if not (WALLS[kind] and filed(own,p)) then
     local kept={}
     for id in pairs(near) do kept[id]=true end
-    own.breaches=intel.merge_breaches(own.breaches,{{position=point(p),tick=tick,type=e.type,near=kept}})
+    own.breaches=intel.merge_breaches(own.breaches,{{position=point(p),tick=tick,type=kind,near=kept}})
   end
   local st=breach.state()
   prune(st,tick)
-  local entry={position=p,tick=tick,type=e.type,dead=e.unit_number,wave=wave.id,base=wave.base,turrets=seen_near(wave,p),near=near,
+  local entry={position=p,tick=tick,type=kind,dead=e.unit_number,wave=wave.id,base=wave.base,turrets=seen_near(wave,p),near=near,
     assigned={}}
   entry.reaches=defences.reaches_of(entry.turrets,own.reaches)
   local last

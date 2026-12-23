@@ -20,9 +20,12 @@
 --   guns that were felt to fire so many times as far as their prototype says, and
 --   far={[name]=factor} those of a first such hit. A sighting keeps the reach it was filed with;
 --   who reads it multiplies (defences.felt). In the notes of a wave or a trip, and in a book.
+-- * Fences. A small building that bars the way and hurts who hits it, as the beams of a laser fence, is a
+--   wall, whatever the type its mod gave it.
 local weapons=require('compat.weapons')
 local defences={wave_reach=64,kept=24,dead_zone=8}
 
+local WALKER='small-biter'
 -- The classes whose rates a book holds by their class.
 local CLASSES={gun=true,laser=true,flame=true,artillery=true,wall=true,gate=true,railgun=true,tesla=true}
 
@@ -194,6 +197,29 @@ end
 -- The sightings a book or the notes of a wave hold that a wave plans by.
 function defences.planned(holder)
   return defences.avoidable(defences.felt(holder.defenses or {},holder.reaches),defences.wave_reach)
+end
+
+local fences,fence_names
+-- The names of the small buildings that hurt who touches them and bar the way of a unit: a wall
+-- that a mod built of other parts.
+function defences.fences()
+  if fence_names then return fence_names end
+  fences,fence_names={},{}
+  for _,name in ipairs(defences.shots().fences or {}) do
+    local walker,proto=prototypes.entity[WALKER],prototypes.entity[name]
+    for layer in pairs(walker and proto and proto.collision_mask.layers or {}) do
+      if walker.collision_mask.layers[layer] and not fences[name] then
+        fences[name],fence_names[#fence_names+1]=true,name
+      end
+    end
+  end
+  return fence_names
+end
+
+-- What a building counts as in a line of defence: a fence is a wall.
+function defences.line_type(e)
+  defences.fences()
+  return fences[e.name] and 'wall' or e.type
 end
 
 return defences

@@ -77,7 +77,7 @@ end
 -- its loss is a breach (spec 5.2.6).
 local line={turret=true,['ammo-turret']=true,['electric-turret']=true,['fluid-turret']=true,wall=true,gate=true}
 function observations.player_defense(e)
-  return line[e.type] and fights(game.forces.enemy,e.force) or false
+  return line[defences.line_type(e)] and fights(game.forces.enemy,e.force) or false
 end
 
 function observations.at_nest(nest, target)
@@ -122,8 +122,8 @@ local cover_code={G=1,L=2,F=3,W=4}
 -- What the front key needs of a building. fires: it is a turret that has to do with units, and not one
 -- that covers all the country alike.
 local function row_of(e)
-  local p=weapons.of(e)
-  return {id=e.unit_number or e,type=e.type,position=e.position,profile=p,wall=e.type=='wall' or e.type=='gate',
+  local p,kind=weapons.of(e),defences.line_type(e)
+  return {id=e.unit_number or e,type=e.type,position=e.position,profile=p,wall=kind=='wall' or kind=='gate',
     fires=p.offensive and defences.reaches_units(e.name) and not defences.beyond(e.name,defences.wave_reach),facing=e.direction,quality=e.quality and e.quality.range_multiplier}
 end
 
@@ -168,7 +168,7 @@ function observations.front_key(observer,target,visible)
     seen[row.id]=true
     local p,wall=row.profile,row.wall
     if not p.stationary and not wall then return end
-    local detailed=p.class~='gun' and p.class~='laser' and p.class~='flame' and p.class~='wall' and p.class~='gate'
+    local detailed=not wall and p.class~='gun' and p.class~='laser' and p.class~='flame'
     -- A foreign emplacement with an unknown weapon is named only by its
     -- delivery platform. Never interpret its supply as a firing mechanism.
     if detailed then
@@ -258,6 +258,9 @@ function observations.role(kind)
   return objectives[kind] and 'defense' or 'infrastructure'
 end
 
+-- The role of the building: a fence is a defence like a wall.
+function observations.role_of(e) return observations.role(defences.line_type(e)) end
+
 -- The forces that the unit fights.
 local function hostile_forces(observer)
   local forces={}
@@ -269,13 +272,21 @@ local function hostile_forces(observer)
 end
 
 observations.hostile_forces=hostile_forces
+-- The parts of a fence that a look counts at most.
+local fences_read=48
 
+-- The other buildings in view, twelve at most, and the fences there on top of them: they do not take the
+-- places of the others.
 function observations.infrastructure(observer,radius)
   local types=weapons.other_building_types()
   if #types==0 then return {} end
   local forces=hostile_forces(observer)
   if #forces==0 then return {} end
-  return visible_entities(observer,radius,types,12,forces)
+  local fences,beside=defences.fences(),0
+  if fences[1] then
+    beside=observer.surface.count_entities_filtered{position=observer.position,radius=radius,name=fences,force=forces,limit=fences_read}
+  end
+  return visible_entities(observer,radius,types,12+beside,forces)
 end
 
 -- Whether the force defends itself: one with players, away or not, the player force, or one whose
@@ -337,11 +348,18 @@ function observations.vanished(unit,card)
   return seen and not building
 end
 
+-- What stands of the types around the place, and of the fences.
+function observations.line_at(surface,p,radius,types)
+  local found,fences=surface.find_entities_filtered{position=p,radius=radius,type=types},defences.fences()
+  for _,e in ipairs(fences[1] and surface.find_entities_filtered{position=p,radius=radius,name=fences} or {}) do found[#found+1]=e end
+  return found
+end
+
 -- The unit sees a wall or gate of a player stand in the hole again.
 local in_hole=.75
 function observations.closed(unit,p)
   if distance2(p,unit.position)>units.sight(unit)^2 then return false end
-  for _,e in ipairs(unit.surface.find_entities_filtered{position=p,radius=in_hole,type={'wall','gate'}}) do
+  for _,e in ipairs(observations.line_at(unit.surface,p,in_hole,{'wall','gate'})) do
     if observations.player_defense(e) then return true end
   end
   return false

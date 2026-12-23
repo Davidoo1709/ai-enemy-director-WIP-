@@ -76,7 +76,8 @@ return function()
   function map.find_entities_filtered(q)
     rules.search(q)
     if q.position and not q.radius then return standing_at(q) end
-    local kinds,found={},{}
+    local kinds,found,names={},{},{}
+    for _,name in ipairs(type(q.name)=='table' and q.name or {q.name}) do names[name]=true end
     for _,kind in ipairs(type(q.type)=='table' and q.type or {q.type}) do kinds[kind]=true end
     local forces={}
     for _,force in ipairs(type(q.force)=='table' and not q.force.get_friend and q.force or {q.force}) do forces[force]=true end
@@ -86,7 +87,7 @@ return function()
     end
     for _,u in ipairs(world) do
       -- With a collision mask the buildings that units run into.
-      if u.valid and (not q.collision_mask or u.prototype.is_building) and (not q.type or kinds[u.type]) and (not q.force or forces[u.force]) and inside(u.position) then
+      if u.valid and (not q.collision_mask or u.prototype.is_building) and (not q.type or kinds[u.type]) and (not q.name or names[u.name]) and (not q.force or forces[u.force]) and inside(u.position) then
         found[#found+1]=u
         if #found==q.limit then break end
       end
