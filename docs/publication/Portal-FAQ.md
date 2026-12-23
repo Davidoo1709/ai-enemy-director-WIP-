@@ -7,12 +7,17 @@ A host program for Windows adds one small model, Liquid d1-2B. It may answer two
 ## What is new in 0.35?
 
 - **A way in.** A wave that stands before a closed line tears down one way through it, where that is fastest, and goes on to its target. Any building in the line counts, not only walls. Before, a wave could stand under your guns for a long time.
-- **An end.** When two ways in have failed, the wave attacks what it can reach around its target. If that brings nothing, it takes another target or goes home.
+- **An end.** When two ways in have failed, the wave attacks what it can reach around its target. If that brings nothing, it takes another target or goes home. One that finds no way in and only stands under fire leaves after about three seconds.
+- **Under fire.** A front that waits for its support stays out of fire and goes at once when it is hit. Where a turret holds a wave, the wave attacks it before it takes an open way.
+- **Asking the neighbours.** On Hard and Nightmare, a base that finds guns on every way to its targets asks the nests around for an open one that their units saw.
+- **Flamethrower turrets.** The aliens see which way one faces, and waves choose their way and gather by the ground it can hit.
 - **Woods.** Waves cross them now. From Medium on, the mod had made a tree as dear as a wall for the game's path search, and whole waves stood before a wood. They prefer glades and the side with fewer trees.
 - **Trails that lead nowhere.** Smoke can lead every scout to the same empty spot. The base then knew no target and, on Hard and Nightmare, saved credits for nothing. It now remembers such trails and sends the next scout another way.
 - **Scouts** break off a walk on which the game leads them round a wood toward a turret they know. One that falls behind its group no longer loses its report. Messengers between bases and parties that found new nests go round known turrets as well.
 - **Turrets without a building.** A base that knows your line but nothing behind it now uses that for its next wave: the wave goes for the turret where the least fire falls on it.
 - **The window** is new. See the next question.
+- **Large maps.** Of several waves ready to leave alone, one sets out at a time, a second apart, so that the game does not plan them all in one update.
+- **Two more incompatible mods**: Hive Commander Evolved and Advanced Biters. Both steer attack groups of their own.
 - **Factorio 2.1.28** is the oldest 2.1 version that the 2.1 edition runs on.
 
 [Full changelog](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/mod/changelog.txt)
@@ -44,7 +49,8 @@ When a wall or turret falls in sight of a wave, waves nearby are called to the h
 - Put turrets behind the wall too. Waves that get in go for uncovered buildings first.
 - Cover your outposts. One that stands apart without turrets is an early target.
 - A few chests or poles as a decoy hold them off for one wave. After that, sites of up to three buildings come last for ten minutes.
-- Catch the scouts. A base attacks what its own units have seen.
+- Guard the sides and the back of your flamethrower turrets. They fire only to the side they face, and the aliens see which side that is.
+- Catch the scouts. The colony attacks what its units have seen.
 
 ## How do I stop the scouts?
 
@@ -57,7 +63,15 @@ The pale **scout biter** is fast, does no damage and sees 40 tiles. On Medium an
 
 A scout that meets a line follows it to its end, past trees, rocks and cliffs and over several trips if the end is far, and its base remembers the end. In our tests it found the ends of lines up to about 200 tiles from a nest, in up to five trips. Two limits: a line that a lake cuts, and a line more than about 200 tiles from every nest, are not found. A wave whose base knows nothing of a line still attacks it head-on.
 
-Close the gaps: a scout needs a stretch of at least 24 tiles that stays 8 tiles outside every turret's reach, so gun turrets more than about 76 tiles apart, or laser turrets more than about 88. Robots, vehicles, spidertrons and you can catch a scout, and a dead scout reports nothing. Its base avoids that direction for five minutes. On Hard and Nightmare a messenger carries each fresh report to the bases around, and you can catch it, too. After two losses, the next scout can come with up to four escorts. [Scouts in detail](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md#scouts)
+Close the gaps: a scout needs a stretch of at least 24 tiles that stays 8 tiles outside every turret's reach, so gun turrets more than about 76 tiles apart, or laser turrets more than about 88. Robots, vehicles, spidertrons and you can catch a scout, and a dead scout reports nothing. Its base avoids that direction for five minutes. On Hard and Nightmare a messenger carries each fresh report to the bases around, and you can catch it, too. That does not cut a base off: when it finds guns on every way to its targets, it asks the nests around directly for an open one, as far as its messengers go. After two losses, the next scout can come with up to four escorts. [Scouts in detail](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md#scouts)
+
+## When do the first scouts come?
+
+On Medium and above, the colony sends scouts along your pollution once it reaches one of its nests. While it reaches none, the colony sends one out anyway, from minute 15 of the map on Nightmare, 30 on Hard and 60 on Medium. On Easy no scout follows your pollution or walks out like this.
+
+So nests farther away give you more time, but only up to a point. In our own test on Nightmare, on open grass with growing pollution, the first scout reached the factory after about 7 minutes with nests 100 tiles away. With nests 250 or 500 tiles away it took 21 to 22 minutes: no pollution had reached them by minute 15, and the scouts walked out without it. We played one map for each distance, so take the times as a rough guide. In woods, pollution spreads less far and reaches the nests later.
+
+If you want no scouts without pollution, set **Exploring beyond your pollution** to **Off**.
 
 ## What do the difficulty settings change?
 
@@ -75,6 +89,7 @@ You can change the difficulty during play.
 | Nests that help an attacked nest | none | its own base | bases within 96 tiles | bases within 160 tiles |
 | Units that help, at most | - | 8 | 16 | 32 |
 | Bases that hear of a fresh report | the scout's own | the scout's own | within 144 tiles | within 320 tiles |
+| A base under fire on every way asks for an open target | no | no | within 144 tiles | within 320 tiles |
 | Scouts walk out where no nest smells smoke | no | after 60 min, up to 192 tiles | after 30 min, up to 288 tiles | after 15 min, up to 384 tiles |
 | Attacks where your pollution reaches no nest | no | no | yes | yes |
 | Bases strike together | no | no | no | yes |
@@ -82,7 +97,7 @@ You can change the difficulty during play.
 
 **Places.** The size of a wave counts places. On Factorio 2.1 a small or medium animal takes one, a big one two and a behemoth three, as in the game's own groups. On Factorio 2.0 every animal takes one, so the same difficulty sends about twice as many large animals there.
 
-**Hard and Nightmare in short.** On Hard a colony attacks a factory that its scouts found, whether your pollution reaches a nest or not. Two fronts can run at once, bases tell each other what they found, and nests of other bases come to help. Nightmare does all this faster, farther and with larger waves. It earns the most, saves for whole waves, and several bases can strike at about the same time, each from its own side.
+**Hard and Nightmare in short.** On Hard a colony attacks a factory that its scouts found, whether your pollution reaches a nest or not. Two fronts can run at once, bases tell each other what they found and ask each other for open targets, and nests of other bases come to help. Nightmare does all this faster, farther and with larger waves. It earns the most, saves for whole waves, and several bases can strike at about the same time, each from its own side.
 
 **Shared nest defence.** When a fight at a nest lasts, the nests around send their spare units, and a wave that gathers near the fight comes too. The nests also answer a turret that shells them from out of sight. No nest sends its units past turrets that the bases know on the way there; only those at the fight itself do not hold them back. All this costs the colony no credits. The units come from nests of the same base on Medium and from farther bases on Hard and Nightmare. It is slow over long ways, and a nest that falls within seconds is often gone before help comes.
 
@@ -169,7 +184,7 @@ A turret with a manual target list may pass over the scouts and the role units. 
 
 ## Does the Director work with other mods?
 
-Built for clean vanilla Factorio. There is no support for other mods for now; other enemy-AI mods are incompatible. The Director runs on Nauvis with base Factorio or Space Age and gives the enemy groups their orders, and a second enemy AI would give the same group different orders. Both editions therefore declare 51 enemy-AI mods incompatible, among them **Rampant, fixed**, **Enemy Race Manager**, **Enemy AI Enhancement**, **Intelligent Enemy**, **More Enemies** and **Zombie Horde**. If one of them is active, Factorio turns the Director off and the other mod keeps running. The mod portal lists all 49 as conflicts on the Director's dependencies page.
+Built for clean vanilla Factorio. There is no support for other mods for now; other enemy-AI mods are incompatible. The Director runs on Nauvis with base Factorio or Space Age and gives the enemy groups their orders, and a second enemy AI would give the same group different orders. Both editions therefore declare 51 enemy-AI mods incompatible, among them **Rampant, fixed**, **Enemy Race Manager**, **Enemy AI Enhancement**, **Intelligent Enemy**, **More Enemies** and **Zombie Horde**. If one of them is active, Factorio turns the Director off and the other mod keeps running. The mod portal lists all 51 as conflicts on the Director's dependencies page.
 
 Mods that only add enemy types, such as **Bob's Enemies** or **Armoured Biters**, are not blocked. Buildings from other mods can still be targets. Back up your save before you change its mod list.
 

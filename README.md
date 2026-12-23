@@ -14,7 +14,10 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, n
 ## What is new in 0.35
 
 - **Waves tear down their own way in.** A wave that stands before a closed line picks the fastest way through, tears it down and goes in. Before, it could stand under your guns for a long time. A row of solar panels or machines in the line is torn down like a wall.
-- **Attacks have an end.** A wave whose second way in fails as well attacks what it can reach around its target. If that brings nothing, it takes another target or goes home.
+- **Attacks have an end.** A wave whose second way in fails as well attacks what it can reach around its target. If that brings nothing, it takes another target or goes home. One that finds no way in and only stands under fire leaves after about three seconds.
+- **Waves do not wait under your guns.** A front that waits for its support stays out of fire and goes at once when it is hit. Where a turret holds a wave, the wave attacks it before it takes an open way.
+- **Bases ask each other.** On Hard and Nightmare, a base that finds guns on every way to its targets asks the nests around for an open one that their units saw.
+- **Flamethrower turrets have a back.** The aliens see which way one faces, and waves choose their way and gather by the ground it can hit.
 - **Scouts stay out of reach.** The game walks a scout round woods and cliffs on a way of its own, and that could lead under your turrets. The scout now breaks such a walk off. Messengers between bases and parties that found new nests go round the turrets their base knows, too.
 - **Waves get through woods.** From Medium on, the mod had made a tree as dear as a wall for the game's path search, and whole waves stood before a wood. Now they cross it. They prefer glades and the side with fewer trees.
 - **A colony no longer sits idle on its savings.** Smoke can lead every scout to the same empty spot. The base then knew no target and, on Hard and Nightmare, bought nothing. Now it remembers such trails and sends the next scout another way.
@@ -78,10 +81,10 @@ On Nightmare, 0.35 destroys more than the base game on all nine bases, and on no
 
 - **Scouts find the factory.** On Medium and above, a pale scout can follow your pollution from its nest, up to about 380 tiles. It sees 40 tiles, does no damage and keeps clear of every turret it has seen.
 - **They search your walls.** A scout that meets a turret line walks along it, out of reach, and looks for a gap: a stretch of at least 24 tiles that stays 8 tiles outside the reach of every turret it has seen, or a building that no turret covers.
-- **What they bring home counts.** A base attacks what its own units have seen. What no alien saw, no wave is sent to. Without any sighting, a wave follows the pollution. If its base knows turrets but no building, the wave keeps clear of them on its way and in the end attacks the one where the least fire falls on it.
+- **What they bring home counts.** What no alien saw, no wave is sent to. Without any sighting, a wave follows the pollution. If its base knows turrets but no building, the wave keeps clear of them on its way and in the end attacks the one where the least fire falls on it.
 - **They find the end of your line.** A scout follows a line to its end, past trees, rocks and cliffs and over several trips if the end is far, and its base remembers it. It finds ends up to about 200 tiles from a nest, but not behind a lake.
 - **They tell what is gone.** When a building or a turret that the base knew no longer stands, a scout that looks there reports it.
-- **Bases talk.** On Hard and Nightmare a messenger carries a fresh report to the bases around, together with the turrets it knows there. It walks round turrets like a scout.
+- **Bases talk.** On Hard and Nightmare a messenger carries a fresh report to the bases around, together with the turrets it knows there. It walks round turrets like a scout. A base that finds guns on every way to its targets also asks the nests around for an open one, as far as its messengers go. That question needs no messenger.
 - **They look beyond your pollution.** Where no nest smells your smoke, scouts walk out in every direction: Medium after 60 minutes of the map, Hard after 30, Nightmare after 15. On Hard and Nightmare a colony that finds a factory this way attacks it, even without pollution.
 - **Losses teach them.** A base avoids the direction in which it lost a scout for five minutes. After two losses, the next scout can come with up to four escorts.
 

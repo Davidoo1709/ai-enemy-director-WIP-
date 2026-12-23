@@ -79,7 +79,7 @@ On Frontier, the mean rises with every step. On Classic, Easy, Medium and Hard l
 ### What the test does not show
 
 - **We built the bases ourselves.** We tried to build them as players do, but they are nine bases and not yours.
-- **We used the bases while we built 0.35.** We tried changes on them with seeds 1 to 16 and kept those that did well. The figures here come from seeds 17 to 24, which we first played with the finished code. The bases themselves are the same, and that may still favor 0.35 a little.
+- **We used the bases while we built 0.35.** We tried changes on them with seeds 1 to 16 and kept those that did well. The figures here come from seeds 17 to 24. We had played these seeds before the last changes as well, and looked for weak points of the mod in those wars, but we tried no change on them. The bases themselves are the same, and that may still favor 0.35 a little.
 - **A script is no human player.** It does not hunt scouts, fight in person or change its plan.
 - **Single wars swing widely.** On the same base one war can end with almost nothing lost and the next with thousands. Only the mean of many wars says something, and 8 are few: a small difference stays hidden.
 - **One version of the game.** The wars of 0.35 ran on Factorio 2.1.28 only. On 2.0.77 we ran the scenes below and measured the cost, but no wars.
@@ -175,9 +175,11 @@ python qa/lua/test_replicas.py
 | Spec | Rule |
 | --- | --- |
 | `wave_adoption`, `waves_lifecycle`, `wave_cycle` | The Director takes over the game's attack groups, gathers them and fills them up. |
+| `stock_looks`, `joint_strike` | When the clutches leave: of those that go alone one in each update, and those of several bases for a joint strike. |
 | `wave_targets`, `outpost`, `target_order` | Where a wave goes and what it attacks first. |
 | `woods` | What a wood costs a wave, and the barer way through it. |
-| `wave_staging`, `attack_chain`, `focus_fire` | The place before the defense, front and support, one turret after another. |
+| `wave_staging`, `attack_chain`, `focus_fire` | The place before the defense, front and support, one turret after another. Also what a front does that stands or waits under fire. |
+| `fire_arc`, `turret_cover` | Which ground a turret covers: a flamethrower turret only the side it faces, every other one all around. |
 | `dig` | The way in through a closed line: the fastest one, how wide it must be, and what is closed. |
 | `route` | The way round the end of a line: the least exposed way, the cap of twice the direct way, the crossing where the fewest turrets fire. |
 | `focus_way`, `killing_ground`, `fire_weight` | The front row first, the dead behind the same turrets, a turret counted by its damage. |
@@ -191,6 +193,7 @@ python qa/lua/test_replicas.py
 | `trail`, `perimeter`, `wall_walk`, `way_home`, `lost_routes` | The scout on the pollution trail, along a line, past trees and rocks, on its way home, after losses and after trails that led nowhere. |
 | `scout_report`, `vanished_cards`, `lure` | What scouts and waves report as gone, and the decoys. |
 | `led_astray` | A scout that the game leads round a wood toward a turret, and one that falls behind its group. |
+| `ask_neighbours` | When a base asks the bases around for an open target, who answers, what comes along and what stays out. |
 | `messenger`, `relay`, `book_turrets`, `compat_rules` | How a messenger walks and what it carries, which turrets a base keeps, and which updates let it forget. |
 | `recon_ledger`, `scout_stock`, `wave_economy`, `difficulty_order` | Budgets for scouting, scouts and waves, and that a harder colony is never the poorer one. |
 | `colonies` | The jobs of the colonies, the way of their parties round known turrets, and supplies when one way is closed. |
@@ -218,6 +221,7 @@ Add `--case scout-loop` to run one scene. The `--previous-package` files are old
 | Scene | What it shows |
 | --- | --- |
 | `engine-calls` | The engine's commands do what the wave rules expect of them. |
+| `engine-calls` (`priors`, `arcs`) | The damage a wave expects from each turret against what the turret does, and the side to which units see a flamethrower turret face against where it really fires. |
 | `takeover-probe` | Taking over a native attack group works as the mod needs it. |
 | `scout-loop` | A scout follows the trail, searches a line, finds a gap of 30 tiles, goes round a new turret on its way home and reports. |
 | `real-pollution` | Coal boilers pollute the air on their own, with no pollution put on the map by the scene. The nests that the plume reaches become scent origins, hatch their own scouts and send one on the trail, and the base learns of the boilers. |
@@ -226,7 +230,7 @@ Add `--case scout-loop` to run one scene. The `--previous-package` files are old
 | `tech-progression`, `roles` | Role units hatch only when they are on, and only when your force can build a turret against them. |
 | `migration-030`, `mod-removed` | A save of 0.20, 0.32, 0.33 and 0.34 goes on in this version, with 0.34 also from a wave at a closed wall, and a save goes on without the mod. |
 | `engine-calls` (`round`, `half`, `blind`, `aside`) | A wave goes round the end of a line its base knows, and what it does with a line its base knows half or not at all. |
-| `engine-calls` (`corner`, `corner_blind`, `corner_stage`, `corner_march`) | A closed double wall with drills behind it. A wave digs its way in, whether its base knows the turrets, only the drills or nothing at all. |
+| `engine-calls` (`corner`, `corner_blind`, `corner_stage`, `corner_march`) | A closed double wall with drills behind it. A wave digs its way in, whether its base knows the turrets, only the drills or nothing at all. The drills and the turrets have to fall. |
 | `engine-calls` (`corner_panels`, `corner_solid`) | The same with solar panels in the line, and as the line. |
 | `engine-calls` (`woods`) | A wave comes through a wood to a mine behind it, with enough of its units left. |
 | `engine-calls` (`works`, `works_walled`, `works_panels`) | A wave inside an open factory razes on. Where a closed ring stands round its target, it digs. |
