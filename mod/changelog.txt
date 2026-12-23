@@ -43,6 +43,8 @@ Date: 2026-12-23
       ends such a walk and takes another.
     - A wave that formed up beside a cliff could fail every order, the one to go home as well, and
       stand under your guns until it died. It now forms up again where its largest aliens have room.
+    - A wave or a scout that finds no way round your walls within 10 seconds now looks for one
+      through them. It could stand still for a minute, and the game stuttered when it gave up.
     - A scout that fell behind its group could lose its whole report.
     - Parties that found new nests walked into turrets their base knew. They go round them, or stay
       at home for a while when there is no way.
@@ -104,6 +106,8 @@ Date: 2026-12-23
       ends such a walk and takes another.
     - A wave that formed up beside a cliff could fail every order, the one to go home as well, and
       stand under your guns until it died. It now forms up again where its largest aliens have room.
+    - A wave or a scout that finds no way round your walls within 10 seconds now looks for one
+      through them. It could stand still for a minute, and the game stuttered when it gave up.
     - A scout that fell behind its group could lose its whole report.
     - Parties that found new nests walked into turrets their base knew. They go round them, or stay
       at home for a while when there is no way.

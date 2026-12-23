@@ -322,7 +322,7 @@ priced(300)
 local g=party()
 order(g,{{x=100,y=0}})
 priced(300)
-assert(#counted==4 and not storage.fed_native_walks,'an open walk changes the price')
+assert(#counted==4,'the stretches of the walk')
 -- A wood on the last of four stretches, of 41 by 16 tiles, with a tree on less and on more than every tenth.
 trees={{x=95,y=5,n=65}}
 order(g,{{x=100,y=0}})
@@ -362,6 +362,7 @@ for _,state in ipairs{2,3} do
   a.state=1
   pass(360,10)
   order(a,{{x=0,y=50}})
+  a.position={x=0,y=9}
   closes()
   rested('an order over open ground leaves the party in the list')
 end
@@ -481,6 +482,233 @@ pass(780,10)
 pass(60,300)
 print('PASS the price of the map in woods has an end')
 
+-- Any other walk: the way may lead through walls only, and at the higher price the search for it has no end. A party that
+-- has waited 600 ticks gets the price of the map too, until it sets out and 300 ticks more.
+fresh()
+trees={}
+g=party()
+order(g,{{x=100,y=0}})
+priced(300)
+pass(540,300)
+pass(120,10)
+g.position={x=0,y=1}
+pass(60,10)
+g.position={x=0,y=1.1}
+closes()
+rested('a party that has set out over open ground')
+-- One that sets out in time leaves nothing behind, and neither does one that is gone or has lost its order.
+for _,ends in ipairs{'position','command','valid'} do
+  fresh()
+  g=party()
+  order(g,{{x=100,y=0}})
+  pass(540,300)
+  g[ends]=ends=='position' and {x=9,y=0} or nil
+  pass(60,300)
+  assert(not storage.fed_native_walks,'left behind: '..ends)
+end
+-- An order that names no place is no walk, and ends the one before it.
+g=party()
+order(g,{{x=100,y=0}})
+order(g,{},{type=9})
+assert(not next(storage.fed_native_walks.parties),'a stop is a walk')
+-- A new order begins the wait anew.
+fresh()
+g=party()
+order(g,{{x=100,y=0}})
+pass(540,300)
+order(g,{{x=90,y=0}})
+pass(540,300)
+pass(60,10)
+-- A fight where it stands is no wait, and the time before it does not count.
+for _,state in ipairs{2,3} do
+  fresh()
+  g=party()
+  order(g,{{x=100,y=0}})
+  pass(300,300)
+  g.state=state
+  pass(900,300)
+  g.state=1
+  pass(540,300)
+  pass(60,10)
+end
+-- Each part of an order has its own wait, from the place where it begins.
+fresh()
+g,parts=party(),{{},{}}
+order(g,{{x=100,y=0},{x=100,y=100}},{type=3,commands=parts})
+g.position={x=20,y=0}
+pass(1200,300)
+g.position={x=100,y=0}
+table.remove(parts,1)
+pass(600,300)
+pass(60,10)
+g.position={x=100,y=9}
+closes()
+rested('a party that has set out on its last part')
+-- One that finds no way at this price either: after 1,200 ticks the higher one is back, and 2,400 ticks after its order the
+-- party is forgotten. Its order goes on.
+fresh()
+g=party()
+order(g,{{x=100,y=0}})
+pass(540,300)
+pass(1200,10)
+pass(600,300)
+assert(storage.fed_native_walks.parties[g.unique_id],'forgotten too early')
+pass(60,300)
+assert(g.command and not next(storage.fed_native_walks.parties),'a party without a way waits for ever')
+pass(600,300)
+assert(not storage.fed_native_walks,'the ticks are not paid back')
+-- While the price rests a party over open ground gets nothing either.
+fresh()
+trees={{x=95,y=5,n=90}}
+order(party(),{{x=100,y=0}})
+pass(1140,10)
+g=party(0,200)
+order(g,{{x=100,y=200}})
+pass(1200,300)
+pass(60,10)
+-- What waits over open ground changes nothing in the count of the ticks for parties in woods. An order between two looks
+-- counts from its own tick, or from the last look while a wood lies before a party or ticks are open.
+local function between(label,open,used)
+  game.tick=game.tick+45
+  order(party(),{{x=100,y=0}})
+  priced(10)
+  game.tick=game.tick-45
+  pass(60,10)
+  assert(storage.fed_native_walks.used==used,label..': '..storage.fed_native_walks.used)
+end
+for _,open in ipairs{false,true} do
+  local other=party(0,200)
+  local function wait() if open then order(other,{{x=100,y=200}}) end end
+  local function start()
+    fresh()
+    trees={{x=95,y=5,n=90}}
+    wait()
+  end
+  start()
+  between('an order at once',open,15)
+  start()
+  pass(300,300)
+  between('an order later',open,15)
+  -- A party in woods came and went, and its ticks are paid back.
+  start()
+  g=party()
+  order(g,{{x=100,y=0}})
+  g.position={x=9,y=0}
+  pass(240,10)
+  pass(300,300)
+  wait()
+  pass(300,300)
+  between('an order after others',open,15)
+  -- Some of them are still open.
+  start()
+  g=party()
+  order(g,{{x=100,y=0}})
+  g.position={x=9,y=0}
+  pass(240,10)
+  pass(120,300)
+  between('an order while ticks are open',open,300)
+  -- Another party fights where it stands before its wood.
+  start()
+  g=party()
+  order(g,{{x=100,y=0}})
+  g.state=3
+  pass(240,10)
+  pass(300,300)
+  wait()
+  pass(300,300)
+  between('an order beside a fight before a wood',open,60)
+  -- The wood of another party comes later.
+  start()
+  trees[1].n=9000
+  g=party(0,200)
+  order(g,{{x=50,y=200},{x=100,y=0}},{type=3,commands={{},{}}})
+  g.position={x=9,y=200}
+  pass(300,300)
+  between('an order beside a wood to come',open,60)
+end
+-- Parties over open ground that never wait 600 ticks change nothing at all: over 200 looks with orders between them, the price and
+-- every count are those of the same war without them. What they leave in the table is gone once they have set out.
+local function war(open)
+  fresh()
+  trees={{x=95,y=5,n=90}}
+  local seen,wooded,others={},{},{}
+  for look=1,200 do
+    game.tick=game.tick+15
+    if open and look%8<6 then
+      local i=look%3+1
+      others[i]=others[i] or party(0,200)
+      order(others[i],{{x=100,y=200},{x=0,y=200}},{type=3,commands={{},{}}})
+    end
+    game.tick=game.tick+15
+    if look%23==1 or look%31==5 then
+      wooded[#wooded+1]=party()
+      order(wooded[#wooded],{{x=100,y=0}})
+    end
+    seen[#seen+1]=fields.path_finder[penalty]
+    game.tick=game.tick+30
+    if look%23==4 then wooded[#wooded].position={x=9,y=0} end
+    if look%5==0 then for _,other in pairs(others) do other.position={x=other.position.x+9,y=200} end end
+    pacing.sync(options)
+    local walks=storage.fed_native_walks or {used=0,parties={}}
+    local under_way=0
+    for _,group in ipairs(wooded) do if walks.parties[group.unique_id] then under_way=under_way+1 end end
+    seen[#seen+1]=table.concat({fields.path_finder[penalty],under_way,walks.used,tostring(walks.looked),tostring(walks.rests),
+      tostring(walks.low or false)},' ')
+  end
+  for _,other in pairs(others) do other.command=nil end
+  pass(60,fields.path_finder[penalty])
+  for _,other in pairs(others) do assert(not (storage.fed_native_walks and storage.fed_native_walks.parties[other.unique_id])) end
+  return seen
+end
+local alone,beside=war(false),war(true)
+local rested_once,low_once
+for i,row in ipairs(alone) do
+  assert(row==beside[i],'look '..i..': '..row..' became '..beside[i])
+  rested_once,low_once=rested_once or tostring(row):find('true'),low_once or row==10
+end
+assert(#alone==400 and rested_once and low_once,'the case')
+-- A save of the first 0.35 holds only the parties with woods before them: one that waits, one on its way to its wood, one whose group is
+-- gone. They go on as they were, and so does a price that rests.
+fresh()
+trees={{x=95,y=5,n=90}}
+g,parts=party(),{{},{}}
+g.command={type=2}
+local far=party(20,200)
+far.command={type=3,commands=parts}
+storage.fed_native_walks={waited=960,low=true,used=0,looked=960,parties={
+  [g.unique_id]={group=g,woods={true},left=1,since=960,from={x=0,y=0}},
+  [far.unique_id]={group=far,woods={false,true},left=2,since=960},
+  [999]={group={valid=false},woods={true},left=1,since=960,from={x=0,y=0}}}}
+pass(60,10)
+assert(not storage.fed_native_walks.parties[999] and storage.fed_native_walks.parties[far.unique_id])
+g.position={x=9,y=0}
+closes()
+pass(600,300)
+table.remove(parts,1)
+pass(60,10)
+far.position={x=50,y=200}
+closes()
+rested('the parties of an earlier save')
+fresh()
+g=party()
+g.command={type=2}
+storage.fed_native_walks={waited=2100,low=false,used=1200,looked=960,rests=true,parties={
+  [g.unique_id]={group=g,woods={true},left=1,since=960,from={x=0,y=0}}}}
+pass(1140,300)
+pass(60,10)
+-- A save of 0.34 holds the raised price and no parties. One under way goes on without, and its next order is remembered.
+fresh()
+trees={}
+assert(not storage.fed_native_walks and storage.fed_native_pathing.path_finder.applied[penalty]==300,'the save of 0.34')
+g=party()
+g.command={type=2}
+pass(1200,300)
+assert(not storage.fed_native_walks,'a party of 0.34 is remembered')
+order(g,{{x=100,y=0}})
+pass(540,300)
+pass(60,10)
+print('PASS a party that waits long for any way gets the price of the map')
+
 -- A walk along both axes; one without a length has its place looked at.
 fresh()
 counted,trees={},{}
@@ -501,6 +729,7 @@ options.native_pathing=true
 apply('easy')
 order(g,{{x=100,y=0}})
 assert(#counted==0 and not storage.fed_native_walks)
+pass(1200,10)
 
 -- A price somebody else sets stays: before the wait, while the price is low, and also in the last tick of that.
 fresh()
