@@ -905,7 +905,23 @@ do
   raze(w,n,110,1700);report(n,2700)
   assert(not goes(n,2800) and st.won[1].founded,"what was razed before the nest was founded wins the place again")
   raze(w,n,110,2900);report(n,2900)
-  assert(#st.won==1 and goes(n,3000)==110,"a place that was won again stays closed")
+  assert(#st.won==1 and goes(n,3000)==100,"a place that was won again stays closed")
+  -- A place stays where it was first won, whatever falls beside it: no clearing is left without its bounds.
+  w,n,e=conquer(100,1000)
+  st=storage.fed_colonies
+  st.won_ready=60000
+  for i,x in ipairs{131,162} do
+    raze(w,n,x,1000+100*i);report(n,1000+100*i)
+  end
+  assert(#st.won==2 and st.won[1].p.x==100 and st.won[1].seen==1100 and st.won[2].p.x==162,"a won place moved on")
+  assert(#e.clearings==2 and not goes(n,1300),"founders go round the pause")
+  -- Between two places the nearer one is won again.
+  raze(w,n,132,1400);report(n,1400)
+  assert(st.won[1].seen==1100 and st.won[2].seen==1400,"the place farther away was won again")
+  st.won_ready,st.won=nil,{}
+  assert(not goes(n,1500),"a won clearing without its place is free")
+  w,n,e=conquer(100,1000)
+  st=storage.fed_colonies
   -- What a scout saw gone at a won place is bound like it, and elsewhere as before.
   st.won_ready=9000
   e.clearings={{p={x=105,y=0},seen=2950}}

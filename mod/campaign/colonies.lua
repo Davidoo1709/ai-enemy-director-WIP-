@@ -158,7 +158,7 @@ local function next_clearing(e,tick,previous)
     local d=sites.distance(e.nest.position,site.p)
     if tick-site.seen<=(site.won and won_places.memory or 21600) and d>=minimum^2 and d<=range^2
         and (not previous or sites.distance(previous,site.p)>12^2) and not closed(e,site.p,tick)
-        and sites.safe(e.nest,site.p,tick) and won_places.allows(e.nest,site.p,tick) then
+        and sites.safe(e.nest,site.p,tick) and won_places.allows(e.nest,site.p,tick,site.won) then
       local warning=e.route_warning
       local dx,dy=site.p.x-e.nest.position.x,site.p.y-e.nest.position.y
       if not warning or not warning.p or tick-warning.tick>3600 then return site.p end

@@ -17,7 +17,7 @@
 --   dead it counts no more, but its place is free only after a wave razed an outpost there again.
 --   What a scout saw gone there is no way round these bounds; anywhere else they do not hold for it.
 --
--- fed_colonies.won={{p, seen=the tick of the razing, nest=, founded=tick|nil}}, 16 at most, for 20 minutes or as long as
+-- fed_colonies.won={{p, seen=the tick of the last razing, nest=, founded=tick|nil}}, 16 at most, for 20 minutes or as long as
 -- the nest stands. won_ready is the tick from which the next nest may be founded.
 local bases=require('field.bases')
 local contacts=require('field.contact_map')
@@ -83,18 +83,27 @@ local function nearest(s,base,p)
   return best
 end
 
--- The place is won: the nest holds it as a clearing. Not where such a nest stands, or was founded since.
+-- The place is won: the nest holds it as a clearing. Not where such a nest stands, or was founded since. A place stays
+-- where it was first won: would it move on with what falls beside it, its old clearings were free of the bounds.
 local function take(n,ruin,tick)
   local st,rows=sites.state(),{}
+  local place,least
   for _,row in ipairs(st.won or {}) do
-    if within(row.p,ruin.p,PLACE) then
+    local d=sites.distance(row.p,ruin.p)
+    if d<=PLACE^2 then
       if stands(row) or row.founded and ruin.tick<=row.founded then return end
+      if not place or d<least then place,least=row,d end
+      rows[#rows+1]=row
     elseif stands(row) or tick-row.seen<=won.memory then rows[#rows+1]=row end
   end
   st.won=rows
-  if #rows==KEPT then return end
-  rows[#rows+1]={p=ruin.p,seen=ruin.tick}
-  sites.clear(n,ruin.p,ruin.tick,true)
+  if not place then
+    if #rows==KEPT then return end
+    place={p=ruin.p,seen=ruin.tick}
+    rows[#rows+1]=place
+  end
+  place.seen,place.nest,place.founded=math.max(place.seen,ruin.tick),nil,nil
+  sites.clear(n,place.p,place.seen,true)
 end
 
 -- The wave tells its base of the places it won, once a member nest hears it (hears() is that nest or nil).
@@ -128,10 +137,11 @@ local function in_reach(n,p)
   return turret_cover.covers(turrets,p,0)
 end
 
--- Whether founders of the nest may go to the place, or build there now. Any place that is not a won one is free.
-function won.allows(n,p,tick)
+-- Whether founders of the nest may go to the place, or build there now. Any place that is not a won one is free; one that
+-- the nest or its founders hold for won is closed once it is none any more.
+function won.allows(n,p,tick,marked)
   local here=rows_at(p)
-  if not here[1] then return true end
+  if not here[1] then return not marked end
   for _,row in ipairs(here) do if row.founded then return false end end
   local st,standing=sites.state(),0
   for _,row in ipairs(st.won) do if stands(row) then standing=standing+1 end end
