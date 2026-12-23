@@ -188,7 +188,52 @@ do
   for _,c in ipairs(books[2].cards) do assert(get(books[1].cards,c.id),'a target with a gap pushed out another') end
 end
 
--- The nearest 8 bases are asked, and the best 12 targets come.
+-- What it was told fills at most half a book, however often it asks: it does not forget what its
+-- own scouts saw. What is there stays, and what comes next waits until some of it is gone.
+do
+  local s,_,books=pair()
+  for i=1,12 do books[1].cards[i]=card(700+i,point(100,i),19000,5) end
+  for i=1,9 do books[2].cards[i]=card(800+i,point(-120,170+4*i),19000,1) end
+  local function count()
+    local own,told=0,{}
+    for _,c in ipairs(books[1].cards) do if c.hops==0 then own=own+1 else told[#told+1]=c.id end end
+    table.sort(told)
+    return own,table.concat(told,' ')
+  end
+  assert(intel.ask(s,1,320,TICK))
+  local own,first=count()
+  assert(own==6 and first=='801 802 803 804 805 806','a full book holds '..own..' of its own and '..first)
+  -- Better ones that the neighbour finds later push out neither the told ones nor its own.
+  for i=1,3 do table.insert(books[2].cards,card(900+i,point(-100,100),19500,4)) end
+  for _=1,2 do
+    assert(not intel.ask(s,1,320,TICK),'a base with half a book of told targets took in more')
+    local still,now=count()
+    assert(still==6 and now==first,'the told targets changed to '..now..' beside '..still..' of its own')
+  end
+  -- Two of them fell: the two best of what is left come beside those that stand.
+  intel.forget_cards(books[1],{[801]=TICK,[802]=TICK})
+  assert(intel.ask(s,1,320,TICK))
+  own,first=count()
+  assert(first=='803 804 805 806 901 902','the free places took '..first)
+  assert(own==6,'its own cards became '..own)
+end
+-- A newer sighting of a target it was told of takes no place of its own, whichever ranks higher.
+for _,y in ipairs{190,210} do
+  local s,_,books=pair()
+  weigh(s)
+  for i=1,4 do
+    books[1].cards[#books[1].cards+1]=card(820+i,point(-200,-8*i))
+    books[1].cards[#books[1].cards].hops=1
+  end
+  books[2].cards={card(510,point(-120,200),19500),card(511,point(-120,y),19500)}
+  assert(intel.ask(s,1,320,TICK) and get(books[1].cards,510).seen==19500 and get(books[1].cards,511),
+    'a newer sighting took the place of another target')
+  -- With all places taken it does not ask at all.
+  books[2].cards[1].seen=19800
+  assert(not intel.ask(s,1,320,TICK) and get(books[1].cards,510).seen==19500,'a base without a free place asked')
+end
+
+-- The nearest 8 bases are asked, and the best 6 targets come.
 do
   local places={point(0)}
   for i=1,10 do places[i+1]=point(-150+(i-1)%5*70,i<=5 and 200+i or 270+i) end
@@ -196,12 +241,12 @@ do
   local links=bases.links(s,bases.get(s,1),320,TICK)
   assert(#links==10,'the scene has '..#links..' neighbours')
   for i=2,11 do books[i].cards={} end
-  for i,link in ipairs(links) do bases.get(s,link.base).book.cards={card(800+i,point(-200,-20*i),19000,1)} end
-  weigh(s)
-  for i=1,10 do
-    local seen=false
-    for _,id in ipairs(bases.get(s,links[i].base).book.cards[1].trail) do seen=seen or id==nests[1].unit_number end
-    assert(seen==(i<=8),'neighbour '..i..(seen and ' was asked' or ' was not asked'))
+  for i,link in ipairs(links) do
+    local theirs=bases.get(s,link.base).book
+    theirs.cards={card(800+i,point(-200,-20*i),19000,1)}
+    local asked=intel.ask(s,1,320,TICK)
+    assert(asked==(i<=8),'neighbour '..i..(asked and ' was asked' or ' was not asked'))
+    theirs.cards,books[1].cards={},{card(500,point(100),nil,3)}
   end
   s,nests,books=pair()
   for i=1,20 do books[2].cards[i]=card(800+i,point(-200,-8*i),19000,i<=8 and 1 or 4) end
@@ -210,7 +255,7 @@ do
   for _,c in ipairs(books[2].cards) do
     if #c.trail==2 then if c.purpose_rank==4 then best=best+1 else others=others+1 end end
   end
-  assert(best==12 and others==0,'not the best twelve came: '..best..' and '..others)
+  assert(best==6 and others==0,'not the best six came: '..best..' and '..others)
 end
 
 print('PASS a base under fire on every way asks its neighbours for an open target')

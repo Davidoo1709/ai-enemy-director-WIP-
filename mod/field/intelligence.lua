@@ -31,8 +31,8 @@ local trip_cards, trip_defenses, book_cards, book_defenses, searches_per_base = 
 local kept_breaches,breach_gap=16,24
 -- A turret whose reach comes this near a walk is one a way round may meet.
 local way_margin=24
--- A base asks this many others for open targets.
-local asked_bases=8
+-- A base asks this many others for open targets, until told ones fill half of its current cards.
+local asked_bases,told_cards=8,book_cards/2
 -- A messenger tells of the turrets this near the building it reports.
 local guard_radius=48
 -- A book remembers the 32 cards it heard gone last.
@@ -1148,8 +1148,9 @@ local function deliver_relay(s,op,tick,learn)
 end
 
 -- The cards of another base's book that are news to the asking one and stand open: its own
--- units saw them and counted no gun over them (a mere hit counts none), and no turret that either base counts as standing
--- (guns are those of the asking one) reaches them. No decoy, and none the asking base heard is gone.
+-- units saw them and counted no gun over them (a mere hit counts none), and no turret that
+-- either base counts as standing (guns are those of the asking one) reaches them. No decoy, and
+-- none the asking base heard is gone.
 local function open_news(book,guns,theirs,tick)
   local list,lured,others={},contacts.lured(theirs.cards,bases.lures(theirs,tick)),standing(theirs)
   for _,card in ipairs(theirs.cards) do
@@ -1163,8 +1164,13 @@ end
 
 -- A base whose every known target has guns on the way or cost lives lately (wave_targets.weigh)
 -- asks the nearest bases a messenger of its difficulty would reach, at most 8, for targets
--- that stand open, and takes in the best 12, dated as they were seen and with the turrets
+-- that stand open, and takes in the best of them, dated as they were seen and with the turrets
 -- around them. Nobody answers with what he was told himself. True when it learned of one.
+-- * The best are those with the least risk seen, then the highest purpose, then the nearest to
+--   the base (ranked).
+-- * It takes in only until 6 cards of its book are told ones, those of messengers counted: a base
+--   does not forget for them what its own scouts saw. They keep their places at a question, so
+--   none pushes out another in turn; without a free place it does not ask.
 -- * The question goes from nest to nest at once, as a breach call does: messengers are few,
 --   and a base that waits for one goes on dying at the strongest line meanwhile.
 -- * A base that knows no target at all does not ask: its wave follows the smoke.
@@ -1172,6 +1178,11 @@ end
 function intel.ask(s,base_id,radius,tick)
   local base=bases.get(s,base_id)
   if not (base and radius) then return false end
+  local held,room={},told_cards
+  for _,card in ipairs(base.book.cards) do
+    if card.hops>0 then held[card.id],room=true,room-1 end
+  end
+  if room<=0 then return false end
   local links,guns=bases.links(s,base,radius,tick),standing(base.book)
   local from,cards={},{}
   for i=1,math.min(asked_bases,#links) do
@@ -1183,15 +1194,19 @@ function intel.ask(s,base_id,radius,tick)
     end
   end
   for _,id in ipairs(ordered.keys(from)) do cards[#cards+1]=from[id].card end
-  local best,wanted=ranked(cards,base.anchor),{}
+  local best={}
+  for _,card in ipairs(ranked(cards,base.anchor)) do
+    -- A newer sighting of a told one takes its place.
+    if held[card.id] or room>0 then
+      if not held[card.id] then held[card.id],room=true,room-1 end
+      best[#best+1]=card
+    end
+  end
   if not best[1] then return false end
-  -- They stay side by side, or the next question would bring those again that made room.
-  for i=#best,book_cards+1,-1 do best[i]=nil end
-  for _,card in ipairs(best) do wanted[card.id]=true end
   for _,card in ipairs(best) do
     local row=from[card.id]
     local guns,gap=parcel(row.book,row.card)
-    take_in(s,row.nest,row.card,guns,gap,tick,learning(),wanted)
+    take_in(s,row.nest,row.card,guns,gap,tick,learning(),held)
   end
   settle_defenses(base.book,base.anchor)
   return true

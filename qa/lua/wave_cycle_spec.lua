@@ -171,7 +171,7 @@ local function minute(tick)
   waves.decide(tick,paced)
 end
 local function card(id,x,y,seen)
-  return {id=id,name='assembling-machine-1',kind='assembling-machine',position={x=x,y=y},seen=seen or 0,purpose_rank=1}
+  return {id=id,name='assembling-machine-1',kind='assembling-machine',position={x=x,y=y},seen=seen or 0,hops=0,trail={0},purpose_rank=1}
 end
 local function gun(id,x,y) return {id=id,name='gun-turret',type='ammo-turret',position={x=x,y=y},reach=18,seen=0} end
 local function reset(o)
