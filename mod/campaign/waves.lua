@@ -127,7 +127,7 @@ function waves.on_command_completed(event)
   elseif event.result==defines.behavior_result.success then
     wave_completion.strike_on(wave)
     wave_completion.proceed(wave,event.tick)
-  else wave_completion.failed(wave,event.tick) end
+  else wave_groups.failed(wave,function() wave_completion.failed(wave,event.tick) end) end
   return true
 end
 

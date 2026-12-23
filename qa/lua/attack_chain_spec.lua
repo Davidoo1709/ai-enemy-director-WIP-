@@ -1954,6 +1954,39 @@ do
   chain.follow(wave_registry.state(),wave,405)
   assert(wave.support.group~=support and wave.support.group.command.type==C.attack and not support.valid
     and wave_registry.state().groups[old]==nil,'the support group fights on beside the front')
+  -- The engine looks for the way of a group from where that was made, with the body of its largest member: where a
+  -- smaller one stands close to a cliff there may be none for that, and every order fails. So a wave whose order
+  -- failed goes on in a group made where one of its largest members stands, the nearest to the middle of all, and gets
+  -- the order again after its wait. Once for each order, on the way home as well, not where all are of one size,
+  -- and not for an attack that fails since its turret fell.
+  for _,row in ipairs{{{[1]=true,[6]=true},6},{{[4]=true,[5]=true},4},{{[8]=true},8},{{},nil},{{[6]=true},nil,true},{{[6]=true},6,nil,true}} do
+    local large,at,fallen,home=row[1],row[2],row[3],row[4]
+    wave,g,support=marching(true,8,8,0)
+    if home then wave_steps.release(wave,'stale') end
+    local count=#g.members
+    for i,u in ipairs(g.members) do
+      u.position={x=170+i,y=i}
+      local size=large[i] and .4 or .2
+      u.prototype.collision_box={left_top={x=-size,y=-size},right_bottom={x=size,y=size}}
+    end
+    g.position={x=171,y=1}
+    local order=g.command
+    if fallen then live[wave.focus.id].valid=false end
+    complete(g,400,'fail')
+    local after=wave.group
+    assert((after~=g)==(at~=nil) and #after.members==count,'after a failure')
+    assert((after.command.type==C.stop and wave.waiting==true)==not fallen,'it does not wait before it tries again')
+    if at then
+      assert(after.position.x==170+at and after.position.y==at,'made at member '..after.position.y..' instead of '..at)
+      assert(after.started==1 and not g.valid and waves.is_wave(after),'the new group does not set out')
+      complete(after,460)
+      assert(wave.group==after and after.command.type==order.type and after.command.target==order.target
+        and (wave.phase=='home')==(home==true),'it does not get its order again')
+      complete(after,470,'fail')
+      if home then assert(not after.valid and not waves.is_wave(after),'a way home that is shut does not end the wave')
+      else assert(wave.group==after and after.command.type==C.stop,'the same order fails again, and it forms once more') end
+    end
+  end
   -- A called wave takes the order out of the fight it is in, at once and again with the next waves.
   for _,later in ipairs{false,true} do
     wave,g=striking(180)

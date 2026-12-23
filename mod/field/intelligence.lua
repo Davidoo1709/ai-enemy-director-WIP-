@@ -31,7 +31,7 @@ local trip_cards, trip_defenses, book_cards, book_defenses, searches_per_base = 
 local kept_breaches,breach_gap=16,24
 -- A turret whose reach comes this near a walk is one a way round may meet.
 local way_margin=24
--- A base asks this many others for open targets, until told ones fill half of its current cards.
+-- A base asks this many others for open targets, until told ones fill half of its cards it still goes by.
 local asked_bases,told_cards=8,book_cards/2
 -- A messenger tells of the turrets this near the building it reports.
 local guard_radius=48
@@ -1168,7 +1168,7 @@ end
 -- around them. Nobody answers with what he was told himself. True when it learned of one.
 -- * The best are those with the least risk seen, then the highest purpose, then the nearest to
 --   the base (ranked).
--- * It takes in only until 6 current cards of its book are told ones, those of messengers counted: a base
+-- * It takes in only until 6 cards seen in the last memory_ticks are told ones, those of messengers counted: a base
 --   does not forget for them what its own scouts saw. They keep their places at a question, so
 --   none pushes out another in turn; without a free place it does not ask.
 -- * The question goes from nest to nest at once, as a breach call does: messengers are few,

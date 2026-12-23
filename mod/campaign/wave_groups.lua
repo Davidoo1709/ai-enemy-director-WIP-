@@ -5,6 +5,8 @@
 --   it fails its order, and so can a script. The members no other group took form a new
 --   group under the same record in the tick the Director learns of it, and get the
 --   wave's order again. The second time within 600 ticks the wave walks home.
+-- * A group whose order fails, with members of several sizes, goes on in a new one made where its
+--   largest have room (failed).
 local breach=require('field.breach')
 local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
@@ -19,15 +21,15 @@ local SENT=wave_registry.sent_phases
 -- A wave that loses its group twice within 600 ticks goes on no more.
 local REFORM_TICKS=600
 
--- The units form a new group as the wave's. True when there are any.
-local function form(wave,units)
+-- The units form a new group as the wave's, at the place or where the first stands. True when there are any.
+local function form(wave,units,place)
   local first=units[1]
   if not first then return false end
   local s=wave_registry.state()
   for id,key in pairs(s.groups) do
     if key==wave.id and not (wave.support and wave.support.id==id) then s.groups[id]=nil end
   end
-  wave.group=game.surfaces.nauvis.create_unit_group{position=first.position,force=first.force}
+  wave.group=game.surfaces.nauvis.create_unit_group{position=place or first.position,force=first.force}
   wave.registration=script.register_on_object_destroyed(wave.group)
   s.groups[wave.group.unique_id],s.registrations[wave.registration]=wave.id,wave.id
   wave_registry.take(wave,units)
@@ -40,18 +42,34 @@ local function reform(wave)
   return not wave.group.valid and form(wave,roster.free(wave))
 end
 
+-- The members of the wave's group take the order that the function gives in a new group, which sets out on it.
+local function anew(wave,units,place,command)
+  local old=wave.group
+  form(wave,units,place)
+  if old.valid then old.destroy() end
+  command()
+  if wave.group.valid then wave.group.start_moving() end
+end
+
+-- An order of the wave failed. The first time, unless what it attacked is gone, a wave with members of several
+-- sizes goes on from it in a group made where there is room for its largest: from beside a cliff every order may
+-- fail, the way home too, and it would end under the guns.
+function wave_groups.failed(wave,command)
+  local step=wave.steps[wave.step]
+  local units=not wave.retry and not (step and orders.gone(step)) and roster.among(wave,{wave.group}) or {}
+  local place=roster.room(units)
+  if place then return anew(wave,units,place,command) end
+  command()
+end
+
 -- A group in a fight takes no new order before that is over (2.1.25 and 2.1.28), and a fight
 -- at walls, or for a target behind them, is not over for a long time: its units tear at one wall after
 -- another, or wait for their way. In a new group the same units do what it is told. A group that
 -- does not fight stays as it is. The order comes from the given
 -- function, and the new group sets out on it.
 function wave_groups.pull_out(wave,command)
-  local old=wave.group
-  if not roster.fights(old) then return command() end
-  form(wave,roster.among(wave,{old}))
-  if old.valid then old.destroy() end
-  command()
-  if wave.group.valid then wave.group.start_moving() end
+  if not roster.fights(wave.group) then return command() end
+  anew(wave,roster.among(wave,{wave.group}),nil,command)
 end
 
 -- The new group of a wave gets its order: the one the wave has, or the second time
