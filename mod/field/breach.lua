@@ -47,7 +47,8 @@
 --   their line, then the closest, the point between them
 --   farthest outside their reach; the breach where there is none). It forms up out from the
 --   line there, toward the side it came from
---   (back along the approach at a breach), at the first place from 8 to 48 tiles out where
+--   (back along the approach at a breach), at the first place from 8 to 48 tiles out, farther
+--   before guns that reach 45 tiles and more, where
 --   its largest member can stand and its members stand 8 tiles outside every reach (for its
 --   centre 8 tiles, the spread of the group and the 4 tiles a leg may end aside where the
 --   ground is), and goes out from the line first (16, 32 or
@@ -561,13 +562,14 @@ local function ground(name,p)
 end
 
 -- The place out from the passage where the wave forms up to cross: the first, every 4
--- tiles from 8 to 48 tiles out, where its largest member can stand (ground) that lies 8
+-- tiles from 8 to 48 tiles out, or to the need given outside the longest gun of 45 tiles and more, where its largest member can stand (ground) that lies 8
 -- tiles, the spread of the group (wave_roster.spread) and the 4 tiles its leg may end aside
 -- for ground outside the reach of every turret, so that its members stand 8 tiles outside;
 -- else the farthest, where the member can stand if it can.
 local function before(at,out,turrets,name,need)
   local p
-  for d=FRONT_NEAR,FRONT_FAR,4 do
+  local longest=defences.longest(turrets)
+  for d=FRONT_NEAR,longest>0 and math.max(FRONT_FAR,math.ceil(longest+need)+3) or FRONT_FAR,4 do
     local raw={x=at.x+out.x*d,y=at.y+out.y*d}
     p=ground(name,raw)
     if p and clearance(p,turrets)>=need then return p end

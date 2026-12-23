@@ -33,7 +33,7 @@ local kept_breaches,breach_gap=16,24
 local way_margin=24
 -- A base asks this many others for open targets, until told ones fill half of its cards it still goes by.
 local asked_bases,told_cards=8,book_cards/2
--- A messenger tells of the turrets this near the building it reports.
+-- A messenger tells of the turrets this near the building it reports, and of those that reach it.
 local guard_radius=48
 -- A book remembers the 32 cards it heard gone last.
 local kept_vanished=32
@@ -815,13 +815,13 @@ local function gap_copy(w)
   return {id=w.id,position=point(w.position),span=w.span,seen=w.seen,far=w.far and point(w.far)}
 end
 
--- Copies of the standing turrets the book holds within 48 tiles of the card, the 64
+-- Copies of the standing turrets the book holds within 48 tiles of the card, or that reach it, the 64
 -- nearest to it (ties: the lower unit number).
 local function guards(book,card)
-  local rows={}
-  for _,d in ipairs(book.defenses) do
+  local rows,felt={},defences.felt(book.defenses,book.reaches)
+  for i,d in ipairs(book.defenses) do
     local off=dist(d.position,card.position)
-    if bases.standing(d) and off<=guard_radius^2 then rows[#rows+1]={sighting=d,off=off} end
+    if bases.standing(d) and off<=math.max(guard_radius,felt[i].reach)^2 then rows[#rows+1]={sighting=d,off=off} end
   end
   table.sort(rows,function(a,b) return a.off<b.off or (a.off==b.off and a.sighting.id<b.sighting.id) end)
   local list={}

@@ -23,7 +23,7 @@
 -- * Fences. A small building that bars the way and hurts who hits it, as the beams of a laser fence, is a
 --   wall, whatever the type its mod gave it.
 local weapons=require('compat.weapons')
-local defences={wave_reach=64,kept=24,dead_zone=8}
+local defences={wave_reach=64,kept=24,dead_zone=8,long=45}
 
 local WALKER='small-biter'
 -- The classes whose rates a book holds by their class.
@@ -115,6 +115,16 @@ function defences.avoidable(turrets,limit)
     if not defences.beyond(t.name,limit) then list[#list+1]=t end
   end
   return #list<#turrets and list or turrets
+end
+
+-- The longest reach among the guns of the list that reach 45 tiles or more and that a wave can keep
+-- out of; 0 without one.
+function defences.longest(turrets)
+  local most=0
+  for _,t in ipairs(turrets) do
+    if t.reach>=defences.long and t.reach>most and not defences.beyond(t.name,defences.wave_reach) then most=t.reach end
+  end
+  return most
 end
 
 -- How many times as far as its prototype says a kind of gun was felt to fire, by either list.

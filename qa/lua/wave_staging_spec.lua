@@ -166,6 +166,15 @@ do
   local p=staging.point(s,base.id,{x=200,y=0},'small-biter',seen)
   assert(p and math.abs(p.x-70)<1e-6 and p.y==0,'the staging point is not the nearest clear point before the turrets: '..p.x)
   for _,t in ipairs(seen) do assert(dist(p,t.position)>=t.reach+12-1e-6,'the staging point lies inside reach + 12') end
+  -- A base that met guns of 45 tiles and more stages their reach + 12 before a goal where it knows of none (0.40),
+  -- as the rocket turret of Rampant Arsenal (fork 1.0.4), not the laser artillery of Krastorio 2.
+  prototypes.entity['kr-laser-artillery-turret']={attack_parameters={range=224}}
+  for reach,x in pairs{[30]=160,[44]=160,[52]=136,[224]=160} do
+    local met=gun(3,-300,-400)
+    met.reach,met.name=reach,reach==224 and 'kr-laser-artillery-turret' or met.name
+    assert(math.abs(staging.point(s,base.id,{x=200,y=0},'small-biter',{met}).x-x)<1e-6,'after a gun of '..reach)
+    assert(math.abs(staging.point(s,base.id,{x=200,y=0},'small-biter',{met},12).x-188)<1e-6,'a stand-off given')
+  end
   local c=staging.corridors(s,base.id,{x=200,y=0},'small-biter',seen)
   assert(c.direct.exposure==2 and c.left and c.right and c.left.exposure==1 and c.right.exposure==1,'flanks missing')
   assert(math.abs(c.left.staging.x-175)<1e-6 and math.abs(c.left.staging.y+50*math.sin(math.rad(60)))<1e-6)

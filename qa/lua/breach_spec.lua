@@ -784,6 +784,14 @@ do
   assert(way(b)=='-10,-2;10,-2','a turret that faces away keeps the wave out: '..way(b))
   b=called(-60,0,false,{reach=60,arc=edges({turn_range=1/3},12)})
   assert(way(b)~='-10,-2;10,-2','the wave forms up in the arc of a turret')
+  -- Before a gun of 45 tiles and more it forms up as far out as that takes (0.40): the plasma turret 4 of Bob's
+  -- Warfare (2.1.0) reaches 60, and 75 at a quality of 1.25. It stands 30 tiles behind the hole.
+  local place
+  b=called(-110,0,true,{reach=75})
+  place=places(b,b.group)[1]
+  assert(place.x<=40-75-14.4 and place.x>-56,'the wave forms up at '..way(b))
+  b=called(-110,0,true,{reach=44})
+  assert(places(b,b.group)[1].x>=-38,'a shorter gun moves the place out to '..way(b))
   -- The wave forms up and goes out where its largest member can stand: at -10,0 there is no
   -- ground, at -14,0 the nearest is a tile aside; at -26,-2 out from the line there is none.
   local find=f.map.find_non_colliding_position

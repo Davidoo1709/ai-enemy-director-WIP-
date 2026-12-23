@@ -82,6 +82,23 @@ do
   assert(books[1].reaches['gun-turret']==1.1 and not books[1].reaches.other,'the reach told')
 end
 
+-- A gun that reaches the building is told however far it stands (0.40), one that does not within 48 tiles.
+do
+  local s,_,books=pair()
+  local function away(id,y,reach)
+    local g=gun(id,point(-120,y))
+    g.reach,g.arc=reach,{{x=0,y=1},{x=1,y=1}}
+    return g
+  end
+  books[2].defenses={away(620,255,60),away(621,256,54),away(622,247,18),away(623,250,18)}
+  books[2].reaches={['gun-turret']=1.05}
+  weigh(s)
+  local told={}
+  for i=620,623 do told[i]=get(books[1].defenses,i)~=nil end
+  assert(told[620] and told[621] and told[622] and not told[623],'the guns told')
+  assert(get(books[1].defenses,621).reach==54,'the reach is told twice')
+end
+
 -- It keeps to what it knows: with an open target of its own, and without any target.
 do
   local s,_,books=pair()
