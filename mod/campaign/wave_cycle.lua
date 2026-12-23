@@ -86,7 +86,7 @@
 -- * While a player is away at a nest (away_strike) the bases that hear of it strike now: their ready
 --   clutches leave without a wait and in the rest after an attack too (clutch.now), and one without a
 --   clutch buys as soon as the bank holds a credit for each slot of the least one, out of its turn and
---   alone (row.strike, for STRIKE_TICKS).
+--   alone (row.strike). Both hold for STRIKE_TICKS, and for a clutch that hatches meanwhile from then on.
 -- * Kept from the 0.20 assaults: the sector retarget (R90) and the pause.
 --   Their start rule, card filter, card-window arithmetic, march estimate,
 --   gathering timers and cooldown are gone.
@@ -135,7 +135,7 @@ local PARTNER_TICKS,JOINT_TICKS=3600,1800
 -- The bank saves for two whole waves no longer than this. After it one base buys alone: a small
 -- colony would save for ten minutes.
 local SAVE_TICKS=5400
--- So long after a base was told to strike now the bank buys for it at once.
+-- So long after a base was told to strike now the bank buys for it at once, and its clutch leaves at once.
 local STRIKE_TICKS=1800
 
 local services
@@ -319,7 +319,7 @@ local function proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
   end
   if free==0 then
     brood.enlist(base_id,sorted)
-    row.clutch={preset=NESTS,bought=purchase.tick,buyer=purchase.buyer,now=now or nil}
+    row.clutch={preset=NESTS,bought=purchase.tick,buyer=purchase.buyer,now=now and row.strike or nil}
     row.owed,row.waits,row.strike=nil,nil,nil
     return
   end
@@ -355,8 +355,8 @@ local function proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
     preset,front=NESTS,nil
   end
   if bought then
+    row.clutch={preset=preset,front=front,bought=purchase.tick,buyer=purchase.buyer,now=now and row.strike or nil}
     row.owed,row.strike=nil,nil
-    row.clutch={preset=preset,front=front,bought=purchase.tick,buyer=purchase.buyer,now=now or nil}
     state().bought=state().bought+1
     funnel.count('clutches_bought',1)
   end
@@ -403,7 +403,7 @@ function cycle.strike_now(ids,tick,rules)
   end
   if not able[1] then return false end
   for _,row in ipairs(able) do
-    if row.clutch then row.clutch.now=true else row.strike=tick end
+    if row.clutch then row.clutch.now=tick else row.strike=tick end
   end
   state().struck=tick
   funnel.count('away_strikes')
@@ -579,10 +579,15 @@ function cycle.gathers_for(blow)
   return false
 end
 
+-- The ready clutch was told lately to strike now.
+local function hastens(clutch,tick)
+  return clutch.now~=nil and tick-math.max(clutch.now,clutch.ready)<=STRIKE_TICKS
+end
+
 -- Whether the ready clutch goes alone now. looks tells that it has waited for a native group
 -- and that its base has its turn to look for a target.
 local function departs(s,base_id,clutch,tick,rules,looks,sorted)
-  if clutch.now and not (rules.early or rules.by_day) and targets.known(s,base_id,tick) then return true end
+  if hastens(clutch,tick) and not (rules.early or rules.by_day) and targets.known(s,base_id,tick) then return true end
   if rules.defense_only then
     clutch.leaves,clutch.blow,clutch.walk=nil,nil,nil
     return false

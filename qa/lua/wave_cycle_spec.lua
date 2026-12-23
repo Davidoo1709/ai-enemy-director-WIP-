@@ -1059,6 +1059,16 @@ do
   leaves('Medium',{level='medium',till=1200},nil)
   leaves('a colony that only scouts',{exploring='scouts'},nil)
 
+  -- The haste ends 1,800 ticks after the word, or after the clutch has hatched if that is later. Who learns of a
+  -- target only then waits as ever.
+  for _,case in ipairs{{-3000,1800,1800},{-3000,1860,3600},{600,2400,2400},{600,2460,3600}} do
+    local told,knows,want=table.unpack(case)
+    local ready=begin{waits=true}
+    row().clutch.now=ready+told
+    local left=plays{from=ready,till=ready+3600,each=function(tick) if tick<ready+knows then base.book.cards={} end end}
+    is(left-ready,want,'told at '..told..', a target at '..knows)
+  end
+
   -- The bank.
   local nest,remove=another_nest(-120,0)
   local function buys(label,o,want)
@@ -1103,6 +1113,20 @@ do
     buys('no room until '..case[1],{credits=20,till=4000,each=room},case[2])
     brood.places=places
   end
+
+  -- Fighters that stand at their nests and leave no room there are the clutch that strikes.
+  begin{credits=0}
+  storage.fed_brood={scout_jobs={},assault_jobs={},stock={},stock_size=2,local_count={[home.unit_number]=2},born=0,spots={},spent=0,failed=0,lost=0}
+  for _=1,2 do
+    local u=f.map.create_entity{name='small-biter',position={x=3,y=0},force=f.enemy}
+    storage.fed_brood.stock[u.unit_number]={unit=u,origin=home.unit_number,home=home,base=base.id,inherited=true}
+    born.wait_at_nest(u)
+  end
+  brood.places=function(nests) local none={} for i=1,#nests do none[i]=0 end return none,2 end
+  row().strike=600
+  minute(660)
+  brood.places=places
+  is(row().clutch and row().clutch.now,600,'the word for the fighters at the nests')
 
   -- One blow in 18,000 ticks, wherever the raids are.
   begin{credits=20}
@@ -3012,7 +3036,7 @@ do
     for tick=60,o.till or 40000,60 do
       if tick==o.hole then hole(100,tick) end
       if tick==o.joint then row().clutch.leaves=tick+120 end
-      if tick==o.now then row().clutch.now=true end
+      if tick==o.now then row().clutch.now=tick end
       pass(tick)
       if #units_out()>0 then return tick end
     end
