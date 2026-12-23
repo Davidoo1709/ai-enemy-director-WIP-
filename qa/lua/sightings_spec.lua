@@ -4,6 +4,7 @@ local purpose=require("field.target_purpose")
 local contacts=require("field.contact_map")
 local funnel=require("field.funnel")
 local observer,units
+function table_size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local function point(x,y) return {x=x,y=y or 0} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local enemy={get_friend=function() return false end,get_cease_fire=function() return false end}
@@ -98,6 +99,7 @@ do
     "Turrets in view should become dated defense sightings")
   -- Delivery stores every card; their searches come in ranking order, best first.
   u.position=point(0)
+  op.field_notes.reaches={['ammo-turret']=1.25}
   s.nests[1].witnessed=nil
   assert(step(s,op,u,120,true).outcome=="success")
   assert(s.nests[1].witnessed==120,"A delivered card was not witnessed by the receiving nest")
@@ -105,7 +107,7 @@ do
   assert(#book.cards==2 and book.cards[1].id==machine.unit_number,"Delivery lost a carried card")
   assert(funnel.status().cards_delivered==2 and funnel.status().by_kind.cards_delivered.scout==2,
     "Each stored card counts once, by the kind of the trip that carried it")
-  assert(#book.defenses==2,"Delivery lost a defense sighting")
+  assert(#book.defenses==2 and book.reaches['ammo-turret']==1.25,"Delivery lost a defense sighting, or how far its kind was felt to fire")
   assert(#searches(s,121)==0,"A fresh card was offered as a mission")
   local offered=searches(s,3721)
   assert(#offered==2 and offered[1].contact_id==machine.unit_number and offered[2].contact_id==solar.unit_number,

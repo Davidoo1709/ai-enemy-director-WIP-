@@ -49,7 +49,9 @@
 --
 -- Shape: {turrets={[name]={hits={{amount, type}}, cooldown, category,
 -- uncertain=true|nil}}, magazines={[name]={{item, hits, cooldown, category, improved=true|nil}}}, by item,
--- kinds={[name]=kind}, made={[item]={recipe}} for the items of the magazines};
+-- kinds={[name]=kind}, made={[item]={recipe}} for the items of the magazines,
+-- lengths={[name]={factor}}, how many times as far as the ammo turret the ammunition that lengthens
+-- its reach carries, the least first};
 -- category is the attack's ammo category (nil without
 -- one), which the runtime uses for the hostile force's ammo damage modifier.
 local families=require('compat.enemy_families')
@@ -275,6 +277,20 @@ local function magazines(raw,turret,by_category,targets)
   return rows,shots
 end
 
+-- The factors by which ammunition of the turret lengthens its reach, the least first, or nil.
+local function lengths_of(turret,by_category)
+  local list,known={},{}
+  local a=turret.attack_parameters
+  for _,category in ipairs(a.ammo_categories or {a.ammo_category}) do
+    for _,ammo in ipairs(by_category[category] or {}) do
+      local times=ammo.mode.range_modifier or 1
+      if times>1 and not known[times] then list[#list+1],known[times]=times,true end
+    end
+  end
+  table.sort(list)
+  return list[1] and list
+end
+
 -- What a turret is that has no row, by its shots: see the head of the module.
 local function kind_of(shots)
   local found='none'
@@ -320,7 +336,7 @@ end
 
 -- The fed-turret-priors data from the final data.raw.
 function priors.build(raw)
-  local data,targets,by_category={turrets={},magazines={},kinds={}},prey(raw),ammunition(raw)
+  local data,targets,by_category={turrets={},magazines={},kinds={},lengths={}},prey(raw),ammunition(raw)
   -- A turret that does not aim at units shoots at none.
   local function aims(turret)
     return (not turret.attack_target_mask or priors.aims(turret.attack_target_mask,targets)) and not priors.aims(turret.ignore_target_mask,targets)
@@ -334,6 +350,7 @@ function priors.build(raw)
   end
   for name,turret in pairs(raw['ammo-turret'] or {}) do
     local rows,shots=magazines(raw,turret,by_category,targets)
+    data.lengths[name]=lengths_of(turret,by_category)
     if rows[1] and aims(turret) then data.magazines[name]=rows
     else data.kinds[name]=aims(turret) and kind_of(shots) or 'none' end
   end

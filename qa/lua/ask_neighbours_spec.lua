@@ -73,6 +73,15 @@ do
   assert(get(books[1].cards,510) and #source.trail==marks,'every question makes the report longer')
 end
 
+-- How far the guns around the target were felt to fire comes along, of other guns nothing.
+do
+  local s,_,books=pair()
+  books[2].defenses={gun(620,point(-120,240))}
+  books[2].reaches={['gun-turret']=1.1,other=1.5}
+  weigh(s)
+  assert(books[1].reaches['gun-turret']==1.1 and not books[1].reaches.other,'the reach told')
+end
+
 -- It keeps to what it knows: with an open target of its own, and without any target.
 do
   local s,_,books=pair()

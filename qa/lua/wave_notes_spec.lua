@@ -635,6 +635,19 @@ do
   assert(fire.gun.damage==400 and fire.gun.ticks==400 and fire.gun.tick==3000 and fire.flame.ticks==20,'the merge lost fire')
   assert(notes.deliver(s,host,3100) and base.book.fire.gun.rate==60,'the merged rate')
   assert(fire==notes.of(host).fire and not fire.gun and fire.flame.ticks==20,'too little fire was not kept for later')
+  -- A turret that fires farther than its prototype says, from where the member does not see it:
+  -- two hits tell, of one wave or of two that merge, and the base learns it.
+  local long=entity('ammo-turret',750,player,{name='rocket-turret',prototype={is_building=true,attack_parameters={range=36,cooldown=120}}})
+  require('compat.defences').shots().lengths={['rocket-turret']={1.5}}
+  local one,two=wave_at(31,800),wave_at(32,800)
+  hit(long,4000,200,one.group.members[1])
+  assert(one.notes.far['rocket-turret']==1.5 and not one.notes.fire,'a hit from out of sight counts for a rate')
+  hit(long,4000,200,two.group.members[1])
+  notes.absorb(s,one,two)
+  assert(one.notes.reaches['rocket-turret']==1.5 and not one.notes.far,'two waves with a hit each know nothing')
+  move(one.group,100)
+  assert(notes.deliver(s,one,4100) and base.book.reaches['rocket-turret']==1.5 and not one.notes.reaches,'the base did not learn the reach')
+  base.book.reaches=nil
   -- 24 kinds of turrets at most, in the notes, after a merge and in the book: the oldest goes.
   local function kinds(from,tick)
     local rows={}

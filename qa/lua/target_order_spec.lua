@@ -607,6 +607,24 @@ do
     assert(#seen==1 and seen[1]==row[3],'of a sighting from '..row[1]..' and the wave\'s own from '..row[2]..' the older counts')
   end
 end
+-- Each with the reach the base or the wave felt its kind to have; a new one plans the ways anew.
+do
+  local a,b=gun(1006,0,0),gun(1007,40,0)
+  reset({panel(1,0,0)},{a})
+  local wave=wave_of(units(1),{kind='sector',card=book.cards[1],goal={x=0,y=0}})
+  wave.notes={defenses={b}}
+  book.reaches={['gun-turret']=1.25}
+  local seen=order.seen(s,wave)
+  assert(seen[1].reach==22.5 and seen[2].reach==22.5 and a.reach==18 and b.reach==18,'the reach the base felt does not count')
+  assert(require('campaign.wave_targets').seen(s,base.id)[1].reach==22.5)
+  order.corridors(s,wave,100)
+  wave.notes.reaches={['gun-turret']=1.5}
+  assert(order.seen(s,wave)[1].reach==27,'the reach the wave felt does not count')
+  local old=wave.planned
+  order.corridors(s,wave,300)
+  assert(wave.planned~=old,'a longer reach changed no plan')
+  book.reaches=nil
+end
 print('PASS a wave counts the book\'s turrets with what its own notes saw')
 
 -- Guns in pairs every 16 tiles on x = 300, from one place to another but for a gap.

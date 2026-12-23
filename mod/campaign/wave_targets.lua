@@ -87,7 +87,7 @@ local function standing(book)
   for _,d in ipairs(book.defenses or {}) do
     if bases.standing(d) then list[#list+1]=d end
   end
-  return list
+  return defences.felt(list,book.reaches)
 end
 
 -- Those of them that a wave can keep out of (defences): any other fires on every way alike.

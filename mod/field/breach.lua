@@ -95,7 +95,8 @@
 -- Shapes: storage.fed_breaches = {queue={entry}, called={[base id]=tick}, next_id,
 -- processed=tick, calls={entry=id, waves={id}}: the call under way and the waves that
 -- wait for their order, nil when none}; entry = {id, position, tick, type, dead=unit
--- number of what fell, wave=witness id, base, turrets={sighting}, near={[turret
+-- number of what fell, wave=witness id, base, turrets={sighting},
+-- reaches={[name]=factor}|nil, near={[turret
 -- id]=true}, assigned={[turret id]=true}, called=tick}; a filed breach is {position,
 -- tick, type, near}; wave.breach = {entry=id, point, from, type, near, done={[turret
 -- id]=true}, pushed, own=true for the witness}; wave.breach_sector is the sector of the
@@ -260,6 +261,7 @@ function breach.record(event)
   prune(st,tick)
   local entry={position=p,tick=tick,type=e.type,dead=e.unit_number,wave=wave.id,base=wave.base,turrets=seen_near(wave,p),near=near,
     assigned={}}
+  entry.reaches=defences.reaches_of(entry.turrets,own.reaches)
   local last
   if wave.base then last=st.called[wave.base] else last=wave.called end
   if not (last and tick-last<BASE_COOLDOWN) and room(st) then
@@ -448,10 +450,11 @@ function breach.move(wave,entry)
   return left>0 and (right==0 or left<=right) and 'left' or 'right'
 end
 
--- The wave learns the told turrets: the newer sighting per turret, and a
+-- The wave learns the told turrets and how far they were felt to fire: the newer sighting per turret, and a
 -- destroyed mark of its own stands unless the kept sighting is newer.
-local function learn(wave,turrets)
+local function learn(wave,turrets,reaches)
   local own=notes.of(wave)
+  defences.learn(own,reaches)
   local marks,told={},{}
   for _,d in ipairs(own.defenses) do
     if d.destroyed then marks[d.id]=d.destroyed end
@@ -476,7 +479,7 @@ end
 local function begin(wave,entry,from,tick)
   wave.breach={entry=entry.id,point=point(entry.position),from=point(from),type=entry.type,near=entry.near,done={}}
   wave.redirected=tick
-  learn(wave,entry.turrets)
+  learn(wave,entry.turrets,entry.reaches)
 end
 
 -- The turrets the wave widens at, in its order: those it sees standing

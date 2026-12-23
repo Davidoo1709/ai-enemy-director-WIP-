@@ -971,6 +971,10 @@ do
   w.slots,w.dispatch_slots=6,12
   assert(#entry.turrets==1 and entry.turrets[1].id==right.unit_number)
   assert(breach.move(w,entry)=='right','a witness pushed through the reach of a turret beyond 24 tiles')
+  -- What the witness felt of its kind goes along with the call, and with nothing else.
+  notes.of(w).reaches={['gun-turret']=1.25,other=1.5}
+  assert(breach.move(w,entry)=='right')
+  notes.of(w).reaches=nil
   -- One that faces away from the passage does not.
   entry.type='wall'
   far.arc=require('compat.weapons').edges({turn_range=1/3},0)
@@ -983,6 +987,17 @@ do
   prototypes.entity['kr-laser-artillery-turret']={attack_parameters={range=224}}
   far.destroyed,far.name,far.reach=nil,'kr-laser-artillery-turret',224
   assert(breach.move(w,entry)=='push','artillery over the whole country keeps a witness from pushing')
+end
+do
+  reset()
+  local w,called=wave_at(0,0,3,base.id,{dispatch_slots=6,staging={x=-20,y=0}}),wave_at(-40,0,3,base.id,{staging={x=-20,y=0}})
+  local t,right=turret(10,0),turret(10,8)
+  saw(w,{t,right})
+  notes.of(w).reaches={['gun-turret']=1.25,other=1.5}
+  local entry=kill(t,100,w.group.members[1])
+  assert(entry.reaches['gun-turret']==1.25 and not entry.reaches.other,'the call tells of other guns, or of none')
+  breach.join(called,entry,110)
+  assert(notes.of(called).reaches['gun-turret']==1.25,'a called wave does not learn how far the guns there fire')
 end
 print('PASS the witness weighs its push by the turrets its push goes past')
 

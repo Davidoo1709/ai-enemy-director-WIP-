@@ -3,10 +3,11 @@ local contacts=require('field.contact_map')
 local own={get_friend=function() return false end,get_cease_fire=function() return false end}
 local rival={}
 game={forces={enemy=own,neutral={}}}
+prototypes={entity={}}
 local turrets={}
 local surface={find_entities_filtered=function() return turrets end}
 local function entity(kind,x,y,range)
-  return {valid=true,health=100,destructible=true,type=kind,position={x=x,y=y},surface=surface,
+  return {valid=true,health=100,destructible=true,name='some-'..kind,type=kind,position={x=x,y=y},surface=surface,
     force=rival,prototype={attack_parameters={range=range}},direction=0}
 end
 local observer={valid=true,position={x=0,y=0},force=own,surface=surface,type='unit-spawner'}

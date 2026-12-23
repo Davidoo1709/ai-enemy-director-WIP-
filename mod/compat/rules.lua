@@ -136,6 +136,15 @@ local function parties(combat)
   return list
 end
 
+-- How far a turret of a removed mod fired nobody asks any more.
+local function sweep_reaches(notes)
+  for _,reaches in ipairs{notes.reaches or {},notes.far or {}} do
+    for _,name in ipairs(ordered.keys(reaches)) do
+      if not prototypes.entity[name] then reaches[name]=nil end
+    end
+  end
+end
+
 -- The rates of turrets that no mod defines any more, and those that a save before 0.40 filed for all
 -- turrets of a type alike.
 local function sweep_rates(holder)
@@ -144,6 +153,7 @@ local function sweep_rates(holder)
       if not defences.rated(key) then rates[key]=nil end
     end
   end
+  sweep_reaches(holder)
 end
 
 -- A building whose prototype went with its mod is no target, whatever else stayed the same.
@@ -155,7 +165,10 @@ local function forget_removed()
   end
   for _,party in ipairs(combat and parties(combat) or {}) do
     local spec=party.spec
-    if party.field_notes then sweep(party.field_notes.cards) end
+    if party.field_notes then
+      sweep(party.field_notes.cards)
+      sweep_reaches(party.field_notes)
+    end
     if spec and spec.payload and removed(spec.payload) then spec.payload=nil end
   end
   for _,wave in pairs(storage.fed_waves and storage.fed_waves.records or {}) do
@@ -177,6 +190,7 @@ end
 local function forget_sightings(notes)
   for _,card in ipairs(notes.cards) do forget_surroundings(card) end
   notes.defenses,notes.weak_points,notes.line_ends={},nil,nil
+  notes.reaches,notes.far=nil,nil
 end
 
 local function forget_shooter(danger)
@@ -228,7 +242,7 @@ function rules.install(next_profile,existing)
       forget_shooter(book.danger)
       book.routes,book.approved,book.industry,book.opening,book.returning_hits=nil,nil,nil,nil,nil
       book.weak_points,book.line_ends,book.stops,book.defenses=nil,nil,nil,{}
-      book.repair,book.fire=nil,nil
+      book.repair,book.fire,book.reaches=nil,nil,nil
       if not prior or not prior.turrets or prior.turrets~=next_profile.turrets then book.traps,book.lost_ways=nil,nil end
       for _,card in ipairs(book.cards) do forget_surroundings(card) end
     end

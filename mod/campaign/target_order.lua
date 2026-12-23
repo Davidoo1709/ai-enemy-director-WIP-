@@ -455,7 +455,8 @@ end
 -- spot they saw empty since, and the turrets only its notes hold, standing. A
 -- turret the book knows is added from the notes only when the wave saw it
 -- standing after another unit found its spot empty; a destroyed one never is:
--- a unit number does not come back. Of a turret both know the newer sighting counts.
+-- a unit number does not come back. Of a turret both know the newer sighting counts. Each has the
+-- reach that the wave or its base felt guns of its kind to have (defences.felt).
 function order.known(s,wave)
   local base=bases.get(s,wave.base)
   local own,empty=wave.notes and wave.notes.defenses or {},wave.notes and wave.notes.gone or {}
@@ -465,10 +466,10 @@ function order.known(s,wave)
   end
   for _,d in ipairs(base and base.book.defenses or {}) do known[d.id]=d end
   local list={}
-  for _,held in ipairs(targets.seen(s,wave.base)) do
+  for _,held in ipairs(base and base.book.defenses or {}) do
     local mine=latest[held.id]
     local d=mine and mine.seen>held.seen and mine or held
-    if not gone[d.id] and not (empty[d.id] and d.seen<=empty[d.id]) then list[#list+1]=d end
+    if bases.standing(held) and not gone[d.id] and not (empty[d.id] and d.seen<=empty[d.id]) then list[#list+1]=d end
   end
   for _,d in ipairs(own) do
     local held=known[d.id]
@@ -476,7 +477,7 @@ function order.known(s,wave)
       list[#list+1]=d
     end
   end
-  return list
+  return defences.felt(list,base and base.book.reaches,wave.notes and wave.notes.reaches)
 end
 
 -- Those of them that the wave plans its ways by: the ones it can keep out of (defences).
@@ -787,14 +788,16 @@ local function plan(s,wave,tick)
   return list
 end
 
--- The base's seen turrets as their ids in order, the holes the wave saw closed and the
--- traps of its base.
+-- The base's seen turrets as their ids in order, the holes the wave saw closed, the
+-- traps of its base and the longer reaches the wave felt.
 local function sightings(s,wave)
   local ids,shut={},ordered.keys(wave.notes and wave.notes.closed)
   for i,t in ipairs(order.known(s,wave)) do ids[i]=t.id end
   table.sort(ids)
   local base=bases.get(s,wave.base)
   for _,row in ipairs(base and base.book.traps or {}) do shut[#shut+1]=section(row.position)..'='..row.lost end
+  local reaches=wave.notes and wave.notes.reaches
+  for _,name in ipairs(ordered.keys(reaches)) do shut[#shut+1]=name..'='..reaches[name] end
   return table.concat(ids,',')..';'..table.concat(shut,' ')
 end
 

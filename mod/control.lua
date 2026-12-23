@@ -237,7 +237,7 @@ on_event(defines.events.on_entity_damaged, function(event)
   else
     if event.entity.type=='unit' then
       contacts.fired(s,event.cause)
-      missions.wounded(s,event.entity)
+      missions.wounded(s,event)
       wave_notes.hit(event)
     else wave_watch.hit(event) end
     local trip=missions.attacker(s,event.cause)

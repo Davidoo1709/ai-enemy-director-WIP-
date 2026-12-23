@@ -15,6 +15,11 @@
 -- * Guns nobody can stay out of. The estimate of a fight counts every gun with its true reach. What
 --   plans a way, a place to stage or a target leaves out one that reaches too far to be
 --   walked round, as it always left out artillery: everything lies in its fire.
+-- * Reach felt. Some ammunition carries farther than its gun. Nobody looks into a magazine: a
+--   party learns it from the hits it takes. reaches={[name]=factor}, at most 24, are the kinds of
+--   guns that were felt to fire so many times as far as their prototype says, and
+--   far={[name]=factor} those of a first such hit. A sighting keeps the reach it was filed with;
+--   who reads it multiplies (defences.felt). In the notes of a wave or a trip, and in a book.
 local weapons=require('compat.weapons')
 local defences={wave_reach=64,kept=24}
 
@@ -103,7 +108,86 @@ function defences.avoidable(turrets,limit)
   return #list<#turrets and list or turrets
 end
 
+-- How many times as far as its prototype says a kind of gun was felt to fire, by either list.
+local function factor(name,reaches,own)
+  return math.max(reaches and reaches[name] or 1,own and own[name] or 1)
+end
+
+-- The sightings with the reach their guns were felt to have; the list itself where nothing was felt.
+function defences.felt(turrets,reaches,own)
+  if not (reaches or own) then return turrets end
+  local list={}
+  for i,t in ipairs(turrets) do
+    local times=factor(t.name,reaches,own)
+    if times>1 then
+      local row={}
+      for k,v in pairs(t) do row[k]=v end
+      row.reach=t.reach*times
+      t=row
+    end
+    list[i]=t
+  end
+  return list
+end
+
+-- Takes over what another list holds, the longer reach of each kind. A full list learns no new
+-- kind.
+function defences.learn(holder,reaches)
+  local names={}
+  for name in pairs(reaches or {}) do names[#names+1]=name end
+  table.sort(names)
+  for _,name in ipairs(names) do
+    holder.reaches=holder.reaches or {}
+    if holder.reaches[name] or table_size(holder.reaches)<defences.kept then
+      holder.reaches[name]=factor(name,holder.reaches,reaches)
+    end
+  end
+end
+
+-- The part of the reaches that belongs to the turrets of the list, or nil: what goes with a report of them.
+function defences.reaches_of(turrets,reaches)
+  local part
+  for _,t in ipairs(reaches and turrets or {}) do
+    if reaches[t.name] then
+      part=part or {}
+      part[t.name]=reaches[t.name]
+    end
+  end
+  return part
+end
+
+-- A hit that only a longer reach explains. The second one proves what both show; what the first or
+-- the second shows beyond that waits for another.
+function defences.note_far(notes,name,times)
+  local far=notes.far or {}
+  local first=far[name]
+  if first then defences.learn(notes,{[name]=math.min(first,times)}) end
+  far[name]=(not first or first~=times) and math.max(first or 1,times) or nil
+  notes.far=next(far) and far
+end
+
+-- A turret hit a unit of the party at the place, whose base knows the reaches given. From past half the
+-- way between the reach known and that of the least ammunition that explains the hit it was no
+-- blast beside its target and no rocket that followed a unit. A rocket that hit from beyond every
+-- ammunition explains nothing.
+function defences.hit(notes,known,turret,at)
+  local lengths=defences.shots().lengths
+  lengths=lengths and lengths[turret.name]
+  if not lengths then return end
+  local p=turret.position
+  local reach=weapons.walker_reach(weapons.of(turret),turret.quality and turret.quality.range_multiplier)
+  local off,times=math.sqrt((p.x-at.x)^2+(p.y-at.y)^2)/reach,factor(turret.name,known,notes.reaches)
+  for _,longer in ipairs(lengths) do
+    if longer>times and off<=longer then
+      if off>(times+longer)/2 then defences.note_far(notes,turret.name,longer) end
+      return
+    end
+  end
+end
+
 -- The sightings a book or the notes of a wave hold that a wave plans by.
-function defences.planned(holder) return defences.avoidable(holder.defenses or {},defences.wave_reach) end
+function defences.planned(holder)
+  return defences.avoidable(defences.felt(holder.defenses or {},holder.reaches),defences.wave_reach)
+end
 
 return defences

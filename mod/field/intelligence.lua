@@ -828,11 +828,12 @@ local function guards(book,card)
   return list
 end
 
--- What goes with a report of the book to another base: the turrets around its building and a
--- copy of the gap it is tied to, as they stand.
+-- What goes with a report of the book to another base: the turrets around its building, a
+-- copy of the gap it is tied to, as they stand, and how far such turrets were felt to fire.
 local function parcel(book,report)
   local gap=report.weak_point and line_notes.find_weak_point(book.weak_points or {},report.weak_point)
-  return guards(book,report),gap and gap_copy(gap)
+  local around=guards(book,report)
+  return around,gap and gap_copy(gap),defences.reaches_of(around,book.reaches)
 end
 
 -- Relays carry reports only between bases: one relay per report and receiving
@@ -861,7 +862,7 @@ local function relay(s,base,book,tick,rules)
         if live(to) and not visited(s,report,link.base) and not pursued(s,base,pursuit) then
           local v=spec(link.from,"relay",to.position,to.unit_number..":"..report.id..":"..report.seen)
           v.receiver,v.payload,v.pursuit=to,report,pursuit
-          v.guns,v.gap=parcel(book,report)
+          v.guns,v.gap,v.reaches=parcel(book,report)
           return v
         end
       end
@@ -1089,7 +1090,7 @@ function intel.begin(s,op,tick)
     -- goal inside it from outside.
     local scout=op.scout
     if book and kinds.is_recon(op.spec.kind) and scout and scout.valid then
-      local caution=trip_caution.of_party(book.defenses,book.lost_routes,tick,scout,op.spec.position,look_around(book,scout,tick).standing)
+      local caution=trip_caution.of_party(book,tick,scout,op.spec.position,look_around(book,scout,tick).standing)
       op.field_notes.caution=caution
       local p=op.spec.kind=='relay' and way_home.passage(caution,scout,op.spec.position)
         or trip_caution.stand_off(caution,scout.position,op.spec.position)
@@ -1117,7 +1118,7 @@ end
 -- The base of the nest takes in a report of another base with its parcel. The reports of the set
 -- wanted, by id, stay in a full book, as one tied to a gap does: the limit drops others first.
 -- The caller settles the turrets of the book then (settle_defenses).
-local function take_in(s,to,source,guns,gap,tick,learn,wanted)
+local function take_in(s,to,source,guns,gap,reaches,tick,learn,wanted)
   local book,base=bases.book(s,to)
   -- The report itself names the receiver too: a base that does not take it in is told
   -- once. A newer sighting is a report of its own.
@@ -1135,6 +1136,7 @@ local function take_in(s,to,source,guns,gap,tick,learn,wanted)
   if accept(book,copy,learn,base.anchor,tick,held) then registry.witness(s,to.unit_number,tick) end
   -- Without the turrets around it the building would look unguarded there.
   for _,sighting in ipairs(guns) do file_defense(book,sighting) end
+  defences.learn(book,reaches)
 end
 
 local function deliver_relay(s,op,tick,learn)
@@ -1144,7 +1146,7 @@ local function deliver_relay(s,op,tick,learn)
   local book,base=bases.book(s,to)
   if not source or not live(to) or tick-source.seen>report_ticks or not book then return false end
   -- The turrets of a relay under way as the rules changed were seen with the old reaches.
-  take_in(s,to,source,not op.legacy_profile and v.guns or {},v.gap,tick,learn)
+  take_in(s,to,source,not op.legacy_profile and v.guns or {},v.gap,not op.legacy_profile and v.reaches or nil,tick,learn)
   settle_defenses(book,base.anchor)
   return true
 end
@@ -1207,8 +1209,8 @@ function intel.ask(s,base_id,radius,tick)
   if not best[1] then return false end
   for _,card in ipairs(best) do
     local row=from[card.id]
-    local guns,gap=parcel(row.book,row.card)
-    take_in(s,row.nest,row.card,guns,gap,tick,learning(),held)
+    local guns,gap,reaches=parcel(row.book,row.card)
+    take_in(s,row.nest,row.card,guns,gap,reaches,tick,learning(),held)
   end
   settle_defenses(base.book,base.anchor)
   return true
@@ -1255,6 +1257,7 @@ local function deliver_field(s,op,book,cards,from,tick,learn,held)
   intel.open_traps(book,notes)
   bound_defenses(book,from)
   intel.file_water(book,notes.water)
+  defences.learn(book,notes.reaches)
 end
 
 -- A commanded wave's scan (spec 5.7.1): the scout's card and defense rules
@@ -1564,7 +1567,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
       notes.bearer=unit.unit_number
     end
     local goal=notes.next_position or v.position
-    local joined=trip_caution.party_sight(caution,defenses)
+    local joined=trip_caution.party_sight(notes,defenses)
     local blocked=(joined or v.kind=='relay') and not arrived
       and not trip_caution.way_clear(caution,unit.position,notes.standoff or goal) or astray
     confirm_defenses(notes,caution,book,unit,tick,defenses)

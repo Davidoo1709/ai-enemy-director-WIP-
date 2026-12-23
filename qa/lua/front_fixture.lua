@@ -1,6 +1,8 @@
 -- Native map and unit-group services shared by the Lua front scenarios.
 local live=dofile((qa_dir or 'qa/lua')..'/live_object.lua')
 local rules=dofile((qa_dir or 'qa/lua')..'/engine_rules.lua')
+-- The engine's count of a table.
+function table_size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 return function()
   local enemy={get_friend=function() return false end,get_cease_fire=function() return false end,
     get_evolution_factor=function() return 0 end}

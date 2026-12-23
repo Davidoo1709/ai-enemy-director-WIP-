@@ -143,7 +143,7 @@ end
 local function standing(around)
   local rows,by_id={},{}
   for _,base in ipairs(around) do
-    for _,d in ipairs(base.book.defenses or {}) do
+    for _,d in ipairs(defences.felt(base.book.defenses or {},base.book.reaches)) do
       local row=by_id[d.id]
       if not row then
         row={heard=-1}
