@@ -54,7 +54,7 @@ function away.update(s,tick,rules)
   for i=#(s.raids or {}),1,-1 do
     if tick-s.raids[i].last>LULL_TICKS then table.remove(s.raids,i) end
   end
-  if not rules.own_cycle or rules.early or tick-cycle.last_strike()<BLOW_TICKS then return end
+  if not rules.own_cycle or rules.early or rules.by_day or tick-cycle.last_strike()<BLOW_TICKS then return end
   for _,raid in ipairs(s.raids or {}) do
     if raid.last-raid.from>SERIOUS_TICKS and cycle.strike_now(hearers(s,raid,tick,rules),tick,rules) then return end
   end

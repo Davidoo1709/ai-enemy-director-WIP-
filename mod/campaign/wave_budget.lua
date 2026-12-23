@@ -57,6 +57,7 @@ local scaled = {income='income', pollution_income='pollution', credit_cap='bank'
 
 local contacts = require("field.contact_map")
 local wave_settings = require("campaign.wave_settings")
+local night = require("campaign.night")
 local income_period = 1800
 local census_interval = 120
 local census_batch = 8
@@ -114,6 +115,7 @@ function director.rules(options)
     dynamic_pauses = options.dynamic_pauses,
     armed_by = (tier.roam or difficulty.medium.roam).after + armed_after,
     first_attack = (options.first_attack or 0) * 3600,
+    night_attacks = options.night_attacks,
     brood_stock = wealth.stock,
     brood_clutches = wealth.clutches,
     clutch_share = wealth.share,
@@ -495,11 +497,12 @@ end
 -- The rules the wave layer decides under: the map's rules with the budget's
 -- pause (defense_only), which pauses Director clutches as it paused the 0.20
 -- assaults, and as long as the first attack waits (first_attack). early tells that no attack may leave
--- yet, whatever happens. Without a bank nothing pauses.
+-- yet, whatever happens. Without a bank nothing pauses. by_day tells that waves wait for the dark (night).
 function director.wave_rules(state,rules,tick)
   local paced={}
   for key,value in pairs(rules) do paced[key]=value end
   paced.early=state~=nil and (tick<state.grace_until or state.unarmed==true or tick<rules.first_attack)
+  paced.by_day=rules.night_attacks and night.awaited(game.surfaces.nauvis) or false
   paced.defense_only=state~=nil and (paced.early or director.defense_only(state,rules,tick))
   return paced
 end

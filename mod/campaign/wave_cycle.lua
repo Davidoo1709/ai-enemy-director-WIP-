@@ -73,7 +73,8 @@
 --   spent. On Hard and Nightmare a clutch whose base knows
 --   a target it may attack waits only the ticks of the difficulty (rules.alone_ticks), so
 --   that a full bank becomes an attack without any pollution. A young colony waits longer
---   (YOUNG). Of those that may go alone one leaves in an update.
+--   (YOUNG). Of those that may go alone one leaves in an update. With fed-night-attacks none does by
+--   day (rules.by_day), whatever its wait.
 -- * Joint strikes (rules.joint_strikes, Nightmare): while two bases wait for a bank that can
 --   hold the deposits of both it saves them and they buy together. The clutch that is ready
 --   first waits for the other, then the ready clutches of all bases that know a target leave
@@ -563,11 +564,13 @@ end
 -- Whether the ready clutch goes alone now. looks tells that it has waited for a native group
 -- and that its base has its turn to look for a target.
 local function departs(s,base_id,clutch,tick,rules,looks,sorted)
-  if clutch.now and not rules.early and targets.known(s,base_id,tick) then return true end
+  if clutch.now and not (rules.early or rules.by_day) and targets.known(s,base_id,tick) then return true end
   if rules.defense_only then
     clutch.leaves,clutch.blow=nil,nil
     return false
   end
+  -- A joint strike that began in the dark goes on.
+  if rules.by_day and not clutch.leaves then return false end
   if tick-clutch.ready>=ALONE_AFTER then return true end
   if not clutch.leaves and looks then strike_together(s,base_id,tick,rules,sorted) end
   return clutch.leaves~=nil and tick>=clutch.leaves

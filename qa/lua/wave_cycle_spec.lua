@@ -2982,6 +2982,122 @@ do
 end
 print('PASS no wave waits at its base for longer than its hold windows')
 
+-- With fed-night-attacks nobody leaves by day, but for an open hole. The sun goes round in 25,000 ticks and
+-- stands at noon at tick 0: it is dark from tick 8,750 to 16,250.
+do
+  local away_strike=require('campaign.away_strike')
+  local DARK=8760
+  local function sun(o)
+    require('field.breach').state().queue={}
+    f.map.dusk,f.map.evening,f.map.morning,f.map.dawn=.25,.45,.55,.75
+    f.map.ticks_per_day,f.map.always_day,f.map.freeze_daytime=25000,o.always_day==true,false
+    map_rules.change('fed-night-attacks',not o.off)
+  end
+  local function pass(tick)
+    f.map.daytime=tick/25000%1
+    for _,b in pairs(s.bases) do for _,c in ipairs(b.book.cards) do c.seen=tick end end
+    minute(tick)
+  end
+  -- The tick at which the clutch of a base leaves alone, ready at tick 60.
+  local function leaves(o)
+    reset{difficulty=o.level or 'nightmare',evolution=.5,credits=0}
+    f.awaited()
+    sun(o)
+    storage.fed_cycle={bases={[base.id]={clutch={preset='nests',bought=0,ready=o.ready}}},bought=0,alone=0,ended={},outcomes={}}
+    local u=f.map.create_entity{name='small-biter',position={x=3,y=0},force=f.enemy}
+    storage.fed_brood={scout_jobs={},assault_jobs={},stock={[u.unit_number]={unit=u,origin=home.unit_number,home=home,base=base.id,clutch=true}},
+      stock_size=1,local_count={[home.unit_number]=1},born=0,spots={},spent=0,failed=0,lost=0}
+    born.wait_at_nest(u)
+    for tick=60,o.till or 40000,60 do
+      if tick==o.hole then hole(100,tick) end
+      if tick==o.joint then row().clutch.leaves=tick+120 end
+      if tick==o.now then row().clutch.now=true end
+      pass(tick)
+      if #units_out()>0 then return tick end
+    end
+  end
+  local function is(got,want,label) assert(got==want,label..': '..tostring(got)..' instead of '..tostring(want)) end
+  is(leaves{off=true},1260,'without the setting')
+  is(leaves{},DARK,'a clutch by day')
+  is(leaves{always_day=true},1260,'where the sun always shines')
+  -- The 36,000 ticks for a native group are over on the second day.
+  is(leaves{level='medium',ready=-10000,off=true},26040,'Medium without the setting')
+  is(leaves{level='medium',ready=-10000},33780,'Medium')
+  is(leaves{hole=3000},3000,'an open hole')
+  is(leaves{joint=3000},3120,'a joint strike that has begun')
+  is(leaves{now=600,off=true},600,'a clutch told to strike now')
+  is(leaves{now=600},DARK,'a clutch told at night that hatched by day')
+
+  -- A native wave of any size waits at its base, and takes the clutch along that is ready meanwhile.
+  for _,size in ipairs{3,200} do
+    for _,case in ipairs{'dark','hole'} do
+      reset{difficulty='nightmare',evolution=.5,credits=0}
+      f.awaited()
+      sun{}
+      f.map.daytime=0
+      local g=vanilla(5,0,size)
+      local wave=musters(g,30)
+      for tick=60,(case=='hole' and 3000 or DARK)-60,60 do
+        if tick%600==0 then complete(g,tick) end
+        pass(tick)
+        assert(wave.phase=='gathering' and not wave.sent,case..': a wave of '..size..' left at '..tick)
+      end
+      if case=='hole' then hole(100,3000) end
+      pass(case=='hole' and 3000 or DARK)
+      assert(wave.phase==(case=='hole' and 'breach' or 'staging'),case..': the wave is '..wave.phase)
+    end
+  end
+
+  -- Who is away by day has the time until the evening.
+  do
+    local nest,remove=another_nest(-300,0)
+    s.raids=nil
+    reset{difficulty='nightmare',evolution=.5,credits=100}
+    sun{}
+    storage.fed_cycle={bases={[base.id]={own=true,owed={from=base.anchor,last=0,tick=0}}},bought=0,alone=0,ended={},outcomes={}}
+    for tick=60,DARK,60 do
+      f.map.daytime=tick/25000
+      away_strike.note(s,nest,{type='character'},tick)
+      away_strike.update(s,tick,budget.wave_rules(storage.fed_director,rules(),tick))
+      assert((storage.fed_cycle.struck~=nil)==(tick==DARK),'a blow at '..tick)
+    end
+    remove()
+    s.raids=nil
+  end
+
+  -- The clutch that waits fills the stock by day. Each night it leaves, and the bank buys the next one.
+  do
+    fielded={}
+    reset{difficulty='nightmare',evolution=.2,credits=0}
+    f.awaited()
+    settings.global['fed-wave-active'].value=14
+    map_rules.accept_change('fed-wave-active')
+    sun{}
+    storage.fed_cycle={bases={[base.id]={own=true,owed={from=base.anchor,last=0,tick=0}}},bought=0,alone=0,ended={},outcomes={}}
+    local nights,full={},{}
+    for tick=60,66000,60 do
+      storage.fed_director.credits=200
+      pass(tick)
+      local day,hour=math.floor(tick/25000)+1,tick%25000
+      if hour<8750 and brood.vacant(rules())==0 then full[day]=true end
+      for _,wave in ipairs(units_out()) do
+        assert(hour>=8750 and hour<16250,'a wave left by day, at '..tick)
+        nights[day]=true
+        -- It fights and dies, and its base orders the next one.
+        for _,u in pairs(wave.members) do u.valid=false end
+        wave_registry.remove(wave)
+        row().owed={from=base.anchor,last=0,tick=tick}
+      end
+    end
+    for day=1,3 do assert(full[day] and nights[day],'day '..day..': the stock was full '..tostring(full[day])..', a wave left '..tostring(nights[day])) end
+    settings.global['fed-wave-active'].value=180
+    map_rules.accept_change('fed-wave-active')
+    fielded={['swarm-1']=true,['runner-1']=true}
+  end
+  map_rules.change('fed-night-attacks',false)
+end
+print('PASS with the setting waves leave in the dark only, or for an open hole')
+
 -- The clutch of the base joins the wave that waits there when it is ready, also the wave
 -- that bought it, and the wave leaves with it. The wave carries its composition.
 do

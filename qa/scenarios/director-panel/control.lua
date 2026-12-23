@@ -178,7 +178,13 @@ local function controls(player)
     assert(settings.global['fed-exploring'].value==value and tab.exploring[value].toggled,'the button for '..value..' set nothing')
     show(player,'waiting')
   end
-  for _,setting in ipairs{'fed-dynamic-pauses','fed-experience','fed-native-pathing','fed-native-map-pacing'} do
+  for _,minute in ipairs{30,60,120,0} do
+    local button=tab.first_attack['m'..minute]
+    raise('on_gui_click',player,button)
+    assert(settings.global['fed-first-attack'].value==minute and button.toggled,'the button for minute '..minute..' set nothing')
+    show(player,'waiting')
+  end
+  for _,setting in ipairs{'fed-dynamic-pauses','fed-night-attacks','fed-experience','fed-native-pathing','fed-native-map-pacing'} do
     local box=tab.behaviour[setting].box
     local before=settings.global[setting].value
     for _,value in ipairs{not before,before} do

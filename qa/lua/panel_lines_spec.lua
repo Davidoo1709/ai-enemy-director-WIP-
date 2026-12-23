@@ -4,10 +4,10 @@
 local gui=dofile('qa/lua/gui_fixture.lua')
 
 local snapshot={enabled=true,reference=false,difficulty='medium',exploring='scouts-and-attacks',recruitment='free-units',
-  surface_scope='nauvis',dynamic_pauses=true,experience=true,native_pathing=true,native_map_pacing=false,first_attack=0,economy={}}
+  surface_scope='nauvis',dynamic_pauses=true,experience=true,native_pathing=true,native_map_pacing=false,first_attack=0,night_attacks=false,economy={}}
 local FIELDS={['fed-difficulty']='difficulty',['fed-exploring']='exploring',['fed-dynamic-pauses']='dynamic_pauses',
   ['fed-experience']='experience',['fed-native-pathing']='native_pathing',['fed-native-map-pacing']='native_map_pacing',
-  ['fed-reference-mode']='reference',['fed-first-attack']='first_attack'}
+  ['fed-reference-mode']='reference',['fed-first-attack']='first_attack',['fed-night-attacks']='night_attacks'}
 settings={global=setmetatable({},{__index=function(_,key) return {value=snapshot[assert(FIELDS[key],key)]} end})}
 local toolbar=gui(nil,{})
 package.preload['mod-gui']=function() return {get_button_flow=function() return toolbar end,button_style='button'} end
@@ -347,7 +347,7 @@ do
     for _,other in ipairs{0,30,60,120} do is(content.first_attack['m'..other].toggled,other==minute,other) end
   end
   for setting,field in pairs{['fed-dynamic-pauses']='dynamic_pauses',['fed-experience']='experience',['fed-native-pathing']='native_pathing',
-      ['fed-native-map-pacing']='native_map_pacing'} do
+      ['fed-native-map-pacing']='native_map_pacing',['fed-night-attacks']='night_attacks'} do
     local box=content.behaviour[setting].box
     is(box.state,snapshot[field],setting)
     is(render(box.caption),locale['mod-setting-name.'..setting],'one thing has one name')
@@ -355,7 +355,7 @@ do
     panel_ui.checked({player_index=1,element=box},'waiting')
     is(snapshot[field],box.state,setting)
   end
-  snapshot.dynamic_pauses,snapshot.experience,snapshot.native_pathing,snapshot.native_map_pacing=true,true,true,false
+  snapshot.dynamic_pauses,snapshot.experience,snapshot.native_pathing,snapshot.native_map_pacing,snapshot.night_attacks=true,true,true,false,false
   tab('settings','waiting')
 end
 print('PASS every setting has its control, and the difficulty tells its effect from the rules')
