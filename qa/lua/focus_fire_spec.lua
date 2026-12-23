@@ -1091,10 +1091,12 @@ do
     assert(fails==3 and not (lost and lost[island]),part..': a walk elsewhere put the sector out of reach')
     assert((lost~=nil)==(part=='raze') and (not lost or lost[contacts.sector({x=230,y=0})]),part..': the wrong sector is out of reach')
   end
-  -- A place from which nothing can be reached (0.40): 14 animals on a shore gave up four targets there, and the
-  -- base took its whole west for closed. Red on 0.35: the sectors stay in the book.
+  -- A place that nothing can be reached from (0.40): 14 animals on a shore gave up four targets there, could not walk
+  -- home either, and the base took its whole west for closed. The walk home tells such a place from an island with
+  -- several targets on it: a wave that gets away from there leaves its notes with the base. Red on 0.35: they stay
+  -- in the book in both cases.
   local at_fault=card(52,220,45,2)
-  for _,case in ipairs{'stuck','delivered','moved','again','arrived'} do
+  for _,case in ipairs{'stuck','newer','moved','leaves','drifts'} do
     reset()
     book({far},{})
     base.book.unreachable=nil
@@ -1121,29 +1123,31 @@ do
     local first=wave.target
     fail()
     assert(wave.target.card==at_fault and noted(far),case..': the first failure notes nothing')
-    if case=='delivered' then base.book.unreachable={[sector_of(far)]={seen=noted(far).seen},x={seen=1}} end
     if case=='moved' then move(wave.group,{x=185,y=0}) end
-    if case=='arrived' then
-      wave_completion.succeeded(wave)
-      assert(not wave.blocked)
-    end
-    local function again()
-      wave.phase,wave.target,wave.steps,wave.step='dispatched',first,{orders.strike_at(wave,first.goal)},1
-      wave_steps.advance(wave,tick)
-    end
-    if case=='again' then again() end
     fail()
-    if case=='stuck' or case=='delivered' then
-      assert(not wave.notes.unreachable,case..': a place without a way out puts targets out of reach')
-      assert(case=='stuck' or not base.book.unreachable[sector_of(far)] and base.book.unreachable.x,'the book keeps the false note')
-      -- Nor does the third failure there.
-      if wave.phase=='dispatched' then fail() end
-      if wave.group.valid then
-        again()
-        fail()
-      end
-      assert(not wave.notes.unreachable,'the place puts a third target out of reach')
-    else assert(noted(far) and (case=='again' or noted(at_fault)),case..': a target out of reach is not noted') end
+    if wave.phase=='dispatched' then fail() end
+    assert(wave.phase=='home' and noted(far) and noted(at_fault),case..': two targets on an island are not noted')
+    -- Its base learns of it, and of another sector before.
+    base.book.unreachable={x={seen=1}}
+    for sector,row in pairs(wave.notes.unreachable) do base.book.unreachable[sector]={seen=row.seen} end
+    local lost=base.book.unreachable
+    if case=='newer' then lost[sector_of(far)].seen=tick+1 end
+    if case=='leaves' then
+      tick=tick+60
+      wave.steps={wave.steps[wave.step],{type='go_to',destination={x=50,y=0},radius=8,distraction='none'}}
+      wave.step=1
+      g=complete(wave.group,tick)
+      assert(not wave.blocked,'a wave that walks is caught')
+    end
+    if case=='drifts' then move(wave.group,{x=175,y=0}) end
+    while wave_registry.state().records[wave.id] do
+      tick=tick+60
+      complete(wave.group,tick,wave.waiting and 'success' or 'fail',true)
+    end
+    local kept={stuck={},newer={far=true},moved={far=true},leaves={far=true,at_fault=true},drifts={far=true,at_fault=true}}
+    assert((lost[sector_of(far)]~=nil)==(kept[case].far==true) and (lost[sector_of(at_fault)]~=nil)==(kept[case].at_fault==true) and lost.x,
+      case..': the book holds the wrong notes')
+    base.book.unreachable=nil
   end
   -- A stop that ends proves nothing, and a newer note of a sector stays.
   local waits={steps={{type='stop'}},step=1,blocked={}}

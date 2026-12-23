@@ -45,6 +45,8 @@ wave_steps.lull_ticks=200
 -- A wave whose turn to look around has come holds up the others for at most 5 ticks: its
 -- stop ends late while it fights.
 local TURN_TICKS=5
+-- Two failures within 4 tiles of each other are failures at one place.
+local SAME_PLACE=4
 
 -- The point or target that names an order for command_retry: a compound
 -- order is named by its last step.
@@ -122,12 +124,27 @@ end
 -- ends it without a verdict.
 local DISSOLVED={small='destroyed',home_unreachable='done'}
 
+-- The wave stands within 4 tiles of the place it last could not reach a target from.
+function wave_steps.caught(wave)
+  local p,place=wave.group.position,wave.blocked
+  return place~=nil and (p.x-place.x)^2+(p.y-place.y)^2<=SAME_PLACE^2
+end
+
+-- A wave that cannot walk home from the place where it could not reach its targets either, as a group whose bodies find
+-- no room on a shore, is caught there: the place is at fault and not the targets, and what its base was told of them
+-- from there is taken back. One that gets away from there was right about them, as before an island.
+local function blameless(wave)
+  local base=wave.group.valid and wave_steps.caught(wave) and bases.get(storage.fed_combat,wave.base)
+  for sector,tick in pairs(base and wave.blocked.notes or {}) do bases.forget_unreachable(base.book,sector,tick) end
+end
+
 -- Dissolve in place: the wave's groups are unlinked where they stand. A called
 -- clutch whose group cannot get home stays the clutch of its base; its units go
 -- there singly.
 function wave_steps.dissolve(wave,reason)
   count(reason)
   chain.finish(wave_registry.state(),wave,'dissolved')
+  if reason=='home_unreachable' then blameless(wave) end
   if DISSOLVED[reason] then notes.file_loss(storage.fed_combat,wave,game.tick) end
   local returning=wave.clutch and reason=='home_unreachable' and roster.units(wave)
   if not returning then cycle.on_outcome(storage.fed_combat,wave,DISSOLVED[reason] or 'dissolved',game.tick) end

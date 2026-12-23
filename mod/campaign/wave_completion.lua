@@ -21,8 +21,6 @@ local wave_dispatch=require('campaign.wave_dispatch')
 local wave_home=require('campaign.wave_home')
 local wave_completion={}
 
--- Two failures within 4 tiles of each other are failures at one place.
-local SAME_PLACE=4
 local SPACING,RESTAGES=limits.spacing,wave_dispatch.restages
 -- A released wave that failed its walk home twice is dissolved where it stands.
 local HOME_REISSUES=1
@@ -83,26 +81,14 @@ local function cut_off(wave)
   return strike.type=='attack_area' and strike.destination.x==goal.x and strike.destination.y==goal.y
 end
 
--- The wave could not get to its target: its notes tell the sector. But where the way to another target
--- failed at the same place already, the place is at fault and not the targets, as for a group whose
--- bodies find no room on a shore: what was noted there is taken back, from the wave and from the book it
--- was delivered to, and no more is noted there. wave.blocked={x, y=the place, goal, sector, seen=the tick
--- of the note, nil once the place is at fault}.
+-- The wave could not get to its target: its notes tell the sector. Whether the target is at fault or the place it
+-- stands at only its walk home tells (wave_steps.dissolve), so it remembers what it noted from here.
+-- wave.blocked={x, y=the place, notes={[sector]=the tick of the note}}.
 local function cannot_reach(wave,tick)
-  local p,target,own=wave.group.position,wave.target,notes.of(wave)
-  local place,goal=wave.blocked,target.goal
-  if not place or (p.x-place.x)^2+(p.y-place.y)^2>SAME_PLACE^2 then
-    place={x=p.x,y=p.y,goal={x=goal.x,y=goal.y},sector=target.sector,seen=tick}
-    wave.blocked=place
-  end
-  if not place.seen then return end
-  if goal.x==place.goal.x and goal.y==place.goal.y then
-    place.seen=tick
-    return bases.note_unreachable(own,target.sector,tick)
-  end
-  local base=bases.get(storage.fed_combat,wave.base)
-  for _,holder in ipairs{own,base and base.book} do bases.forget_unreachable(holder,place.sector,place.seen) end
-  place.seen=nil
+  local p,sector=wave.group.position,wave.target.sector
+  if not wave_steps.caught(wave) then wave.blocked={x=p.x,y=p.y,notes={}} end
+  wave.blocked.notes[sector]=tick
+  bases.note_unreachable(notes.of(wave),sector,tick)
 end
 
 -- An order of the wave succeeded: it is not caught where it failed before. A stop proves nothing.
