@@ -335,17 +335,22 @@ local function mark_improved(raw,rows,made)
   end
 end
 
+-- A box and its corners may be written as arrays or by the names of their parts.
+local function within_a_tile(box)
+  local a,b=box[1] or box.left_top,box[2] or box.right_bottom
+  return (b[1] or b.x)-(a[1] or a.x)<=1 and (b[2] or b.y)-(a[2] or a.y)<=1
+end
+
 -- A thing of one tile that a player builds, that hurts who hits it, and that neither holds, makes nor uses
 -- anything: a part of a fence. Walls, gates and turrets are told by their type.
 local NO_FENCE={wall=true,gate=true}
 for _,kind in ipairs(HELPERS) do NO_FENCE[kind]=true end
 local function is_fence(raw,p,targets)
-  local box=p.collision_box
-  if not (p.attack_reaction and box) or p.inventory_size or p.energy_source or p.crafting_categories
-      or (box[2][1]-box[1][1])>1 or (box[2][2]-box[1][2])>1 then return false end
   local built=false
   for _,flag in ipairs(p.flags or {}) do built=built or flag=='player-creation' end
-  for _,reaction in ipairs(built and list(p.attack_reaction) or {}) do
+  if not (built and p.attack_reaction and p.collision_box) or p.inventory_size or p.energy_source or p.crafting_categories
+      or not within_a_tile(p.collision_box) then return false end
+  for _,reaction in ipairs(list(p.attack_reaction)) do
     local shot=new_shot(1,targets)
     walk(raw,reaction.action,shot,0,1)
     if #shot.hits>0 or shot.unread then return true end

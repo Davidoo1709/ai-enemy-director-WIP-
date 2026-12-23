@@ -19,11 +19,15 @@ raw['simple-entity-with-force']={
   ['mending-post']=thing('mending-post',{attack_reaction={{range=3,action={type='direct',action_delivery={type='instant',
     target_effects={{type='damage',damage={amount=-5,type='healing'}}}}}}}}),
   ['big-crystal']=thing('big-crystal',{collision_box={{-1.4,-1.4},{1.4,1.4}}}),
+  -- The other ways a prototype may write its box.
+  ['named-beam']=thing('named-beam',{collision_box={left_top={x=-0.4,y=-0.4},right_bottom={x=0.4,y=0.4}}}),
+  ['point-beam']=thing('point-beam',{collision_box={{x=-0.4,y=-0.4},{x=0.4,y=0.4}}}),
+  ['named-crystal']=thing('named-crystal',{collision_box={left_top={-0.4,-1.4},right_bottom={0.4,1.4}}}),
   ['native-thorn']=thing('native-thorn',{flags={'placeable-neutral'}})}
 raw.container={['spiked-chest']=thing('spiked-chest',{type='container',inventory_size=10})}
 raw.wall={['spiked-wall']=thing('spiked-wall',{type='wall'})}
 local priors=require('campaign.turret_priors').build(raw)
-assert(table.concat(priors.fences,' ')=='laserfence-beam open-beam','the fences are '..table.concat(priors.fences,' '))
+assert(table.concat(priors.fences,' ')=='laserfence-beam named-beam open-beam point-beam','the fences are '..table.concat(priors.fences,' '))
 
 local f=dofile('qa/lua/front_fixture.lua')()
 settings={global={['fed-difficulty']={value='medium'},['fed-experience']={value=false}}}
