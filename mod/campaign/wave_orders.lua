@@ -330,10 +330,14 @@ function orders.approach(s,wave,tick)
   return corridor
 end
 
--- The members saw the turret fall, or its spot without it.
+-- The members saw the turret fall, or its spot without it, or the base knows of it by others. Nothing comes back under
+-- the same number.
 local function dead(wave,id)
-  for _,d in ipairs(wave.notes and wave.notes.defenses or {}) do
-    if d.id==id then return d.destroyed~=nil end
+  local base=bases.get(storage.fed_combat,wave.base)
+  for _,defenses in ipairs{wave.notes and wave.notes.defenses or {},base and base.book.defenses or {}} do
+    for _,d in ipairs(defenses) do
+      if d.id==id and d.destroyed then return true end
+    end
   end
   return false
 end

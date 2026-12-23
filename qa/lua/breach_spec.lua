@@ -625,6 +625,7 @@ do
   end
 
   -- Underway: seen dead from afar, before any leg or wall on the way.
+  local orders=require('campaign.wave_orders')
   entry,n1,w,a,ag=hole()
   local order=breach.join(a,entry,400)
   a.phase,a.steps,a.step='breach',wave_steps.breach_steps(a,order),1
@@ -632,11 +633,16 @@ do
   wave_steps.advance(a,400)
   waves.poll(405,rules())
   assert(a.step==1 and ag.command.type==defines.command.go_to_location,'the wave leaves a gun that stands')
+  -- Its base may know of it before a member sees the empty spot, by a scout or another wave.
+  base.book.defenses={sighting(n1)}
+  assert(not orders.gone(a.steps[#a.steps],a))
+  base.book.defenses[1].destroyed=410
+  assert(orders.gone(a.steps[#a.steps],a) and orders.fallen(a),'the wave walks on to a gun its base knows to be dead')
+  base.book.defenses={}
   gone[n1.unit_number]=true
   waves.poll(420,rules())
   assert(a.breach.pushed and pushes(a,a.group,10,0,60,0),'the wave walks on to a dead gun')
   -- The same for the walls before a gun it attacks by itself, and not without a wall.
-  local orders=require('campaign.wave_orders')
   local at={type='attack',target_id=n1.unit_number,name='gun-turret',position={x=10,y=8},surface='nauvis'}
   local wall={type='attack',target_id=1,dig=true}
   a.steps,a.step={wall,wall,at},1
