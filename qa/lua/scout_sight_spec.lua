@@ -230,6 +230,79 @@ do
 end
 print("PASS a dense place: the nearest 128 turrets stay, and a full far look gives way to the look of 40 tiles")
 
+-- The turrets are searched once in an update, also where a full inspection and a look for turrets fall into the same
+-- one; the 40 tiles in view apart only while the far look is full. The one look serves both: a building in view
+-- keeps the gun over it, and a gun 90 tiles off is known.
+do
+  local types=require("compat.weapons").turrets
+  local function searches(kind,tick,arrived,crowd)
+    local f=field(100,80)
+    local op=f.trip(0,kind,{position=f.point(60)})
+    local notes=op.field_notes
+    op.scout.position=f.point(arrived and op.destination.x or 40)
+    local at=op.scout.position.x
+    if arrived=='standoff' then notes.standoff=f.point(at) end
+    local lab,over=f.building('lab','lab',at+20,-20),f.turret('gun',at+20,-30)
+    local away=f.turret('gun',at,90)
+    for i=1,crowd or 0 do f.turret('gun',at+(i%20)/2,-60-math.floor(i/20)) end
+    local find,count=f.surface.find_entities_filtered,0
+    f.surface.find_entities_filtered=function(q)
+      if q.type==types then count=count+1 end
+      return find(q)
+    end
+    f.step(op,tick,arrived and true or false)
+    f.surface.find_entities_filtered=find
+    local known={}
+    for _,d in ipairs(notes.defenses) do known[d.id]=true end
+    assert(known[over.unit_number] and (known[away.unit_number] or crowd),'a turret of the look is not known')
+    local card=notes.cards[1]
+    assert(card and card.id==lab.unit_number and card.guns==1 and not card.far,'the lab in view lost its gun')
+    return count
+  end
+  equal(searches('trail',30),1,'searches of a trail beside a full inspection')
+  equal(searches('trail',31,true),1,'searches of a trail at the end of a walk')
+  equal(searches('scout',30),1,'searches of a short scout beside a full inspection')
+  equal(searches('scout',45,'standoff'),1,'searches of a short scout that stands off')
+  equal(searches('trail',30,false,260),2,'searches of a trail whose far look is full')
+end
+print("PASS a scout searches the turrets once in an update")
+
+-- On its way out a search leaves out the turrets near home, but knows that they stand. It brings home as many as any
+-- scout, and a look that is full shows nothing gone.
+do
+  local function search(count,close)
+    local f=field(100)
+    local op=f.trip(0,'search',{position=f.point(300),contact_id=9})
+    op.scout.position=f.point(40)
+    local mine=f.turret('gun',10,20)
+    f.book.defenses={f.sighting('gun',mine.unit_number,10,20,0),f.sighting('gun',901,40,-30,0)}
+    for i=0,count-1 do f.turret('gun',close and 60+i%8 or 90+i%20,math.floor(i/(close and 8 or 20))) end
+    f.step(op,30,false)
+    local gone=op.field_notes.gone or {}
+    return #op.field_notes.defenses,gone[1] and gone[1].id,#gone
+  end
+  local known,gone,count=search(100)
+  equal(known,100,'the turrets a search knows')
+  assert(gone==901 and count==1,'a turret near home that stands is missed, or the one that is gone is not')
+  equal(select(2,search(260,true)),nil,'a turret missed by a full look')
+end
+print("PASS a search leaves out the turrets near home and misses none that stands")
+
+-- A flamethrower that the player turned: the scout learns it where it has the turret in view.
+do
+  local f=field(100)
+  local op=f.trip(0)
+  op.scout.position=f.point(20)
+  local gun=f.building('fluid-turret','flamethrower-turret',55,0,{is_building=true,attack_parameters={range=30,turn_range=1/3}})
+  gun.direction=0
+  f.step(op,30,false)
+  local before=op.field_notes.defenses[1].arc[1].y
+  gun.direction=8
+  f.step(op,60,false)
+  assert(op.field_notes.defenses[1].arc[1].y*before<0,'the turret keeps the arc it had before it was turned')
+end
+print("PASS a turret in view that was turned is known by its new arc")
+
 -- What the base knows is told and checked as far as the scout looks: a turret of 36 tiles counts from afar, one that
 -- is gone from its spot 90 tiles off is unconfirmed. One that reaches 88 tiles lets nobody pass, so it closes nothing.
 do
