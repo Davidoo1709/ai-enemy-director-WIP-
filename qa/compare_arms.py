@@ -30,7 +30,7 @@ One more tells what became of the player's places and what the waves of the mod 
 - stands, per run: groups with an order that neither moved nor hurt a building for 3,600 ticks (stalled.lua), and the
   longest one in ticks; orders of its groups that failed, per run;
 - the median tick of the first wave that left for an open target, and in how many runs one did; the waves without a
-  target and those at the busiest one, per run (aims.lua);
+  target, those that left with a low chance and those at the busiest target, per run (aims.lua);
 - the bases that know an open target at tick 20,000, of all bases that live then. Only a measuring package tells it
   (qa/measuring_package.py);
 - the scouts that hatched, per run.
@@ -210,6 +210,8 @@ def course(runs):
             first = [run['aims']['first_open'] for run in told if 'first_open' in run['aims']]
             row |= dict(first_open=median(first) if first else None, opened=len(first), blind=mean(lambda run: run['aims']['blind']),
                         busiest=mean(lambda run: run['aims']['busiest']['waves']), hatched=mean(lambda run: run['scouts'].get('hatched', 0)))
+        if all('low' in run.get('aims', {}) for run in told):
+            row['low'] = mean(lambda run: run['aims']['low'])
         if all('kinds' in run.get('scouts', {}) for run in told):
             kinds = dict.fromkeys(kind for run in told for kind in run['scouts']['kinds'])
             row['launched'] = {kind: mean(lambda run: run['scouts']['kinds'].get(kind, 0)) for kind in kinds}
@@ -255,12 +257,12 @@ def conduct_text(result):
 
 def course_text(result):
     titles = ['Per run', 'Runs', 'Places razed', 'Stands under an order', 'Longest stand, ticks', 'Orders that failed', 'First wave at an open target, median tick',
-              'Runs with one', 'Waves without a target', 'Waves at the busiest target', 'Bases that know an open target at 20,000',
+              'Runs with one', 'Waves without a target', 'Waves with a low chance', 'Waves at the busiest target', 'Bases that know an open target at 20,000',
               'Scouts hatched', 'Scouting trips by kind']
     def shown(m, key, form):
         return '-' if m.get(key) is None else format(m[key], form)
     return table(titles, [[name, m['runs'], shown(m, 'razed', '.2f'), shown(m, 'stands', '.2f'), shown(m, 'longest', ',.0f'), shown(m, 'failed', ',.1f'),
-                           shown(m, 'first_open', ',.0f'), shown(m, 'opened', 'd'), shown(m, 'blind', '.1f'), shown(m, 'busiest', '.1f'),
+                           shown(m, 'first_open', ',.0f'), shown(m, 'opened', 'd'), shown(m, 'blind', '.1f'), shown(m, 'low', '.1f'), shown(m, 'busiest', '.1f'),
                            f"{m['knowing']} of {m['bases']}" if 'knowing' in m else '-', shown(m, 'hatched', '.1f'),
                            ', '.join(f'{kind} {count:.1f}' for kind, count in m.get('launched', {}).items()) or '-']
                           for name, m in result.items()])
