@@ -142,6 +142,10 @@ do
   equal((sent(row(65,-18),{})),0,'units through guns the attacked base knows')
   equal((sent({},row(65,-18))),0,'units through guns their own base knows')
   equal((sent(row(65,40),row(65,40))),17,'units past guns beside the way')
+  -- Turrets that fire into an arc and face away from the way.
+  local edges=require('compat.weapons').edges
+  equal((sent(row(65,-49,{arc=edges({turn_range=1/3},0)}),{})),17,'units behind turrets that face away')
+  equal((sent(row(65,-49,{arc=edges({turn_range=1/3},8)}),{})),0,'units through the arc of turrets')
   equal((sent(row(65,-18,{destroyed=600}),{})),17,'units through guns seen destroyed')
   -- The latest news counts, whichever base has it.
   equal((sent(row(65,-18,{destroyed=600}),row(65,-18))),17,'units through guns another base saw destroyed later')
@@ -167,16 +171,21 @@ print('PASS nobody is sent to a fight through guns the bases around know')
 -- the outer ones of a long row stand beside the way of the nests at its ends.
 do
   local function gun(id,x,y) return {id=id,name='gun-turret',type='ammo-turret',position={x=x,y=y},reach=18,seen=500} end
-  local function sent(more)
+  local function sent(more,alone)
     local w=scene({{0,1},{0,9,90},{0,9,-45}},'nightmare')
     local guns={}
-    for y=-28,28,4 do guns[#guns+1]=gun(9100+y,16,y) end
+    for y=-28,alone and -29 or 28,4 do guns[#guns+1]=gun(9100+y,16,y) end
     for _,g in ipairs(more) do guns[#guns+1]=g end
     w.book(1).defenses=guns
     return select(2,w.sent(735))
   end
   local by=sent{}
   assert(by[2]==6 and by[3]==6,'the guns at the fight keep the nests at the ends of their row away')
+  -- One near the fight that faces away from it is no gun at the fight.
+  local back=gun(9002,0,12)
+  back.arc=require('compat.weapons').edges({turn_range=1/3},8)
+  by=sent({back},true)
+  assert(not by[2] and by[3]==6,'a turret that faces away from the fight counts as one at it')
   -- A gun on the way whose reach meets none of those that reach the fight is another place.
   by=sent{gun(9001,0,60)}
   assert(not by[2] and by[3]==6,'a nest sent its units through guns that are not at the fight')

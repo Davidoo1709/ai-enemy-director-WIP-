@@ -1,5 +1,13 @@
 -- What turrets cover: points and walks inside the reach of a list of turrets, plain or with a
 -- margin around it. A turret here is a row with its position and its reach.
+--
+-- * Arc. A turret that does not turn all around, as a flamethrower, fires only into the arc it was
+--   built to face. A sighting holds it as arc, the two directions into it across its edges
+--   (weapons.edges): nothing beside or behind it is under its fire. What a wave asks counts that
+--   (in_reach, fires_at, off, near_walk, exposure, and the walks of walk_exposure). A sighting without an
+--   arc, as every one of an older save until the turret is seen again, covers the whole circle, and so does
+--   every turret for a scout on its trip and for a weak point, which keep a margin from all they saw.
+--   Close to it a flamethrower cannot fire either; that is left out, the next one reaches there.
 local plane=require('field.plane')
 local exposure=require('field.walk_exposure')
 local turret_cover={}
@@ -31,12 +39,47 @@ end
 -- A weak point is covered once a seen turret's reach comes within 8 tiles.
 function turret_cover.covered(defenses,p) return turret_cover.covers(defenses,p,weak_margin) end
 -- A point lies within a seen turret's reach.
-function turret_cover.in_reach(turrets,p) return turret_cover.covers(turrets,p,0) end
+function turret_cover.in_reach(turrets,p)
+  for _,turret in ipairs(turrets) do
+    if turret_cover.fires_at(turret,p) then return true end
+  end
+  return false
+end
 -- The squared distance below which a point lies within the one turret's reach.
 function turret_cover.reach2(turret) return turret_cover.radius(turret,0)^2-slack end
+-- The point lies in the arc the turret fires into, or not farther beside it than the margin.
+function turret_cover.aims(turret,p,margin)
+  if not turret.arc then return true end
+  for _,edge in ipairs(turret.arc) do
+    if (p.x-turret.position.x)*edge.x+(p.y-turret.position.y)*edge.y<-(margin or 0)-slack then return false end
+  end
+  return true
+end
+-- The point lies within the one turret's reach and arc.
+function turret_cover.fires_at(turret,p)
+  return dist2(turret.position,p)<turret_cover.reach2(turret) and turret_cover.aims(turret,p)
+end
+-- How far the point lies outside the ground the turret fires on, at least; below zero on it.
+function turret_cover.off(turret,p)
+  local off=math.sqrt(dist2(turret.position,p))-turret.reach
+  for _,edge in ipairs(turret.arc or {}) do
+    off=math.max(off,(turret.position.x-p.x)*edge.x+(turret.position.y-p.y)*edge.y)
+  end
+  return off
+end
+-- The walk along the path comes within the margin of the ground the turret fires on.
+local function enters(turret,path,margin)
+  local reach=(turret.reach+margin)^2-slack
+  for i=1,#path-1 do
+    local d=exposure.aimed2(turret,path[i],path[i+1],margin)
+    if d and d<reach then return true end
+  end
+  return false
+end
 -- The seen turrets whose reach comes within the margin of a straight walk along the path,
 -- in their order; with a limit nil once there are more than so many. A wave that looks
--- around asks this for every turret and target, so the distance is worked out in place.
+-- around asks this for every turret and target, so the distance is worked out in place for those
+-- without an arc.
 function turret_cover.near_walk(turrets,path,margin,limit)
   local legs,list={},{}
   for i=1,#path-1 do
@@ -49,16 +92,21 @@ function turret_cover.near_walk(turrets,path,margin,limit)
   for _,turret in ipairs(turrets) do
     local p=turret.position
     local x,y,reach=p.x,p.y,(turret.reach+margin)^2
-    for _,leg in ipairs(legs) do
+    local near=turret.arc and enters(turret,path,margin)
+    for i=1,turret.arc and 0 or #legs do
+      local leg=legs[i]
       local ox,oy,dx,dy,square=x-leg.x,y-leg.y,leg.dx,leg.dy,leg.square
       local f=ox*dx+oy*dy
       if f>=square then ox,oy=ox-dx,oy-dy
       elseif f>0 then ox,oy=ox-dx*f/square,oy-dy*f/square end
       if ox*ox+oy*oy<reach then
-        list[#list+1]=turret
-        if limit and #list>limit then return end
+        near=true
         break
       end
+    end
+    if near then
+      list[#list+1]=turret
+      if limit and #list>limit then return end
     end
   end
   return list
@@ -67,12 +115,7 @@ end
 function turret_cover.exposure(turrets,path)
   local count=0
   for _,turret in ipairs(turrets) do
-    for i=1,#path-1 do
-      if exposure.dist2(turret.position,path[i],path[i+1])<turret.reach^2-slack then
-        count=count+1
-        break
-      end
-    end
+    if enters(turret,path,0) then count=count+1 end
   end
   return count
 end
