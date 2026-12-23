@@ -83,6 +83,7 @@ On Frontier, the mean rises with every step, but Easy and Medium lie so near eac
 - **A script is no human player.** It does not hunt scouts, fight in person or change its plan.
 - **Single wars swing widely.** On the same base one war can end with almost nothing lost and the next with thousands. Only the mean of many wars says something, and 8 are few: a small difference stays hidden.
 - **One version of the game.** The wars of 0.35 ran on Factorio 2.1.28 only. On 2.0.77 we ran the scenes below and measured the cost, but no wars.
+- **One change came after the wars.** A party that finds no way for 10 seconds now gets the map's own path price for a while. The wars, those with the model, the recorded pictures and the scenes in the engine are from the code just before it, the cost per tick is from the code after it. Where no party waits that long, the mod does the same as before. How many of these wars had such a wait we did not count.
 - **One stage at a time.** Each war starts with a finished base and lasts 17 minutes. The test says nothing about games of many hours, Space Age or very large factories.
 - **No model.** The model did not play in these wars. [With the model](#with-the-model) has wars of their own.
 
@@ -132,17 +133,17 @@ python3 qa/war_bases.py --engine factorio-headless_linux_2.1.28.tar.xz --base al
 
 ## Cost per tick
 
-We measured 0.35 on our test base Large, on Nightmare and without the model. Large has more than 30,000 buildings and twelve enemy bases around it. One save was played four times without and four times with the mod, by turns, for 30,000 ticks each. The table shows the means of these runs. The script was then timed in a run of its own.
+We measured 0.35 on our test base Large, on Nightmare and without the model. Large has more than 30,000 buildings and twelve enemy bases around it. One save was played four times without and four times with the mod, by turns, for 30,000 ticks each. The table shows the means of these runs. The script was then timed in a run of its own. The PC was not idle meanwhile, so all times may be a little high.
 
 | ms | Factorio 2.0.77 | Factorio 2.1.28 |
 | --- | ---: | ---: |
-| Whole update without the mod | 1.7 | 1.6 |
-| Whole update with the mod | 2.2 | 2.1 |
-| Regular work of the script, per tick | 0.22 | 0.21 |
-| Its event handlers, per tick | 0.02 | 0.02 |
-| One step of the regular work, mean | 3.3 | 3.1 |
-| One step in twenty takes at least | 8.9 | 8.2 |
-| Longest step | 27 | 21 |
+| Whole update without the mod | 2.1 | 1.9 |
+| Whole update with the mod | 2.7 | 2.3 |
+| Regular work of the script, per tick | 0.23 | 0.22 |
+| Its event handlers, per tick | 0.03 | 0.03 |
+| One step of the regular work, mean | 3.4 | 3.3 |
+| One step in twenty takes at least | 9.5 | 9.1 |
+| Longest step | 23 | 26 |
 
 The script does its regular work in one step every 15 ticks. The first row of the script spreads it over all ticks. The handlers answer the game's events, such as hits, deaths and births. The whole update holds all that the mod brings: its script, the units it leads with their paths, and what they do to the factory. At 60 UPS a tick has 16.7 ms.
 

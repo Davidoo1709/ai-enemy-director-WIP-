@@ -196,10 +196,10 @@ We measured it on our largest test base: more than 30,000 buildings and twelve e
 
 | ms | Factorio 2.0.77 | Factorio 2.1.28 |
 | --- | ---: | ---: |
-| Script of the mod, per tick | 0.24 | 0.23 |
-| Longest step of the script | 27 | 21 |
-| Whole update without the mod | 1.7 | 1.6 |
-| Whole update with the mod | 2.2 | 2.1 |
+| Script of the mod, per tick | 0.25 | 0.24 |
+| Longest step of the script | 23 | 26 |
+| Whole update without the mod | 2.1 | 1.9 |
+| Whole update with the mod | 2.7 | 2.3 |
 
 At 60 UPS a tick has 16.7 ms. The script does its regular work in one step every 15 ticks, and the longest step is one of these.
 
