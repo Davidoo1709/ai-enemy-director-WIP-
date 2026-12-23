@@ -20,14 +20,14 @@
 --   guns that were felt to fire so many times as far as their prototype says, and when that was proven
 --   last. Like an observed rate it holds for 36,000 ticks: the player may load something else.
 --   far={[name]={factor, tick}} those of a first such hit. One shot may hit many times, so the second
---   counts from 120 ticks later on: no shell flies longer. Damage that strays from where the
+--   counts from 120 ticks later on: a shell flies for less. Damage that strays from where the
 --   gun aimed teaches nothing (turret_priors): a rocket hits a unit that walks off far beyond the
 --   reach it was fired from. A sighting keeps the reach it was filed with;
 --   who reads it multiplies (defences.felt). In the notes of a wave or a trip, and in a book.
 -- * Fences. A small building that bars the way and hurts who hits it, as the beams of a laser fence, is a
 --   wall, whatever the type its mod gave it.
 local weapons=require('compat.weapons')
-local defences={wave_reach=64,kept=24,dead_zone=8,long=45,apart=120,memory=36000}
+local defences={wave_reach=64,kept=24,dead_zone=8,long=45}
 
 local WALKER='small-biter'
 -- The classes whose rates a book holds by their class.
@@ -131,7 +131,9 @@ function defences.longest(turrets)
   return most
 end
 
--- What was felt still holds (as long as a sighting counts, bases.memory_ticks).
+-- How far apart two hits are at least that count as two shots, and how long what was felt holds: as long as a
+-- sighting counts (bases.memory_ticks).
+defences.apart,defences.memory=120,36000
 local function holds(row) return row~=nil and game.tick-row.tick<=defences.memory end
 
 -- How many times as far as its prototype says a kind of gun was felt to fire, by either list.
