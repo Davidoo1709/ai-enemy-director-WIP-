@@ -90,8 +90,8 @@ return function()
   local made=0
   function map.create_unit_group(q)
     made=made+1
-    local g=group{unique_id=made,valid=true,members={},is_script_driven=true,force=q.force,surface=map,position=q.position}
-    function g.set_command(c) g.command=c end
+    local g=group{unique_id=made,valid=true,members={},is_script_driven=true,force=q.force,surface=map,position=q.position,log={}}
+    function g.set_command(c) g.command=c g.log[#g.log+1]=c end
     function g.start_moving() end
     function g.add_member(u)
       local old=u.commandable.parent_group

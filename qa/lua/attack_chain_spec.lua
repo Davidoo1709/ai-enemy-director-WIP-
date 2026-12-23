@@ -1957,9 +1957,9 @@ do
   -- The engine looks for the way of a group from where that was made, with the body of its largest member: where a
   -- smaller one stands close to a cliff there may be none for that, and every order fails. So a wave whose order
   -- failed goes on in a group made where one of its largest members stands, the nearest to the middle of all, and gets
-  -- the order again after its wait. Once for each order, on the way home as well, not where all are of one size,
-  -- and not for an attack that fails since its turret fell.
-  for _,row in ipairs{{{[1]=true,[6]=true},6},{{[4]=true,[5]=true},4},{{[8]=true},8},{{},nil},{{[6]=true},nil,true},{{[6]=true},6,nil,true}} do
+  -- the order again after its wait. Once for each order, on the way home as well, and where all are of one size, for
+  -- their middle may lie on the cliff; not for an attack that fails since its turret fell.
+  for _,row in ipairs{{{[1]=true,[6]=true},6},{{[4]=true,[5]=true},4},{{[8]=true},8},{{},4},{{[6]=true},nil,true},{{[6]=true},6,nil,true}} do
     local large,at,fallen,home=row[1],row[2],row[3],row[4]
     wave,g,support=marching(true,8,8,0)
     if home then wave_steps.release(wave,'stale') end
@@ -1986,6 +1986,26 @@ do
       if home then assert(not after.valid and not waves.is_wave(after),'a way home that is shut does not end the wave')
       else assert(wave.group==after and after.command.type==C.stop,'the same order fails again, and it forms once more') end
     end
+  end
+  -- Where every order fails for good, the wave of one size comes to its end all the same: a new group for each of its
+  -- orders at most, never two in one tick, and a wait after each failure.
+  for _,home in ipairs{false,true} do
+    wave,g=marching(true,8,8,0)
+    if home then wave_steps.release(wave,'stale') end
+    local before,failures,orders,tick,last,same=#made,0,0,400,nil,nil
+    while waves.is_wave(wave.group) and failures<100 do
+      local group=wave.group
+      if group.command.type==C.stop then tick=tick+group.command.ticks_to_wait complete(group,tick)
+      else
+        local step=wave.steps[wave.step]
+        if step~=last then last,orders=step,orders+1 end
+        tick,failures,same=tick+1,failures+1,#made
+        complete(group,tick,'fail')
+        assert(#made<=same+1,'one failure made '..#made-same..' groups')
+        assert(not wave.group.valid or wave.group.command.type==C.stop or wave.steps[wave.step]~=step,'a failed order came again at once')
+      end
+    end
+    assert(failures<100 and #made-before<=orders,'after '..failures..' failures of '..orders..' orders the wave made '..#made-before..' groups')
   end
   -- A called wave takes the order out of the fight it is in, at once and again with the next waves.
   for _,later in ipairs{false,true} do

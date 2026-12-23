@@ -57,23 +57,20 @@ function roster.largest(wave)
   return best and best.name
 end
 
--- Where units of several sizes find room for a group of them all, nil when they are as large as each
--- other: the place of one of the largest, the nearest to the middle of all (ties to the first). The
--- engine looks for the way of a group that has not moved yet from the place it was made at, with
--- the body of its largest member: where a smaller one stands close to a cliff there may be none.
+-- Where a group of all these units finds room, nil without any: the place of one of the largest,
+-- the nearest to the middle of all (ties to the first). The engine looks for the way of a group that
+-- has not moved yet from the place it was made at, with the body of its largest member: where a
+-- smaller one stands close to a cliff there may be none, and none in the middle of units of one size
+-- that stand round it.
 function roster.room(units)
-  local x,y,least,most=0,0,math.huge,0
-  for _,unit in ipairs(units) do
-    local a=area(unit)
-    x,y,least,most=x+unit.position.x/#units,y+unit.position.y/#units,math.min(least,a),math.max(most,a)
-  end
-  if least>=most then return end
+  local x,y,most=0,0,0
+  for _,unit in ipairs(units) do x,y,most=x+unit.position.x/#units,y+unit.position.y/#units,math.max(most,area(unit)) end
   local best,nearest
   for _,unit in ipairs(units) do
     local d=(unit.position.x-x)^2+(unit.position.y-y)^2
     if area(unit)==most and (not best or d<nearest-1e-6) then best,nearest=unit,d end
   end
-  return best.position
+  return best and best.position
 end
 
 -- How far from a spot the ground a group is sent to is looked for: a leg ends up to that

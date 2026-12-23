@@ -51,6 +51,15 @@ surface.find_entities_filtered=function(q)
   end
   return found
 end
+-- A wave whose order failed goes on in a new group.
+surface.create_unit_group=function(q)
+  local g={unique_id=900,valid=true,position=q.position,surface=surface,state=defines.group_state.moving,members={}}
+  g.set_command=function(c) g.command=c end
+  g.destroy=function() g.valid=false end
+  g.start_moving=function() end
+  g.add_member=function(u) u.commandable.parent_group,g.members[#g.members+1]=g,u end
+  return g
+end
 game.surfaces={nauvis=surface}
 local next_id=100
 local function entity(kind,x,force,extra)
@@ -251,9 +260,10 @@ do
       wave_steps.release(wave,'stale')
       for tick=800,860,60 do
         g.command,game.tick=nil,tick
-        waves.on_command_completed{unit_number=20,result=defines.behavior_result.fail,tick=tick}
+        waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.fail,tick=tick}
+        g=wave.group
         g.command,game.tick=nil,tick+59
-        if g.valid then waves.on_command_completed{unit_number=20,result=defines.behavior_result.success,tick=tick+60} end
+        if g.valid then waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.success,tick=tick+60} end
       end
     end
     assert(wave.phase=='released' and not g.valid)

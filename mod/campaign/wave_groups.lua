@@ -5,8 +5,7 @@
 --   it fails its order, and so can a script. The members no other group took form a new
 --   group under the same record in the tick the Director learns of it, and get the
 --   wave's order again. The second time within 600 ticks the wave walks home.
--- * A group whose order fails, with members of several sizes, goes on in a new one made where its
---   largest have room (failed).
+-- * A group whose order fails goes on in a new one made where its largest have room (failed).
 local breach=require('field.breach')
 local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
@@ -51,9 +50,10 @@ local function anew(wave,units,place,command)
   if wave.group.valid then wave.group.start_moving() end
 end
 
--- An order of the wave failed. The first time, unless what it attacked is gone, a wave with members of several
--- sizes goes on from it in a group made where there is room for its largest: from beside a cliff every order may
--- fail, the way home too, and it would end under the guns.
+-- An order of the wave failed. The first time, unless what it attacked is gone, the wave goes on from it in a group
+-- made where there is room for its largest: from beside a cliff every order may fail, the way home too, and it
+-- would end under the guns. A group made in the middle of units of one size may stand there as well: the second
+-- half of a wave that was split, or a support group that took over.
 function wave_groups.failed(wave,command)
   local step=wave.steps[wave.step]
   local units=not wave.retry and not (step and orders.gone(step)) and roster.among(wave,{wave.group}) or {}

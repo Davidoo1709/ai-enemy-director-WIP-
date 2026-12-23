@@ -1442,7 +1442,9 @@ for _,case in ipairs{'fails','stale'} do
       tick=tick+60
       if clutch.waiting then complete(clutch.group,tick) else
         clutch.group.command,game.tick=nil,tick
-        waves.on_command_completed{unit_number=clutch.id,result=defines.behavior_result.fail,tick=tick}
+        -- The engine names the group that failed: after its first failure the clutch stands in a new one.
+        assert(waves.on_command_completed{unit_number=clutch.group.unique_id,result=defines.behavior_result.fail,tick=tick},
+          'the failure of the clutch is not its own')
       end
     end
   end
@@ -1478,9 +1480,11 @@ for _,case in ipairs{'fails','stale','switched off'} do
     else
       for at=tick+120,tick+1200,60 do
         if clutch.phase~='home' then break end
+        -- After its first failure the clutch stands in a new group.
+        cg=clutch.group
         if clutch.waiting then complete(cg,at) else
           cg.command,game.tick=nil,at
-          waves.on_command_completed{unit_number=clutch.id,result=defines.behavior_result.fail,tick=at}
+          waves.on_command_completed{unit_number=cg.unique_id,result=defines.behavior_result.fail,tick=at}
         end
       end
     end

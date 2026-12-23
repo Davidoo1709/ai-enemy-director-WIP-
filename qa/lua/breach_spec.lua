@@ -1227,8 +1227,6 @@ do
   -- The half walks its breach order through: its next order follows from
   -- what it sees, in the completion event.
   local sg=second.group
-  local set=sg.set_command
-  sg.log,sg.set_command={},function(c) set(c) sg.log[#sg.log+1]=c end
   complete(sg,180)
   assert(attack(sg,12,'by_damage',10,8))
   gone[n1.unit_number]=true

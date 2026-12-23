@@ -102,14 +102,17 @@ local function move(g,p)
 end
 -- The group is adopted and sets out at once (mass: wave_cycle_spec).
 local function gathered(g,tick) return f.sets_out(waves,g,tick) end
+-- Returns the group the wave goes on in: a new one after the first failure of an order.
 local function complete(g,tick,result)
-  local before=#g.log
+  local wave,before=require('campaign.wave_roster').wave(g.unique_id),#g.log
   local was_valid=g.valid
   g.command=nil
   game.tick=tick
   waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result[result or 'success'],tick=tick}
   -- Binding rule: one next order in the same event, or the group unlinked.
+  if wave and wave.group~=g then g,before=wave.group,0 end
   assert(not was_valid or not g.valid or (#g.log==before+1 and g.command),'a completion did not give exactly one order')
+  return g
 end
 -- The group walked its order: it stands at the destination and reports.
 local function arrive(g,tick)
@@ -487,11 +490,11 @@ print('PASS a wave under a turret it learned of stages again, at most twice, the
 -- earlier leg goes on with the next one.
 do
   local function learn(id,x) base.book.defenses[#base.book.defenses+1]=gun(id,x,10) end
-  -- Three failures of the wave's walk with its group at x; returns the tick.
+  -- Three failures of the wave's walk with its group at x; returns the tick and the group it goes on in.
   local function lost(g,x,tick)
     move(g,{x=x,y=0})
     for i=1,3 do
-      complete(g,tick,'fail')
+      g=complete(g,tick,'fail')
       tick=tick+60
       if i<3 then
         complete(g,tick)
@@ -499,7 +502,7 @@ do
         tick=tick+60
       end
     end
-    return tick
+    return tick,g
   end
   local function moving()
     reset()
@@ -517,7 +520,8 @@ do
       what..': the wave does not hold where it stands: '..wave.phase)
   end
   local wave,g=moving()
-  local tick=lost(g,128,200)
+  local tick
+  tick,g=lost(g,128,200)
   holds(wave,g,128,'in the open')
   assert(wave.target.card.id==38 and wave.hold_deadline==3600)
   complete(g,tick)
@@ -532,29 +536,29 @@ do
   complete(g,4000)
   assert(wave.phase=='home','the wave did not go home after its attack: '..wave.phase)
   wave,g=moving()
-  lost(g,128,200)
+  tick,g=lost(g,128,200)
   complete(g,3600)
   wave.step=#wave.steps
   wave_steps.advance(wave,3700)
-  lost(g,200,4000)
+  tick,g=lost(g,200,4000)
   assert(wave.phase=='home','the wave did not go home after its failed attack: '..wave.phase)
   -- A turret that reaches it there: it has no point to move to.
   wave,g=moving()
-  tick=lost(g,128,200)
+  tick,g=lost(g,128,200)
   learn(3,128)
   complete(g,tick)
   assert(wave.phase=='dispatched','the wave moved again')
   wave,g=moving()
-  lost(g,145,200)
+  tick,g=lost(g,145,200)
   assert(wave.phase=='dispatched','the wave holds in reach of the turret it left')
   wave,g=moving()
-  lost(g,128,3500)
+  tick,g=lost(g,128,3500)
   assert(wave.phase=='dispatched','the wave holds past its deadline')
   -- The failed leg is not the last.
   wave,g=moving()
   table.insert(wave.steps,1,{type='go_to',destination={x=140,y=0},radius=8,distraction='none'})
   wave_steps.advance(wave,170)
-  lost(g,145,200)
+  tick,g=lost(g,145,200)
   assert(wave.phase=='staging' and g.command.destination.x==wave.steps[2].destination.x,'the wave gave up on its way')
   -- Sent to the new point on the way; on the way to its own it goes home.
   for _,sent in ipairs{true,false} do
@@ -569,7 +573,7 @@ do
       learn(2,150)
       waves.decide(160,rules())
     end
-    lost(lg,60,200)
+    tick,lg=lost(lg,60,200)
     if sent then holds(late,lg,60,'sent on its way') else assert(late.phase=='home') end
   end
   -- Ground only at another target.
@@ -584,7 +588,7 @@ do
   waves.decide(160,rules())
   assert(wave.phase=='staging' and wave.target.card.id==37)
   water=function() return false end
-  lost(g,100,200)
+  tick,g=lost(g,100,200)
   holds(wave,g,100,'turned')
 end
 print('PASS a wave that does not reach the point it was moved to holds where it stands, or goes')
@@ -711,7 +715,7 @@ do
   waves.poll(315,{})
   assert(big.slots==10,'a removed member was not recounted')
   -- An engine deleted completion re-issues the hold after the wait.
-  complete(bg,400,'deleted')
+  bg=complete(bg,400,'deleted')
   assert(bg.command.type==defines.command.stop and bg.command.ticks_to_wait<=60)
   complete(bg,460)
   assert(bg.command.type==defines.command.stop and bg.command.ticks_to_wait==600 and big.phase=='holding',

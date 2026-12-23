@@ -54,6 +54,7 @@ local waves=require('campaign.waves')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_watch=require('campaign.wave_watch')
+local roster=require('campaign.wave_roster')
 -- The first event of the kind in the wave's row of the support report's log.
 local function happened(wave,what)
   for _,row in ipairs(require('campaign.wave_log').rows().waves) do
@@ -123,13 +124,16 @@ local function move(g,p)
 end
 -- The group is adopted and sets out at once (mass: wave_cycle_spec).
 local function gathered(g,tick) return f.sets_out(waves,g,tick) end
+-- Returns the group the wave goes on in: a new one after the first failure of an order.
 local function complete(g,tick,result,homeless)
-  local before=#g.log
+  local wave,before=roster.wave(g.unique_id),#g.log
   g.command=nil
   game.tick=tick
   waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result[result or 'success'],tick=tick}
   -- Binding rule: one next order in the same event. A wave without a home ends instead.
-  assert(#g.log==before+1 and g.command or homeless and not g.valid,'a completion did not give exactly one order')
+  if wave and wave.group~=g then g,before=wave.group,0 end
+  assert(g.valid and #g.log==before+1 and g.command or homeless and not g.valid,'a completion did not give exactly one order')
+  return g
 end
 -- A member's hit on the turret, which loses no health to it here.
 local function bite(g,id,amount,tick)
@@ -1005,10 +1009,11 @@ do
   local island=contacts.sector(far.position)
   -- The group's walks to a place that is lost fail, every other arrives.
   -- Returns the tick it was unlinked at home, and the failures on its way. untold:
-  -- its base learns of it only there.
+  -- its base learns of it only there. After the first failure of an order the wave goes on in a new group.
   local function play(g,wave,tick,out,untold)
     local fails=0
     for _=1,60 do
+      g=wave.group
       if not g.valid then break end
       local c=g.command
       local to=c.type==defines.command.compound and c.commands[#c.commands].destination or c.destination
@@ -1018,6 +1023,7 @@ do
       game.tick,g.command=tick,nil
       local before=#g.log
       waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result[lost and 'fail' or 'success'],tick=tick}
+      if wave.group~=g then g,before=wave.group,0 end
       assert(not g.valid or (#g.log==before+1 and g.command),'a completion did not give exactly one order')
       if untold and g.valid then assert(not base.book.unreachable,'the base learned of it before the wave came home') end
     end
@@ -1235,7 +1241,7 @@ do
   -- by the stale rule; a stale strike goes on as well, with no more attacks.
   for tick=1000,1300,60 do
     if g.command.target~=objective and g.command.type~=defines.command.stop then break end
-    complete(g,tick,g.command.type==defines.command.attack and 'fail' or 'success')
+    g=complete(g,tick,g.command.type==defines.command.attack and 'fail' or 'success')
   end
   razes(g,wave,near,'the next target after one out of reach')
   g.state=defines.group_state.attacking_target
@@ -1496,7 +1502,7 @@ do
   assert(g.command.destination.x==230)
   local tick=1020
   while g.command.type==defines.command.stop or g.command.destination.x==230 do
-    complete(g,tick,g.command.type==defines.command.stop and 'success' or 'fail')
+    g=complete(g,tick,g.command.type==defines.command.stop and 'success' or 'fail')
     tick=tick+60
     assert(tick<1500,'the wave does not give up the place it cannot reach')
   end

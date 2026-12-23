@@ -1011,7 +1011,9 @@ do
     return traps.exposure(book,path)+turret_cover.exposure(order.seen(s,wave),path)
   end
   local function trap() traps.file(book,{x=120,y=0},6,0) end
-  local function fails(g,tick)
+  -- After its first failed order the wave goes on in a new group.
+  local function fails(wave,tick)
+    local g=wave.group
     g.command,game.tick=nil,tick
     waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.fail,tick=tick}
   end
@@ -1054,13 +1056,13 @@ do
   assert(#wave.steps>3 and exposed(wave)==0 and wave.left<400,#wave.steps..' legs of '..wave.left..' tiles lead through the trap')
   -- Blocked, it goes straight from where it stands, without another search; then it ends.
   g,wave=out(trap)
-  fails(g,200)
-  fails(g,260)
-  fails(g,320)
+  fails(wave,200)
+  fails(wave,260)
+  fails(wave,320)
   assert(wave.phase=='home' and searches==1 and #wave.steps==1 and not wave.steps[1].around,'blocked on its way round the wave is '..wave.phase)
-  fails(g,400)
-  fails(g,460)
-  fails(g,520)
+  fails(wave,400)
+  fails(wave,460)
+  fails(wave,520)
   assert(wave.phase=='released' and searches==1,'blocked twice the wave is '..wave.phase)
   -- Without getting on, too; a wave that gets on keeps its way.
   g,wave=out(trap)

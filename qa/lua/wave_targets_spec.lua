@@ -577,6 +577,8 @@ do
       local at=100+i*120
       game.tick,g.command=at,nil
       waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.fail,tick=at}
+      -- After its first failure it stands in a new group.
+      g=wave.group
       if i<3 then
         assert(wave.march and wave.phase=='dispatched','the march ended before its leg was given twice again')
         g.command=nil
