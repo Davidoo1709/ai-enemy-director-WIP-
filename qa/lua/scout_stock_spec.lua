@@ -824,7 +824,7 @@ print('PASS the clutch price is reserved only while a clutch could start')
 
 -- The second scouting base: while smoke reaches nests of another base, one of them gets a single clutch of two
 -- once the nursery has its minimum, and the credits for it are held back. It gets no other while one of its scouts
--- lives, none beyond six on the map, and none on Easy.
+-- lives, and none on Easy. More than six on the map there are not: idle scouts make room.
 do
   local bases=require('field.bases')
   local function scene(difficulty)
@@ -886,8 +886,11 @@ do
     local u=w.f.map.create_entity{name='fed-scout-biter-1',position={x=0,y=i},force=w.f.enemy}
     stock[u.unit_number]={unit=u,origin=w.nests[1].unit_number,home=w.nests[1]}
   end
-  equal(w.play(860,2),2,'credits with five scouts on the map')
-  equal(w.reserve(870),0,'the reserve with five scouts on the map')
+  equal(w.reserve(850),2,'the reserve with five scouts on the map')
+  equal(w.play(860,1),1,'credits short of a clutch with five scouts on the map')
+  equal(#brood.scouts(w.nests[1]),5,'scouts that went for a clutch nobody could pay')
+  equal(w.play(920,2),0,'credits with five scouts on the map')
+  equal(#brood.scouts(w.nests[1]),4,'scouts of the nursery once one made room')
 
   -- A nest full of fighters hatches nothing: the next base scouts.
   w=scene('medium')
@@ -907,3 +910,82 @@ do
   equal(w.play(240,2),2,'credits on Easy')
 end
 print('PASS a second base with smoke gets one clutch of scouts')
+
+-- The six places are full when the second base begins to smell smoke: the idle scouts of nests that are no nursery
+-- any more go first, then those of the nursery above its minimum. One on a trip stays, and as long as too few
+-- are idle nothing is held back for the clutch.
+do
+  local function scene(difficulty,air)
+    local w=world(difficulty,true,1)
+    w.f.map.get_pollution=function(p) return air[p.x] or 0 end
+    for i=2,4 do
+      w.nests[i]=w.f.entity('unit-spawner','biter-spawner',(i-1)*3000,0,w.f.enemy)
+      combat.on_spawned{spawner=w.nests[i]}
+    end
+    w.tick=120
+    budget.advance(w.account,w.rules,w.tick,w.s)
+    function w.go(times,nest,topped)
+      for _=1,times do
+        w.tick=w.tick+60
+        w.account.recon_credits=2
+        w.step(w.tick,nest)
+        if topped then brood.top_up_scouts(w.tick,w.rules,nest) end
+        budget.advance(w.account,w.rules,w.tick,w.s)
+      end
+    end
+    function w.homes()
+      local list={}
+      for i,nest in ipairs(w.nests) do list[i]=#brood.scouts(nest) end
+      return table.concat(list,' ')
+    end
+    return w
+  end
+  for _,row in ipairs{{'medium','2 2 0 0','0 2 2 2'},{'hard','2 2 0 0','0 2 2 2'},{'nightmare','4 4 0 0','0 0 4 2'}} do
+    local level=row[1]
+    -- One base smells smoke first and is topped up to six.
+    local air={[0]=30}
+    local w=scene(level,air)
+    w.go(100,w.nests[1],true)
+    equal(w.homes(),'6 0 0 0',level..': scouts while one base smells smoke')
+    air[3000]=25
+    w.go(100,w.nests[1],true)
+    equal(w.homes(),'4 2 0 0',level..': scouts once a second one does')
+    -- Scouts roamed from two bases before the smoke came to two others.
+    air={}
+    w=scene(level,air)
+    w.go(50,w.nests[1])
+    w.go(50,w.nests[2])
+    equal(w.homes(),row[2],level..': scouts that roamed')
+    air[6000],air[9000]=30,25
+    w.go(100,w.nests[3],true)
+    equal(w.homes(),row[3],level..': scouts once smoke came to two other bases')
+  end
+  -- Where smoke comes to a base they roamed from as well, those scouts stay and serve as the second ones.
+  local smoke={}
+  local roamed=scene('medium',smoke)
+  roamed.go(50,roamed.nests[1])
+  roamed.go(50,roamed.nests[2])
+  smoke[3000],smoke[6000],smoke[9000]=10,30,25
+  roamed.go(100,roamed.nests[3],true)
+  equal(roamed.homes(),'2 2 2 0','scouts once smoke came to a base they roamed from')
+
+  local air={[0]=30}
+  local w=scene('medium',air)
+  local nest=w.nests[1]
+  w.go(100,nest,true)
+  local out={}
+  for i=1,5 do
+    out[i]=brood.take_scout(nest)
+    out[i].commandable.parent_group={}
+  end
+  air[3000]=25
+  w.go(20,nest,true)
+  equal(w.homes(),'1 0 0 0','scouts at home while five are out')
+  equal(brood.scout_reserve(w.rules,nest,w.tick),0,'the reserve while too few scouts are idle')
+  equal(brood.status(nil,nil,w.tick,true).scouts,6,'a scout went although it brought no clutch')
+  out[5].commandable.parent_group=nil
+  w.go(20,nest,true)
+  equal(w.homes(),'0 2 0 0','scouts at home once a second one is idle')
+  for i=1,4 do assert(out[i].valid,'a scout on a trip was let go') end
+end
+print('PASS idle scouts make room for the clutch of the second base')
