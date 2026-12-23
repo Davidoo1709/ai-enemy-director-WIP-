@@ -14,7 +14,7 @@ prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},
   mod_data={['fed-turret-priors']={data={kinds={['electric-turret']='support'}}}}}
 defines={entity_status={working=1,no_power=2},command={attack=1,go_to_location=2}}
 local surface={name="nauvis",index=1,count_tiles_filtered=function() return 0 end,is_chunk_generated=function() return true end,get_pollution=function() return 10 end,
-  get_tile=function() return {collides_with=function() return false end} end}
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end}
 surface.find_entities_filtered=function(q)
   -- Every read lies inside the living scout's own view.
   if observer then

@@ -38,9 +38,9 @@ prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={
 local fielded={['swarm-1']=true,['runner-1']=true}
 package.loaded['campaign.brood_technology']={allowed=function() return fielded end,kept=function() return {['swarm-1']=true,['runner-1']=true} end}
 prototypes.entity['small-biter'].speed=.2
-prototypes.entity['big-biter']={speed=.15}
--- The census reads whether a scout can walk away from a nest in the haze.
-prototypes.entity['fed-scout-biter-1']={collision_mask={layers={player=true}}}
+prototypes.entity['big-biter']={speed=.15,collision_mask={layers={player=true}}}
+-- The census reads whether a scout can walk away from a nest in the haze, and a clutch hatches on ground.
+dofile('qa/lua/roles_fixture.lua').walkers(prototypes.entity)
 storage.fed_compatibility=require('compat.rules').describe({})
 
 local SMALL={unit='small-biter',spawn_points={{evolution_factor=0,weight=.3},{evolution_factor=.6,weight=0}}}

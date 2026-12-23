@@ -12,8 +12,8 @@
 -- in the way, walls and gates like a row of solar panels; what they walk over, belts and
 -- rails, is not. A building costs as many tiles as the group could walk in the time it
 -- takes to tear down what is left of it, which the caller knows, and what it cannot hurt, or not in the time of
--- 200 tiles, 1,000 ticks and more, is closed, like water and cliffs. So the way is the fastest one: round the end of a
--- line near by, and through it where it is weakest.
+-- 200 tiles, 1,000 ticks and more, is closed, like cliffs and the water they cannot wade through. So the way
+-- is the fastest one: round the end of a line near by, and through it where it is weakest.
 --
 -- Trees and rocks stand in no way, but between them a group comes on slowly (field.woods). A tile costs as much
 -- more as trees stand on it and the eight around it, so the way leads over the cleared side, through a
@@ -108,8 +108,8 @@ function dig.way(surface,from,to,about)
       if i==inside then owner[k],closed[k]=nil,nil end
     end
   end
-  if surface.count_tiles_filtered{area=area,collision_mask='water_tile',limit=1}>0 then
-    for _,t in ipairs(surface.find_tiles_filtered{area=area,collision_mask='water_tile'}) do
+  if surface.count_tiles_filtered{area=area,collision_mask=about.layers,limit=1}>0 then
+    for _,t in ipairs(surface.find_tiles_filtered{area=area,collision_mask=about.layers}) do
       closed[(t.position.y-top)*SIDE+t.position.x-left]=true
     end
   end

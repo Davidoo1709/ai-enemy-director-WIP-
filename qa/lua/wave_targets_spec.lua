@@ -472,6 +472,7 @@ print('PASS a march takes a building near a lure only when its base has nothing 
 -- lower unit number. It stages for it like for any target. Its notes alone
 -- hold them, and one that fell no longer counts.
 do
+  prototypes.entity['medium-biter']={collision_mask={layers={player=true}}}
   prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
     attack_parameters={cooldown=6,range=18,ammo_type={action={{action_delivery={{type='instant',
       target_effects={{type='damage',damage={amount=5,type='physical'}}}}}}}}}}

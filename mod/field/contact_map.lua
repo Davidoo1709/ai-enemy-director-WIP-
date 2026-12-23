@@ -2,6 +2,7 @@ local observations = {}
 local weapons=require('compat.weapons')
 local defences=require('compat.defences')
 local units=require('campaign.brood_units')
+local walker=require('field.walker')
 local origin_sight = 36
 local families=require("compat.enemy_families")
 
@@ -227,7 +228,7 @@ function observations.front_key(observer,target,visible)
     for i=1,3 do
       local sample=approach[i]
       local tile=observer.surface.get_tile(math.floor(sample.x),math.floor(sample.y))
-      if tile and tile.collides_with and tile.collides_with('water_tile') then wet=wet+1 end
+      if walker.barred(tile) then wet=wet+1 end
     end
     terrain='T'..wet
   end

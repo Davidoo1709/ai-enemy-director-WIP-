@@ -25,7 +25,7 @@ dofile('mod/settings.lua')
 local enemy = {get_friend=function() return false end,get_cease_fire=function() return false end,
   get_evolution_factor=function() return 0 end}
 local surface = {name='nauvis',index=1,count_tiles_filtered=function() return 0 end,count_entities_filtered=function() return 0 end,get_random_chunk=function() end,peaceful_mode=false,
-  get_tile=function() return {collides_with=function() return false end} end,
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   is_chunk_generated=function() return true end,find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end}
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
 local player = {index=1,valid=true,admin=true,display_resolution={width=1920,height=1080},display_scale=1,force={index=1,players={}},gui={screen=gui(nil,{})}}

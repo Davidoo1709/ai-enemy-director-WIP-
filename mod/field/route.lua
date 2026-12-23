@@ -38,6 +38,7 @@
 -- order of the cells, so the order of the circles changes nothing.
 local exposure=require('field.walk_exposure')
 local turret_cover=require('field.turret_cover')
+local walker=require('field.walker')
 local work=require('campaign.work_phases')
 -- edge: how far outside a reach every member of a group stays on a walk that counts as free:
 -- the engine lets some stray from the others by a few tiles.
@@ -62,13 +63,13 @@ local function length_of(way)
   return length
 end
 
--- Generated ground without water at the place, or 4 tiles beside it.
+-- Generated ground that bars no unit at the place, or 4 tiles beside it.
 local function land(p)
   local surface=game.surfaces.nauvis
   for _,o in ipairs(ASIDE) do
     local x,y=math.floor(p.x+o[1]),math.floor(p.y+o[2])
     if surface.is_chunk_generated{x=math.floor(x/32),y=math.floor(y/32)}
-        and not surface.get_tile(x,y).collides_with('water_tile') then
+        and not walker.barred(surface.get_tile(x,y)) then
       return true
     end
   end

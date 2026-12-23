@@ -65,11 +65,11 @@ assert(tile.x==23 and arrival.home(crew)==tile and not asked,'a party keeps the 
 -- ground tile within four tiles; buildings and cliffs are never read there.
 prototypes={entity={['small-biter']={collision_mask={layers={player=true,train=true}}}}}
 local intel=require('field.intelligence')
-local water,shallow={water_tile=true,player=true},{resource=true,doodad=true}
+local water,shallow={water_tile=true,player=true},{water_tile=true,resource=true,floor=true}
 local land={name='nauvis',index=1,shore=math.huge,shore_layers=water}
 function land.get_tile(x,y)
   local layers=x>=land.shore and math.abs(y)<(land.strait or math.huge) and land.shore_layers or {}
-  return {collides_with=function(layer) return layers[layer]==true end}
+  return {name=layers.player and 'water' or layers.water_tile and 'water-shallow' or 'grass-1',collides_with=function(layer) return layers[layer]==true end}
 end
 function land.is_chunk_generated(c) return not (land.void and c.x==1 and c.y==0) end
 -- A player building and a cliff stand on the eastern frontier point.
@@ -100,7 +100,7 @@ v=assert(frontier(notebook()))
 assert(v.position.x==48.5 and v.position.y==-2.5,'equally near ground tiles are searched in a fixed order, north first')
 land.strait,land.shore_layers=nil,shallow
 v=assert(frontier(notebook()))
-assert(v.position.x==48 and v.position.y==0,'a tile sharing no layer with the walker is ground')
+assert(v.position.x==48 and v.position.y==0,'the frontier moves away from water that a unit can wade through')
 land.shore,land.shore_layers=30,water
 v=assert(frontier(notebook()))
 assert(v.position.x==0 and v.position.y==48,'deep water without ground within four tiles is no frontier')

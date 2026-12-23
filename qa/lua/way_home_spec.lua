@@ -17,7 +17,7 @@ local function at(p,x,y,label) assert(near(p,point(x,y)),string.format("%s: expe
 
 local enemy={index=2,get_friend=function() return false end,get_cease_fire=function() return false end}
 local surface={name="nauvis",index=1,is_chunk_generated=function() return true end,count_tiles_filtered=function() return 0 end,
-  get_tile=function() return {collides_with=function() return false end} end,get_pollution=function(p) return math.max(0,p.x) end,
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end,get_pollution=function(p) return math.max(0,p.x) end,
   entity_prototype_collides=function() return false end}
 local function nest(id,x,y)
   return {name="biter-spawner",type="unit-spawner",unit_number=id,surface=surface,valid=true,active=true,

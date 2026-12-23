@@ -36,7 +36,7 @@ do
   prototypes=roles.install{entity={['small-biter']={collision_mask={layers={player=true}}}}}
   defines={entity_status={working=1,no_power=2},command={attack=1,go_to_location=2}}
   local surface={name='nauvis',index=1,count_tiles_filtered=function() return 0 end,is_chunk_generated=function() return true end,get_pollution=function() return 10 end,
-    get_tile=function() return {collides_with=function() return false end} end}
+    get_tile=function() return {name='grass-1',collides_with=function() return false end} end}
   surface.find_entities_filtered=function(q)
     if observer then
       assert(q.position and q.radius and math.sqrt(dist(q.position,observer.position))+q.radius<=observer.prototype.vision_distance,

@@ -140,7 +140,7 @@ print('PASS too near to a turret nothing is under its fire')
 -- A way round: behind a row of flamethrowers a wave is safe, before it not, and beside its end it
 -- needs no more room than from any fire.
 do
-  f.map.get_tile=function() return {collides_with=function() return false end} end
+  f.map.get_tile=function() return {name='grass-1',collides_with=function() return false end} end
   local row,old={},{}
   for i=1,5 do
     row[i]=flame(200,-96+32*i,4)
@@ -164,7 +164,7 @@ do
   local function west(turret,left,right)
     f.map.get_tile=function(x,y)
       local land=math.abs(y)>150 or x>=180 and x<=188 or x>=left and x<=right
-      return {collides_with=function(layer) return not land and layer=='water_tile' end}
+      return {name=land and 'grass-1' or 'water',collides_with=function(layer) return not land and layer=='player' end}
     end
     local least=math.huge
     for _,p in ipairs(route.find(at(230,-200),at(230,200),{turret},0).way) do least=math.min(least,p.x) end
@@ -173,7 +173,7 @@ do
   assert(west(flame(208,0,4),100,125)>160,'the way keeps from the back of a turret')
   assert(west(plain(flame(208,0,4)),100,125)<130,'the strip lies in no circle')
   assert(west(flame(192,0,4),60,75)>160,'ground beside the arc costs as much as ground under fire')
-  f.map.get_tile=function() return {collides_with=function() return false end} end
+  f.map.get_tile=function() return {name='grass-1',collides_with=function() return false end} end
   -- The corners are cut in the back of a turret as well.
   local straight=route.find(at(170,-250),at(170,250),{flame(208,0,4),flame(208,40,4)},0)
   assert(#straight.way==2,'the straight way behind the turrets has '..#straight.way..' points')

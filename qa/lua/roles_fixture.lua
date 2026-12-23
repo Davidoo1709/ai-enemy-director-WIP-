@@ -1,6 +1,7 @@
 -- The fed-roles mod-data as data-final-fixes writes it on 2.1.28, derived
 -- from the role table, for specs that run runtime code on role units.
--- install(prototypes) adds it to a prototypes fixture and returns that fixture.
+-- install(prototypes) adds it and the role units (walkers) to a prototypes fixture and returns
+-- that fixture.
 local roles=require("campaign.roles")
 local fixture={}
 
@@ -22,9 +23,17 @@ function fixture.units()
   return units
 end
 
+-- What the role units and the smallest biter walk on, where the fixture does not say it.
+function fixture.walkers(entity)
+  local mask={layers={player=true}}
+  for name in pairs(fixture.units()) do entity[name]=entity[name] or {collision_mask=mask} end
+  entity['small-biter']=entity['small-biter'] or {collision_mask=mask}
+end
+
 function fixture.install(prototypes)
   prototypes.mod_data=prototypes.mod_data or {}
   prototypes.mod_data["fed-roles"]={data={units=fixture.units()}}
+  fixture.walkers(prototypes.entity)
   return prototypes
 end
 

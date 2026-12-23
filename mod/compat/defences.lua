@@ -23,9 +23,9 @@
 -- * Fences. A small building that bars the way and hurts who hits it, as the beams of a laser fence, is a
 --   wall, whatever the type its mod gave it.
 local weapons=require('compat.weapons')
+local walker=require('field.walker')
 local defences={wave_reach=64,kept=24,dead_zone=8,long=45}
 
-local WALKER='small-biter'
 -- The classes whose rates a book holds by their class.
 local CLASSES={gun=true,laser=true,flame=true,artillery=true,wall=true,gate=true,railgun=true,tesla=true}
 
@@ -216,12 +216,8 @@ function defences.fences()
   if fence_names then return fence_names end
   fences,fence_names={},{}
   for _,name in ipairs(defences.shots().fences or {}) do
-    local walker,proto=prototypes.entity[WALKER],prototypes.entity[name]
-    for layer in pairs(walker and proto and proto.collision_mask.layers or {}) do
-      if walker.collision_mask.layers[layer] and not fences[name] then
-        fences[name],fence_names[#fence_names+1]=true,name
-      end
-    end
+    local proto=prototypes.entity[name]
+    if proto and walker.meets(proto.collision_mask.layers) then fences[name],fence_names[#fence_names+1]=true,name end
   end
   return fence_names
 end

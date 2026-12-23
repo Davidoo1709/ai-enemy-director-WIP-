@@ -50,8 +50,8 @@ local function surface_of(rows)
       assert(q.collision_mask==LAYERS and q.force==FORCES and not q.type,'it asks for other things than what stands in the way')
       return within(built,q.area)
     end,
-    count_tiles_filtered=function(q) return #within(water,q.area)>0 and 1 or 0 end,
-    find_tiles_filtered=function(q) assert(q.collision_mask=='water_tile') return within(water,q.area) end}
+    count_tiles_filtered=function(q) assert(q.collision_mask==LAYERS) return #within(water,q.area)>0 and 1 or 0 end,
+    find_tiles_filtered=function(q) assert(q.collision_mask==LAYERS,'it asks for tiles that do not bar the units') return within(water,q.area) end}
   return surface,from,to,function() return asked end
 end
 local function price(proto) return proto.price end

@@ -40,7 +40,8 @@ local surface={name="nauvis",index=1,is_chunk_generated=function() return true e
 surface.get_tile=function(x,y)
   equal(x,math.floor(x),"tile column")
   equal(y,math.floor(y),"tile row")
-  return {collides_with=function(layer) return layer=='water_tile' and wet(point(x,y)) end}
+  local water=wet(point(x,y))
+  return {name=water and 'water' or 'grass-1',collides_with=function(layer) return water and (layer=='player' or layer=='water_tile') end}
 end
 surface.get_pollution=function(p) watched(p) return air(p) end
 surface.entity_prototype_collides=function(_,p) watched(p) return solid(p) end
@@ -48,7 +49,7 @@ surface.entity_prototype_collides=function(_,p) watched(p) return solid(p) end
 surface.count_tiles_filtered=function(q)
   watched(q.position,q.radius)
   equal(q.radius,observer.prototype.vision_distance,"the radius of the water count")
-  assert(near(q.position,observer.position) and q.collision_mask=='water_tile' and q.limit==1,"Another tile count")
+  assert(near(q.position,observer.position) and q.collision_mask==prototypes.entity[observer.name].collision_mask.layers and q.limit==1,"Another tile count")
   for key in pairs(q) do assert(key=='position' or key=='radius' or key=='collision_mask' or key=='limit',key) end
   counted=counted+1
   for x=-q.radius,q.radius,2 do

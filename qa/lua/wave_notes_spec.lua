@@ -18,7 +18,7 @@ script.register_on_object_destroyed=function(object) return object.unique_id end
 storage={}
 local world,observer={},nil
 local surface={name='nauvis',index=1,count_tiles_filtered=function() return 0 end,peaceful_mode=false,is_chunk_generated=function() return true end,
-  get_tile=function() return {collides_with=function() return false end} end}
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end}
 surface.find_non_colliding_position=function(_,p) return {x=p.x+3,y=p.y} end
 -- Every read lies inside the observing member's own sight: a circle within
 -- it, or, for a crowded view, a quadrant box whose results the scan filters

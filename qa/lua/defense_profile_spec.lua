@@ -3,7 +3,7 @@ local contacts=require('field.contact_map')
 local own={get_friend=function() return false end,get_cease_fire=function() return false end}
 local rival={}
 game={forces={enemy=own,neutral={}}}
-prototypes={entity={}}
+prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
 local turrets={}
 local surface={find_entities_filtered=function() return turrets end}
 local function entity(kind,x,y,range)
@@ -27,19 +27,23 @@ assert(contacts.front_key(observer,target)=='unknown','unseen destination leaked
 target.position={x=0,y=-12}
 turrets={entity('electric-turret',0,-42,50)}
 assert(contacts.front_key(observer,target):find('L0'),'out-of-sight tower leaked')
-local water=false
+local water,shallow=false,false
 local reads=0
 surface.get_tile=function(x,y)
   assert(x==0 and y>=-12 and y<=0)
   reads=reads+1
-  return {collides_with=function(layer) return layer=='water_tile' and water and y==-6 end}
+  local wet=water and y==-6
+  return {name=not wet and 'grass-1' or shallow and 'water-shallow' or 'water',
+    collides_with=function(layer) return wet and (layer=='water_tile' or layer=='player' and not shallow) end}
 end
 local open,open_risk=contacts.front_key(observer,target)
 water=true
 local wet,wet_risk=contacts.front_key(observer,target)
 assert(open~=wet and wet_risk>open_risk and reads==6,'a visible water crossing is a different approach')
+shallow=true
+assert(contacts.front_key(observer,target)==open and reads==9,'a ford is another approach than dry ground')
 target.position={x=0,y=-50}
-assert(contacts.front_key(observer,target)=='unknown' and reads==6,'read tiles off sight')
+assert(contacts.front_key(observer,target)=='unknown' and reads==9,'read tiles off sight')
 surface.get_tile=nil
 local gun=entity('ammo-turret',0,-7,18)
 turrets={gun}

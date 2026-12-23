@@ -52,6 +52,7 @@ local purpose=require('field.target_purpose')
 local arrival=require('field.arrival')
 local traps=require('field.traps')
 local work=require('campaign.work_phases')
+local walker=require('field.walker')
 
 local function point(p) return {x=p.x,y=p.y} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
@@ -399,9 +400,9 @@ local function settle_defenses(book,anchor)
   bound_defenses(book,anchor)
 end
 
--- The unit sees water: one tile in its view is enough (spec 5.5.1).
+-- The unit sees water it cannot wade through: one tile in its view is enough (spec 5.5.1).
 local function sees_water(unit)
-  return unit.surface.count_tiles_filtered{position=unit.position,radius=units.sight(unit),collision_mask='water_tile',limit=1}>0
+  return unit.surface.count_tiles_filtered{position=unit.position,radius=units.sight(unit),collision_mask=walker.layers(unit.name),limit=1}>0
 end
 
 -- Water in the view lies across the approach to the sector of every objective
@@ -640,8 +641,7 @@ end
 
 -- Frontier waypoints are read from terrain only. The nest cannot see buildings
 -- or cliffs there, and a blocked walk is retried later. A generated tile is
--- ground when it shares no collision layer with the smallest recruit.
-local walker='small-biter'
+-- ground when it does not bar the smallest recruit.
 local nearby={}
 for y=-4,4 do
   for x=-4,4 do if x*x+y*y<=16 then nearby[#nearby+1]={x=x,y=y} end end
@@ -652,22 +652,16 @@ table.sort(nearby,function(a,b)
   return a.y<b.y or a.y==b.y and a.x<b.x
 end)
 
-local function ground(surface,x,y,layers)
-  if not generated(surface,{x=x,y=y}) then return false end
-  local tile=surface.get_tile(x,y)
-  for layer in pairs(layers) do
-    if tile.collides_with(layer) then return false end
-  end
-  return true
+local function ground(surface,x,y)
+  return generated(surface,{x=x,y=y}) and not walker.barred(surface.get_tile(x,y))
 end
 
 -- The frontier point itself, or the centre of the nearest ground tile within
 -- four tiles, searched nearest first in a fixed order.
 local function walkable(surface,p)
-  local layers=prototypes.entity[walker].collision_mask.layers
   local x,y=math.floor(p.x),math.floor(p.y)
   for i,o in ipairs(nearby) do
-    if ground(surface,x+o.x,y+o.y,layers) then
+    if ground(surface,x+o.x,y+o.y) then
       if i==1 then return p end
       return {x=x+o.x+.5,y=y+o.y+.5}
     end
