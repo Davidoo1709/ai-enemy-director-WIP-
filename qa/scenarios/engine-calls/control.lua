@@ -333,14 +333,15 @@ local RESEARCH={bullet=0.5,laser=0.4,flamethrower=0.3,tesla=0.2}
 local GUN_RESEARCH=0.25
 
 -- The damage per second of the turret alone on a walk inside its reach, as the
--- wave's estimate takes it from its own sighting.
+-- wave's estimate takes it from its own sighting. The turrets face north, and a
+-- flamethrower fires only there.
 local function estimated(s,turret,tick)
-  local p=at(turret.position,0,14)
+  local p=at(turret.position,0,-14)
   local wave=lone_wave(s,p)
   notes.observe(engagements.state(),wave,tick)
   local seen=wave.notes.defenses
   assert(#seen==1 and seen[1].id==turret.unit_number,'the wave does not see '..turret.name)
-  local e=order.estimate(engagements.state(),wave,{path={p,p,at(p,0,-6)}},{},tick)
+  local e=order.estimate(engagements.state(),wave,{path={p,p,at(p,0,6)}},{},tick)
   for _,u in ipairs(wave.group.members) do u.destroy() end
   return {dps=e.damage_taken/e.time_under_fire*60,known=e.prior_known,reach=seen[1].reach}
 end
