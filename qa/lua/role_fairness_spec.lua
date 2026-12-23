@@ -265,6 +265,45 @@ do
 end
 print("PASS a clutch takes only a preset the swarm may field now")
 
+-- Two ways of mods to a laser: 2.0 names further categories of a recipe beside the first, and a
+-- burner generator gives power for what it burns.
+do
+  local catalog,supply=require("campaign.brood_catalog"),require("campaign.brood_supply")
+  local laser,made=raw["electric-turret"]["laser-turret"],raw.recipe["laser-turret"]
+  local source,categories=laser.energy_source,made.categories
+  local function thing(kind,name,fields)
+    raw[kind]=raw[kind] or {}
+    raw[kind][name]=fields
+    fields.type,fields.name=kind,name
+    raw.item[name]=raw.item[name] or {type="item",name=name,stack_size=50,place_result=name}
+    raw.recipe[name]={type="recipe",name=name,ingredients={},results={{type="item",name=name,amount=1}}}
+  end
+  local function lasers()
+    local known=supply.known(catalog.build(raw),human(7,"laser-turret","pole","turbine","coal"),nauvis)
+    for key in pairs(known) do if key:find("^counter:.*:laser%-turret:") then return true end end
+    return false
+  end
+  assert(lasers(),"the case")
+  made.categories,made.category=nil,"sealed"
+  assert(not lasers(),"a laser that no machine makes")
+  made.additional_categories={"crafting"}
+  assert(lasers(),"a recipe is made in its additional categories too")
+  made.categories={"sealed"}
+  assert(not lasers(),"2.1 has no categories beside the list")
+  made.categories,made.category,made.additional_categories=categories,nil,nil
+
+  laser.energy_source={type="electric"}
+  thing("electric-pole","pole",{})
+  assert(not lasers(),"a laser without power")
+  thing("burner-generator","turbine",{energy_source={type="electric"},burner={type="burner",fuel_categories={"tar","chemical"}}})
+  assert(not lasers(),"a burner generator without fuel gives power")
+  raw.item.coal={type="item",name="coal",stack_size=50,fuel_value="4MJ",fuel_category="chemical"}
+  raw.recipe.coal={type="recipe",name="coal",ingredients={},results={{type="item",name="coal",amount=1}}}
+  assert(lasers(),"a burner generator with coal gives no power")
+  laser.energy_source=source
+end
+print("PASS the supply graph reads additional categories and burner generators")
+
 -- Scouts: the tier of the current evolution, tier 5 only on Nightmare; never
 -- recruited for raids, leads, defense or colony jobs, at any tier.
 equal(units.scout_name(0),"fed-scout-biter-1","scout at evolution 0")

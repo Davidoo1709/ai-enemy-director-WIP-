@@ -15,15 +15,16 @@ local function yields(o)
   end
   return result
 end
+-- What a burner takes, each by itself.
+local function burns(burner)
+  local options={}
+  for _,name in ipairs(burner.fuel_categories or {burner.fuel_category or 'chemical'}) do options[#options+1]='fuel:'..name end
+  return options
+end
 local function fuel(e)
   if not e or e.type=='void' then return {false} end
   if e.type=='electric' then return {'power'} end
-  if e.type=='burner' then
-    local options={}
-    for _,name in ipairs(e.fuel_categories or {e.fuel_category or 'chemical'}) do options[#options+1]='fuel:'..name end
-    return options
-  end
-  return {}
+  return e.type=='burner' and burns(e) or {}
 end
 local function keys(t)
   local sorted={}
@@ -167,8 +168,13 @@ function catalog.build(raw)
   for _,k in ipairs(character.mining_categories or {}) do add({},{'mining:'..k}) end
   for _,name in ipairs(keys(raw.recipe)) do
     local r=raw.recipe[name]
-    -- 2.1 lists a recipe's categories; 2.0 names one.
-    for _,category in ipairs(r.categories or {r.category or 'crafting'}) do
+    -- 2.1 lists a recipe's categories; 2.0 names one, and others beside it.
+    local categories=r.categories
+    if not categories then
+      categories={r.category or 'crafting'}
+      for _,category in ipairs(r.additional_categories or {}) do categories[#categories+1]=category end
+    end
+    for _,category in ipairs(categories) do
       local ingredients={'craft:'..category}
       for _,i in ipairs(r.ingredients or {}) do ingredients[#ingredients+1]=product(i) end
       add(ingredients,yields(r),{recipe=name,conditions=r.surface_conditions})
@@ -195,7 +201,7 @@ function catalog.build(raw)
       add(req,outputs,{conditions=p.surface_conditions})
     end
   end
-  for _,kind in ipairs{'assembling-machine','furnace','mining-drill','offshore-pump','boiler','solar-panel','generator','electric-pole'} do
+  for _,kind in ipairs{'assembling-machine','furnace','mining-drill','offshore-pump','boiler','solar-panel','generator','burner-generator','electric-pole'} do
     for _,name in ipairs(keys(raw[kind])) do
       local p=raw[kind][name]
       if kind=='solar-panel' then add({'place:'..name},{'generation'},{conditions=p.surface_conditions})
@@ -203,6 +209,8 @@ function catalog.build(raw)
       elseif kind=='generator' then
         local input=p.fluid_box and p.fluid_box.filter
         if input then add({'place:'..name,'hot:'..input},{'generation'},{conditions=p.surface_conditions}) end
+      elseif kind=='burner-generator' then
+        for _,energy in ipairs(burns(p.burner)) do add({'place:'..name,energy},{'generation'},{conditions=p.surface_conditions}) end
       elseif kind=='boiler' then
         local input,output=p.fluid_box and p.fluid_box.filter,p.output_fluid_box and p.output_fluid_box.filter
         if input and output and p.target_temperature and p.target_temperature>=100 then building(p,{'fluid:'..input},{'hot:'..output,'fluid:'..output}) end
