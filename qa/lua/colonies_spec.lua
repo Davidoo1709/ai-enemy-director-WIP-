@@ -934,7 +934,7 @@ do
   -- The nest goes to the first free spot within 16 tiles of the place, and what is asked of the place holds for that spot.
   local function belts(from,to,change)
     return function(w,book)
-      for x=from,to do for y=-20,20 do w.entity("transport-belt","transport-belt",x,y,player) end end
+      for x=to,from,-3 do for y=-20,20,3 do w.entity("transport-belt","transport-belt",x,y,player) end end
       if change then change(w,book) end
     end
   end
@@ -1083,6 +1083,79 @@ do
   -- One that vanished without dying counts from its founding.
   local function vanishes(nest) nest.destroy() end
   assert(not mine(founded(vanishes),217714) and mine(founded(vanishes),217715),"a place whose nest vanished never ends")
+
+  -- Many wins, moves and hours: never more than 3 such nests stand, never two are founded within 20 minutes, never two
+  -- stand at a place. The daughters found nests, too, and nests die now and then.
+  w,n=scene()
+  local seed=7
+  local function random(most)
+    seed=(seed*1103515245+12345)%2147483648
+    return math.floor(seed/65536)%most
+  end
+  local tick,last,count,most,refused,known=1000,nil,0,0,0,{}
+  for step=1,500 do
+    tick=tick+600*(1+random(12))
+    game.tick=tick
+    local things=w.things
+    w.things={}
+    for _,thing in ipairs(things) do if thing.valid then w.things[#w.things+1]=thing end end
+    local living={}
+    for _,nest in ipairs(w.find_entities_filtered{type="unit-spawner"}) do living[#living+1]=nest end
+    -- A wave of any base razes an outpost, or three beside each other, near a nest that is there.
+    local from=living[1+random(#living)]
+    wave.base=bases.of(storage.fed_combat,from).id
+    local x,y=from.position.x+random(361)-180,from.position.y+random(361)-180
+    for i=0,random(3) do raze(w,n,x+31*i,tick,"lab",y) end
+    report(from,tick)
+    -- What is left of it, and now and then a factory or a turret that nobody knows.
+    w.entity("transport-belt","transport-belt",x+random(9)-4,y,player)
+    local beside=random(4)==0 and w.entity("lab","lab",x+40,y,player)
+    options.outpost_nests=random(10)>0
+    for _,nest in ipairs(living) do
+      if #w.find_entities_filtered{type="unit",position=nest.position,radius=20}<6 then w.units(nest,6) end
+      local e=storage.fed_colonies.sites[nest.unit_number]
+      if e then e.ready=nil end
+      storage.fed_colonies.settle_ready=nil
+      local work=job(nest,tick,"settle")
+      if work and colonies.launch(work,rules,tick) then
+        local g=parties()[#parties()]
+        move(g,work.destination)
+        g.position=work.destination
+      end
+    end
+    for _,later in ipairs{15,615,1230} do colonies.update(tick+later,rules) end
+    colonies.suspend()
+    if beside then beside.destroy() end
+    local standing={}
+    for _,row in ipairs(storage.fed_colonies.won or {}) do
+      if row.nest and row.nest.valid then
+        standing[#standing+1]=row.nest
+        if not known[row.nest] then
+          known[row.nest]=true
+          count=count+1
+          assert(options.outpost_nests,"a nest against the setting")
+          assert(not last or row.founded-last>=72000,"two nests within 20 minutes")
+          last=row.founded
+        end
+      end
+    end
+    local all=w.find_entities_filtered{type="unit-spawner"}
+    assert(#standing<=3 and #all==1+#standing,"more nests than 3, or one that nobody counts, in step "..step)
+    for i,a in ipairs(all) do
+      for j=i+1,#all do assert((a.position.x-all[j].position.x)^2+(a.position.y-all[j].position.y)^2>32^2,"two nests at a place") end
+    end
+    most=math.max(most,#standing)
+    if #standing==3 then refused=refused+1 end
+    -- After a while the player strikes back.
+    if #standing==3 and random(5)==0 then
+      local dead=standing[1+random(3)]
+      colonies.on_nest_died{entity=dead,tick=tick+1300}
+      bases.remove(storage.fed_combat,dead.unit_number)
+      dead.destroy()
+    end
+  end
+  assert(most==3 and refused>100 and count>8,"the play founded "..count.." nests, "..most.." at a time")
+  print("PASS "..count.." nests in "..math.floor(tick/3600).." minutes of many wins, 3 at a time at most")
 
   -- 16 places at most, and those that are over go.
   w,n=scene()
