@@ -531,11 +531,96 @@ do
   books[3].defenses={gun(630,point(-150))}
   first(s)
   assert(get(books[1].cards,510) and get(books[1].defenses,630),'the gun on the way to a told target was not told')
+  -- A newer date alone is filed without a new list; a gun that fell silent, or fires again, is news.
+  s,books=scene()
+  books[1].defenses,books[2].defenses={gun(620,point(190))},{gun(620,point(190))}
+  for i,case in ipairs{{nil,false},{19002,true},{19003,false},{nil,true}} do
+    books[2].defenses[1].seen,books[2].defenses[1].silent=19000+i,case[1]
+    assert(intel.ask_guns(s,1,{{point(0),point(200)}},320,TICK)==case[2],'the answer to sighting '..i)
+    assert(books[1].defenses[1].seen==19000+i and books[1].defenses[1].silent==case[1] and #books[1].defenses==1,'sighting '..i..' was not filed')
+  end
+  -- What it does not know comes before what is only newer.
+  s,books=scene()
+  for i=1,64 do books[1].defenses[i],books[2].defenses[i]=gun(700+i,point(2*i)),gun(700+i,point(2*i)) books[2].defenses[i].seen=19001 end
+  books[2].defenses[65]=gun(790,point(190))
+  assert(intel.ask_guns(s,1,{{point(0),point(200)}},320,TICK) and get(books[1].defenses,790),'newer dates kept a gun back')
+  -- Newer dates from the nearest neighbour do not end the question either.
+  s,_,books=world{point(0),point(0,100),point(0,-110)}
+  for i=1,64 do books[1].defenses[i],books[2].defenses[i]=gun(700+i,point(2*i)),gun(700+i,point(2*i)) books[2].defenses[i].seen=19001 end
+  books[3].defenses={gun(790,point(190))}
+  assert(intel.ask_guns(s,1,{{point(0),point(200)}},320,TICK) and get(books[1].defenses,790),'the second neighbour was not asked')
   -- Bases on Medium have no messengers and tell nothing.
   s,books=scene('medium')
   books[2].defenses={gun(620,point(190))}
   assert(first(s).seen_turrets==0,'a base on Medium asked')
 end
 print('PASS neighbours tell the turrets on the ways to the targets of a base')
+
+-- A large factory: the neighbours know more guns than a book holds. The base forgets none on its ways for those it is
+-- told of, and the questions end: a choice works its list out once again.
+do
+  local function around(guns_of,cards)
+    local places={point(0)}
+    for i=1,8 do places[i+1]=point(-150+i%4*60,-140-50*math.floor(i/4)) end
+    local s,_,books=world(places)
+    storage.fed_waves={records={},groups={},cursor=0,registrations={},marked={},released={}}
+    books[1].cards=cards or {card(500,point(300),nil,3)}
+    for i=1,9 do books[i].defenses=guns_of(i) end
+    local work,lists=targets.candidates,0
+    local function choose()
+      targets.candidates=function(...) lists=lists+1 return work(...) end
+      lists=0
+      targets.weigh(s,{id=1,base=1,slots=40},TICK)
+      targets.candidates=work
+      return lists
+    end
+    return books[1],choose
+  end
+  local function block(first,count,x,y)
+    local list={}
+    for i=0,count-1 do list[i+1]=gun(first+i,point(x+i%16*8,y+math.floor(i/16)*2)) end
+    return list
+  end
+  local function own(book,count)
+    local n=0
+    for i=1000,999+count do if get(book.defenses,i) then n=n+1 end end
+    return n
+  end
+  local book,choose=around(function(i) return block(1000*i,256,100,-16) end)
+  for _=1,3 do assert(choose()==1 and own(book,256)==256 and #book.defenses==256,'a full book lost guns of its own for told ones') end
+  -- With some room left it takes in as many as it has room for, and no more.
+  book,choose=around(function(i) return block(1000*i,i==1 and 226 or 256,100,-16) end)
+  assert(choose()==2 and own(book,226)==226 and #book.defenses==256,'the room of the book was not used')
+  assert(choose()==1 and own(book,226)==226,'the question does not end')
+  -- Guns far from its ways, and fallen ones, make room.
+  book,choose=around(function(i) return block(1000*i,i==1 and 256 or 20,100,i==1 and 400 or -16) end)
+  assert(choose()==2 and get(book.defenses,2000) and #book.defenses==256,'a book full of guns elsewhere hears nothing')
+  for _=1,3 do choose() end
+  assert(choose()==1 and get(book.defenses,9019),'the guns on the way are asked for again and again')
+  book,choose=around(function(i)
+    local list=block(1000*i,i==1 and 256 or 1,100,i==1 and -16 or 40)
+    if i==1 then list[7].destroyed=19000 end
+    return list
+  end)
+  assert(choose()==2 and own(book,256)==255 and #book.defenses==256 and not get(book.defenses,1006),'a fallen gun kept its place')
+  -- A full book still hears that a gun it knows fell silent.
+  book,choose=around(function(i) return block(1000*i,256,100,-16) end)
+  local theirs=storage.fed_combat.bases[bases.links(storage.fed_combat,storage.fed_combat.bases[1],320,TICK)[1].base].book
+  local dark=gun(1240,point(100,14))
+  dark.seen,dark.silent=19500,19500
+  table.insert(theirs.defenses,dark)
+  assert(intel.ask_guns(storage.fed_combat,1,{{point(0),point(300)}},320,TICK) and get(book.defenses,1240).silent==19500,'a full book did not hear of a gun that fell silent')
+  -- The guns beside a way round stay as well, where no straight way leads by.
+  book=around(function(i) return i==1 and block(1000,200,100,400) or block(1000*i,60,-300+i%2*40,-100) end)
+  local round,last={{point(0),point(-300,-100),point(-300)}}
+  for _=1,12 do last=intel.ask_guns(storage.fed_combat,1,round,320,TICK) end
+  assert(not last and #book.defenses==256 and own(book,200)==0,'the guns beside a way round come and go')
+  -- Also when others came in since that stand elsewhere.
+  for _=1,2 do table.remove(book.defenses) end
+  for i=1,2 do table.insert(book.defenses,1,gun(1000+i,point(100,400))) end
+  local kept=book.defenses[256].id
+  assert(intel.ask_guns(storage.fed_combat,1,round,320,TICK) and get(book.defenses,kept) and own(book,200)==0,'a gun elsewhere pushed one out')
+end
+print('PASS told turrets push out none of the base, and the questions about them end')
 
 print('PASS a base under fire on every way asks its neighbours for an open target')

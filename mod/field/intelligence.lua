@@ -481,19 +481,39 @@ local function file_defense(book,sighting)
   end
 end
 
--- Over its limit a book first lets the turrets go that no longer stand, then those whose
--- reach stays more than 24 tiles off every straight walk to a card it holds, then the
+-- The turrets whose reach, as they were felt to have, comes within 24 tiles of one of the walks, as a set of ids.
+local function beside(turrets,reaches,walks)
+  local set,left={},defences.felt(turrets,reaches)
+  for _,walk in ipairs(walks) do
+    for _,d in ipairs(turret_cover.near_walk(left,walk,way_margin)) do set[d.id]=true end
+    local rest={}
+    for _,d in ipairs(left) do
+      if not set[d.id] then rest[#rest+1]=d end
+    end
+    if not rest[1] then break end
+    left=rest
+  end
+  return set
+end
+
+-- The turrets that the book keeps: those beside a straight walk to a card it holds, or beside one of the given walks.
+local function kept_guns(book,anchor,walks)
+  local all={}
+  for _,walk in ipairs(walks or {}) do all[#all+1]=walk end
+  for _,card in ipairs(book.cards) do all[#all+1]={anchor,card.position} end
+  return beside(book.defenses,book.reaches,all)
+end
+
+-- Over its limit a book first lets the turrets go that no longer stand, then those that stand
+-- beside none of its walks (kept_guns), then the
 -- others, the oldest of each first: a guarded place does not look open because newer
 -- reports came in. A fallen turret ends the traps it covered before it goes.
-local function bound_defenses(book,anchor)
+local function bound_defenses(book,anchor,walks)
   local list=book.defenses
   local over=#list-kept.defenses
   if over<=0 then return end
   line_notes.open_traps(book)
-  local beside={}
-  for _,card in ipairs(book.cards) do
-    for _,d in ipairs(turret_cover.near_walk(list,{anchor,card.position},way_margin)) do beside[d.id]=true end
-  end
+  local keeps=kept_guns(book,anchor,walks)
   local function drop(leaves)
     for i=#list,1,-1 do
       if over==0 then return end
@@ -504,15 +524,15 @@ local function bound_defenses(book,anchor)
     end
   end
   drop(function(d) return not bases.standing(d) end)
-  drop(function(d) return not beside[d.id] end)
+  drop(function(d) return not keeps[d.id] end)
   drop(function() return true end)
 end
 
 -- New sightings close the gaps they cover and carry on the lines they belong to.
-local function settle_defenses(book,anchor)
+local function settle_defenses(book,anchor,walks)
   line_notes.close_gaps(book)
   line_notes.close_ends(book)
-  bound_defenses(book,anchor)
+  bound_defenses(book,anchor,walks)
 end
 
 -- The unit sees water it cannot wade through: one tile in its view is enough (spec 5.5.1).
@@ -1460,45 +1480,65 @@ function intel.ask(s,base_id,radius,tick,links)
 end
 
 -- The turrets that the nearest 8 bases a messenger would reach know to stand beside one of the walks, as a way round
--- meets them, and that the base does not know, or saw longer ago. It takes them in dated as they were seen, the 64 nearest
--- to it first: those of a wide line come with the next question. True when there were any.
+-- meets them, and that the base does not know, or saw longer ago. It takes them in dated as they were seen, at most 64 at
+-- a question, those it does not know first and of them the nearest to it. True when that changes what it counts on: a
+-- newer sighting of what it knows is no news.
 -- * A base that takes a way for open asks too: it cannot know that it does not.
--- * The work is bounded by 8 books of 256 turrets. What the base knows already costs one look.
+-- * It takes in only what its book has room for beside the turrets that it keeps (kept_guns): it forgets none on its ways for
+--   those that it is told of, and a book full of them ends the question.
+-- * It stops once it found 64 that it did not know. The work is bounded by 8 books of 256 turrets, and what the base
+--   knows already costs one look.
 function intel.ask_guns(s,base_id,walks,radius,tick)
   local base=bases.get(s,base_id)
   if not (base and radius) then return false end
-  local held,news,links={},{},bases.links(s,base,radius,tick)
-  for _,d in ipairs(base.book.defenses) do held[d.id]=math.max(d.seen,d.destroyed or 0,d.unconfirmed or 0) end
-  for i=1,math.min(asked_bases,#links) do
-    local book,fresh=bases.get(s,links[i].base).book,{}
-    local felt=defences.felt(book.defenses,book.reaches)
-    for k,d in ipairs(book.defenses) do
-      if bases.standing(d) and d.seen>(held[d.id] or -1) and not defences.beyond(d.name,defences.wave_reach) then
-        fresh[#fresh+1]=felt[k]
-      end
+  local book,links=base.book,bases.links(s,base,radius,tick)
+  local asked,held,known={},{},{}
+  for i=1,math.min(asked_bases,#links) do asked[i]=bases.get(s,links[i].base).book end
+  for _,d in ipairs(book.defenses) do held[d.id]=math.max(d.seen,d.destroyed or 0,d.unconfirmed or 0) end
+  local full=#book.defenses+trip_defenses>kept.defenses
+  local keeps,room=full and kept_guns(book,base.anchor,walks),kept.defenses
+  for _,d in ipairs(book.defenses) do
+    if bases.standing(d) then
+      known[d.id]=d
+      if not full or keeps[d.id] then room=room-1 end
     end
-    for _,walk in ipairs(fresh[1] and walks or {}) do
-      for _,d in ipairs(turret_cover.near_walk(fresh,walk,way_margin)) do
-        if d.seen>(held[d.id] or -1) then
-          news[#news+1]={sighting=clone(get(book.defenses,d.id)),id=d.id,off=dist(d.position,base.anchor),reaches=book.reaches}
-          held[d.id]=d.seen
+  end
+  local found,rows,news={},{},0
+  for _,theirs in ipairs(asked) do
+    if news>=trip_defenses then break end
+    local fresh={}
+    for _,d in ipairs(theirs.defenses) do
+      if bases.standing(d) and (known[d.id] or room>0) and d.seen>(held[d.id] or -1)
+          and not defences.beyond(d.name,defences.wave_reach) then fresh[#fresh+1]=d end
+    end
+    local near=beside(fresh,theirs.reaches,walks)
+    for _,d in ipairs(fresh) do
+      if near[d.id] then
+        if not found[d.id] then
+          found[d.id]=#rows+1
+          if not known[d.id] then news=news+1 end
         end
+        rows[found[d.id]]={sighting=d,id=d.id,off=dist(d.position,base.anchor),reaches=theirs.reaches}
+        held[d.id]=d.seen
       end
     end
   end
-  table.sort(news,function(a,b)
-    if a.off~=b.off then return a.off<b.off end
-    if a.id~=b.id then return a.id<b.id end
-    return a.sighting.seen>b.sighting.seen
+  table.sort(rows,function(a,b)
+    if (known[a.id]==nil)~=(known[b.id]==nil) then return known[a.id]==nil end
+    return a.off<b.off or a.off==b.off and a.id<b.id
   end)
-  for i=1,math.min(trip_defenses,#news) do
-    local row=news[i]
-    file_defense(base.book,row.sighting)
-    defences.learn(base.book,defences.reaches_of({row.sighting},row.reaches))
+  local changed=false
+  for i=1,math.min(trip_defenses,#rows) do
+    local sighting,old=clone(rows[i].sighting),known[rows[i].id]
+    if old or room>0 then
+      if not old then room=room-1 end
+      changed=changed or not old or (old.silent==nil)~=(sighting.silent==nil)
+      file_defense(book,sighting)
+      defences.learn(book,defences.reaches_of({sighting},rows[i].reaches))
+    end
   end
-  if not news[1] then return false end
-  settle_defenses(base.book,base.anchor)
-  return true
+  if changed then settle_defenses(book,base.anchor,walks) end
+  return changed
 end
 
 -- A base that holds no gun that shells nests hears of one from the nearest of the 8 bases that a messenger of its
