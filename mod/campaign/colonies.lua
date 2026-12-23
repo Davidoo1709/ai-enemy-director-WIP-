@@ -12,8 +12,12 @@ local trip_caution=require("field.trip_caution")
 local supports_expansion_minimum=not (script and script.active_mods and script.active_mods.base:match("^2%.0%."))
 local colonies={
   sample=sites.sample,observe=sites.observe,deliver=sites.deliver,on_damage=sites.on_damage,
-  on_built=sites.on_built,on_build_arrived=sites.on_build_arrived,on_nest_died=sites.on_nest_died,next_origin=sites.next_origin
+  on_built=sites.on_built,on_build_arrived=sites.on_build_arrived,next_origin=sites.next_origin
 }
+function colonies.on_nest_died(event)
+  sites.on_nest_died(event)
+  won_places.on_nest_died(event)
+end
 local HIGH=sites.founding
 local works={fortify=true,settle=true}
 -- The jobs a colony has. A save of 0.33 may still run a guard or a nest role, which end.
@@ -307,7 +311,7 @@ function colonies.launch(spec,rules,tick)
   sites.protect(e)
   local m={id=group.unique_id,group=group,origin=e.id,spec=spec,p=spec.destination,phase="out",started=tick,
     deadline=tick+7200,members=members,cost=count,sector=contacts.sector(n.position),via=via,
-    won=spec.job=="settle" and won_places.holds(spec.destination)}
+    won=spec.job=="settle" and won_places.holds(spec.destination,tick)}
   e.mission=m.id
   local st=sites.state()
   st.missions[m.id]=m
@@ -416,7 +420,7 @@ local function place(m,e,at,tick)
   local name=clearing and n.name or worm_of(n)
   if clearing then
     local nearby=surface.find_entities_filtered{type={"mining-drill","unit-spawner"},position=m.p,radius=16,limit=1}
-    if #nearby>0 or not sites.safe(n,m.p,tick) or not won_places.allows(n,m.p,tick,m.won) or won_places.occupied(n,m.p) then return false end
+    if #nearby>0 or not sites.safe(n,m.p,tick) or not won_places.allows(n,m.p,tick,m.won) or won_places.occupied(n,m.p,tick) then return false end
   end
   local geom={{0,0},{4,0},{0,4},{-4,0},{0,-4}}
   for _,offset in ipairs(geom) do
@@ -530,7 +534,7 @@ local function progress(m,e,tick)
         local via,open=nil,false
         if other then via,open=way(e.nest,m.group.position,other) end
         if not open then return travel_home(m,e,tick) end
-        m.redirected,m.p,m.via,m.won=true,sites.copy(other),via,won_places.holds(other)
+        m.redirected,m.p,m.via,m.won=true,sites.copy(other),via,won_places.holds(other,tick)
         travel(m)
         return
       end

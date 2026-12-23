@@ -961,6 +961,34 @@ do
   assert(goes(n,3000)==150,"the setting closes a clearing elsewhere")
   assert(not goes(n,2950+21601),"such a clearing is remembered longer than before")
 
+  -- A place that is over binds nothing, though no other one is won: a mine that a scout saw gone there is settled as before.
+  local function mine(change,tick)
+    w,n,e=conquer(100,1000)
+    st=storage.fed_colonies
+    change()
+    options.outpost_nests=false
+    st.settle_ready=nil
+    e.clearings={{p={x=110,y=0},seen=tick}}
+    return goes(n,tick)==110
+  end
+  local function founded(ending)
+    return function()
+      build(n,1100)()
+      w.units(n,9)
+      ending(st.won[1].nest)
+    end
+  end
+  assert(not mine(function() end,73000) and mine(function() end,73001),"a won place where nobody founded anything lasts for 20 minutes")
+  assert(not mine(founded(function() end),500000),"a place ends while its nest stands")
+  local function dies(nest)
+    colonies.on_nest_died{entity=nest,tick=400000}
+    nest.destroy()
+  end
+  assert(not mine(founded(dies),615999) and mine(founded(dies),616000),"a place whose nest died rests for an hour")
+  -- One that vanished without dying counts from its founding.
+  local function vanishes(nest) nest.destroy() end
+  assert(not mine(founded(vanishes),217714) and mine(founded(vanishes),217715),"a place whose nest vanished never ends")
+
   -- 16 places at most, and those that are over go.
   w,n=scene()
   for i=1,20 do
@@ -969,7 +997,7 @@ do
   end
   st=storage.fed_colonies
   assert(#st.won==16 and st.won[16].p.x==1600,"the places have no limit")
-  st.won[2].nest=w.nest(200,0)
+  st.won[2].nest,st.won[2].founded=w.nest(200,0),1100
   raze(w,n,5000,73017);report(n,73017)
   assert(#st.won==2 and st.won[1].p.x==200 and st.won[2].p.x==5000,"the places that are over stay, or one with its nest went")
 end

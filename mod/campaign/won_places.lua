@@ -14,11 +14,11 @@
 --   expansion, in the range of artillery or in the reach of any turret the base knows; and founders who find a building
 --   of a player or a nest within 32 tiles go home, and nobody comes again.
 -- * One nest a place. A nest counts among the 3 as long as it stands, whatever else grows beside it. Once it is
---   dead it counts no more, but its place is free only after a wave razed an outpost there again.
+--   dead it counts no more, but for an hour its place is free only after a wave razed an outpost there again.
 --   What a scout saw gone there is no way round these bounds; anywhere else they do not hold for it.
 --
--- fed_colonies.won={{p, seen=the tick of the last razing, nest=, founded=tick|nil}}, 16 at most, for 20 minutes or as long as
--- the nest stands. won_ready is the tick from which the next nest may be founded.
+-- fed_colonies.won={{p, seen=the tick of the last razing, nest=, founded=, fell=the ticks of the nest there|nil}}, 16 at
+-- most, for as long as lasts() says. won_ready is the tick from which the next nest may be founded.
 local bases=require('field.bases')
 local contacts=require('field.contact_map')
 local turret_cover=require('field.turret_cover')
@@ -70,6 +70,13 @@ end
 
 local function stands(row) return row.nest~=nil and row.nest.valid end
 
+-- The place still binds who would settle there: one that waits for founders for 20 minutes, one that had them as long
+-- as their nest stands and an hour longer. Of a nest that vanished without dying the founding counts.
+local function lasts(row,tick)
+  if not row.founded then return tick-row.seen<=won.memory end
+  return stands(row) or tick-(row.fell or row.founded)<sites.rest_ticks
+end
+
 -- The living member nest of the base nearest to the place, ties to the lower unit number.
 local function nearest(s,base,p)
   local best,least
@@ -89,12 +96,14 @@ local function take(n,ruin,tick)
   local st,rows=sites.state(),{}
   local place,least
   for _,row in ipairs(st.won or {}) do
-    local d=sites.distance(row.p,ruin.p)
-    if d<=PLACE^2 then
-      if stands(row) or row.founded and ruin.tick<=row.founded then return end
-      if not place or d<least then place,least=row,d end
+    if lasts(row,tick) then
       rows[#rows+1]=row
-    elseif stands(row) or tick-row.seen<=won.memory then rows[#rows+1]=row end
+      local d=sites.distance(row.p,ruin.p)
+      if d<=PLACE^2 then
+        if stands(row) or row.founded and ruin.tick<=row.founded then return end
+        if not place or d<least then place,least=row,d end
+      end
+    end
   end
   st.won=rows
   if not place then
@@ -102,7 +111,7 @@ local function take(n,ruin,tick)
     place={p=ruin.p,seen=ruin.tick}
     rows[#rows+1]=place
   end
-  place.seen,place.nest,place.founded=math.max(place.seen,ruin.tick),nil,nil
+  place.seen,place.nest,place.founded,place.fell=math.max(place.seen,ruin.tick),nil,nil,nil
   sites.clear(n,place.p,place.seen,true)
 end
 
@@ -120,16 +129,16 @@ function won.report(s,wave,hears,tick)
 end
 
 -- The won places the point belongs to.
-local function rows_at(p)
+local function rows_at(p,tick)
   local rows={}
   for _,row in ipairs(sites.state().won or {}) do
-    if within(row.p,p,PLACE) then rows[#rows+1]=row end
+    if within(row.p,p,PLACE) and lasts(row,tick) then rows[#rows+1]=row end
   end
   return rows
 end
 
 -- The point belongs to a won place.
-function won.holds(p) return rows_at(p)[1]~=nil end
+function won.holds(p,tick) return rows_at(p,tick)[1]~=nil end
 
 -- A turret that the nest's base knows to stand reaches the place, wherever it faces.
 local function in_reach(n,p)
@@ -143,7 +152,7 @@ end
 -- Whether founders of the nest may go to the place, or build there now. Any place that is not a won one is free; one that
 -- the nest or its founders hold for won is closed once it is none any more.
 function won.allows(n,p,tick,marked)
-  local here=rows_at(p)
+  local here=rows_at(p,tick)
   if not here[1] then return not marked end
   for _,row in ipairs(here) do if row.founded then return false end end
   local st,standing=sites.state(),0
@@ -152,8 +161,8 @@ function won.allows(n,p,tick,marked)
 end
 
 -- What the founders of the nest see at a won place: a building of a player or a nest. They do not come again.
-function won.occupied(n,p)
-  if not won.holds(p) then return false end
+function won.occupied(n,p,tick)
+  if not won.holds(p,tick) then return false end
   local surface,forces=n.surface,contacts.hostile_forces(n)
   local found=surface.find_entities_filtered{type='unit-spawner',position=p,radius=PLACE,limit=1}[1]~=nil
   for _,e in ipairs(forces[1] and surface.find_entities_filtered{force=forces,position=p,radius=PLACE} or {}) do
@@ -165,11 +174,18 @@ end
 
 -- The nest founded another one there.
 function won.settled(n,p,built,tick)
-  local here=rows_at(p)
+  local here=rows_at(p,tick)
   if not here[1] then return end
   for _,row in ipairs(here) do row.nest,row.founded=built,tick end
   sites.state().won_ready=tick+PAUSE
   sites.forget_clearings(n,p)
+end
+
+-- A nest died: its place rests from now on.
+function won.on_nest_died(event)
+  for _,row in ipairs(storage.fed_colonies and storage.fed_colonies.won or {}) do
+    if row.nest==event.entity then row.fell=event.tick end
+  end
 end
 
 return won

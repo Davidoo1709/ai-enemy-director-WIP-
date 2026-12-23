@@ -18,7 +18,9 @@ local observer_limit=512
 sites.place_radius=32
 -- The difficulties on which the colonies found nests.
 sites.founding={hard=true,nightmare=true}
-local rest_ticks,kept_fallen=216000,32
+-- For how long a place rests where a nest fell.
+sites.rest_ticks=216000
+local kept_fallen=32
 
 local function index(st,e,protected)
   if protected then
@@ -267,7 +269,7 @@ end
 -- No artillery the nest's base knows of reaches the place, and none destroyed a nest there within an hour.
 function sites.safe(n,p,tick)
   for _,row in ipairs(sites.state().fallen or {}) do
-    if tick-row.tick<rest_ticks and sites.distance(row.p,p)<=sites.place_radius^2 then return false end
+    if tick-row.tick<sites.rest_ticks and sites.distance(row.p,p)<=sites.place_radius^2 then return false end
   end
   for _,gun in ipairs(sites.artillery((bases.book(storage.fed_combat,n)))) do
     if sites.distance(gun.p,p)<=gun.range^2 then return false end
