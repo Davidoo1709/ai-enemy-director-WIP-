@@ -568,6 +568,7 @@ do
   local wave_steps=require('campaign.wave_steps')
   local budget=require('campaign.wave_budget')
   local map_rules=require('campaign.map_rules')
+  map_rules.change('fed-difficulty','medium')
   setup()
   storage.fed_director.grace_until=0
   local function group_of(id,unit)
@@ -608,6 +609,9 @@ do
   assert(not strikes(units[1],building('turret',enemy),3000),'a wave started the pause on its own side')
   assert(not strikes(units[3],building('wall'),4000),'a unit of no wave started the pause')
   assert(not strikes(nil,building('wall'),5000),'a hit without a cause started the pause')
+  assert(not storage.fed_director.lost,'walls and what no wave razed count as a loss')
+  assert(not strikes(native,building('radar'),5000),'a radar that a native unit razed started the pause')
+  assert(storage.fed_director.lost.count==1 and storage.fed_director.lost.tick==5200,'a radar that a wave razed is no loss, or its hits are')
   assert(strikes(units[1],building('wall'),6000),'a bought unit of a wave started no pause')
   local rest=180+budget.rules(map_rules.get()).recovery_ticks
   assert(storage.fed_director.peak_tick==6200 and paused(6200+rest-1) and not paused(6200+rest),'the pause did not end with its rest')
@@ -625,6 +629,7 @@ do
   storage.fed_brood=brood
   for i=1,4 do units[i].commandable.parent_group=nil end
   wave_steps.dissolve_all('disabled')
+  map_rules.change('fed-difficulty','hard')
 end
 print('PASS hits of bought units in a wave pause the budget, those of native units and nest defenders do not')
 

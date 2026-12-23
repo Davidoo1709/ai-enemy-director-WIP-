@@ -6,11 +6,13 @@ local director = {}
 -- relay: how far a messenger carries a report to a nest of another base, where units defend
 -- their nests (reserve). On Nightmare the bases around a factory hear of it from the first
 -- one that found it. As far a base asks for a target that stands open (intel.ask).
+-- mercy: the seconds without a new attack of the Director after its waves razed much of the factory in
+-- one attack (director.razed). Hard and Nightmare know none.
 -- roam: how many tiles a scout walks out to look for a factory whose smoke reaches no nest,
 -- and from which tick of the map on. Easy colonies do not.
 local difficulty = {
-  easy =      {fronts=1, recon=1, recon_cap=4,  scouts=1, recovery=120, route=false, reserve=false},
-  medium =    {fronts=1, recon=2, recon_cap=6,  scouts=2, recovery=90,  route=true,  reserve=false, roam={tiles=192, after=216000}, help={radius=0,   donors=2, units=8}},
+  easy =      {fronts=1, recon=1, recon_cap=4,  scouts=1, recovery=120, mercy=600, route=false, reserve=false},
+  medium =    {fronts=1, recon=2, recon_cap=6,  scouts=2, recovery=90,  mercy=360, route=true,  reserve=false, roam={tiles=192, after=216000}, help={radius=0,   donors=2, units=8}},
   hard =      {fronts=2, recon=2, recon_cap=8,  scouts=2, recovery=60,  route=true,  reserve=true,  relay=144, roam={tiles=288, after=108000}, help={radius=96,  donors=4, units=16}},
   nightmare = {fronts=3, recon=3, recon_cap=10, scouts=3, recovery=30,  route=true,  reserve=true,  relay=320, roam={tiles=384, after=54000},  help={radius=160, donors=6, units=32}}
 }
@@ -77,6 +79,8 @@ local young_below = .2
 -- Whatever the limit of active animals, so many places stay for scouts and a small clutch.
 local least_stock = 8
 local blow_lifetime = 18000
+-- So many machines and poles razed with no more ticks than this between two of them are a heavy loss.
+local heavy_loss, loss_gap = 8, 1800
 -- So long after scouts begin to roam the first attack waits for no turret any more (first_attack).
 local armed_after = 216000
 local recruitment=require('field.recruitment')
@@ -101,6 +105,7 @@ function director.rules(options)
     recon_cap = tier.recon_cap,
     scout_minimum = tier.scouts,
     recovery_ticks = tier.recovery * 60,
+    mercy_ticks = tier.mercy and tier.mercy * 60,
     alternate_route = tier.route,
     reserve = tier.reserve,
     relay_radius = tier.relay,
@@ -472,16 +477,17 @@ function director.spend_recon(state,amount,tick,rules)
 end
 
 function director.phase(state, rules, tick)
-  if not rules.dynamic_pauses or not state.peak_tick then return "build" end
-  local age = tick - state.peak_tick
+  if not rules.dynamic_pauses then return "build" end
+  local age = state.peak_tick and tick - state.peak_tick or math.huge
   if age < 60 then return "peak" end
   if age < 180 then return "fade" end
   if age < 180 + (state.after_blow and rules.joint_rest or rules.recovery_ticks) then return "rest" end
+  if rules.mercy_ticks and state.spared_until and tick < state.spared_until then return "rest" end
   return "build"
 end
 
 -- The budget holds to defense in the grace period and outside the build
--- phase (the peak, fade and rest after a heavy attack of the Director).
+-- phase (the peak, fade and rest after a heavy attack of the Director, or a heavy loss).
 function director.defense_only(state,rules,tick)
   return tick<state.grace_until or director.phase(state,rules,tick)~="build"
 end
@@ -522,6 +528,19 @@ function director.pressure(state, tick, rules, impact)
     state.after_blow,state.blow = state.blow~=nil and tick-state.blow<=blow_lifetime,nil
     state.pressure_count = 0
   end
+end
+
+-- A wave razed a machine or a pole of a player. After a heavy loss the rest lasts longer, counted from the last
+-- one that fell: a beginner gets the time to build it all again.
+function director.razed(state,tick,rules)
+  if not rules.mercy_ticks then return end
+  local lost=state.lost
+  if not lost or tick-lost.tick>loss_gap then
+    lost={count=0}
+    state.lost=lost
+  end
+  lost.tick,lost.count=tick,lost.count+1
+  if lost.count>=heavy_loss then state.spared_until=tick+rules.mercy_ticks end
 end
 
 -- What a nest may send against an attacker (offer.defense): the rules with the number of

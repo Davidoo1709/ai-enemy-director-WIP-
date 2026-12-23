@@ -248,10 +248,14 @@ on_event(defines.events.on_entity_damaged, function(event)
       if not o.reference then engagements.report_contact(event) end
       engagements.hit(event.cause,event.entity,event.final_damage_amount,event.final_health)
     end
-    -- The Director's own attacks bring the rest after a heavy attack.
-    if cycle.strikes(event.cause,event.entity) then
+    -- The Director's own attacks bring the rest after a heavy attack, what any wave razes a longer one.
+    local bought,raids=cycle.strikes(event.cause,event.entity)
+    if bought then
       budget.pressure(storage.fed_director,event.tick,budget.rules(o),
         recovery.impact(event.entity,event.final_damage_amount,event.final_health))
+    end
+    if raids and event.final_health<=0 and recovery.facility(event.entity) then
+      budget.razed(storage.fed_director,event.tick,budget.rules(o))
     end
   end
 end, damage_filters)

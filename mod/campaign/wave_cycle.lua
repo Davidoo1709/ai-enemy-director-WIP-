@@ -580,12 +580,13 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
   services.start(wave,tick,rules)
 end
 
--- The hit is a Director attack on a player's building: the attacker is a unit the
--- Director bought and goes with a wave, which does not just defend a nest. Else turrets set
--- down at a nest would start the pause.
+-- Whether the hit is a Director attack on a player's building, by a unit that the Director bought and that
+-- goes with a wave, and whether it is an attack of a wave at all. One that just defends a nest attacks
+-- none: else turrets set down at a nest would start the pause.
 function cycle.strikes(unit,target)
   local wave=roster.of(unit)
-  return wave~=nil and wave.phase~='defending' and units.origin(unit)~=nil and contacts.strikes(unit,target)
+  local raids=wave~=nil and wave.phase~='defending' and contacts.strikes(unit,target)
+  return raids and units.origin(unit)~=nil,raids
 end
 
 -- Every 60 ticks, after the brood hatched: a base that owes a clutch buys it when it
