@@ -26,7 +26,8 @@ function help_tab.build(content)
 
   local test=elements.flow(content,'test','vertical',0)
   test.style.top_margin=6
-  elements.checkbox(test,'fed-reference-mode',{'fed-panel.note-fed-reference-mode'})
+  local note=elements.text(elements.checkbox(test,'fed-reference-mode'),'note',{'fed-panel.note-fed-reference-mode'},elements.width-22,'grey_label')
+  note.style.left_margin=22
 
   elements.heading(content,'support_title',{'fed-panel.support'}).style.top_margin=6
   elements.text(content,'support_text',{'fed-panel.support-text'},elements.width)
@@ -44,7 +45,8 @@ function help_tab.update(content,view)
   elements.allow(content.check,view.admin,{'fed-panel.check-help'})
   elements.put(content.steps,'visible',STEPS[status]==true and not shared)
   elements.put(content.steps.port,'caption',{'fed-panel.game-port',port})
-  elements.update_checkbox(content.test,'fed-reference-mode',view.options.reference,view.admin)
+  elements.update_checkbox(content.test,'fed-reference-mode',view.options.reference,view.admin,
+    view.admin and {'mod-setting-description.fed-reference-mode'} or nil)
 end
 
 return help_tab

@@ -7,8 +7,16 @@ local settings_tab={}
 local DIFFICULTIES={{value='easy',animal='small'},{value='medium',animal='medium'},{value='hard',animal='big'},
   {value='nightmare',animal='behemoth'}}
 local EXPLORING={'off','scouts','scouts-and-attacks'}
-local BEHAVIOUR={{setting='fed-dynamic-pauses',field='dynamic_pauses'},{setting='fed-experience',field='experience'},
-  {setting='fed-native-pathing',field='native_pathing'},{setting='fed-native-map-pacing',field='native_map_pacing'}}
+-- The minutes the window offers for the first attack; the Mod settings take any other.
+local FIRST_ATTACK={0,30,60,120}
+-- The boxes, two in a row. note: a few words on it in its tooltip, where its name does not say enough. caption: a
+-- shorter name than that of the mod settings, which has no room in half the width.
+local BEHAVIOUR={{setting='fed-dynamic-pauses',field='dynamic_pauses',note={'fed-panel.note-fed-dynamic-pauses'}},
+  {setting='fed-night-attacks',field='night_attacks'},
+  {setting='fed-outpost-nests',field='outpost_nests',note={'fed-panel.note-fed-outpost-nests'}},
+  {setting='fed-experience',field='experience'},{setting='fed-native-pathing',field='native_pathing'},
+  {setting='fed-native-map-pacing',field='native_map_pacing',note={'fed-panel.note-fed-native-map-pacing'},
+    caption={'fed-panel.box-fed-native-map-pacing'}}}
 
 local function choice(setting,value) return {fed_setting=setting,fed_value=value} end
 
@@ -37,9 +45,21 @@ function settings_tab.build(content)
     button.style.padding=0
   end
 
+  elements.heading(content,'first_attack_title',{'mod-setting-name.fed-first-attack'}).style.top_margin=6
+  row=elements.flow(content,'first_attack','horizontal',6)
+  for _,minute in ipairs(FIRST_ATTACK) do
+    local button=row.add{type='button',name='m'..minute,caption=tostring(minute),tags=choice('fed-first-attack',minute)}
+    button.style.width=(elements.width-18)/4
+    button.style.padding=0
+  end
+
   elements.heading(content,'behaviour_title',{'fed-panel.behaviour'}).style.top_margin=6
-  local behaviour=elements.flow(content,'behaviour','vertical',6)
-  for _,option in ipairs(BEHAVIOUR) do elements.checkbox(behaviour,option.setting,{'fed-panel.note-'..option.setting}) end
+  local behaviour=content.add{type='table',name='behaviour',column_count=2}
+  behaviour.style.horizontal_spacing=12
+  behaviour.style.vertical_spacing=6
+  for _,option in ipairs(BEHAVIOUR) do
+    elements.checkbox(behaviour,option.setting,option.caption).style.minimal_width=(elements.width-12)/2
+  end
 end
 
 -- What the rules of the chosen difficulty let the colonies do, in three short sentences.
@@ -64,7 +84,14 @@ function settings_tab.update(content,view)
     elements.put(button,'toggled',options.exploring==value)
     elements.allow(button,view.admin,{'mod-setting-description.fed-exploring'})
   end
-  for _,option in ipairs(BEHAVIOUR) do elements.update_checkbox(content.behaviour,option.setting,options[option.field],view.admin) end
+  for _,minute in ipairs(FIRST_ATTACK) do
+    local button=content.first_attack['m'..minute]
+    elements.put(button,'toggled',options.first_attack==minute)
+    elements.allow(button,view.admin,{'mod-setting-description.fed-first-attack'})
+  end
+  for _,option in ipairs(BEHAVIOUR) do
+    elements.update_checkbox(content.behaviour,option.setting,options[option.field],view.admin,option.note)
+  end
 end
 
 return settings_tab

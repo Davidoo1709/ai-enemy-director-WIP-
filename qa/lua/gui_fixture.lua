@@ -25,7 +25,7 @@ local function gui(parent, spec, index)
   local element = {name=spec.name or '', type=spec.type, parent=parent, style=style(), children={}, valid=true,
     caption=spec.caption, items=spec.items, enabled=true, visible=true,
     player_index=parent and parent.player_index or index or 1, tags=spec.tags or {}, tooltip=spec.tooltip or '',
-    sprite=spec.sprite, state=spec.state, value=spec.value, toggled=spec.toggled or false}
+    sprite=spec.sprite, column_count=spec.column_count, state=spec.state, value=spec.value, toggled=spec.toggled or false}
   element.add = function(child) return gui(element, child) end
   element.clear = function()
     for _, child in ipairs(element.children) do

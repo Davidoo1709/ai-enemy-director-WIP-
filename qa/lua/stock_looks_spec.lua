@@ -9,7 +9,8 @@ table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={['small-biter']={role='biter',tier=1,slots=1,price=1,evolution=0}}}}}
 local card,hole,host
 package.loaded['field.breach']={open_near=function(_,id) return hole==id end}
-package.loaded['campaign.wave_targets']={known=function() return card end}
+package.loaded['campaign.wave_targets']={known=function() return card end,
+  candidates=function() return {{goal=card.position}} end}
 local bases=require('field.bases')
 local brood=require('campaign.brood')
 local units=require('campaign.brood_units')
@@ -81,13 +82,16 @@ for _,case in ipairs{{4,45},{12,60}} do
     assert(lookups==count*size,count..' leaving clutches read the base of a unit '..lookups..' times for '..count*size..' units')
   end
 end
--- The same holds for three clutches that agree on a joint strike.
+-- The same holds for three clutches that agree on a joint strike, which takes an update for the way of each.
 do
   colony(3,45)
   card={position={x=3000,y=0}}
-  update(1200,1200)
-  assert(#gone==1 and storage.fed_director.blow==1200,'no joint strike')
-  assert(lookups==135,'a joint strike read the base of a unit '..lookups..' times for 135 units')
+  for tick=1200,1380,60 do
+    assert(#gone==0,'a clutch left before all ways were known')
+    update(tick,1200)
+    assert(lookups==135,'a joint strike read the base of a unit '..lookups..' times for 135 units')
+  end
+  assert(#gone==1 and storage.fed_director.blow==1320,'no joint strike')
 end
 print('PASS an update sorts the stock by bases once')
 
@@ -129,11 +133,12 @@ do
   local rows,ids=colony(3,2)
   for _,record in pairs(storage.fed_brood.stock) do record.unit.position={x=3,y=0} end
   card={position={x=3000,y=0}}
+  for tick=1200,1320,60 do update(tick,1200) end
   for i=1,3 do
-    update(1140+60*i,1200)
+    update(1320+60*i,1200)
     assert(#gone==i,'after '..i..' updates '..#gone..' clutches of the strike are out')
   end
-  assert(storage.fed_director.blow==1200 and storage.fed_cycle.alone==3 and not rows[ids[3]].clutch,'the strike is not one blow')
+  assert(storage.fed_director.blow==1320 and storage.fed_cycle.alone==3 and not rows[ids[3]].clutch,'the strike is not one blow')
 end
 print('PASS a joint strike sets out within two seconds')
 
