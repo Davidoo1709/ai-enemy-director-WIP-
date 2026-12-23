@@ -775,3 +775,146 @@ do
   assert(watched==15,'the poll leaves out the march')
 end
 print('PASS a wave of an older save goes on as it was')
+
+-- The rules that hold for every march, seen through the slots of the game: the groups walk and bite as they are ordered.
+do
+  local pace=3
+  -- One slot of a group: toward its place, 3 tiles, or not at all; an order that is done is reported.
+  local function step(group,holds,tick)
+    local c=group.valid and group.command
+    if not c or holds or #group.members==0 then return end
+    local first=c.commands and c.commands[1] or c
+    local to=first.destination or first.target and first.target.valid and first.target.position
+    if not to then return end
+    local dx,dy=to.x-group.position.x,to.y-group.position.y
+    local off=math.sqrt(dx*dx+dy*dy)
+    local near=first.type==C.go_to_location and first.radius+1.4*math.sqrt(#group.members) or 1
+    if off<=near then
+      if first.type~=C.go_to_location or c.commands then return end
+      group.command=nil
+      waves.on_command_completed{unit_number=group.unique_id,result=defines.behavior_result.success,tick=tick}
+    else
+      local go=math.min(pace,off)
+      move(group,group.position.x+dx*go/off,group.position.y+dy*go/off)
+    end
+  end
+  -- The game from 15 on, in which the wave or its support group may hold where it is: fires(tick) gives {turret, group, killed} for the slot. Returns the tick it broke in at.
+  local function play(wave,till,fires,holds)
+    for tick=15,till,15 do
+      game.tick=tick
+      step(wave.group,holds and holds~='support',tick)
+      if wave.support then step(wave.support.group,holds,tick) end
+      local by,at,killed=fires(tick)
+      if by then
+        local group=at or wave.group
+        shoot(wave,by,tick,group)
+        for _=1,killed or 0 do
+          local u=group.members[#group.members]
+          waves.entity_died{entity=u,damage_type={name='physical'},tick=tick}
+          table.remove(group.members)
+          u.valid=false
+        end
+      end
+      waves.poll(tick,{})
+      if tick%60==0 then waves.field(tick,{difficulty='medium'}) end
+      if wave.broke or wave.slots<20 then return wave.broke end
+    end
+  end
+  local function knows(wave,list)
+    for _,e in ipairs(list) do
+      table.insert(notes.of(wave).defenses,sighting(e))
+      table.insert(base.book.defenses,sighting(e))
+    end
+  end
+  local function widening(wave)
+    wave.phase,wave.plan='breach',nil
+    wave.breach={entry=1,point={x=-1,y=-60},from={x=60,y=-100},type='wall',near={},done={}}
+    local id=guns[2].unit_number
+    wave.steps,wave.step=wave_steps.breach_steps(wave,{kind='widen',position={x=6,y=-57},gun=id,way={{x=20,y=-100}}}),1
+    wave_steps.advance(wave,0)
+  end
+
+  -- One hit never turns a wave from its way: it is on a deaf walk before and after, whoever it was that fired and
+  -- whether there is another way or not.
+  local player=f.entity('character','character',60,-70,f.player)
+  local round=order.way_round
+  for _,case in ipairs{{'a known gun'},{'an unknown gun',unknown=true},{'an unknown gun without a way round it',unknown=true,shut=true},
+      {'an unknown gun on a straight way',unknown=true,shut=true,kind='direct'},{'a gun at its spitters',support=true},{'a player',by=player},
+      {'a gun on its way to a widening',widening=true}} do
+    local wave=marching{spitters=case.support and 10 or 0}
+    if case.widening then widening(wave) end
+    wave.corridor.kind=case.kind or 'around'
+    order.way_round=case.shut and function() end or round
+    move(wave.group,56,-90)
+    local by=case.by or not case.unknown and gun(45,-100)
+    if by and not case.by then knows(wave,{by}) end
+    local broke=play(wave,90,function(tick)
+      if tick~=30 then return end
+      -- Nobody has seen an unknown one before it fires: it was built just now.
+      by=by or gun(40,-100)
+      return by,case.support and wave.support.group
+    end)
+    local c=wave.group.command
+    assert(not broke and orders.marches(wave) and (c.commands and c.commands[1] or c).type==C.go_to_location,case[1]..' turns the wave with one hit')
+    if by~=player then by.valid=false end
+  end
+  order.way_round=round
+  -- A plan that attacks at once is not taken under fire on the march alone: not once the fire is over, not in an attack,
+  -- and what comes after its walk may change at any time. Another walk is.
+  local anew=orders.replan
+  for _,case in ipairs{{gun=790,kept=true},{gun=599},{gun=790,attacks=true},{gun=790,later=true},{gun=790,walk=true}} do
+    local wave=marching()
+    move(wave.group,8,-38)
+    wave.steps,wave.step={{type='go_to',destination={x=8,y=0},radius=8,distraction='none',plan=not case.later or nil},{type='attack_area',destination={x=8,y=9},radius=16,plan=true}},1
+    if case.attacks then wave.step=2 end
+    wave.fire,wave.replan,wave.replanned={gun=case.gun},true,nil
+    local step={type=case.walk and 'go_to' or 'attack',destination={x=0,y=0},target_id=guns[1].unit_number,name='gun-turret',position=guns[1].position,surface='nauvis',radius=8,plan=true}
+    orders.replan=function() return {step} end
+    wave_march.replan(wave,800)
+    assert((wave.steps[#wave.steps]~=step)==(case.kept==true),'the plan is taken or left wrongly')
+  end
+  orders.replan=anew
+  print('PASS one hit never turns a wave from its way')
+
+  -- A deaf wave never dies without a decision: whatever shoots at it kills one in every second slot, and before half of it is
+  -- dead it has broken in. And nobody stands in the fire of a gun for 300 ticks, also where that kills nobody.
+  local function row(from,to)
+    local list={}
+    for x=from,to,-20 do list[#list+1]=gun(x,-100) end
+    return list
+  end
+  local function nearest(list,p)
+    for _,e in ipairs(list) do
+      if (e.position.x-p.x)^2+(e.position.y-p.y)^2<18^2 then return e end
+    end
+  end
+  for _,case in ipairs{'a line it walks along','a gun it stands before','a gun that kills nobody','a gun beyond its sight','a gun at its spitters',
+      'a player and a gun','a gun before a widening'} do
+    local wave=marching{biters=42,spitters=10}
+    base.book.defenses={}
+    if case=='a gun before a widening' then widening(wave)
+    else
+      wave.steps,wave.step={{type='go_to',destination={x=-2000,y=-110},distraction='none',radius=8},
+        {type='attack_area',destination={x=-2000,y=-110},distraction='by_enemy',radius=16}},1
+    end
+    move(wave.group,56,-110)
+    move(wave.support.group,70,-110)
+    wave_steps.advance(wave,0)
+    local list=case=='a line it walks along' and row(40,-600) or case=='a gun beyond its sight' and {gun(20,-55)} or {gun(50,-100)}
+    if case~='a gun beyond its sight' then knows(wave,list) end
+    if case=='a gun at its spitters' then list[1].position={x=70,y=-100} base.book.defenses,notes.of(wave).defenses={},{} knows(wave,list) end
+    local stands=case=='a gun at its spitters' and 'support' or case:find('^a gun') and case~='a gun beyond its sight'
+    local broke=play(wave,1800,function(tick)
+      local kills=case~='a gun that kills nobody' and tick%30==0 and 1 or 0
+      if case=='a gun at its spitters' then return list[1],wave.support.group,kills end
+      if case=='a player and a gun' then return wave.answers and tick%60==0 and list[1] or player,nil,kills end
+      if case=='a gun beyond its sight' then return list[1],nil,kills end
+      local by=nearest(list,wave.group.position)
+      return by,nil,by and kills
+    end,stands)
+    assert(broke and wave.slots>=26,'a deaf wave dies under '..case..': '..wave.slots..' of 52 left, broke in at '..tostring(broke))
+    if case=='a gun that kills nobody' or case=='a gun it stands before' then assert(broke<=300,'it stands before '..case..' for '..broke..' ticks') end
+    for _,e in ipairs(list) do e.valid=false end
+  end
+end
+print('PASS a deaf wave never dies without a decision, and stands under no fire')

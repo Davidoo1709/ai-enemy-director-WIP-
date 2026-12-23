@@ -5,7 +5,7 @@
 -- * The march. A wave that was sent is deaf on its walks (wave_orders.walk_distraction), so the Director answers for it,
 --   with one decision for the whole wave. Under the fire of a turret:
 --   - it learns of a turret that neither it nor its base knew from the member that is hit, and asks for
---     another way at once, still at most once per 120 ticks;
+--     another way at once, still at most once per 120 ticks. Where there is none it walks on;
 --   - until a tenth of the slots it left with is lost within 900 ticks it walks on: its plan knew the others. The
 --     count starts anew once nobody has hit it for 200 ticks, but a quarter lost on one march is as good as a
 --     tenth: else it could die gun by gun;
@@ -72,6 +72,10 @@ function wave_march.replan(wave,tick)
   end
   local steps=first and orders.replan(storage.fed_combat,wave,wave.steps[first],tick)
   if not steps then return end
+  -- On its march under fire a wave leaves its walk for an attack by the decision about that fire alone (wave_march.watch):
+  -- a turret that one hit made known, and that no way leads round, is passed until it has cost a tenth.
+  local gun=wave.fire and wave.fire.gun
+  if first==wave.step and orders.strikes(steps[1]) and gun and tick-gun<=LULL and orders.marches(wave) then return end
   local old,new=wave.steps[first],steps[1]
   local from,to=old.to or old.destination,new.to or new.destination
   local elsewhere=old.type=='go_to' and new.type=='go_to' and (from.x~=to.x or from.y~=to.y)
