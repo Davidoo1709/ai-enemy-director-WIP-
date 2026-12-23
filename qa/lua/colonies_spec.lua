@@ -651,7 +651,7 @@ local function build(n,tick)
     colonies.suspend()
   end
 end
-local function nests(w,x) return #w.find_entities_filtered{type="unit-spawner",position={x=x,y=0},radius=16} end
+local function nests(w,x,radius) return #w.find_entities_filtered{type="unit-spawner",position={x=x,y=0},radius=radius or 16} end
 
 -- Settlers keep out of the range of artillery their base knows (0.40), whatever a walking unit meets of it.
 do
@@ -919,9 +919,9 @@ do
     local done=build(n,1100)
     w.entity(kind,kind,x,0,owner or player)
     if change then change(w,book) end
-    local before=nests(w,100)
+    local before=nests(w,100,24)
     done()
-    local built=nests(w,100)-before
+    local built=nests(w,100,24)-before
     w.units(n,9)
     storage.fed_colonies.settle_ready=nil
     return built==0,goes(n,3000)
