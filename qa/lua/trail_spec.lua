@@ -706,7 +706,7 @@ do
     missions.wounded(w.s,{entity=u,tick=200+120*i,damage_type={name='physical'},cause={valid=true,name='long-cannon',type='ammo-turret',force=game.forces.player,
       prototype={attack_parameters={range=36}},position={x=u.position.x+off,y=0}}})
   end
-  assert(op.field_notes.reaches['long-cannon']==1.5,"the scout did not feel how far the turret fires")
+  assert(op.field_notes.reaches['long-cannon'].factor==1.5,"the scout did not feel how far the turret fires")
   missions.suspend(w.s,260)
   assert(not w.s.missions[id] and not u.commandable.parent_group,"the trip did not release its scout")
   assert(brood_units.standby(u,u.commandable.command),"the released scout does not wait at its nest")

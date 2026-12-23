@@ -77,9 +77,10 @@ end
 do
   local s,_,books=pair()
   books[2].defenses={gun(620,point(-120,240))}
-  books[2].reaches={['gun-turret']=1.1,other=1.5}
+  books[2].reaches={['gun-turret']={factor=1.1,tick=7},other={factor=1.5,tick=7}}
   weigh(s)
-  assert(books[1].reaches['gun-turret']==1.1 and not books[1].reaches.other,'the reach told')
+  local row=books[1].reaches['gun-turret']
+  assert(row.factor==1.1 and row.tick==7 and not books[1].reaches.other,'the reach told')
 end
 
 -- A gun that reaches the building is told however far it stands (0.40), one that does not within 48 tiles.
@@ -91,7 +92,7 @@ do
     return g
   end
   books[2].defenses={away(620,255,60),away(621,256,54),away(622,247,18),away(623,250,18)}
-  books[2].reaches={['gun-turret']=1.05}
+  books[2].reaches={['gun-turret']={factor=1.05,tick=0}}
   weigh(s)
   local told={}
   for i=620,623 do told[i]=get(books[1].defenses,i)~=nil end

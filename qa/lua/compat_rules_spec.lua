@@ -131,16 +131,17 @@ do
   for _,held in ipairs{book.fire,book.repair,wave.notes.fire,wave.notes.repair} do
     assert(held.gun and held['laser-turret'] and not held['removed-gun'] and not held['ammo-emplacement'],'a rate nobody reads is kept')
   end
-  local function reaches() return {['gun-turret']=1.5,['removed-gun']=1.25} end
+  local function reaches() return {['gun-turret']={factor=1.5,tick=0},['removed-gun']={factor=1.25,tick=0}} end
   local held={book,wave.notes,trip.field_notes}
   for _,holder in ipairs(held) do holder.reaches,holder.far=reaches(),reaches() end
   assert(not rules.install(read(),true))
   for _,holder in ipairs(held) do
-    assert(holder.reaches['gun-turret']==1.5 and not holder.reaches['removed-gun'] and not holder.far['removed-gun'],'the reach of a removed gun is kept')
+    assert(holder.reaches['gun-turret'].factor==1.5 and not holder.reaches['removed-gun'] and not holder.far['removed-gun'],'the reach of a removed gun is kept')
   end
   -- Other turrets end them all.
   trip.field_notes.defenses,trip.group=trip.field_notes.defenses or {},{valid=false}
   assert(rules.install(read(function(list) list['gun-turret'].attack_parameters.range=19 end),true))
+  assert(not wave.notes.far and not trip.field_notes.far)
   for _,holder in ipairs(held) do assert(not holder.reaches,'a reach felt under other rules is kept') end
 end
 print('PASS only another turret, unit, wall or own setting ends what the bases know, and 0.33 saves keep it')

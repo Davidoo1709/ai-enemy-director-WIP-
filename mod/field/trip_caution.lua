@@ -157,9 +157,9 @@ end
 
 -- The party takes along how far its base felt turrets to fire.
 function trip_caution.told(t,book)
-  for name,times in pairs(book and book.reaches or {}) do
+  for name,row in pairs(book and book.reaches or {}) do
     t.reaches=t.reaches or {}
-    t.reaches[name]=times
+    t.reaches[name]=row
   end
 end
 

@@ -97,7 +97,7 @@
 -- processed=tick, calls={entry=id, waves={id}}: the call under way and the waves that
 -- wait for their order, nil when none}; entry = {id, position, tick, type, dead=unit
 -- number of what fell, wave=witness id, base, turrets={sighting},
--- reaches={[name]=factor}|nil, near={[turret
+-- reaches={[name]={factor, tick}}|nil, near={[turret
 -- id]=true}, assigned={[turret id]=true}, called=tick}; a filed breach is {position,
 -- tick, type, near}; wave.breach = {entry=id, point, from, type, near, done={[turret
 -- id]=true}, pushed, own=true for the witness}; wave.breach_sector is the sector of the

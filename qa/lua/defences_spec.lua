@@ -91,7 +91,7 @@ local function force(open)
     get_turret_attack_modifier=function() return 0 end,get_gun_speed_modifier=function() return 0 end}
 end
 local player=force{['firearm-magazine']=true}
-game={forces={enemy=enemy,neutral={},player=player}}
+game={tick=0,forces={enemy=enemy,neutral={},player=player}}
 
 local defences=require('compat.defences')
 local weapons=require('compat.weapons')
@@ -288,11 +288,12 @@ do
     return {name=name,type='ammo-turret',prototype=of(name),position={x=0,y=0},quality=quality and {range_multiplier=quality}}
   end
   local notes,tick={},0
+  local function felt(name,factor,at) return {[name]={factor=factor,tick=at or 0}} end
   -- Another shot each time, unless told how long after the last hit.
   local function hit(name,off,known,quality,after,kind)
     tick=tick+(after or 120)
     defences.hit(notes,known,{cause=gun(name,quality),entity={position={x=off,y=0}},tick=tick,damage_type={name=kind or 'physical'}})
-    return notes.reaches and notes.reaches[name],notes.far and notes.far[name] and notes.far[name].factor
+    return notes.reaches and notes.reaches[name] and notes.reaches[name].factor,notes.far and notes.far[name] and notes.far[name].factor
   end
   -- A hit near the reach known, one from beyond every ammunition and one of a gun without longer ammunition prove
   -- nothing, nor does damage that strays: an explosive rocket follows a unit that walks off to 50 tiles.
@@ -315,7 +316,7 @@ do
   assert(reach==1.25 and not far,'the second shot does not prove the reach')
   -- What the base knows needs no proof, and quality lengthens the reach by itself.
   notes={}
-  hit('ra-cannon',35,{['ra-cannon']=1.25})
+  hit('ra-cannon',31.4,felt('ra-cannon',1.25))
   hit('ra-cannon',35,nil,1.25)
   assert(not notes.far,'a hit within the reach known counts')
   -- Of two hits the lesser one is proven, and the longer one still wants another.
@@ -330,26 +331,57 @@ do
   -- Who reads the sightings multiplies, and leaves them as they are. A list holds 24 kinds.
   local filed={{id=1,name='rocket-turret',reach=36,seen=0},{id=2,name='gun-turret',reach=18,seen=0}}
   assert(defences.felt(filed)==filed,'nothing felt copied the list')
-  local read=defences.felt(filed,{['rocket-turret']=1.25},{['rocket-turret']=1.5})
+  local read=defences.felt(filed,felt('rocket-turret',1.25),felt('rocket-turret',1.5))
   assert(read[1].reach==54 and read[1].id==1 and read[2]==filed[2] and filed[1].reach==36,'the reach read is '..read[1].reach)
-  assert(defences.planned{defenses=filed,reaches={['rocket-turret']=1.5}}[1].reach==54)
+  assert(defences.planned{defenses=filed,reaches=felt('rocket-turret',1.5)}[1].reach==54)
+  -- What was felt holds for 36,000 ticks, as long as a sighting; the first hit of two as well.
+  assert(defences.memory==require('field.bases').memory_ticks)
+  game.tick=36000
+  assert(defences.felt(filed,felt('rocket-turret',1.5))[1].reach==54)
+  game.tick=36001
+  assert(defences.felt(filed,felt('rocket-turret',1.5))[1].reach==36 and defences.felt(filed,nil,felt('rocket-turret',1.5))[1].reach==36,'a reach felt holds for good')
+  notes,tick={},36001
+  notes.far=felt('ra-cannon',1.25)
+  reach,far=hit('ra-cannon',35)
+  assert(not reach and far==1.25 and notes.far['ra-cannon'].tick==36121,'a hit of long ago is the first of two')
+  -- A new proof renews it, and nothing less: a hit the gun alone explains, or one that proves a shorter reach.
+  notes,tick={},36001
+  local book=felt('ra-cannon',1.25,30000)
+  hit('ra-cannon',31.4,book)
+  assert(not notes.far)
+  hit('ra-cannon',34,book)
+  hit('ra-cannon',34,book)
+  local again=notes.reaches['ra-cannon']
+  assert(again.factor==1.25 and again.tick==36361 and not notes.far,'a new proof does not renew the reach')
+  -- A list takes over the later proof, the longer reach, and nothing that no longer holds.
+  local function taken(held,new)
+    local holder={reaches=held}
+    defences.learn(holder,new)
+    local row=holder.reaches and holder.reaches['ra-cannon']
+    return row and row.factor..'@'..row.tick
+  end
+  assert(taken(book,notes.reaches)=='1.25@36361' and taken(felt('ra-cannon',1.25,36361),felt('ra-cannon',1.25,30000))=='1.25@36361')
+  assert(taken(felt('ra-cannon',1.5,30000),notes.reaches)=='1.5@30000' and taken(felt('ra-cannon',1.25,36361),felt('ra-cannon',1.5,30000))=='1.5@30000')
+  assert(taken(felt('ra-cannon',1.5),notes.reaches)=='1.25@36361','what no longer holds keeps out a new proof')
+  assert(taken(nil,felt('ra-cannon',1.5))==nil,'what no longer holds is taken over')
+  game.tick=0
+  -- 24 kinds at most: the oldest goes.
   local many={}
-  for i=1,30 do many[string.format('t%02d',i)]=1.25 end
-  local holder={reaches={t30=1.1}}
+  for i=1,30 do many[string.format('t%02d',i)]={factor=1.25,tick=i} end
+  local holder={}
   defences.learn(holder,many)
-  assert(table_size(holder.reaches)==24 and holder.reaches.t30==1.25 and holder.reaches.t23 and not holder.reaches.t24)
-  defences.learn(holder,{t01=1.1})
-  assert(holder.reaches.t01==1.25,'a shorter reach replaced the longer')
-  local told=defences.reaches_of(filed,{['rocket-turret']=1.5,other=2})
-  assert(told['rocket-turret']==1.5 and not told.other and not defences.reaches_of(filed,{other=2}))
+  assert(table_size(holder.reaches)==24 and holder.reaches.t30 and holder.reaches.t07 and not holder.reaches.t06)
+  local row=felt('rocket-turret',1.5)
+  local told=defences.reaches_of(filed,{['rocket-turret']=row['rocket-turret'],other=row['rocket-turret']})
+  assert(told['rocket-turret']==row['rocket-turret'] and not told.other and not defences.reaches_of(filed,{other=row['rocket-turret']}))
   -- A scout is told, and what it sees or felt on its way it reads in the same way.
   local trip_caution=require('field.trip_caution')
   local scout={type='unit',name='fed-scout-biter-1',position={x=0,y=0},prototype={vision_distance=80}}
   local sighting={id=1,name='rocket-turret',position={x=70,y=0},reach=36,seen=0}
-  local book={defenses={sighting},reaches={['rocket-turret']=1.5}}
+  local book={defenses={sighting},reaches=felt('rocket-turret',1.5)}
   local caution=trip_caution.of_party(book,0,scout,{x=0,y=50},{true})
-  assert(caution.turrets[1].reach==54 and caution.reaches~=book.reaches and caution.reaches['rocket-turret']==1.5,'the party was not told of the longer reach')
-  for _,case in ipairs{{caution,{}},{{turrets={},margin=8},{reaches={['rocket-turret']=1.5}}}} do
+  assert(caution.turrets[1].reach==54 and caution.reaches~=book.reaches and caution.reaches['rocket-turret'].factor==1.5,'the party was not told of the longer reach')
+  for _,case in ipairs{{caution,{}},{{turrets={},margin=8},{reaches=felt('rocket-turret',1.5)}}} do
     local t,party=case[1],case[2]
     t.turrets,party.caution={},t
     trip_caution.party_sight(party,{sight=80,sighting})

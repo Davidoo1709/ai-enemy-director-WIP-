@@ -1001,7 +1001,7 @@ do
   assert(#entry.turrets==1 and entry.turrets[1].id==right.unit_number)
   assert(breach.move(w,entry)=='right','a witness pushed through the reach of a turret beyond 24 tiles')
   -- What the witness felt of its kind goes along with the call, and with nothing else.
-  notes.of(w).reaches={['gun-turret']=1.25,other=1.5}
+  notes.of(w).reaches={['gun-turret']={factor=1.25,tick=0},other={factor=1.5,tick=0}}
   assert(breach.move(w,entry)=='right')
   notes.of(w).reaches=nil
   -- One that faces away from the passage does not.
@@ -1023,12 +1023,12 @@ do
   local t,right=turret(10,0),turret(10,8)
   saw(w,{t,right})
   notes.of(w).defenses[2].dead=15
-  notes.of(w).reaches={['gun-turret']=1.25,other=1.5}
+  notes.of(w).reaches={['gun-turret']={factor=1.25,tick=0},other={factor=1.5,tick=0}}
   local entry=kill(t,100,w.group.members[1])
   assert(entry.turrets[1].dead==15,'the call tells of no dead zone')
-  assert(entry.reaches['gun-turret']==1.25 and not entry.reaches.other,'the call tells of other guns, or of none')
+  assert(entry.reaches['gun-turret'].factor==1.25 and not entry.reaches.other,'the call tells of other guns, or of none')
   breach.join(called,entry,110)
-  assert(notes.of(called).reaches['gun-turret']==1.25,'a called wave does not learn how far the guns there fire')
+  assert(notes.of(called).reaches['gun-turret'].factor==1.25,'a called wave does not learn how far the guns there fire')
 end
 print('PASS the witness weighs its push by the turrets its push goes past')
 

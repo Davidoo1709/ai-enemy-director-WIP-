@@ -801,16 +801,14 @@ local function plan(s,wave,tick)
   return list
 end
 
--- The base's seen turrets as their ids in order, the holes the wave saw closed, the
--- traps of its base and the longer reaches the wave felt.
+-- The base's seen turrets in order, each by its id and its reach as felt, the holes the wave saw closed and
+-- the traps of its base.
 local function sightings(s,wave)
   local ids,shut={},ordered.keys(wave.notes and wave.notes.closed)
-  for i,t in ipairs(order.known(s,wave)) do ids[i]=t.id end
+  for i,t in ipairs(order.known(s,wave)) do ids[i]=t.id..':'..t.reach end
   table.sort(ids)
   local base=bases.get(s,wave.base)
   for _,row in ipairs(base and base.book.traps or {}) do shut[#shut+1]=section(row.position)..'='..row.lost end
-  local reaches=wave.notes and wave.notes.reaches
-  for _,name in ipairs(ordered.keys(reaches)) do shut[#shut+1]=name..'='..reaches[name] end
   return table.concat(ids,',')..';'..table.concat(shut,' ')
 end
 

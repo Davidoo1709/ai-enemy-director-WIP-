@@ -647,9 +647,9 @@ do
   assert(one.notes.far['long-cannon'].factor==1.5 and not one.notes.reaches and not one.notes.fire,'a hit from out of sight counts for a rate')
   hit(long,3880,200,two.group.members[1])
   notes.absorb(s,one,two)
-  assert(one.notes.reaches['long-cannon']==1.5 and not one.notes.far,'two waves with a hit each know nothing')
+  assert(one.notes.reaches['long-cannon'].factor==1.5 and not one.notes.far,'two waves with a hit each know nothing')
   move(one.group,100)
-  assert(notes.deliver(s,one,4100) and base.book.reaches['long-cannon']==1.5 and not one.notes.reaches,'the base did not learn the reach')
+  assert(notes.deliver(s,one,4100) and base.book.reaches['long-cannon'].factor==1.5 and not one.notes.reaches,'the base did not learn the reach')
   base.book.reaches=nil
   -- 24 kinds of turrets at most, in the notes, after a merge and in the book: the oldest goes.
   local function kinds(from,tick)

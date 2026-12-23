@@ -658,12 +658,17 @@ do
   reset({panel(1,0,0)},{a})
   local wave=wave_of(units(1),{kind='sector',card=book.cards[1],goal={x=0,y=0}})
   wave.notes={defenses={b}}
-  book.reaches={['gun-turret']=1.25}
+  book.reaches={['gun-turret']={factor=1.25,tick=0}}
   local seen=order.seen(s,wave)
   assert(seen[1].reach==22.5 and seen[2].reach==22.5 and a.reach==18 and b.reach==18,'the reach the base felt does not count')
   assert(require('campaign.wave_targets').seen(s,base.id)[1].reach==22.5)
   order.corridors(s,wave,100)
-  wave.notes.reaches={['gun-turret']=1.5}
+  local first=wave.planned
+  -- Proven anew, it is no news.
+  wave.notes.reaches={['gun-turret']={factor=1.25,tick=90}}
+  order.corridors(s,wave,300)
+  assert(wave.planned==first,'the same reach proven again changed the plan')
+  wave.notes.reaches={['gun-turret']={factor=1.5,tick=0}}
   assert(order.seen(s,wave)[1].reach==27,'the reach the wave felt does not count')
   local old=wave.planned
   order.corridors(s,wave,300)
