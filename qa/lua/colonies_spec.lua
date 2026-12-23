@@ -1112,16 +1112,24 @@ do
     local from=living[1+random(#living)]
     wave.base=bases.of(storage.fed_combat,from).id
     local x,y=from.position.x+random(361)-180,from.position.y+random(361)-180
+    -- Every other one falls close to a nest that stands, often the one that was there from the start.
+    if random(2)==0 then
+      local near=(random(2)==0 and n or living[1+random(#living)]).position
+      x,y=near.x+18+random(15),near.y
+    end
     for i=0,random(3) do raze(w,n,x+31*i,tick,"lab",y) end
     report(from,tick)
     -- What is left of it, and now and then a factory or a turret that nobody knows.
     w.entity("transport-belt","transport-belt",x+random(9)-4,y,player)
     local beside=random(4)==0 and w.entity("lab","lab",x+40,y,player)
     options.outpost_nests=random(10)>0
-    for _,nest in ipairs(living) do
+    local first=random(#living)
+    for i=1,#living do
+      local nest=living[(first+i)%#living+1]
       if #w.find_entities_filtered{type="unit",position=nest.position,radius=20}<6 then w.units(nest,6) end
       local e=storage.fed_colonies.sites[nest.unit_number]
-      if e then e.ready=nil end
+      -- A daughter that got her supply may send founders, too.
+      if e then e.ready,e.supplied,e.supply_until=nil,true,tick+7200 end
       storage.fed_colonies.settle_ready=nil
       local work=job(nest,tick,"settle")
       if work and colonies.launch(work,rules,tick) then
@@ -1152,9 +1160,9 @@ do
       for j=i+1,#all do assert((a.position.x-all[j].position.x)^2+(a.position.y-all[j].position.y)^2>32^2,"two nests at a place") end
     end
     most=math.max(most,#standing)
+    -- After a long while with three the player strikes back.
     if #standing==3 then refused=refused+1 end
-    -- After a while the player strikes back.
-    if #standing==3 and random(5)==0 then
+    if #standing==3 and refused%25==0 then
       local dead=standing[1+random(3)]
       colonies.on_nest_died{entity=dead,tick=tick+1300}
       bases.remove(storage.fed_combat,dead.unit_number)
