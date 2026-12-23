@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -45,9 +46,11 @@ class PackageTests(unittest.TestCase):
                 made = measuring_package.changed(files, trace)
                 added = {'qa_interface.lua'} | ({'qa_trace.lua'} if trace else set())
                 self.assertEqual(made.keys() - files.keys(), added)
-                touched = {change.file for change in measuring_package.LOG + (measuring_package.TRACE if trace else [])} | {'control.lua'}
+                touched = {change.file for change in measuring_package.LOG + (measuring_package.TRACE if trace else [])} | {'control.lua', 'info.json'}
                 self.assertEqual({path for path in files if made[path] != files[path]}, touched)
-                for path in touched | added:
+                info, old = json.loads(made['info.json']), json.loads(files['info.json'])
+                self.assertEqual(info, old | dict(title='QA MEASURING BUILD, DO NOT PUBLISH: ' + old['title']))
+                for path in touched - {'info.json'} | added:
                     self.assertIs(lua.eval('function(text) return load(text)~=nil end')(made[path].decode()), True, path)
 
     def test_a_mod_that_moved_on_is_refused(self):

@@ -7,7 +7,8 @@ The package plays the same war as the mod it is made of: what is added reads and
 - The interface `factorio-enemy-director-qa` tells what the bases know (qa/measuring-package/interface.lua).
 - With --trace it writes down who learned what when, why a wave tears at a wall, and where the members of a wave stand
   when the mod calls it inside (qa/measuring-package/trace.lua).
-The war map takes both into its record: `known`, `trace` and the long log in `director`.
+The war map takes both into its record: `known`, `trace` and the long log in `director`. The title of the package says
+that it is no release; its file name is that of the package it is made of.
 
 The released mod holds nothing of this, so it costs nothing there. Every addition names the line of the mod it stands
 at, and that line must be there exactly once: qa/test_measuring_package.py fails when the mod has moved on.
@@ -35,6 +36,9 @@ def before(file, line, call):
     return Change(file, line, call + line)
 
 
+# The name and the version stay, or the war would not find the mod. In a list of mods it cannot be taken for the release.
+TITLE = [Change('info.json', '"title": "', '"title": "QA MEASURING BUILD, DO NOT PUBLISH: ')]
+
 TRACE = [
     Change('field/intelligence.lua', '  if not record(book.cards,card,math.huge) then return false end\n',
            '  local traced=get(book.cards,card.id)\n  if not record(book.cards,card,math.huge) then return false end\n'),
@@ -53,7 +57,7 @@ REQUIRE = "local qa_trace=require('qa_trace') "
 def changed(files, trace=False):
     """The files of the mod, as {path: bytes}, with the additions."""
     result = dict(files)
-    changes = LOG + (TRACE if trace else [])
+    changes = LOG + TITLE + (TRACE if trace else [])
     for file, old, new in changes:
         text = result[file].decode()
         if text.count(old) != 1:
