@@ -8,7 +8,7 @@ local player={name='player',index=1}
 game={tick=0,forces={enemy=enemy,player=player,neutral={}}}
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},
   mod_data={['fed-roles']={data={units={['fed-tank-biter-3']={slots=3},['fed-swarm-biter-1']={slots=.5}}}}}}
-defines={entity_status={working=1,no_power=2},
+defines={entity_status={working=1,no_power=2,no_ammo=3},
   command={attack=1,go_to_location=2,compound=3,group=4,attack_area=5,wander=6,build_base=7,flee=8,stop=9},
   distraction={none=0,by_enemy=1,by_anything=3,by_damage=4},compound_command={return_last=2},
   behavior_result={fail=1,success=2,deleted=3},group_state={moving=1,finished=4}}
@@ -558,6 +558,43 @@ do
   for _,e in ipairs{mined,standing} do e.valid=false end
 end
 print('PASS a turret whose spot a member sees empty leaves the book on delivery')
+
+-- A silent gun wakes up: the first hit of a bout tells the wave, its base's sighting or its own, and it plans anew.
+-- While it is hit a scan calls the gun not silent whatever sign it shows (a laser fires on from its store). One that is
+-- seen loaded again is news without a shot.
+do
+  local wave,g,list=wave_at(41,800)
+  local unit=list[1]
+  local dark=gun(805)
+  dark.status=2
+  local function own() return wave.notes.defenses[1] end
+  local function hit(tick)
+    notes.hit{entity=unit,cause=dark,tick=tick,damage_type={name='laser'},original_damage_amount=5,final_damage_amount=5}
+  end
+  base.book.defenses={{id=dark.unit_number,name=dark.name,type=dark.type,position={x=805,y=0},reach=9,seen=900,silent=900}}
+  hit(1000)
+  assert(own().id==dark.unit_number and own().seen==1000 and not own().silent,'the wave takes the gun that hits it for silent')
+  assert(not wave.replan and wave.notes.sightings_changed,'a wave without a plan plans anew')
+  observer=unit
+  assert(#notes.observe(s,wave,1010)==0 and not own().silent,'a scan called the gun that fires silent')
+  assert(#notes.observe(s,wave,2000)==0 and own().silent==2000,'the gun fell silent, and the wave does not see it')
+  wave.plan='direct'
+  hit(2000)
+  assert(not own().silent and wave.replan,'the gun wakes up, and the wave goes on by its plan')
+  wave.replan=nil
+  hit(2006)
+  assert(not wave.replan,'every shot makes a new plan')
+  notes.observe(s,wave,3000)
+  assert(own().silent==3000)
+  dark.status=1
+  assert(#notes.observe(s,wave,3010)==1 and not own().silent,'a gun loaded again is no news')
+  assert(#notes.observe(s,wave,3020)==0,'it is news at every scan')
+  -- The base learns it.
+  move(g,100)
+  assert(notes.deliver(s,wave,3030) and not base.book.defenses[1].silent,'the base takes the gun for silent')
+  observer,dark.valid,base.book.defenses=nil,false,{}
+end
+print('PASS a silent gun that fires or is loaded again counts at once')
 
 -- The observed fire rate (T19 c1): the damage per second, before the victims'
 -- resistances, that a seen turret of a class deals the wave while it fires.

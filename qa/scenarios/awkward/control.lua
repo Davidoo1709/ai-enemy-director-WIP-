@@ -10,6 +10,8 @@
 --            only in the log, as AWKWARD-TIME, and that of the data stage in the log of the engine.
 --   rocket   one explosive rocket at a unit that walks off: in how many events it hits, how far away, and that
 --            nobody learns a longer reach from it
+--   silent   the sign each kind of vanilla gun shows without power, ammunition or fluid, and with it; that it does no
+--            harm then; and for how long a laser fires on from its store after its line was cut, whatever it shows
 --   scout    a scout before a line with a gun of 45 tiles among guns of 18: it stays out of the reach of both, and
 --            brings home the plant 25 tiles behind the long gun
 --
@@ -305,6 +307,79 @@ function turrets.update(q,tick)
   end
   local cannon=q.m.turrets['qa-cannon@33']
   expect(q,cannon.learned==1.25,'the longer reach of the shells was learned as '..tostring(cannon.learned))
+  finish(q)
+end
+
+-- silent --------------------------------------------------------------------
+
+-- The gate of defences.silent on both engines: what a gun shows that cannot fire.
+local silent={limit=2400}
+variants.silent=silent
+local CUT,OVER=600,2100
+-- Each gun, what it is given (nil: nothing), whether it stands on a dead line, and whether it must show a sign.
+local GUNS={
+  {'laser without a line','laser-turret',nil,false,true},
+  {'laser on a dead line','laser-turret',nil,true,true},
+  {'laser with power','laser-turret','power',false,false},
+  {'laser cut off','laser-turret','power',false,true},
+  {'gun without a magazine','gun-turret',nil,false,true},
+  {'gun with magazines','gun-turret','firearm-magazine',false,false},
+  {'flamethrower without oil','flamethrower-turret',nil,false,true},
+  {'flamethrower with oil','flamethrower-turret','crude-oil',false,false}}
+
+function silent.setup(q)
+  local s=game.surfaces.nauvis
+  s.peaceful_mode=false
+  game.map_settings.enemy_expansion.enabled=false
+  for _,e in ipairs(s.find_entities_filtered{force='enemy'}) do e.destroy() end
+  q.rows,q.signs,q.m.guns={},{},{}
+  for name,value in pairs(defines.entity_status) do q.signs[value]=name end
+  for i,row in ipairs(GUNS) do
+    local o={x=1000,y=(i-4)*200}
+    clear(s,o,-16,-16,40,16)
+    local gun=s.create_entity{name=row[2],position=o,force='player',direction=defines.direction.east}
+    local source
+    if row[3]=='power' or row[4] then build(s,'substation',at(o,-6,0)) end
+    if row[3]=='power' then
+      source=build(s,'electric-energy-interface',at(o,-6,4))
+      source.electric_buffer_size,source.power_production,source.energy=1e12,1e10,1e12
+    elseif row[3]=='crude-oil' then gun.insert_fluid{name='crude-oil',amount=100}
+    elseif row[3] then gun.insert{name=row[3],count=200} end
+    local dummy=build(s,'qa-dummy',at(o,12,0),'enemy')
+    dummy.commandable.set_command{type=defines.command.stop,ticks_to_wait=silent.limit,distraction=defines.distraction.none}
+    local m={}
+    q.m.guns[row[1]]=m
+    q.rows[dummy.unit_number]={row=row,gun=gun,source=source,m=m}
+  end
+end
+
+function silent.damaged(q,event)
+  local row=q.rows[event.entity.unit_number]
+  if not row or event.cause~=row.gun then return end
+  row.m.last_hit=event.tick-q.start
+  -- Hits by a gun that shows the sign: a laser that fires on from its store.
+  if row.m.sign_at then row.m.after_sign=(row.m.after_sign or 0)+1 end
+end
+
+function silent.update(q,tick)
+  local now=tick-q.start
+  for _,row in pairs(q.rows) do
+    if now==CUT and row.row[1]=='laser cut off' then row.source.destroy() end
+    if defences.silent(row.gun) then row.m.sign_at=row.m.sign_at or now
+    elseif row.m.sign_at then row.m.sign_at,row.m.flickers=nil,(row.m.flickers or 0)+1 end
+    if now==CUT then row.m.sign_before,row.m.hit_before=row.m.sign_at~=nil,row.m.last_hit~=nil end
+  end
+  if now<OVER then return end
+  for _,row in pairs(q.rows) do
+    local m,label=row.m,row.row[1]
+    m.shows=q.signs[row.gun.status] or 'nothing'
+    m.energy=row.gun.energy
+    expect(q,(m.sign_at~=nil)==row.row[5],label..' shows '..m.shows)
+    if label=='laser cut off' then
+      expect(q,not m.sign_before and m.hit_before,label..' showed a sign or did not fire before the cut')
+      expect(q,m.sign_at and OVER-math.max(m.last_hit,m.sign_at)>=600,label..' fires on with a sign')
+    else expect(q,(m.last_hit~=nil)==not row.row[5],label..(m.last_hit and ' hurts the unit' or ' does not fire')) end
+  end
   finish(q)
 end
 

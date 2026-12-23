@@ -81,13 +81,13 @@ local function point(p) return {x=p.x,y=p.y} end
 
 local function current(card,tick) return card.seen<=tick and tick-card.seen<=CARD_TICKS end
 
--- All seen turrets of the base: its defense sightings that count as standing.
+-- All seen turrets of the base: its defense sightings that count as standing, but for those seen silent lately.
 local function standing(book)
   local list={}
   for _,d in ipairs(book.defenses or {}) do
     if bases.standing(d) then list[#list+1]=d end
   end
-  return defences.felt(list,book.reaches)
+  return defences.felt(defences.loud(list),book.reaches)
 end
 
 -- Those of them that a wave can keep out of (defences): any other fires on every way alike.

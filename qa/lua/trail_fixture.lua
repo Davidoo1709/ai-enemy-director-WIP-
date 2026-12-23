@@ -77,7 +77,7 @@ return function(guns,buildings)
   game={surfaces={nauvis=surface},forces={enemy=enemy,player=player,neutral={}}}
   prototypes=dofile('qa/lua/roles_fixture.lua').install{entity={['small-biter']={collision_mask={layers={player=true}}}},
     item={['firearm-magazine']={type='ammo'}}}
-  defines={entity_status={working=1},command={attack=1,go_to_location=2}}
+  defines={entity_status={working=1,no_power=2,low_power=3,no_ammo=4,no_fuel=5,no_input_fluid=6,not_plugged_in_electric_network=7},command={attack=1,go_to_location=2}}
   storage={}
   f.point,f.dist2,f.units,f.nest,f.surface=point,dist2,{},nest,surface
   f.air=function(p) return math.max(0,p.x)+0.01*p.y end

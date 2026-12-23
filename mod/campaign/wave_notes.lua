@@ -7,7 +7,8 @@
 --   wave.notes = {
 --     cards={card},               -- the scout's card shape (intelligence); a
 --                                 -- wave card names no origin nest
---     defenses={sighting},        -- {id, name, type, position, reach, quality=name, seen, destroyed=tick|nil}
+--     defenses={sighting},        -- {id, name, type, position, reach, quality=name, seen, destroyed=tick|nil,
+--                                 -- silent=tick|nil: it showed that it cannot fire (defences)}
 --     sightings_changed=true|nil, -- defenses changed since the last delivery
 --     gone={[turret id]=tick}|nil, -- turrets of the book alone whose spot a member
 --                                 -- saw empty: mined or replaced
@@ -134,6 +135,13 @@ local function follow(own,id,tick,till)
   if count<FIRING then own.firing[id]={from=tick,last=tick,till=till} end
 end
 
+-- A turret that the wave has not felt for a while hit it: one that it had for silent is not, and it plans anew.
+local function awake(wave,own,book,turret,tick)
+  local bout=own.firing and own.firing[turret.unit_number]
+  if bout and bout.till>=tick or not intel.fires(own,book,turret,tick) then return end
+  if wave.plan or wave.phase=='staging' then wave.replan=true end
+end
+
 -- A turret of a player hit a tracked member that sees it (on_entity_damaged):
 -- the observed fire rate of its kind (spec 5.2.14, point 4) is the damage over
 -- the ticks between its hits. The first volley only starts the clock. One that hits it from beyond
@@ -146,6 +154,7 @@ function notes.hit(event)
   if not (wave and contacts.player_defense(turret)) then return end
   local own,base=notes.of(wave),bases.get(storage.fed_combat,wave.base)
   defences.hit(own,base and base.book.reaches,event)
+  awake(wave,own,base and base.book,turret,event.tick)
   if distance(unit.position,turret.position)>units.sight(unit)^2 then return end
   local profile,tick=weapons.of(turret),event.tick
   local id,till=turret.unit_number,tick+FIRE_PAUSE+(profile.cooldown or 0)
@@ -244,15 +253,15 @@ end
 
 -- One scan per poll visit from the observing member, within its own sight.
 -- A turret the notes hold inside that sight which a full scan no longer shows
--- is marked destroyed, one only the book holds is gone. Returns the defense
--- sightings new to the notes.
+-- is marked destroyed, one only the book holds is gone. A turret that hits the wave is not silent, whatever sign it
+-- shows. Returns the defense sightings new to the notes, and those of turrets that were silent and are no more.
 function notes.observe(s,wave,tick)
   local unit=notes.observer(wave)
   if not unit then return {} end
   local own=notes.of(wave)
   own.scanned=tick
-  local known={}
-  for _,d in ipairs(own.defenses) do known[d.id]=true end
+  local known,silent={},{}
+  for _,d in ipairs(own.defenses) do known[d.id],silent[d.id]=true,d.silent end
   local base=bases.get(s,wave.base)
   -- From staging on, the wave walks the approach to its target sector.
   local goal=wave.phase=='dispatched' and wave.target and wave.target.sector
@@ -265,7 +274,9 @@ function notes.observe(s,wave,tick)
   local seen,fresh={},{}
   for _,d in ipairs(defenses) do
     seen[d.id]=true
-    if not known[d.id] then fresh[#fresh+1]=d end
+    local bout=own.firing and own.firing[d.id]
+    if bout and bout.till>=tick then d.silent=nil end
+    if not known[d.id] or silent[d.id] and not d.silent then fresh[#fresh+1]=d end
   end
   if #defenses>0 then own.sightings_changed=true end
   if not defenses.blind then

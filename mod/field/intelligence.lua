@@ -156,12 +156,20 @@ local function in_view(unit,e,radius)
 end
 local function away(outside_home,e) return not outside_home or dist(outside_home,e.position)>trip_caution.near_home^2 end
 
--- The dated sighting of a turret with the profile.
+-- The dated sighting of a turret with the profile, silent when it shows that it cannot fire (defences.silent).
 local function sighted(e,p,tick)
   local reach=defences.reach(p,e.name,e.quality and e.quality.range_multiplier)
   return {id=e.unit_number,name=e.name,type=e.type,position=point(e.position),
     reach=reach,quality=e.quality and e.quality.name,
-    arc=weapons.edges(p,e.direction),dead=reach>0 and defences.dead(p) or nil,seen=tick}
+    arc=weapons.edges(p,e.direction),dead=reach>0 and defences.dead(p) or nil,
+    silent=defences.silent(e) and tick or nil,seen=tick}
+end
+
+-- That of a turret that just hit somebody: whatever sign it shows, it fires.
+local function firing(e,p,tick)
+  local sighting=sighted(e,p,tick)
+  sighting.silent=nil
+  return sighting
 end
 
 -- An empty scan of the unit: from where it looks, how far it sees turrets at best (sight), which
@@ -176,7 +184,7 @@ end
 -- depends on. A full scan marks the sightings blind. Standing names every turret the
 -- scan found, and radius how far it looked: as far as the unit sees everything.
 -- Given the notes of a scout's trip it looks as far as that sees turrets, and one the notes
--- hold costs a look at its number and no more: its sighting is dated anew. One in view that does not turn all around
+-- hold costs a look at its number and its sign and no more: its sighting is dated anew. One in view that does not turn all around
 -- is read again, as a player may have turned it.
 -- Returns the sightings and the turrets themselves.
 local function turret_scan(unit,tick,notes)
@@ -194,7 +202,7 @@ local function turret_scan(unit,tick,notes)
     defenses.standing[id]=true
     if row then
       if dist(defenses.from,row.position)<=defenses.radius^2 then
-        row.seen=tick
+        row.seen,row.silent=tick,defences.silent(e) and tick or nil
         defenses[#defenses+1]=row
       end
     else
@@ -304,7 +312,7 @@ function intel.shot_by(op,turret,tick)
   local notes,unit,p=op.field_notes,op.scout,weapons.of(turret)
   if not p.offensive then return end
   local shooter=scan_from(unit)
-  shooter[1]=sighted(turret,p,tick)
+  shooter[1]=firing(turret,p,tick)
   file_defenses(notes,shooter)
   notes.bearer=unit.unit_number
   local caution=notes.caution
@@ -313,6 +321,17 @@ function intel.shot_by(op,turret,tick)
     if trip_caution.party_sight(notes,shooter) then notes.astray=true end
     notes.flees=op.spec.kind~='relay' and defences.beyond(turret.name,defences.scout_reach(shooter.sight)) or notes.flees
   end
+end
+
+-- A turret hit a member of a wave with the notes. True when they or, where they do not hold it, the book had it for
+-- silent: the notes know better now.
+function intel.fires(notes,book,turret,tick)
+  local id=turret.unit_number
+  local known=get(notes.defenses,id) or book and get(book.defenses,id)
+  if not (known and known.silent) then return false end
+  if not record(notes.defenses,firing(turret,weapons.of(turret),tick),trip_defenses) then known.silent=nil end
+  notes.sightings_changed=true
+  return true
 end
 
 -- A turret the trip found gone: destroyed when a member saw it die,

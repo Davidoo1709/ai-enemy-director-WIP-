@@ -457,7 +457,8 @@ end
 -- turret the book knows is added from the notes only when the wave saw it
 -- standing after another unit found its spot empty; a destroyed one never is:
 -- a unit number does not come back. Of a turret both know the newer sighting counts. Each has the
--- reach that the wave or its base felt guns of its kind to have (defences.felt).
+-- reach that the wave or its base felt guns of its kind to have (defences.felt). One that the newer sighting saw
+-- silent lately fires at nobody and is left out (defences.loud).
 function order.known(s,wave)
   local base=bases.get(s,wave.base)
   local own,empty=wave.notes and wave.notes.defenses or {},wave.notes and wave.notes.gone or {}
@@ -478,7 +479,7 @@ function order.known(s,wave)
       list[#list+1]=d
     end
   end
-  return defences.felt(list,base and base.book.reaches,wave.notes and wave.notes.reaches)
+  return defences.felt(defences.loud(list),base and base.book.reaches,wave.notes and wave.notes.reaches)
 end
 
 -- Those of them that the wave plans its ways by: the ones it can keep out of (defences).
