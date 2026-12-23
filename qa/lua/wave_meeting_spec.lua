@@ -137,8 +137,14 @@ do
   assert(not awaits(list[3],600))
   -- A wood on its own way makes that the longer one.
   local count=f.map.count_entities_filtered
-  f.map.count_entities_filtered=function(q) local a=q.area return (a[2][1]-a[1][1])*(a[2][2]-a[1][2]) end
+  local looks=0
+  f.map.count_entities_filtered=function(q) looks=looks+1 local a=q.area return (a[2][1]-a[1][1])*(a[2][2]-a[1][2]) end
+  for _,wave in ipairs(list) do wave.corridor={path=wave.corridor.path} end
   assert(not awaits(list[1],600),'the wood on the way of a wave takes no time')
+  -- The way stays the same while the wave holds, so its woods are counted once.
+  assert(looks>0)
+  looks=0
+  assert(not awaits(list[1],660) and looks==0,'the woods were counted again')
   f.map.count_entities_filtered=count
   list[2].phase,list[2].strikes='home',nil
   storage.fed_cycle={bases={[1]={clutch={ready=0,leaves=700,blow={id=7,ends=900}}}},ended={},outcomes={}}

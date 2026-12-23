@@ -71,10 +71,13 @@ function wave_meeting.fellow(wave,phases,near)
   end)
 end
 
--- The ticks from the staging point of a holding wave along its plan to the goal.
+-- The ticks from the staging point of a holding wave along its plan to the goal. The waves of a joint strike ask
+-- each other every second, so the length of the way, woods counted, is kept beside it (corridor.rest).
 local function rest(wave)
-  local path=wave.corridor and wave.corridor.path
-  return path and woods.length({table.unpack(path,2)})/deadlines.pace(wave.group.members) or 0
+  local corridor=wave.corridor
+  if not (corridor and corridor.path) then return 0 end
+  corridor.rest=corridor.rest or woods.length({table.unpack(corridor.path,2)})
+  return corridor.rest/deadlines.pace(wave.group.members)
 end
 
 -- A wave of a joint strike leaves its staging point: when it will be at its goal (wave.strikes).
