@@ -22,7 +22,9 @@ prototypes.get_recipe_filtered=function(filters)
   end
   assert(kinds['ammo-turret'] and kinds['electric-turret'] and not kinds.wall)
   return {['gun-turret']={products={{type='fluid',name='water'},{type='item',name='gun-turret'}}},
-    ['gun-by-other-means']={products={{type='item',name='modded-gun'}}},['a-healer']={products={{type='item',name='modded-healer'}}}}
+    ['gun-by-other-means']={products={{type='item',name='modded-gun'}}},['a-healer']={products={{type='item',name='modded-healer'}}},
+    ['gun-turret-taken-apart']={hidden=true,products={{type='item',name='gun-turret'}}},
+    ['gun-turret-salvage']={unlock_results=false,products={{type='item',name='gun-turret'}}}}
 end
 
 local enemy,neutral
@@ -56,6 +58,8 @@ for label,row in pairs{
   ['a map without a player']={false,{player=armed}},
   ['another recipe for a turret']={false,{player=force(1,{['gun-by-other-means']=true})}},
   ['a turret that only heals']={true,{player=force(1,{['a-healer']=true}),seen={{name='modded-healer'}}}},
+  ['a hidden recipe that is on from the start']={true,{player=force(1,{['gun-turret-taken-apart']=true})}},
+  ['a recipe that unlocks nothing it gives']={true,{player=force(1,{['gun-turret-salvage']=true})}},
   ['one of the players']={false,{players={{force=force(1)},{force=force(5,{['gun-turret']=true})}}}},
   ['the force of nobody']={true,{player=armed,players={{force=force(5)}}}},
   ['a friend of the enemy']={true,{players={{force=force(5,{['gun-turret']=true},'friend')}}}},

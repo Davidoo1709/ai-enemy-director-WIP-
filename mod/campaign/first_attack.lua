@@ -18,8 +18,9 @@ local function shoots(name)
 end
 
 local recipes
--- The names of the recipes that make such a turret. Prototypes never change while a map runs, so they are
--- read once.
+-- The names of the recipes that make such a turret. One that takes other things apart, as those of the
+-- recycler, is hidden or unlocks nothing it gives, and may be on from the start. Prototypes never change
+-- while a map runs, so they are read once.
 local function turret_recipes()
   if recipes then return recipes end
   local kinds={}
@@ -27,7 +28,8 @@ local function turret_recipes()
   recipes={}
   for name,recipe in pairs(prototypes.get_recipe_filtered{
       {filter='has-product-item',elem_filters={{filter='place-result',elem_filters=kinds}}}}) do
-    for _,product in ipairs(recipe.products) do
+    local makes=not recipe.hidden and recipe.unlock_results~=false
+    for _,product in ipairs(makes and recipe.products or {}) do
       local item=product.type=='item' and prototypes.item[product.name]
       if item and item.place_result and shoots(item.place_result.name) then
         recipes[#recipes+1]=name
