@@ -179,6 +179,13 @@ do
   local back=staging.point(s,base.id,{x=200,y=0},'small-biter',seen)
   assert(back and back.x==70 and back.y==0,'a staging point in an ungenerated chunk')
   f.map.is_chunk_generated=function() return true end
+  -- One that faces the goal fires on the walk behind it: the wave stages in its back, 12 tiles from its fire.
+  local function faced(direction)
+    local t=gun(3,100,0,30)
+    t.arc=require('compat.weapons').edges({turn_range=1/3},direction)
+    return staging.point(s,base.id,{x=200,y=0},'small-biter',{seen[1],t})
+  end
+  assert(faced(12).x==58 and faced(4).x==86,'it stages at '..faced(12).x..' and '..faced(4).x)
   -- Without the turret on the direct line the flanks are no less exposed.
   local plain=staging.corridors(s,base.id,{x=200,y=0},'small-biter',{seen[1]})
   assert(plain.direct and not plain.left and not plain.right,'a flank as exposed as direct was kept')
@@ -231,6 +238,15 @@ do
 end
 print('PASS a wave holds at staging until its deadline and goes with its default plan')
 
+-- A wave stages 40 tiles before its target, or at its base where that is nearer.
+do
+  reset()
+  local far,close=staging.point(s,base.id,{x=300,y=0},'small-biter',{}),staging.point(s,base.id,{x=30,y=0},'small-biter',{})
+  assert(far.x==260 and close and close.x==0,'the staging point lies at '..far.x..' and '..tostring(close and close.x))
+  assert(staging.point(s,base.id,{x=300,y=0},'small-biter',{},12).x==288,'the way before a hole')
+end
+print('PASS a wave keeps 40 tiles from a target it knows no turret of')
+
 -- A walk is cut into legs the wave walks in at most 3,000 ticks at its
 -- group pace, so no order outlives the 3,600-tick stale window.
 do
@@ -246,7 +262,7 @@ do
     from=step.destination
     if i<#wave.steps then arrive(g,i*3000) end
   end
-  assert(wave.phase=='staging' and g.command.destination.x==900)
+  assert(wave.phase=='staging' and g.command.destination.x==860)
 end
 print('PASS every walk is cut into legs of at most 3,000 ticks')
 
@@ -410,11 +426,11 @@ do
   waves.decide(360,rules())
   base.book.cards={card(39,0,200)}
   arrive(g,500)
-  assert(wave.target.card.id==39 and wave.staging.y==200)
+  assert(wave.target.card.id==39 and wave.staging.y==160)
   arrive(g,700)
-  base.book.defenses[4]=gun(4,10,200)
+  base.book.defenses[4]=gun(4,10,160)
   waves.decide(780,rules())
-  assert(wave.phase=='staging' and wave.staging.y<200,'the wave did not stage again for its new target')
+  assert(wave.phase=='staging' and wave.staging.y<160,'the wave did not stage again for its new target')
   -- Past its deadline a wave goes; it does not move first.
   wave,g=staged()
   learn(2,150)
@@ -434,7 +450,7 @@ do
   base.book.cards[2]=card(37,0,-200)
   water=function(p) return (p.y>-40 or p.x>50) and dist(p,{x=150,y=0})>2 end
   waves.decide(160,rules())
-  assert(wave.phase=='staging' and wave.target.card.id==37 and wave.staging.y==-200 and wave.restaged==0,
+  assert(wave.phase=='staging' and wave.target.card.id==37 and wave.staging.y==-160 and wave.restaged==0,
     'the wave did not turn to the target it can stage for')
   -- A wave on its way to the point comes to the new one, and the two merge.
   local lg
@@ -879,6 +895,36 @@ do
 end
 print('PASS a cardless wave among its nests marches toward the polluted chunk beside them')
 
+-- A march that ends without anything to attack is a dead end for its base (field.dead_ends): the next wave, like the
+-- next scout, takes another heading and goes on without a gain. One whose base knows a turret ends at that, and
+-- one that ran out of time while it still climbed is no dead end.
+do
+  local trail=require('campaign.wave_trail')
+  local haze=f.map.get_pollution
+  reset()
+  book({})
+  f.map.get_pollution=function(p) return p.x>0 and p.x<=40 and p.y>-5 and p.y<5 and 9 or 1 end
+  local wave=gathered(vanilla(5,0,3),0)
+  assert(wave.march and wave.march.trail.sent.heading==0 and not wave.march.trail.roam,'the case')
+  wave.march.deadline=100
+  assert(trail.step(s,wave,100).home and not base.book.dead_ends,'a march out of time on its way up the smoke is a dead end')
+  wave.march.deadline=1000
+  local over,legs=nil,0
+  repeat over,legs=trail.step(s,wave,100),legs+1 until over.home or legs==5
+  assert(over.home and wave.march.trail.ended=='no_gain' and #base.book.dead_ends==1 and base.book.dead_ends[1].heading==0 and base.book.dead_ends[1].seen==100,'the base does not mind where its march came to nothing')
+  local again=trail.begin(s,wave,200)
+  assert(again.position and wave.march.trail.sent.heading==180 and wave.march.trail.roam,'the next march takes the same way')
+  -- The next one roams, and time or its reach ends that: nothing lies there either.
+  wave.march.deadline=250
+  assert(trail.step(s,wave,250).home and #base.book.dead_ends==2 and base.book.dead_ends[1].heading==180,'a march that roamed to no end is no dead end')
+  book({},{gun(10,-60,0)})
+  wave.march.deadline=300
+  local other=trail.step(s,wave,300)
+  assert(other.target and #base.book.dead_ends==2,'a march that ends at a turret is a dead end')
+  f.map.get_pollution,base.book.dead_ends=haze,nil
+end
+print('PASS a march that comes to nothing sends the next one elsewhere')
+
 -- A wave falling under 1 slot inside the call radius delivers before it
 -- dissolves.
 do
@@ -1030,7 +1076,7 @@ do
   local island=card(42,0,-300)
   island.purpose_rank=5
   book({island,card(43,200,0)})
-  water=function(p) return p.y<-150 end
+  water=function(p) return p.y<-100 end
   g=vanilla(5,0,3)
   wave=gathered(g,0)
   assert(wave.phase=='staging' and wave.target.card.id==43,'the wave did not stage for the next candidate')
@@ -1040,7 +1086,7 @@ do
   -- with a reachable fourth candidate.
   book({card(44,0,-300,0),card(45,-300,0,0),card(46,0,300,0),card(51,100,0,0)})
   for i=1,3 do base.book.cards[i].purpose_rank=3 end
-  water=function(p) return math.abs(p.x)>150 or math.abs(p.y)>150 end
+  water=function(p) return math.abs(p.x)>100 or math.abs(p.y)>100 end
   g=vanilla(5,0,3)
   searches=0
   local released=wave_registry.state().released.no_staging or 0
@@ -1120,7 +1166,7 @@ do
   for tick=15,7200,15 do
     for _,wave in ipairs(list) do
       wave.group.state=tick%30==0 and defines.group_state.moving or defines.group_state.attacking_target
-      wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=1,type='rocket-silo',prototype={}},final_damage_amount=1,
+      wave_watch.hit{cause=wave.group.members[1],entity={valid=true,unit_number=1,type='rocket-silo',position={x=200,y=0},prototype={}},final_damage_amount=1,
         final_health=8000-tick,tick=tick}
     end
     game.tick=tick
@@ -1289,10 +1335,10 @@ do
   local searched=0
   route.find=function(...) searched=searched+1 return find(...) end
   local open=staging.corridors(s,base.id,{x=330,y=130},'small-biter',seen,9)
-  assert(open.direct.exposure==0 and open.direct.staging.x==330 and not open.around and searched==0)
+  assert(open.direct.exposure==0 and math.abs(dist(open.direct.staging,{x=330,y=130})-40)<1e-6 and not open.around and searched==0)
   -- Where the goal alone is covered, the way round is no clearer.
   open=staging.corridors(s,base.id,{x=200,y=0},'small-biter',{gun(1,200,0)},9)
-  assert(searched==1 and not open.around and open.direct.staging.x==170,'a way round that is no clearer was kept')
+  assert(searched==1 and not open.around and open.direct.staging.x==160,'a way round that is no clearer was kept')
   -- A walk outside the reach whose edge lies inside is no free way.
   open=staging.corridors(s,base.id,{x=200,y=0},'small-biter',{gun(1,100,22)},9)
   assert(open.direct.exposure==0 and #open.direct.near==1 and open.around and #open.around.near==0,'the group is led past a reach its edge comes into')

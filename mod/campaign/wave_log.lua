@@ -4,8 +4,8 @@
 -- of its way and how it ended; for each of the 16 newest trail trips, where it went and why
 -- it turned. Everything is plain data in storage (storage.fed_wave_log, storage.fed_trail_log,
 -- the oldest row first): coordinates are rounded to tiles, every list of a row is bounded, and
--- no entity, group or player name is kept. A wave's row is filed by its group's unique_id; a
--- half a split wave sent has no row of its own.
+-- no entity, group or player name is kept. A wave's row is filed by its group's unique_id; the
+-- second half of a split wave has no row of its own, and the row ends once both halves have.
 --
 -- The log only reads what the wave layer decided; nothing of it decides anything. A corridor
 -- kind or a route field that another module adds shows as it is.
@@ -15,6 +15,8 @@ local WAVES,TRAILS,CANDIDATES,CORRIDORS,WAY,NAMES,EVENTS=log.waves,log.trails,lo
 -- The route fields a corridor may carry (field.route), copied when they hold a number, a
 -- flag or a place.
 local ROUTE={'cells','expanded','length','straight','entered'}
+-- The events a row keeps as a mark of its own.
+local MARKS={called='called',inside='broke_in'}
 
 local function tile(p)
   if not (p and p.x and p.y) then return end
@@ -65,18 +67,27 @@ local function counted(names)
   return next(result) and result or nil
 end
 
+-- The units of the wave by name, as many names as a row holds, and how many units there are.
 local function units_of(wave)
-  local names={}
+  local names,count={},0
   for _,unit in pairs(wave.members) do
-    if unit.valid then names[unit.name]=(names[unit.name] or 0)+1 end
+    if unit.valid then names[unit.name],count=(names[unit.name] or 0)+1,count+1 end
   end
-  return counted(names)
+  return counted(names),count
+end
+
+-- The units of a row of 0.34 and older are counted from its names.
+local function sent_animals(row)
+  if row.animals then return row.animals end
+  local count=0
+  for _,n in pairs(row.units or {}) do count=count+n end
+  return count
 end
 
 local function target_row(target)
   if not target then return end
   local card=target.card
-  return {kind=target.kind,sector=target.sector,goal=tile(target.goal),card_kind=card and card.kind,
+  return {kind=target.kind,sector=target.sector,goal=tile(target.goal),card_kind=card and card.kind,card_name=card and card.name,
     purpose_rank=card and card.purpose_rank,score=tenth(target.score),seen_turrets=target.seen_turrets,
     loss=tenth(target.loss),last=target.last}
 end
@@ -141,19 +152,47 @@ end
 -- trail) and its staging point, with the times it moved to another. A wave is logged once,
 -- and what it kept for its row (wave.early, wave.weighed) goes.
 function log.sent(wave,target,candidates,corridors,option,tick)
-  if find(wave.id) then return end
   local corridor=option and option.corridor
-  push(ring('fed_wave_log'),{id=wave.id,base=wave.base,tick=tick,slots=wave.slots,units=units_of(wave),
+  local units,animals=units_of(wave)
+  local row=find(wave.id)
+  if row then
+    -- It gathered again and leaves once more: those that joined it go as well.
+    row.animals=math.max(row.animals or 0,animals)
+    return
+  end
+  push(ring('fed_wave_log'),{id=wave.id,base=wave.base,tick=tick,slots=wave.slots,animals=animals,units=units,
     target=target_row(target),candidates=candidate_rows(candidates or {},target),corridors=corridor_rows(corridors or {}),
     plan=option and (option.kind or corridor) and plan_row(wave,option) or nil,route=route_row(corridor and corridor.route),
     events=wave.early},WAVES)
   wave.early,wave.weighed=nil,nil
 end
 
+-- The row an attack is filed under: the second half of a split wave counts for the first.
+local function attack_of(wave) return wave.half_of and find(wave.half_of) and wave.half_of or wave.id end
+
+-- The rows of the waves that joined the attack.
+local function joined(id)
+  local rows={}
+  for _,row in ipairs(storage.fed_wave_log or {}) do
+    if row.outcome and row.outcome.into==id then rows[#rows+1]=row end
+  end
+  return rows
+end
+
 -- A turn of the wave's way: what it was and where, with a number the caller wants shown. A
 -- wave that has not been sent has no row yet: it carries its events (wave.early) until then.
+-- That a wave was called to a breach or came inside stays in its row (called, broke_in) when
+-- the event leaves the list. The second half of a split wave breaks in for the whole wave, and
+-- a wave for those that joined it.
 function log.event(wave,what,at,n,tick)
   local row=find(wave.id)
+  if row and MARKS[what] then row[MARKS[what]]=true end
+  if what=='inside' then
+    local id=attack_of(wave)
+    local whole_wave=find(id)
+    if whole_wave then whole_wave.broke_in=true end
+    for _,other in ipairs(joined(id)) do other.broke_in=true end
+  end
   local event={tick=tick,what=what,at=tile(at),n=whole(n)}
   if row then
     row.events=row.events or {}
@@ -164,9 +203,51 @@ function log.event(wave,what,at,n,tick)
   end
 end
 
--- A wave took another's units: their events are one list, by tick, in the row of the wave when
--- it was sent before.
-function log.join(wave,other)
+-- Where the wave is, else where its last order sent it.
+local function whereabouts(wave)
+  local group=wave.group
+  return group and group.valid and group.position or wave.command_point
+end
+
+-- The ends of the two halves of a split wave, the better one last.
+local RANKS={destroyed=1,dissolved=2,done=3,joined=4}
+local function better(a,b) return a and RANKS[a.what]>RANKS[b.what] and a or b end
+
+-- Whether the other half of the split wave lives on.
+local function halved(wave,id)
+  for _,other in pairs(storage.fed_waves and storage.fed_waves.records or {}) do
+    if other.id~=wave.id and (other.id==id or other.half_of==id) then return true end
+  end
+  return false
+end
+
+-- The wave ends. Its first end stands, that of a split wave once both halves have theirs. What
+-- becomes of it is the fate of those that joined it; when it joins another itself, they follow.
+local function close(wave,outcome)
+  local id=attack_of(wave)
+  local row=find(id)
+  -- The halves of a split wave met again: the attack goes on.
+  if outcome.into==id then return end
+  if halved(wave,id) then
+    if row then row.half_outcome=better(row.half_outcome,outcome) end
+    return
+  end
+  if row and not row.outcome then
+    outcome=better(row.half_outcome,outcome)
+    row.outcome,row.half_outcome=outcome,nil
+  end
+  for _,other in ipairs(joined(id)) do
+    if outcome.into then other.outcome.into=outcome.into else other.outcome.fate=outcome.what end
+  end
+end
+
+-- A wave took another's units: the row of the other ends as joined, and an attack that was sent
+-- twice counts the animals of both. The events of the two are one list, by tick, in the row of
+-- the wave when it was sent before.
+function log.join(wave,other,tick)
+  local host,donor=find(attack_of(wave)),find(other.id)
+  if host and donor and host~=donor then host.animals=sent_animals(host)+sent_animals(donor) end
+  close(other,{what='joined',into=attack_of(wave),tick=tick,at=tile(whereabouts(wave))})
   if not other.early then return end
   local row,events=find(wave.id),{}
   for _,list in ipairs{row and row.events or wave.early or {},other.early} do
@@ -181,17 +262,9 @@ function log.join(wave,other)
   other.early=nil
 end
 
--- Where the wave is, else where its last order sent it.
-local function whereabouts(wave)
-  local group=wave.group
-  return group and group.valid and group.position or wave.command_point
-end
-
--- How the wave ended; its first end stands.
+-- How the wave ended.
 function log.ended(wave,outcome,tick)
-  local row=find(wave.id)
-  if not row or row.outcome then return end
-  row.outcome={what=outcome,tick=tick,slots_left=wave.slots,at=tile(whereabouts(wave))}
+  close(wave,{what=outcome,tick=tick,slots_left=wave.slots,at=tile(whereabouts(wave))})
 end
 
 -- The steps a probe took along each side of the line: the side it started on counts the
@@ -224,6 +297,52 @@ function log.trail(op,reason,tick)
   push(ring('fed_trail_log'),{base=op.base,nest=tile(nest),tick=tick,legs=#t.legs,['end']=reason,at=tile(t.legs[#t.legs]),
     steps=sides(probe),seen_out=out_of(probe),weak_points=#(notes.weak_points or {}),line_ends=#(notes.line_ends or {}),
     cards=#(notes.cards or {})},TRAILS)
+end
+
+local function happened(row,what)
+  if row[MARKS[what]] then return true end
+  -- A row of 0.34 and older has only its list of events.
+  for _,event in ipairs(row.events or {}) do
+    if event.what==what then return true end
+  end
+  return false
+end
+
+-- What a wave went for: the breach it was called to, the pollution trail, or a building with
+-- its name. A row of 0.34 and older knows only the building's type.
+local function aim(row)
+  local target=row.target
+  if happened(row,'called') or not target or target.kind=='breach' then return {kind='breach'} end
+  if target.card_kind then return {kind=target.card_kind:find('turret',1,true) and 'turret' or 'building',name=target.card_name} end
+  -- A march without a building ends at the turret it found (wave_trail).
+  return {kind=target.goal and 'turret' or 'trail'}
+end
+
+local ENDS={destroyed='beaten',done='home',dissolved='ended'}
+
+-- What became of the attack: a wave that came inside broke in, whatever followed. One that
+-- joined another shares its fate. now_of(id) says how one without an end stands.
+local function result_of(row,now_of)
+  if happened(row,'inside') then return 'broke_in' end
+  local outcome=row.outcome
+  if not outcome then return now_of(row.id) end
+  if outcome.what=='joined' then return ENDS[outcome.fate] or now_of(outcome.into) end
+  return ENDS[outcome.what]
+end
+
+-- The newest attacks, at most so many, newest first, for the player to read:
+-- {tick=, animals=, target={kind=, name=}, result=}. A wave that joined one with a row of its own
+-- is read there. So is one of 0.34 that is gone without an end: it joined another.
+function log.recent(limit,now_of)
+  local rows,recent=storage.fed_wave_log or {},{}
+  for i=#rows,1,-1 do
+    if #recent==limit then break end
+    local row=rows[i]
+    local host=row.outcome and row.outcome.into
+    local result=not (host and find(host)) and result_of(row,now_of)
+    if result then recent[#recent+1]={tick=row.tick,animals=sent_animals(row),target=aim(row),result=result} end
+  end
+  return recent
 end
 
 -- The rows for the report: the waves and the trails, oldest first. Reading creates nothing.

@@ -1,0 +1,312 @@
+{
+ "engine": "2.1.28",
+ "ticks": 60000,
+ "seeds": 8,
+ "mod": "0.35",
+ "maps": {
+  "classic": {
+   "base": {
+    "value": {
+     "value": 3648.25,
+     "between": [
+      2682.19,
+      4734.06
+     ]
+    },
+    "inside": {
+     "value": 578.0,
+     "between": [
+      178.25,
+      1046.38
+     ]
+    },
+    "turrets": {
+     "value": 41.88,
+     "between": [
+      34.38,
+      50.38
+     ]
+    },
+    "lost": {
+     "value": 446.5,
+     "between": [
+      392.0,
+      517.25
+     ]
+    }
+   },
+   "easy": {
+    "value": {
+     "value": 3983.25,
+     "between": [
+      2812.31,
+      5442.69
+     ]
+    },
+    "inside": {
+     "value": 1766.38,
+     "between": [
+      747.38,
+      2982.12
+     ]
+    },
+    "turrets": {
+     "value": 33.88,
+     "between": [
+      27.88,
+      39.38
+     ]
+    },
+    "lost": {
+     "value": 428.88,
+     "between": [
+      397.25,
+      458.12
+     ]
+    }
+   },
+   "medium": {
+    "value": {
+     "value": 5214.38,
+     "between": [
+      4069.19,
+      6257.0
+     ]
+    },
+    "inside": {
+     "value": 2360.88,
+     "between": [
+      1517.06,
+      3121.88
+     ]
+    },
+    "turrets": {
+     "value": 42.5,
+     "between": [
+      36.75,
+      48.38
+     ]
+    },
+    "lost": {
+     "value": 536.62,
+     "between": [
+      495.0,
+      583.88
+     ]
+    }
+   },
+   "hard": {
+    "value": {
+     "value": 4470.44,
+     "between": [
+      3376.5,
+      5739.25
+     ]
+    },
+    "inside": {
+     "value": 1848.81,
+     "between": [
+      951.94,
+      2762.88
+     ]
+    },
+    "turrets": {
+     "value": 42.12,
+     "between": [
+      35.88,
+      50.0
+     ]
+    },
+    "lost": {
+     "value": 636.75,
+     "between": [
+      603.12,
+      670.62
+     ]
+    }
+   },
+   "nightmare": {
+    "value": {
+     "value": 8227.19,
+     "between": [
+      7166.25,
+      9487.88
+     ]
+    },
+    "inside": {
+     "value": 3345.69,
+     "between": [
+      2316.69,
+      4450.12
+     ]
+    },
+    "turrets": {
+     "value": 71.12,
+     "between": [
+      65.25,
+      77.12
+     ]
+    },
+    "lost": {
+     "value": 874.5,
+     "between": [
+      811.38,
+      938.25
+     ]
+    }
+   }
+  },
+  "frontier": {
+   "base": {
+    "value": {
+     "value": 603.19,
+     "between": [
+      491.06,
+      717.69
+     ]
+    },
+    "inside": {
+     "value": 135.56,
+     "between": [
+      53.56,
+      231.75
+     ]
+    },
+    "turrets": {
+     "value": 9.25,
+     "between": [
+      8.12,
+      10.62
+     ]
+    },
+    "lost": {
+     "value": 235.25,
+     "between": [
+      200.62,
+      279.62
+     ]
+    }
+   },
+   "easy": {
+    "value": {
+     "value": 1121.0,
+     "between": [
+      934.0,
+      1315.12
+     ]
+    },
+    "inside": {
+     "value": 509.31,
+     "between": [
+      441.81,
+      572.69
+     ]
+    },
+    "turrets": {
+     "value": 11.62,
+     "between": [
+      9.0,
+      14.38
+     ]
+    },
+    "lost": {
+     "value": 254.88,
+     "between": [
+      235.38,
+      274.25
+     ]
+    }
+   },
+   "medium": {
+    "value": {
+     "value": 1198.81,
+     "between": [
+      927.44,
+      1540.81
+     ]
+    },
+    "inside": {
+     "value": 603.88,
+     "between": [
+      394.38,
+      877.38
+     ]
+    },
+    "turrets": {
+     "value": 11.0,
+     "between": [
+      8.62,
+      13.5
+     ]
+    },
+    "lost": {
+     "value": 288.25,
+     "between": [
+      256.25,
+      323.75
+     ]
+    }
+   },
+   "hard": {
+    "value": {
+     "value": 2380.03,
+     "between": [
+      1804.62,
+      3032.41
+     ]
+    },
+    "inside": {
+     "value": 1365.41,
+     "between": [
+      763.5,
+      2009.88
+     ]
+    },
+    "turrets": {
+     "value": 19.5,
+     "between": [
+      16.38,
+      22.0
+     ]
+    },
+    "lost": {
+     "value": 371.0,
+     "between": [
+      331.5,
+      411.88
+     ]
+    }
+   },
+   "nightmare": {
+    "value": {
+     "value": 5062.09,
+     "between": [
+      4402.44,
+      5683.81
+     ]
+    },
+    "inside": {
+     "value": 3209.84,
+     "between": [
+      2527.91,
+      3885.97
+     ]
+    },
+    "turrets": {
+     "value": 35.62,
+     "between": [
+      31.0,
+      40.62
+     ]
+    },
+    "lost": {
+     "value": 543.75,
+     "between": [
+      475.75,
+      616.5
+     ]
+    }
+   }
+  }
+ }
+}

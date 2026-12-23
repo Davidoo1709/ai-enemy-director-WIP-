@@ -1,7 +1,7 @@
 -- The check of the war map itself, for the scenario suites of both engines: the
 -- factory runs, the robots and the player do their work, and the measure counts
 -- what the enemy destroyed and nothing else.
-local plan=require('plan')
+local turn=require('kit.turn')
 local check={}
 
 local RUNNING,HIT,SEEN=3000,3600,9000
@@ -48,9 +48,9 @@ end
 -- The middle of the wall of the main place's heavy side, which has no road.
 local function heavy_wall(q,s)
   local main=q.places[1]
-  for _,side in ipairs(plan.ORDER) do
+  for _,side in ipairs(turn.ORDER) do
     if main.kinds[side]=='heavy' then
-      local out=plan.OUT[side]
+      local out=turn.OUT[side]
       local p={x=q.origin.x+out[1]*(main.half+.5),y=q.origin.y+out[2]*(main.half+.5)}
       return s.find_entities_filtered{position=p,radius=2,name='stone-wall',limit=2},side
     end

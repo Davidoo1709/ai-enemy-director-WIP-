@@ -1,8 +1,7 @@
 """The picture of who decides: four questions of a war, each with a drawn scene and the one that answers it."""
 import random
 
-from .factory import spots
-from .maps import column, meadow, quiet
+from .maps import column, meadow, quiet, spots
 from . import sheet as style
 from .sheet import DARK, HEAD, HEIGHT, INK, LABEL, LEAD, MARGIN, PLAYER, SIZE, WIDTH, Sheet
 from .world import World

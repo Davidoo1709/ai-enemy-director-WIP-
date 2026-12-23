@@ -20,7 +20,8 @@
 -- (field.way_home), the turrets the trip knows (field.trip_caution) and what it files about
 -- lines (field.line_notes). They share the trip, op.field_notes.trail, called t:
 --
--- * turrets, margin: what it keeps clear of, and how far (field.trip_caution).
+-- * turrets, margin, strayed: what it keeps clear of, how far, and the walks it does not take
+--   again (field.trip_caution).
 -- * sent, goal, walk: the heading and end of its first leg; the point it walks to now, and what
 --   kind of walk that is (leg, step, align, back or look), with what it takes back if the walk
 --   is cancelled.
@@ -48,6 +49,7 @@ local contacts=require('field.contact_map')
 local plane=require('field.plane')
 local turret_cover=require('field.turret_cover')
 local lost_routes=require('field.lost_routes')
+local dead_ends=require('field.dead_ends')
 local line_notes=require('field.line_notes')
 local trip_caution=require('field.trip_caution')
 local trail_legs=require('field.trail_legs')
@@ -179,7 +181,9 @@ end
 -- nest's air is clean too there is nothing to follow: the trip ends at once as
 -- no_gain, as it would after two flat legs, instead of leaving on the first heading. A
 -- scout that roams (kind roam, spec.turn and spec.tiles) follows pollution that a probe
--- reads, and where none does it leaves in the direction whose turn it is.
+-- reads, and where none does it leaves in the direction whose turn it is. Where earlier trails came
+-- to nothing (field.dead_ends) a trail leaves on the heading none of them has taken, or the one tried longest
+-- ago, the farthest from the others, and roams as far as its legs lead.
 function trail.begin(op,routes,tick,length,book,seen)
   length=length or leg
   local unit=op.scout
@@ -196,9 +200,16 @@ function trail.begin(op,routes,tick,length,book,seen)
   end
   local escort=op.spec.kind=='escort'
   local best=escort and escort_heading(unit,op.spec.heading,length)
+  local dead=not escort and dead_ends.recent(book,tick) or {}
   if not best then
+    local least,farthest
     for _,row in ipairs(headings) do
-      if not (open and lost_routes.avoids(recent,row.heading)) and (not best or row.reading>best.reading) then best=row end
+      if not (open and lost_routes.avoids(recent,row.heading)) then
+        local tried,off=dead_ends.tried(dead,row.heading)
+        if not best or tried<least or tried==least and (off>farthest or off==farthest and row.reading>best.reading) then
+          best,least,farthest=row,tried,off
+        end
+      end
     end
   end
   if not best then return {outcome='failure',reason='No ground around the nest to follow a trail'} end
@@ -208,7 +219,7 @@ function trail.begin(op,routes,tick,length,book,seen)
     local source,air
     if op.nest and op.nest.valid then source,air=contacts.air_source(op.nest) end
     if not (air and air>0) then return {outcome='no_gain',reason='No pollution around the nest to follow a trail'} end
-    if not escort then
+    if not (escort or dead[1]) then
       local source_heading,nearest=bearing(unit.position,source)
       for _,row in ipairs(headings) do
         local off=gap(row.heading,source_heading)
@@ -241,7 +252,10 @@ function trail.begin(op,routes,tick,length,book,seen)
     local far=w.far or {x=(w.position.x-here.x)/d,y=(w.position.y-here.y)/d}
     t.revisit={id=w.id,position=point(w.position),span=w.span,seen=w.seen,far=point(far)}
     t.filed={[w.id]={ground=true,far=point(far)}}
-  else p,heading=trail_legs.turned(t,unit,best.heading,length,allowed,retreat) end
+  else
+    p,heading=trail_legs.turned(t,unit,best.heading,length,allowed,retreat)
+    if dead[1] then t.roam=t.roam or {from=point(here),tiles=max_legs*leg} end
+  end
   if not p then
     for _,turret in ipairs(t.turrets) do
       if in_view[turret.id] and turret_cover.covers({turret},here,0) then
@@ -269,7 +283,7 @@ end
 -- perimeter or look walk belongs to a line it no longer knows and ends as a
 -- plain walk. From there the trip plans its way anew, by what it sees.
 function trail.forget_reaches(t)
-  t.turrets,t.reopened={},true
+  t.turrets,t.reopened,t.strayed={},true,nil
   t.perimeter,t.revisit,t.round,t.gone,t.resume,t.aside,t.filed,t.stops=nil,nil,nil,nil,nil,nil,nil,nil
   if t.walk and t.walk.kind~='leg' then t.walk=nil end
 end

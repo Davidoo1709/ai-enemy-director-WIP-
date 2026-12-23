@@ -34,7 +34,7 @@ end
 -- The messenger leaves; returns its trip.
 local function leave(f,s,v,tick)
   local u=f.entity('unit','small-biter',v.nest.position.x,v.nest.position.y,f.enemy)
-  local op={id=1,nest=v.nest,base=bases.of(s,v.nest).id,spec=v,origin=v.nest.position,started=tick,cost=1,scout=u,group={valid=true},destination=v.position}
+  local op={id=1,nest=v.nest,base=bases.of(s,v.nest).id,spec=v,origin=v.nest.position,started=tick,cost=1,scout=u,group={valid=true},destination=v.position,deadline=tick+10000}
   local start=intel.begin(s,op,tick)
   if start then op.destination=start.position end
   return op
@@ -42,6 +42,13 @@ end
 local function arrive(s,op,p,tick)
   op.scout.position,op.destination=p,p
   return intel.step(s,op,op.scout,tick,true,rules)
+end
+
+-- It hands over its report there and ends its trip at home.
+local function deliver(s,op,p,tick)
+  local result=arrive(s,op,p,tick)
+  assert(result.position and op.field_notes.delivered,'the report did not arrive')
+  return arrive(s,op,op.nest.position,tick)
 end
 
 -- The receiver counts the turrets around the building as the finder does.
@@ -56,7 +63,7 @@ do
   there.weak_points={{id='100,280',position=point(100,280),span=30,seen=900}}
   local op=leave(f,s,relay(s,nests[1],1100),1100)
   assert(#there.defenses==0)
-  assert(arrive(s,op,point(200),1300).outcome=='success')
+  assert(deliver(s,op,point(200),1300).outcome=='success')
   local finder,receiver=targets.candidates(s,1,1300,20)[1],targets.candidates(s,2,1300,20)[1]
   assert(finder.seen_turrets==8 and receiver.seen_turrets==8,'the receiver knows '..receiver.seen_turrets..' of the turrets')
   assert(not targets.outpost(there,receiver.card,1300),'a guarded building became an outpost on its way')
@@ -95,7 +102,7 @@ for _,why in ipairs{'gone','full'} do
   local function send(tick)
     local v=relay(s,nests[3],tick)
     assert(v and v.payload.id==500,why..': the report is not sent')
-    assert(arrive(s,leave(f,s,v,tick),v.position,tick+100).outcome=='success')
+    assert(deliver(s,leave(f,s,v,tick),v.position,tick+100).outcome=='success')
   end
   send(1100)
   for _,known in ipairs(there.cards) do assert(known.id~=500,why..': the base took the report in') end
@@ -121,11 +128,11 @@ do
   prototypes.entity.lab={}
   storage.fed_compatibility={signature='old'}
   compat.install({signature='new'},true)
-  assert(arrive(s,op,point(200),1300).outcome=='success' and #there.cards==1 and #there.defenses==0,
+  assert(deliver(s,op,point(200),1300).outcome=='success' and #there.cards==1 and #there.defenses==0,
     'a messenger brought reaches of the old rules')
 end
 
--- A messenger that a turret stops comes home with what it saw. The next one goes to the
+-- A messenger that a line of turrets stops, which leaves no way round, comes home with what it saw. The next one goes to the
 -- base farther off, and to the nearer one again once the report of the failure is old.
 do
   local f,s,nests=world{point(0),point(96),point(-200)}
@@ -134,6 +141,10 @@ do
   local turret=f.entity('ammo-turret','gun-turret',48,0,f.player)
   turret.prototype.attack_parameters={range=18}
   book.defenses={gun(turret.unit_number,point(48),2000)}
+  for y=20,200,20 do
+    book.defenses[#book.defenses+1]=gun(900+y,point(48,y),2000)
+    book.defenses[#book.defenses+1]=gun(1200+y,point(48,-y),2000)
+  end
   local first=relay(s,nests[1],3010)
   assert(first.receiver==nests[2],'the nearest base hears first')
   local op=leave(f,s,first,3010)
@@ -165,6 +176,33 @@ do
   op=leave(f,s,relay(s,nests[1],3130),3130)
   intel.record_loss(s,{base=base.id,spec=op.spec,origin=op.origin,scout={valid=false},group={valid=false}},3200)
   assert(relay(s,nests[1],3210).receiver==nests[3],'a lost messenger left no trace')
+end
+
+-- A full book holds the report of a messenger that is tied to a gap.
+do
+  local f,s,nests=world{point(0),point(200)}
+  local book,there=bases.book(s,nests[1]),bases.book(s,nests[2])
+  book.weak_points={{id='100,280',position=point(100,280),span=30,seen=1000}}
+  book.cards={card(500,point(100,300),1000)}
+  book.cards[1].weak_point={id='100,280',position=point(100,280),seen=1000}
+  for i=1,12 do
+    there.cards[i]=card(700+i,point(200,100+i),1000)
+    there.cards[i].risk=0
+  end
+  assert(deliver(s,leave(f,s,relay(s,nests[1],1100),1100),point(200),1300).outcome=='success')
+  local held=false
+  for _,c in ipairs(there.cards) do held=held or c.id==500 end
+  assert(held and #there.cards==12,'a full book let the target behind a gap go')
+end
+
+-- The registry forgot the receiving nest on the way: the report is not delivered.
+do
+  local f,s,nests=world{point(0),point(200)}
+  bases.book(s,nests[1]).cards={card(500,point(100,300),1000)}
+  local op=leave(f,s,relay(s,nests[1],1100),1100)
+  s.index[nests[2].unit_number]=nil
+  arrive(s,op,point(200),1300)
+  assert(not op.field_notes.delivered,'a nest nobody knows took a report in')
 end
 
 -- The links a game of 0.33 kept do not name their nests by number; they are worked out

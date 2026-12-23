@@ -13,6 +13,13 @@
 -- the guard's job and its front are over and its units stand free, the base drops the
 -- card of the lost building once the scout is back, the wave goes on under its orders
 -- and hits its target, and the books, the bank and the map's knowledge are the old ones.
+--
+-- 0.34 has no guards any more, so its saves have phases of their own, before and after. Under
+-- way are the same search and the same wave, which the radars of the player report as a contact, with a
+-- request for ammunition on it. In before-wall the wave is held up by a closed wall around its target. After
+-- the load the contacts are gone and the sensor stays, the search and the wave end as above, a player
+-- opens the window, and a base that did nothing so far sends a wave of its own at the
+-- building it knew in the save.
 local checkpoint=require('enemy-director-qa-phase')
 local engagements=require('field.engagements')
 local bridge=require('inference.map_session')
@@ -20,6 +27,9 @@ local units=require('campaign.brood_units')
 local ordered=require('field.ordered')
 local colonies,missions=require('campaign.colonies'),require('field.missions')
 local bases=require('field.bases')
+local front_watch=require('interface.front_watch')
+local director_panel=require('interface.director_panel')
+local mod_gui=require('mod-gui')
 -- The 0.20 game package has no wave layer.
 local function optional(name)
   local ok,module=pcall(require,name)
@@ -29,6 +39,8 @@ local waves=optional('campaign.waves')
 -- Up to 0.33 the waves kept their records themselves.
 local wave_registry=optional('campaign.wave_registry') or waves
 local adoption=optional('campaign.wave_adoption')
+-- Up to 0.33 the waves told the size they wait for, since 0.34 their budget does.
+local sizes=waves and waves.target_slots and waves or optional('campaign.wave_budget')
 
 local NAME='migration-030'
 local RUN=10000
@@ -272,6 +284,37 @@ end
 
 -- new -----------------------------------------------------------------------
 
+-- A base grows: five nests beside its old one, in smoke the engine gathers its
+-- first native group from. The engine sends a pollution group at what pollutes: boilers
+-- burn wood, and the nests take a further 100 of smoke a second, so that it gathers soon.
+local function grow(nest,count)
+  local ground=nest.surface
+  game.map_settings.pollution.enemy_attack_pollution_consumption_modifier=1
+  game.map_settings.unit_group.min_group_gathering_time=1200
+  game.map_settings.unit_group.max_group_gathering_time=1800
+  for _,p in ipairs{{-14,10},{14,10},{0,12},{-14,-6},{14,-6}} do build(ground,'biter-spawner',at(nest.position,p[1],p[2]),'enemy') end
+  local boilers,pipes={},{}
+  for i=0,count-1 do
+    local b=at(nest.position,-12+i*4,-12)
+    boilers[#boilers+1]=build(ground,'boiler',b)
+    local water,steam=build(ground,'infinity-pipe',at(b,2,0.5)),build(ground,'infinity-pipe',at(b,0,-1.5))
+    water.set_infinity_pipe_filter{name='water',percentage=1,mode='at-least'}
+    steam.set_infinity_pipe_filter{name='steam',percentage=0,mode='exactly'}
+    pipes[#pipes+1],pipes[#pipes+2]=water,steam
+  end
+  return boilers,pipes
+end
+
+local function smoke(nest,boilers,tick)
+  for _,b in ipairs(boilers) do
+    if b.valid then
+      local fuel=b.get_fuel_inventory()
+      if fuel.get_item_count('wood')<30 then fuel.insert{name='wood',count=50} end
+    end
+  end
+  if tick%60==0 then nest.surface.pollute(nest.position,100) end
+end
+
 local new={}
 local NEST2={x=-784,y=816}
 
@@ -299,23 +342,8 @@ function new.setup(tick)
     local record=storage.fed_brood.stock[row.number]
     check(record and record.unit==unit,'the brood stock lost the unit '..row.old)
   end
-  -- The migrated base grows: five nests beside its old nest, in smoke the engine
-  -- gathers its first native group from.
-  local ground=game.surfaces.nauvis
-  game.map_settings.pollution.enemy_attack_pollution_consumption_modifier=1
-  game.map_settings.unit_group.min_group_gathering_time=1200
-  game.map_settings.unit_group.max_group_gathering_time=1800
-  local nest=assert(ground.find_entity('biter-spawner',NEST2),'the old nest is gone')
-  for _,p in ipairs{{-14,10},{14,10},{0,12},{-14,-6},{14,-6}} do build(ground,'biter-spawner',at(nest.position,p[1],p[2]),'enemy') end
-  -- The engine sends a pollution group at what pollutes: four boilers burn wood,
-  -- and the nests take a further 100 of smoke a second, so that it gathers soon.
-  local boilers={}
-  for i=0,3 do
-    local b=at(nest.position,-12+i*4,-12)
-    boilers[#boilers+1]=build(ground,'boiler',b)
-    build(ground,'infinity-pipe',at(b,2,0.5)).set_infinity_pipe_filter{name='water',percentage=1,mode='at-least'}
-    build(ground,'infinity-pipe',at(b,0,-1.5)).set_infinity_pipe_filter{name='steam',percentage=0,mode='exactly'}
-  end
+  local nest=assert(game.surfaces.nauvis.find_entity('biter-spawner',NEST2),'the old nest is gone')
+  local boilers=grow(nest,4)
   local base=assert(bases.of(s,nest),'the old nest has no base')
   return {saved=saved,stage='run',nest=nest,boilers=boilers,base=base.id}
 end
@@ -341,13 +369,7 @@ function new.update(q,tick)
     end
   end
   -- The group's first attack may reach the boilers, so they are stoked last.
-  for _,b in ipairs(q.boilers) do
-    if b.valid then
-      local fuel=b.get_fuel_inventory()
-      if fuel.get_item_count('wood')<30 then fuel.insert{name='wood',count=50} end
-    end
-  end
-  if tick%60==0 then q.nest.surface.pollute(q.nest.position,100) end
+  smoke(q.nest,q.boilers,tick)
   if tick-q.start>=RUN then
     check(q.done_scout,'the migrated scout trip did not end in '..RUN..' ticks')
     check(q.done_colony,'the migrated colony job did not end in '..RUN..' ticks')
@@ -367,7 +389,10 @@ local function card(nest,e,tick)
     delivered=tick,hops=0,trail={nest.unit_number},productive=true,health=e.health,max_health=e.max_health,force_index=e.force.index}
 end
 
-function past.setup(tick)
+-- Three bases with a nest each on empty ground. The searcher has two scouts and a building the
+-- base will miss, the attacker a building for the wave. Of all jobs and trips only those
+-- named and the search are wanted here.
+local function three_bases(job)
   local s=prepare(GUARDED,-64,-64,64,64)
   prepare(SEARCHER,-64,-64,64,64)
   prepare(ATTACKER,-64,-64,64,64)
@@ -386,17 +411,50 @@ function past.setup(tick)
   q.goal=build(s,'solar-panel',at(ATTACKER,56,0))
   local d=storage.fed_director
   d.grace_until,d.next_wave=0,0
-  -- Of all jobs and trips only the guard and the search are wanted here.
   local work,trip=colonies.launch,missions.launch
-  colonies.launch=function(v,...) if v.job=='guard' then return work(v,...) end end
+  colonies.launch=function(v,...) if v.job==job then return work(v,...) end end
   missions.launch=function(combat,v,...) if v.kind=='search' then return trip(combat,v,...) end end
   -- A server that writes the save plays in real time.
   if checkpoint then game.speed=8 end
   return q
 end
 
+function past.setup() return three_bases('guard') end
+
 local function mission(rows,fits)
   for _,id in ipairs(ordered.keys(rows or {})) do if fits(rows[id]) then return rows[id] end end
+end
+
+local function settled(q)
+  return defenders(q.guarded)>=5 and defenders(q.attacker)>=3 and defenders(q.searcher)>=3
+end
+
+local function known(nest,e,tick)
+  local book=bases.book(engagements.state(),nest)
+  book.cards[#book.cards+1]=card(nest,e,tick)
+end
+
+-- The searcher's building goes; its base still knows it and sends a scout to look.
+local function lose(q,tick)
+  known(q.searcher,q.lost,tick-4000)
+  q.lost_id=q.lost.unit_number
+  q.lost.destroy()
+end
+
+-- A group of the base game sets out at once, as if it had the mass a wave waits for.
+local function set_out(q,tick)
+  local surface=game.surfaces.nauvis
+  local group=surface.create_unit_group{position=at(ATTACKER,8,-8),force='enemy'}
+  for i=1,10 do
+    group.add_member(assert(surface.create_entity{name='small-biter',position=at(ATTACKER,4+i,-8),force='enemy'}))
+  end
+  known(q.attacker,q.goal,tick)
+  local eligible,slots=adoption.eligible,sizes.target_slots
+  adoption.eligible,sizes.target_slots=function() return true end,function() return 0 end
+  waves.on_gathered{group=group,tick=tick}
+  adoption.eligible,sizes.target_slots=eligible,slots
+  q.wave=group.unique_id
+  check(wave_registry.state().records[q.wave],'the group became no wave')
 end
 
 function past.update(q,tick)
@@ -409,33 +467,16 @@ function past.update(q,tick)
   local guard=mission(storage.fed_colonies and storage.fed_colonies.missions,function(m) return m.spec.job=='guard' end)
   local search=mission(s.missions,function(m) return m.spec.kind=='search' end)
   if q.stage=='setup' then
-    if defenders(q.guarded)>=5 and defenders(q.attacker)>=3 and defenders(q.searcher)>=3 then q.stage='guard' end
+    if settled(q) then q.stage='guard' end
   elseif q.stage=='guard' then
     -- The guard stands at its nest.
     if guard and guard.stop then
-      local seen=tick-4000
-      local book=bases.book(s,q.searcher)
-      book.cards[#book.cards+1]=card(q.searcher,q.lost,seen)
-      q.lost_id=q.lost.unit_number
-      q.lost.destroy()
+      lose(q,tick)
       q.stage='search'
     end
   elseif q.stage=='search' then
     if search then
-      -- A group of the base game sets out at once, as if it had the mass a wave waits for.
-      local surface=game.surfaces.nauvis
-      local group=surface.create_unit_group{position=at(ATTACKER,8,-8),force='enemy'}
-      for i=1,10 do
-        group.add_member(assert(surface.create_entity{name='small-biter',position=at(ATTACKER,4+i,-8),force='enemy'}))
-      end
-      local book=bases.book(s,q.attacker)
-      book.cards[#book.cards+1]=card(q.attacker,q.goal,tick)
-      local eligible,slots=adoption.eligible,waves.target_slots
-      adoption.eligible,waves.target_slots=function() return true end,function() return 0 end
-      waves.on_gathered{group=group,tick=tick}
-      adoption.eligible,waves.target_slots=eligible,slots
-      q.wave=group.unique_id
-      check(wave_registry.state().records[q.wave],'the group became no wave')
+      set_out(q,tick)
       q.stage='under-way'
     end
   elseif q.stage=='under-way' then
@@ -512,7 +553,187 @@ function present.update(q,tick)
   check(tick-q.start<RUN,'the search or the wave did not end',{q.done_search,q.hit})
 end
 
-local variants={old=old,new=new,past=past,present=present}
+-- before --------------------------------------------------------------------
+
+local before={}
+
+function before.setup(tick)
+  local q=three_bases()
+  local s=q.goal.surface
+  q.kept=build(s,'solar-panel',at(GUARDED,50,0))
+  q.sensor=s.create_entity{name='fed-motion-sensor',position=at(ATTACKER,-40,30),force='player',raise_built=true}
+  -- One radar has power and sees the wave. With 64 more around it a look at the radars is
+  -- cut into parts, which 0.34 keeps in the save.
+  build(s,'radar',at(ATTACKER,1.5,-41.5))
+  build(s,'electric-energy-interface',at(ATTACKER,6,-42))
+  build(s,'substation',at(ATTACKER,4,-46))
+  for i=0,63 do build(s,'radar',at(ATTACKER,-61.5+3*(i%16),-61.5+3*math.floor(i/16))) end
+  if variant()=='before-wall' then
+    for x=46,65 do
+      for y=-10,9 do
+        if x<48 or x>63 or y<-8 or y>7 then build(s,'stone-wall',at(ATTACKER,x+0.5,y+0.5)) end
+      end
+    end
+  end
+  return q
+end
+
+-- Half of the wave has been within four tiles of the wall for a second.
+local function at_wall(q,wave,tick)
+  local near=0
+  for _,u in ipairs(wave.group.members) do
+    if u.surface.count_entities_filtered{name='stone-wall',position=u.position,radius=4}>0 then near=near+1 end
+  end
+  if near*2<#wave.group.members then q.wall_since=nil else q.wall_since=q.wall_since or tick end
+  return q.wall_since and tick-q.wall_since>=60
+end
+
+function before.update(q,tick)
+  local s,d=engagements.state(),storage.fed_director
+  d.credits,d.recon_credits=12,3
+  local search=mission(s.missions,function(m) return m.spec.kind=='search' end)
+  if q.stage=='setup' then
+    if settled(q) then
+      known(q.guarded,q.kept,tick)
+      lose(q,tick)
+      q.stage='search'
+    end
+  elseif q.stage=='search' then
+    if search then
+      set_out(q,tick)
+      q.stage='under-way'
+    end
+  elseif q.stage=='under-way' then
+    local wave=wave_registry.state().records[q.wave]
+    local watch,index=storage.fed_watch,game.forces.player.index
+    -- Nobody plays on a server that writes the save, and then the engine shows a force no
+    -- ground, whatever its radars do. There the contact is put in as 0.34 keeps it.
+    if #game.connected_players==0 and wave then
+      local p=wave.group.position
+      watch.feeds[index]={[q.wave]={id=q.wave,x=math.floor(p.x),y=math.floor(p.y),tick=tick,direction='E'}}
+      watch.radar_search={[q.wave]={first=2,cells={{0,0,224},{0,0,112},{0,112,112},{112,0,112},{112,112,112}},seen=tick}}
+    end
+    local feed=watch.feeds[index]
+    q.seen={missing=search and search.field_notes.missing~=nil,target=wave and wave.target~=nil,
+      contact=feed~=nil and feed[q.wave]~=nil,cut=watch.radar_search~=nil}
+    check(search and wave and wave.group.valid,'the search or the wave ended before the save',{q.seen,wave and wave.phase})
+    for _,there in pairs(q.seen) do if not there then return end end
+    if variant()=='before-wall' and not at_wall(q,wave,tick) then return end
+    check(front_watch.claim(game.forces.player,q.wave,1,'ammo',tick),'the contact took no request for ammunition')
+    storage.qa_before={search=search.id,lost=q.lost_id,wave=q.wave,phase=wave.phase,members=#wave.group.members,spent=d.spent,
+      credits=d.credits,recon_credits=d.recon_credits,goal=q.goal,kept=q.kept,kept_id=q.kept.unit_number,sensor=q.sensor,
+      adopted=storage.fed_funnel.waves_adopted,version=script.active_mods[script.mod_name],
+      wall=q.wall_since and q.goal.surface.count_entities_filtered{name='stone-wall'}}
+    -- A save with a player holds the old window, open.
+    local player=game.get_player(1)
+    if player then
+      director_panel.open(player,'waiting')
+      storage.qa_before.window=player.gui.screen.enemy_director_panel~=nil
+      check(storage.qa_before.window,'the old window did not open')
+    end
+    check(storage.fed_waves.watched,'0.34 keeps no turn of its looks at the waves')
+    q.stage='saved'
+    for _,name in ipairs{'guarded','searcher','attacker','lost','goal','kept','sensor','stocked'} do q[name]=nil end
+    game.speed=1
+    if checkpoint==variant() then game.server_save('qa-'..checkpoint)
+    else pass{search=search.id,wave=q.wave,phase=wave.phase,members=#wave.group.members,wall=storage.qa_before.wall} end
+  end
+end
+
+-- after ---------------------------------------------------------------------
+
+local after={}
+
+-- A player opens the window with the button of the mod, or finds the old one of his save, and
+-- looks at each tab.
+local function window(player,old)
+  local function raise(name,element)
+    script.get_event_handler(defines.events[name]){name=defines.events[name],tick=game.tick,player_index=player.index,element=element}
+  end
+  if old then
+    -- He comes back to the window he left open, which is built anew.
+    raise('on_player_joined_game')
+  else
+    raise('on_gui_click',assert(mod_gui.get_button_flow(player).enemy_director_open,'no button of the mod'))
+  end
+  local panel=assert(player.gui.screen.enemy_director_panel,'the window did not open')
+  local pane=assert(panel.body,'the old window stayed').pane
+  local names={}
+  for i,tab in ipairs(pane.tabs) do
+    pane.selected_tab_index=i
+    raise('on_gui_selected_tab_changed',pane)
+    check(#tab.content.content.children>0,'the tab '..tab.content.name..' is empty')
+    names[i]=tab.content.name
+  end
+  check(table.concat(names,' ')=='overview settings help','the window has other tabs',names)
+  return names
+end
+
+function after.setup(tick)
+  local saved=storage.qa_before
+  check(saved,'the checkpoint holds no fixture of 0.34')
+  check(script.active_mods[script.mod_name]~=saved.version,'the version did not change')
+  local s,d,ground=engagements.state(),storage.fed_director,game.surfaces.nauvis
+  local searcher=assert(ground.find_entity('biter-spawner',SEARCHER))
+  local attacker=assert(ground.find_entity('biter-spawner',ATTACKER))
+  local idle=assert(ground.find_entity('biter-spawner',GUARDED))
+  local trip=s.missions[saved.search]
+  check(trip and trip.group.valid and trip.field_notes.missing[saved.lost],'the search or what it found was lost')
+  local records=wave_registry.state().records
+  local wave=records[saved.wave]
+  check(wave and wave.group.valid and wave.target and wave.phase==saved.phase and #wave.group.members==saved.members,
+    'the wave was lost or changed',wave and {wave.phase,#wave.group.members})
+  for name,nest in pairs{searcher=searcher,attacker=attacker,idle=idle} do
+    check(#bases.book(s,nest).cards==1,'the base lost what it knew: '..name)
+  end
+  check(bases.book(s,idle).cards[1].id==saved.kept_id,'the idle base knows another building')
+  check(d.credits>=saved.credits and d.spent==saved.spent and d.recon_credits>=saved.recon_credits,'the bank changed',
+    {d.credits,d.spent,d.recon_credits})
+  check(storage.fed_funnel.waves_adopted==saved.adopted,'the counts began anew')
+  local watch=storage.fed_watch
+  check(not watch.feeds and not watch.radar_search and not storage.fed_waves.watched,'the contacts stayed in the save')
+  check(#watch.sensors==1 and watch.sensors[1].entity==saved.sensor,'the motion sensor was lost')
+  local earlier={}
+  for id in pairs(records) do earlier[id]=true end
+  -- A base knows twelve buildings at most, so one boiler must do beside the one of the save.
+  local boilers,pipes=grow(idle,1)
+  return {stage='run',saved=saved,searcher=searcher,idle=idle,base=assert(bases.of(s,idle)).id,boilers=boilers,pipes=pipes,earlier=earlier}
+end
+
+function after.update(q,tick)
+  local s,saved=engagements.state(),q.saved
+  local player=game.get_player(1)
+  if player and not q.tabs then q.tabs=window(player,saved.window) end
+  if not q.done_search and not s.missions[saved.search] then
+    q.done_search=tick-q.start
+    check(#bases.book(s,q.searcher).cards==0,'the base still believes in the building its scout found gone')
+  end
+  if not q.hit and not saved.goal.valid then q.hit=tick-q.start end
+  for _,id in ipairs(ordered.keys(wave_registry.state().records)) do
+    local wave=wave_registry.state().records[id]
+    if not q.earlier[id] and wave.base==q.base then
+      if not q.next_wave then
+        q.next_wave=tick-q.start
+        -- What drew the group goes, so that the building of the save is all its base can send it at.
+        for _,e in ipairs(q.boilers) do e.destroy() end
+        for _,e in ipairs(q.pipes) do e.destroy() end
+      end
+      if wave_registry.sent_phases[wave.phase] then q.sent=q.sent or tick-q.start end
+    end
+  end
+  if not q.next_hit and not saved.kept.valid then
+    q.next_hit=tick-q.start
+    check(q.sent,'the building of the idle base fell to no wave of it')
+  end
+  smoke(q.idle,q.boilers,tick)
+  if q.done_search and q.hit and q.next_hit then
+    pass{search=q.done_search,hit=q.hit,next_wave=q.next_wave,sent=q.sent,next_hit=q.next_hit,tabs=q.tabs,old_window=saved.window,
+      saved_phase=saved.phase,wall=saved.wall}
+  end
+  check(tick-q.start<2*RUN,'the search, the wave or the next attack did not end',{q.done_search,q.hit,q.next_wave,q.sent})
+end
+
+local variants={old=old,new=new,past=past,present=present,before=before,after=after,['before-wall']=before,['after-wall']=after}
 
 script.on_nth_tick(1,function(event)
   local name=variant()
@@ -524,6 +745,8 @@ script.on_nth_tick(1,function(event)
   local q=storage.qa_migration
   if q and q.variant~=name then q=nil end
   if not q then
+    -- A save with a player begins later than tick 600, and the Director builds its state first.
+    if not (storage.fed_brood and storage.fed_brood.stock) then return end
     q=row.setup(tick)
     q.variant,q.start=name,tick
     storage.qa_migration=q

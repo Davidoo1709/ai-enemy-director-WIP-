@@ -13,15 +13,16 @@ import war_runs
 
 
 def row(seed, value, arm='base', inside=(), outposts=0, **changes):
-    """inside: the ticks at which a group got behind the line of the main place; outposts: value lost within their walls."""
+    """inside: the ticks at which a group got behind the line of the main place; outposts: value lost within their walls. Of walls fell 70 more than value."""
     worth = 100*len(inside)
     run = dict(inside=dict(units=5*len(inside), places=dict(main=min(inside)) if inside else {}, value=worth+outposts,
                            main=dict(value=worth, **{'class': {'power': worth} if inside else {}}),
                            outposts=dict(value=outposts, **{'class': {'production': outposts} if outposts else {}}),
                            **{'class': {'power': worth, 'production': outposts} if inside else {}}),
-               groups=[dict(id=9)] + [dict(id=i, inside=dict(main=tick)) for i, tick in enumerate(inside)], value=dict(total=value), destroyed=dict(total=3, first=900, **{'class': {'walls': 2, 'turrets': 1}}),
+               groups=[dict(id=9)] + [dict(id=i, inside=dict(main=tick)) for i, tick in enumerate(inside)],
+               value=dict(total=value + 70, **{'class': dict(walls=70)}), destroyed=dict(total=3, first=900, **{'class': {'walls': 2, 'turrets': 1}}),
                aliens=dict(lost=50))
-    return dict(dict(engine='2.1.25', engine_sha256='e', scene_sha256='s', ticks=60000, start_world_sha256=f'w{seed}',
+    return dict(dict(engine='2.1.28', engine_sha256='e', scene_sha256='s', ticks=60000, start_world_sha256=f'w{seed}',
                      arm=arm, seed=seed, run=run), **changes)
 
 
@@ -33,7 +34,7 @@ def units(one, other):
 class CompareTests(unittest.TestCase):
     def test_gain_is_the_ratio_of_sums(self):
         one = {s: row(s, v) for s, v in ((1, 100), (2, 1000), (3, 10000))}
-        twice = {s: row(s, 2*r['run']['value']['total'], 'alone') for s, r in one.items()}
+        twice = {s: row(s, 2*compare.destroyed(r['run']), 'alone') for s, r in one.items()}
         whole = compare.compare(units(one, twice))['measures']['value']
         self.assertEqual((whole['first'], whole['second']), (11100, 22200))
         for key in ('gain', 'lower', 'upper'):
@@ -75,10 +76,10 @@ class CompareTests(unittest.TestCase):
         # The same seed on two engines is one draw, not two: pooled, two engines that go alike are as wide as one.
         one = {s: row(s, 100*s*s, inside=[500] if s % 2 else [], outposts=30*s) for s in range(1, 9)}
         other = {s: row(s, 60*s*s+700, 'alone', inside=[400]*(s % 3), outposts=20*s) for s in range(1, 9)}
-        runs = {(engine, arm): rows for engine in ('2.0.77', '2.1.25') for arm, rows in (('base', one), ('alone', other))}
+        runs = {(engine, arm): rows for engine in ('2.0.77', '2.1.28') for arm, rows in (('base', one), ('alone', other))}
         pairs = compare.report(runs, [('base', 'alone')])
-        self.assertEqual(list(pairs), ['2.0.77 base -> alone', '2.1.25 base -> alone', 'all base -> alone'])
-        pooled, single = pairs['all base -> alone'], pairs['2.1.25 base -> alone']
+        self.assertEqual(list(pairs), ['2.0.77 base -> alone', '2.1.28 base -> alone', 'all base -> alone'])
+        pooled, single = pairs['all base -> alone'], pairs['2.1.28 base -> alone']
         self.assertEqual((pooled['seeds'], pooled['runs'], single['seeds'], single['runs']), (8, 16, 8, 8))
         for name, m in single['measures'].items():
             for key in ('gain', 'lower', 'upper'):
@@ -90,11 +91,11 @@ class CompareTests(unittest.TestCase):
 
     def test_the_engines_are_compared_together_by_seed(self):
         runs = {(engine, arm): {s: row(s, value*s, arm, engine=engine) for s in seeds}
-                for engine, seeds in (('2.0.77', (1, 2, 3)), ('2.1.25', (2, 3, 4)))
+                for engine, seeds in (('2.0.77', (1, 2, 3)), ('2.1.28', (2, 3, 4)))
                 for arm, value in (('base', 100), ('alone', 200))}
         pairs = compare.report(runs, [('base', 'alone')])
         self.assertEqual({name: (p['seeds'], p['runs']) for name, p in pairs.items()},
-                         {'2.0.77 base -> alone': (3, 3), '2.1.25 base -> alone': (3, 3), 'all base -> alone': (4, 6)})
+                         {'2.0.77 base -> alone': (3, 3), '2.1.28 base -> alone': (3, 3), 'all base -> alone': (4, 6)})
         self.assertAlmostEqual(pairs['all base -> alone']['measures']['value']['gain'], 1)
 
     def test_other_worlds_are_no_pair(self):
@@ -108,17 +109,17 @@ class CompareTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             for arm, factor in (('base', 1), ('alone', 3)):
                 for seed in (1, 2, 3):
-                    file = Path(folder)/f'2.1.25-{arm}-{seed:04d}.json'
+                    file = Path(folder)/f'2.1.28-{arm}-{seed:04d}.json'
                     file.write_text(json.dumps(row(seed, 100*seed*factor, arm)))
             (Path(folder)/'summary.json').write_text('{}')
             result = compare.report(compare.load([folder]), [('base', 'alone'), ('alone', 'missing')])
-            self.assertEqual(list(result), ['2.1.25 base -> alone'])
+            self.assertEqual(list(result), ['2.1.28 base -> alone'])
             shown = compare.text(result)
             self.assertIn('+200 %', shown)
             self.assertEqual([line.split(' | ')[0] for line in shown.splitlines()[4:]],
                              ['| Runs with the main line broken', '| Median tick of the break', '| Groups inside the main place after the first',
                               '| Value inside the main place', '| Production inside the main place', '| Power inside the main place',
-                              '| Value inside all places', '| Whole value'])
+                              '| Value inside all places', '| Whole value, walls not counted'])
             # The same arm of two versions of the mod: the second folder needs a name.
             with self.assertRaisesRegex(ValueError, 'give its folder a name'):
                 compare.load([folder, folder])
@@ -130,20 +131,47 @@ class CompareTests(unittest.TestCase):
             ticks = counts.pop('ticks')
             return dict(dict(asked=3, answered=2, late=1, invalid=0, defaulted=1, changed=1, faults=[]), **counts,
                         answer_ticks=dict(median=None, p95=None, last=ticks))
-        runs = {('2.1.25', 'base'): {1: row(1, 10)},
-                ('2.1.25', 'model'): {1: row(1, 10, 'model', decisions=game(ticks=[4, 9])),
+        runs = {('2.1.28', 'base'): {1: row(1, 10)},
+                ('2.1.28', 'model'): {1: row(1, 10, 'model', decisions=game(ticks=[4, 9])),
                                       2: row(2, 10, 'model', decisions=game(ticks=[3], faults=['x'], invalid=2))}}
         result = compare.asked(runs)
-        self.assertEqual(result, {'2.1.25 model': dict(games=2, asked=6, answered=4, late=2, invalid=2, defaulted=2, changed=2,
+        self.assertEqual(result, {'2.1.28 model': dict(games=2, asked=6, answered=4, late=2, invalid=2, defaulted=2, changed=2,
                                                        faults=1, median=4, p95=9)})
-        self.assertIn('| 2.1.25 model | 2 | 6 | 4 | 2 | 2 | 4 of 6 | 2 | 4 (9) | 1 |', compare.asked_text(result))
+        self.assertIn('| 2.1.28 model | 2 | 6 | 4 | 2 | 2 | 4 of 6 | 2 | 4 (9) | 1 |', compare.asked_text(result))
+
+    def test_each_base_is_loaded_by_itself(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for base, value in ((None, 10), ('corner', 500)):
+                for seed in (1, 2, 3):
+                    given = {'base': base} if base else {}
+                    (Path(folder)/f'{base}-{seed}.json').write_text(json.dumps(row(seed, value, **given)))
+            self.assertEqual(compare.bases([folder]), ['classic', 'corner'])
+            values = {base: {compare.destroyed(r['run']) for r in compare.load([folder], base)['2.1.28', 'base'].values()}
+                      for base in ('classic', 'corner')}
+            self.assertEqual(values, dict(classic={10}, corner={500}))
+
+    def test_how_the_enemy_went_about_it_is_the_mean_of_the_runs(self):
+        def told(seed, first, idle, **more):
+            result = row(seed, 10)
+            result['run'] |= dict(attacks=dict(sent=4, hit=3, inside=1), idle=dict(seconds=idle, packs=1, longest=9),
+                                  hits=dict(damage=1, **({'first': first} if first else {})), **more)
+            result['run']['aliens']['before_first'] = seed
+            return result
+        scouts = dict(scouts=dict(home=6, lost=2))
+        runs = {('2.1.28', 'base'): {1: told(1, 900, 30), 2: told(2, None, 50), 3: row(3, 10)},
+                ('2.1.28', 'alone'): {1: told(1, 700, 0, **scouts), 2: told(2, 800, 5, **scouts)}}
+        ways = compare.conduct(runs)
+        self.assertEqual(ways['2.1.28 base'], dict(runs=2, sent=4, hit=3, inside=1, first=900, before=1.5, idle=40, packs=1))
+        self.assertEqual((ways['2.1.28 alone']['first'], ways['2.1.28 alone']['scouts_home']), (750, 6))
+        self.assertIn('| 2.1.28 base | 2 | 4.0 | 3.0 | 1.0 | 900 | 1.5 | 40.0 | 1.0 | - | - |', compare.conduct_text(ways))
+        self.assertEqual(compare.conduct({('2.1.28', 'base'): {1: row(1, 10)}}), {})
 
     def test_results_without_the_split_by_place_are_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             old = row(1, 100)
             del old['run']['inside']['main']
-            (Path(folder)/'2.1.25-base-0001.json').write_text(json.dumps(old))
-            with self.assertRaisesRegex(ValueError, r'2\.1\.25-base-0001\.json was written before .* by place'):
+            (Path(folder)/'2.1.28-base-0001.json').write_text(json.dumps(old))
+            with self.assertRaisesRegex(ValueError, r'2\.1\.28-base-0001\.json was written before .* by place'):
                 compare.load([folder])
 
 
@@ -163,12 +191,12 @@ class RunnerTests(unittest.TestCase):
         for name, given in (('base', None), ('alone', package)):
             mods = self.root/name
             mods.mkdir()
-            war_runs.install(mods, '2.1', 600, 1000, given, {'fed-difficulty': 'hard'} if given else None, '2.1.25')
+            war_runs.install(mods, '2.1', 600, 1000, given, {'fed-difficulty': 'hard'} if given else None, '2.1.28')
             enabled = {m['name'] for m in json.loads((mods/'mod-list.json').read_bytes())['mods'] if m['enabled']}
             self.assertEqual(enabled, {'base', 'war-map'} | ({war_runs.PRODUCT} if given else set()))
             self.assertEqual(any(war_runs.PRODUCT in path.name for path in mods.iterdir()), bool(given))
             self.assertEqual((mods/'mod-settings.dat').exists(), bool(given))
-            self.assertEqual((mods/'war-map_1.0.0/config.lua').read_text(), 'return {ticks=600,speed=1000}\n')
+            self.assertEqual((mods/'war-map_1.0.0/config.lua').read_text(), "return {base='classic',ticks=600,speed=1000}\n")
         self.assertFalse(war_runs.ARMS['base'].director)
         self.assertTrue(war_runs.ARMS['alone'].director)
 
@@ -178,7 +206,7 @@ class RunnerTests(unittest.TestCase):
             mods.mkdir()
             war_runs.install(mods, '2.1', 600, 1000, **given)
             enabled = {m['name'] for m in json.loads((mods/'mod-list.json').read_bytes())['mods'] if m['enabled']}
-            return mods, enabled, {p.name: p.read_bytes() for p in (mods/'war-map_1.0.0').iterdir()}
+            return mods, enabled, {p.name: p.read_bytes() for p in (mods/'war-map_1.0.0').rglob('*.lua')}
         whole, enabled, files = scene('whole')
         self.assertEqual((enabled, len(list(whole.iterdir()))), ({'base', 'war-map'}, 2))
         few, enabled, same = scene('few', nests=8)
@@ -189,12 +217,42 @@ class RunnerTests(unittest.TestCase):
 
     def test_a_smaller_colony_is_told_in_the_inputs_and_the_name_of_a_run(self):
         self.assertEqual(self.play(['alone'], nests=8), ['alone'])
-        record = json.loads((self.root/'2.1.25-alone-8-nests-0004.json').read_bytes())
+        record = json.loads((self.root/'2.1.28-alone-8-nests-0004.json').read_bytes())
         self.assertEqual(record['nests'], 8)
         self.assertEqual(self.play(['alone'], nests=8), [])
         self.assertEqual(self.play(['alone'], nests=12), ['alone'])
         self.assertEqual(self.play(['alone']), ['alone'])
-        self.assertNotIn('nests', json.loads((self.root/'2.1.25-alone-0004.json').read_bytes()))
+        self.assertNotIn('nests', json.loads((self.root/'2.1.28-alone-0004.json').read_bytes()))
+
+    def test_a_base_is_told_in_the_scene_the_inputs_and_the_name_of_a_run(self):
+        mods = self.root/'mods'
+        mods.mkdir()
+        war_runs.install(mods, '2.1', 600, 1000, base='corner', options=['quiet'])
+        self.assertEqual((mods/'war-map_1.0.0/config.lua').read_text(), "return {base='corner',ticks=600,speed=1000,quiet=true}\n")
+        self.assertTrue((mods/'war-map_1.0.0/bases/corner.lua').is_file() and (mods/'war-map_1.0.0/kit/site.lua').is_file())
+        self.assertEqual(self.play(['base'], base='corner'), ['base'])
+        self.assertEqual(json.loads((self.root/'2.1.28-corner-base-0004.json').read_bytes())['base'], 'corner')
+        self.assertEqual(self.play(['base']), ['base'])
+        self.assertNotIn('base', json.loads((self.root/'2.1.28-base-0004.json').read_bytes()))
+
+    def test_the_bases_to_play(self):
+        self.assertEqual(war_runs.chosen(None), ['classic'])
+        self.assertEqual(war_runs.chosen(['corner', 'classic', 'corner']), ['corner', 'classic'])
+        self.assertEqual(war_runs.chosen(['all']), [base for base in war_runs.BASES if base != 'large'])
+
+    def test_work_at_another_base_leaves_the_runs_of_a_base_valid(self):
+        scene = self.root/'scene'
+        (scene/'bases').mkdir(parents=True)
+        (scene/'plan.lua').write_text('plan')
+        for name in ('classic', 'corner'):
+            (scene/f'bases/{name}.lua').write_text(name)
+        with mock.patch.object(war_runs, 'SCENE', scene):
+            before = [war_runs.scene_digest(base) for base in ('classic', 'corner')]
+            (scene/'bases/corner.lua').write_text('changed')
+            after = [war_runs.scene_digest(base) for base in ('classic', 'corner')]
+            self.assertEqual((before[0] == after[0], before[1] == after[1]), (True, False))
+            (scene/'plan.lua').write_text('changed')
+            self.assertNotEqual(war_runs.scene_digest('classic'), after[0])
 
     def test_one_game_while_the_quiet_file_exists(self):
         marker = self.root/'quiet'
@@ -229,7 +287,7 @@ class RunnerTests(unittest.TestCase):
         self.assertNotEqual(one, other)
 
     def play(self, arms=('base', 'alone'), host=None, **changes):
-        inputs = dict(engine='2.1.25', engine_sha256='e', scene_sha256='s', ticks=600) | changes
+        inputs = dict(engine='2.1.28', engine_sha256='e', scene_sha256='s', ticks=600) | changes
         played = []
 
         def play(engine, work, save, arm, wanted, package, timeout, host):
@@ -248,7 +306,7 @@ class RunnerTests(unittest.TestCase):
     def test_a_stopped_campaign_goes_on_and_other_inputs_stop_it(self):
         self.assertEqual(self.play(), ['base', 'alone'])
         self.assertEqual(self.play(), [])
-        (self.root/'2.1.25-alone-0004.json').unlink()
+        (self.root/'2.1.28-alone-0004.json').unlink()
         self.assertEqual(self.play(), ['alone'])
         with self.assertRaisesRegex(ValueError, 'run of other inputs'):
             self.play(scene_sha256='changed')
@@ -256,9 +314,9 @@ class RunnerTests(unittest.TestCase):
     def test_the_arm_with_the_model_is_told_apart_by_host_model_and_speed(self):
         host = war_runs.Host(['dotnet'], dict(host_sha256='h', weights_sha256='w'))
         self.assertEqual(self.play(['model'], host), ['model'])
-        record = json.loads((self.root/'2.1.25-model-0004.json').read_bytes())
+        record = json.loads((self.root/'2.1.28-model-0004.json').read_bytes())
         self.assertEqual(record['model'], dict(host_sha256='h', weights_sha256='w', speed=war_runs.ARMS['model'].speed))
-        self.assertEqual((self.root/'2.1.25-model-0004.host.log').read_text(), 'ready')
+        self.assertEqual((self.root/'2.1.28-model-0004.host.log').read_text(), 'ready')
         self.assertEqual(self.play(['model'], host), [])
         with self.assertRaisesRegex(ValueError, 'run of other inputs'):
             self.play(['model'], host._replace(digests=dict(host_sha256='other', weights_sha256='w')))

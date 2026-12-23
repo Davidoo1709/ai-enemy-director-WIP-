@@ -75,7 +75,7 @@ local function load_mod()
     if name~='campaign.brood_technology' and (name:find('^%l+%.[%l_]+$')) then package.loaded[name]=nil end
   end
   handlers,nth={},{}
-  script={active_mods={base='2.1.25'},on_init=function(h) configure=h end,on_configuration_changed=function() end,
+  script={active_mods={base='2.1.28'},on_init=function(h) configure=h end,on_configuration_changed=function() end,
     on_event=function(e,h,...) rules.registration(e,h,...) for _,name in ipairs(type(e)=='table' and e or {e}) do handlers[name]=h end end,
     on_nth_tick=function(n,h) nth[n]=h end,register_on_object_destroyed=function(object) return object.unique_id end}
   dofile(module_dir..'/control.lua')

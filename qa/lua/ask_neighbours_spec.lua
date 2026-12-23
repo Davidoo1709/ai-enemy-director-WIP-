@@ -1,0 +1,272 @@
+-- A base whose every known target has guns on the way asks the bases around for one that stands
+-- open (intel.ask, wave_targets.weigh). Measured on 2.1.28 (scene war-map, base fortress,
+-- Nightmare): of 134 waves that went at the main place under fire, 40 had a base beside theirs
+-- that knew an open pole of the power line; waves at such a target destroyed 24 times as much.
+package.path='mod/?.lua;'..package.path
+local fixture=dofile('qa/lua/front_fixture.lua')
+local intel=require('field.intelligence')
+local bases=require('field.bases')
+local targets=require('campaign.wave_targets')
+local TICK=20000
+
+local function point(x,y) return {x=x,y=y or 0} end
+local function world(places,difficulty)
+  local f=fixture()
+  settings={global={}}
+  data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
+  dofile('mod/settings.lua')
+  settings.global['fed-difficulty']={value=difficulty or 'nightmare'}
+  storage.enemy_director={enabled=true,recruitment='free-units',surface_scope='nauvis',initialized_tick=0}
+  require('campaign.map_rules').change('fed-difficulty',difficulty or 'nightmare')
+  local s={nests={},index={}}
+  local nests,books={},{}
+  for i,p in ipairs(places) do
+    local n=f.entity('unit-spawner','biter-spawner',p.x,p.y,f.enemy)
+    nests[i]=n
+    s.nests[i]={id=n.unit_number,nest=n}
+    s.index[n.unit_number]=i
+  end
+  bases.migrate(s)
+  storage.fed_combat=s
+  for i,n in ipairs(nests) do books[i]=bases.book(s,n) end
+  return s,nests,books
+end
+local function card(id,p,seen,rank)
+  return {id=id,name='big-electric-pole',kind='electric-pole',position=p,seen=seen or 19000,delivered=seen or 19000,risk=1,guns=0,
+    purpose_rank=rank or 1,hops=0,trail={0}}
+end
+local function gun(id,p) return {id=id,name='gun-turret',type='ammo-turret',position=p,reach=18,seen=19000} end
+local function get(list,id) for _,row in ipairs(list) do if row.id==id then return row end end end
+
+-- The first base knows a lab behind two guns, the second a pole that nobody guards.
+local function pair(places,difficulty)
+  local s,nests,books=world(places or {point(0),point(0,200)},difficulty)
+  books[1].cards={card(500,point(100),nil,3)}
+  books[1].defenses={gun(601,point(90)),gun(602,point(95))}
+  books[2].cards={card(510,point(-120,200))}
+  return s,nests,books
+end
+local function weigh(s,id) return targets.weigh(s,{id=1,base=id or 1,slots=40},TICK) end
+
+do
+  local s,nests,books=pair()
+  books[2].defenses={gun(620,point(-120,240))}
+  books[2].defenses[1].arc={{x=0,y=1},{x=1,y=0}}
+  books[1].weak_points={{id='-120,235',position=point(-120,235),span=30,seen=18000}}
+  assert(targets.candidates(s,1,TICK,40)[1].score>0,'the scene has an open target')
+  local list=weigh(s)
+  assert(list[1].card.id==510 and list[1].score<=0,'the base did not ask for the open target beside it')
+  assert(list[2].card.id==500,'its own target is gone')
+  local told,source=get(books[1].cards,510),books[2].cards[1]
+  assert(told~=source and told.trail~=source.trail,'two books share a report')
+  assert(told.seen==19000 and told.delivered==TICK and told.hops==1,'the report has another date or way')
+  local told_gun=get(books[1].defenses,620)
+  assert(told_gun and told_gun~=books[2].defenses[1],'the turrets around it did not come along')
+  assert(told_gun.arc and told_gun.arc[1].y==1 and told_gun.arc[2].x==1,'a turret lost the arc it fires into on the way')
+  assert(#books[1].weak_points==0,'a reported turret left the gap it covers open')
+  -- A messenger does not bring it again, and asking anew leaves no more marks.
+  local marks=#source.trail
+  assert(source.trail[marks]==nests[1].unit_number)
+  assert(s.nests[1].witnessed==TICK,'the base is not among those that learned something')
+  books[1].cards={books[1].cards[2].id==500 and books[1].cards[2] or books[1].cards[1]}
+  weigh(s)
+  assert(get(books[1].cards,510) and #source.trail==marks,'every question makes the report longer')
+end
+
+-- It keeps to what it knows: with an open target of its own, and without any target.
+do
+  local s,_,books=pair()
+  books[1].defenses={}
+  assert(weigh(s)[1].card.id==500 and #books[1].cards==1,'a base with an open target asked')
+  books[1].cards={}
+  assert(not weigh(s)[1] and #books[1].cards==0,'a base that knows nothing asked')
+end
+
+-- The reach is that of the messengers: none below Hard, 144 tiles on Hard, 320 on Nightmare.
+for _,case in ipairs{{'easy',90,false},{'medium',90,false},{'hard',140,true},{'hard',150,false},{'nightmare',310,true},{'nightmare',330,false}} do
+  local s,_,books=pair({point(0),point(0,case[2])},case[1])
+  books[2].cards={card(510,point(-120,case[2]))}
+  weigh(s)
+  assert((get(books[1].cards,510)~=nil)==case[3],case[1]..' at '..case[2]..' tiles')
+end
+
+-- A base without a living nest answers nothing.
+do
+  local s,nests,books=pair()
+  nests[2].active=false
+  weigh(s)
+  assert(not get(books[1].cards,510),'a dead base answered')
+end
+
+-- What does not come along.
+local cases={
+  ['what the neighbour was told']=function(c) c.hops=1 end,
+  ['a gun that shells a nest']=function(c) c.shelled=true end,
+  ['a building seen with guns over it']=function(c) c.guns=1 end,
+  ['a building that was only hit, so that nobody counted its guns']=function(c) c.guns=nil end,
+  ['a sighting too old for a target']=function(c) c.seen=TICK-36001 end,
+  ['a building in reach of a turret the neighbour knows']=function(_,_,there) there.defenses={gun(620,point(-120,215))} end,
+  ['a building in reach of a turret the base knows']=function(_,own) own.defenses[3]=gun(620,point(-120,215)) end,
+  ['a building the base heard is gone']=function(_,own) own.vanished={{id=510,seen=19000}} end,
+}
+for what,change in pairs(cases) do
+  local s,_,books=pair()
+  change(books[2].cards[1],books[1],books[2])
+  weigh(s)
+  assert(not get(books[1].cards,510) and #books[2].cards[1].trail==1,'the base took in '..what)
+end
+do
+  local s,_,books=pair()
+  books[2].defenses={gun(620,point(-120,215))}
+  books[2].defenses[1].destroyed=19500
+  books[1].vanished={{id=510,seen=18999}}
+  weigh(s)
+  assert(get(books[1].cards,510),'a fallen turret or an older report of its end kept the target back')
+end
+-- A possible decoy.
+do
+  local s,_,books=pair()
+  books[2].lures={{position=point(-120,200),seen=19000}}
+  assert(next((targets.lured(books[2],TICK))),'the scene has no decoy')
+  weigh(s)
+  assert(not get(books[1].cards,510),'the base took in a decoy')
+end
+-- What the base saw later itself stands.
+do
+  local s,_,books=pair()
+  local own=card(510,point(-120,200),19500)
+  own.guns=4
+  books[1].cards[2]=own
+  assert(not intel.ask(s,1,320,TICK),'a base says it learned what it knew')
+  assert(get(books[1].cards,510)==own and #books[2].cards[1].trail==1,'an older report replaced its own sighting')
+end
+
+-- Of two reports of one building the newer one comes, whoever is nearer.
+for _,newer in ipairs{2,3} do
+  local s,_,books=pair{point(0),point(0,200),point(0,-210)}
+  books[2].cards={card(510,point(-120),newer==2 and 19100 or 19000)}
+  books[3].cards={card(510,point(-120),newer==3 and 19100 or 19000)}
+  weigh(s)
+  assert(get(books[1].cards,510).seen==19100,'the older report came')
+end
+
+-- The gap a report is tied to comes along, but none at a trap.
+do
+  local s,_,books=pair()
+  books[2].weak_points={{id='-120,180',position=point(-120,180),span=30,seen=19000}}
+  books[2].cards[1].weak_point={id='-120,180',position=point(-120,180),seen=19000}
+  weigh(s)
+  assert(#books[1].weak_points==1 and books[1].weak_points[1]~=books[2].weak_points[1],'the gap did not come along')
+  -- One the base knows better is not filed, but its target comes all the same.
+  books[1].weak_points[1].seen=19500
+  books[1].cards={}
+  for i=1,12 do books[1].cards[i]=card(700+i,point(100,i),19000,5) end
+  weigh(s)
+  assert(get(books[1].cards,510) and books[1].weak_points[1].seen==19500,'a gap the base knew kept the target back')
+  books[1].cards,books[1].weak_points={card(500,point(100),nil,3)},{}
+  books[1].traps={{position=point(-120,180),seen=19000,lost=40}}
+  weigh(s)
+  assert(get(books[1].cards,510) and #books[1].weak_points==0,'a trap became a gap again')
+end
+
+-- A full book lets one of its own go for an open target, and keeps its bound.
+do
+  local s,_,books=pair()
+  for i=1,12 do books[1].cards[i]=card(700+i,point(100,i),19000,5) end
+  books[2].cards={card(511,point(-120,190),nil,2),card(510,point(-120,200)),card(512,point(-120,210))}
+  assert(weigh(s)[1].card.id==511 and #books[1].cards==12,'a full book did not keep the best open target')
+  -- What came at one question does not push itself out, so the next one brings nothing.
+  for _,c in ipairs(books[2].cards) do assert(get(books[1].cards,c.id),'an open target pushed out another') end
+  assert(not intel.ask(s,1,320,TICK),'a full book hears the same at every question')
+  -- Nor does one that comes with a gap.
+  books[1].cards={}
+  for i=1,12 do books[1].cards[i]=card(700+i,point(100,i),19000,5) end
+  books[2].weak_points={{id='-120,170',position=point(-120,170),span=30,seen=19000}}
+  for _,c in ipairs(books[2].cards) do c.weak_point={id='-120,170',position=point(-120,170),seen=19000} end
+  weigh(s)
+  assert(#books[1].weak_points==1)
+  for _,c in ipairs(books[2].cards) do assert(get(books[1].cards,c.id),'a target with a gap pushed out another') end
+end
+
+-- What it was told fills at most half a book, however often it asks: it does not forget what its
+-- own scouts saw. What is there stays, and what comes next waits until some of it is gone.
+do
+  local s,_,books=pair()
+  for i=1,12 do books[1].cards[i]=card(700+i,point(100,i),19000,5) end
+  for i=1,9 do books[2].cards[i]=card(800+i,point(-120,170+4*i),19000,1) end
+  local function count()
+    local own,told=0,{}
+    for _,c in ipairs(books[1].cards) do if c.hops==0 then own=own+1 else told[#told+1]=c.id end end
+    table.sort(told)
+    return own,table.concat(told,' ')
+  end
+  assert(intel.ask(s,1,320,TICK))
+  local own,first=count()
+  assert(own==6 and first=='801 802 803 804 805 806','a full book holds '..own..' of its own and '..first)
+  -- Better ones that the neighbour finds later push out neither the told ones nor its own.
+  for i=1,3 do table.insert(books[2].cards,card(900+i,point(-100,100),19500,4)) end
+  for _=1,2 do
+    assert(not intel.ask(s,1,320,TICK),'a base with half a book of told targets took in more')
+    local still,now=count()
+    assert(still==6 and now==first,'the told targets changed to '..now..' beside '..still..' of its own')
+  end
+  -- Two of them fell: the two best of what is left come beside those that stand.
+  intel.forget_cards(books[1],{[801]=TICK,[802]=TICK})
+  assert(intel.ask(s,1,320,TICK))
+  own,first=count()
+  assert(first=='803 804 805 806 901 902','the free places took '..first)
+  assert(own==6,'its own cards became '..own)
+end
+-- A newer sighting of a target it was told of takes no place of its own, whichever ranks higher.
+for _,y in ipairs{190,210} do
+  local s,_,books=pair()
+  weigh(s)
+  for i=1,4 do
+    books[1].cards[#books[1].cards+1]=card(820+i,point(-200,-8*i))
+    books[1].cards[#books[1].cards].hops=1
+  end
+  books[2].cards={card(510,point(-120,200),19500),card(511,point(-120,y),19500)}
+  assert(intel.ask(s,1,320,TICK) and get(books[1].cards,510).seen==19500 and get(books[1].cards,511),
+    'a newer sighting took the place of another target')
+  -- With all places taken it does not ask at all.
+  books[2].cards[1].seen=19800
+  assert(not intel.ask(s,1,320,TICK) and get(books[1].cards,510).seen==19500,'a base without a free place asked')
+end
+-- Told ones too old to be a target hold no place.
+do
+  local s,_,books=pair()
+  weigh(s)
+  for i=1,6 do
+    books[1].cards[#books[1].cards+1]=card(820+i,point(-200,-8*i),TICK-36001)
+    books[1].cards[#books[1].cards].hops=1
+  end
+  books[2].cards={card(510,point(-120,200),19500)}
+  assert(intel.ask(s,1,320,TICK) and get(books[1].cards,510),'targets it forgot long ago kept a base from asking')
+end
+
+-- The nearest 8 bases are asked, and the best 6 targets come.
+do
+  local places={point(0)}
+  for i=1,10 do places[i+1]=point(-150+(i-1)%5*70,i<=5 and 200+i or 270+i) end
+  local s,nests,books=pair(places)
+  local links=bases.links(s,bases.get(s,1),320,TICK)
+  assert(#links==10,'the scene has '..#links..' neighbours')
+  for i=2,11 do books[i].cards={} end
+  for i,link in ipairs(links) do
+    local theirs=bases.get(s,link.base).book
+    theirs.cards={card(800+i,point(-200,-20*i),19000,1)}
+    local asked=intel.ask(s,1,320,TICK)
+    assert(asked==(i<=8),'neighbour '..i..(asked and ' was asked' or ' was not asked'))
+    theirs.cards,books[1].cards={},{card(500,point(100),nil,3)}
+  end
+  s,nests,books=pair()
+  for i=1,20 do books[2].cards[i]=card(800+i,point(-200,-8*i),19000,i<=8 and 1 or 4) end
+  weigh(s)
+  local best,others=0,0
+  for _,c in ipairs(books[2].cards) do
+    if #c.trail==2 then if c.purpose_rank==4 then best=best+1 else others=others+1 end end
+  end
+  assert(best==6 and others==0,'not the best six came: '..best..' and '..others)
+end
+
+print('PASS a base under fire on every way asks its neighbours for an open target')

@@ -1,0 +1,567 @@
+{
+ "engine": "2.1.28",
+ "ticks": 60000,
+ "seeds": 8,
+ "difficulty": "nightmare",
+ "mod": "0.35",
+ "maps": {
+  "starter": {
+   "base": {
+    "value": {
+     "value": 1776.41,
+     "between": [
+      1440.09,
+      2113.81
+     ]
+    },
+    "inside": {
+     "value": 1220.16,
+     "between": [
+      908.25,
+      1553.88
+     ]
+    },
+    "turrets": {
+     "value": 11.12,
+     "between": [
+      9.38,
+      12.75
+     ]
+    },
+    "lost": {
+     "value": 335.75,
+     "between": [
+      262.38,
+      394.75
+     ]
+    }
+   },
+   "mod": {
+    "value": {
+     "value": 2340.88,
+     "between": [
+      2266.12,
+      2447.0
+     ]
+    },
+    "inside": {
+     "value": 1784.62,
+     "between": [
+      1784.5,
+      1784.88
+     ]
+    },
+    "turrets": {
+     "value": 11.12,
+     "between": [
+      9.62,
+      13.25
+     ]
+    },
+    "lost": {
+     "value": 280.12,
+     "between": [
+      217.0,
+      352.62
+     ]
+    }
+   }
+  },
+  "classic": {
+   "base": {
+    "value": {
+     "value": 3648.25,
+     "between": [
+      2682.19,
+      4734.06
+     ]
+    },
+    "inside": {
+     "value": 578.0,
+     "between": [
+      178.25,
+      1046.38
+     ]
+    },
+    "turrets": {
+     "value": 41.88,
+     "between": [
+      34.38,
+      50.38
+     ]
+    },
+    "lost": {
+     "value": 446.5,
+     "between": [
+      392.0,
+      517.25
+     ]
+    }
+   },
+   "mod": {
+    "value": {
+     "value": 8227.19,
+     "between": [
+      7166.25,
+      9487.88
+     ]
+    },
+    "inside": {
+     "value": 3345.69,
+     "between": [
+      2316.69,
+      4450.12
+     ]
+    },
+    "turrets": {
+     "value": 71.12,
+     "between": [
+      65.25,
+      77.12
+     ]
+    },
+    "lost": {
+     "value": 874.5,
+     "between": [
+      811.38,
+      938.25
+     ]
+    }
+   }
+  },
+  "corner": {
+   "base": {
+    "value": {
+     "value": 620.31,
+     "between": [
+      457.81,
+      770.94
+     ]
+    },
+    "inside": {
+     "value": 39.06,
+     "between": [
+      3.44,
+      96.56
+     ]
+    },
+    "turrets": {
+     "value": 11.62,
+     "between": [
+      8.5,
+      14.75
+     ]
+    },
+    "lost": {
+     "value": 375.38,
+     "between": [
+      311.62,
+      433.62
+     ]
+    }
+   },
+   "mod": {
+    "value": {
+     "value": 5799.59,
+     "between": [
+      4873.41,
+      6558.91
+     ]
+    },
+    "inside": {
+     "value": 4212.09,
+     "between": [
+      3372.19,
+      4925.03
+     ]
+    },
+    "turrets": {
+     "value": 31.75,
+     "between": [
+      28.5,
+      35.25
+     ]
+    },
+    "lost": {
+     "value": 580.38,
+     "between": [
+      489.88,
+      665.38
+     ]
+    }
+   }
+  },
+  "frontier": {
+   "base": {
+    "value": {
+     "value": 603.19,
+     "between": [
+      491.06,
+      717.69
+     ]
+    },
+    "inside": {
+     "value": 135.56,
+     "between": [
+      53.56,
+      231.75
+     ]
+    },
+    "turrets": {
+     "value": 9.25,
+     "between": [
+      8.12,
+      10.62
+     ]
+    },
+    "lost": {
+     "value": 235.25,
+     "between": [
+      200.62,
+      279.62
+     ]
+    }
+   },
+   "mod": {
+    "value": {
+     "value": 5062.09,
+     "between": [
+      4402.44,
+      5683.81
+     ]
+    },
+    "inside": {
+     "value": 3209.84,
+     "between": [
+      2527.91,
+      3885.97
+     ]
+    },
+    "turrets": {
+     "value": 35.62,
+     "between": [
+      31.0,
+      40.62
+     ]
+    },
+    "lost": {
+     "value": 543.75,
+     "between": [
+      475.75,
+      616.5
+     ]
+    }
+   }
+  },
+  "woods": {
+   "base": {
+    "value": {
+     "value": 444.94,
+     "between": [
+      300.38,
+      585.31
+     ]
+    },
+    "inside": {
+     "value": 82.44,
+     "between": [
+      7.06,
+      180.69
+     ]
+    },
+    "turrets": {
+     "value": 7.25,
+     "between": [
+      4.12,
+      10.5
+     ]
+    },
+    "lost": {
+     "value": 238.75,
+     "between": [
+      177.5,
+      299.0
+     ]
+    }
+   },
+   "mod": {
+    "value": {
+     "value": 3301.12,
+     "between": [
+      1961.56,
+      4488.62
+     ]
+    },
+    "inside": {
+     "value": 2382.38,
+     "between": [
+      1345.88,
+      3299.56
+     ]
+    },
+    "turrets": {
+     "value": 18.38,
+     "between": [
+      11.88,
+      24.12
+     ]
+    },
+    "lost": {
+     "value": 423.62,
+     "between": [
+      331.38,
+      521.0
+     ]
+    }
+   }
+  },
+  "cliffs": {
+   "base": {
+    "value": {
+     "value": 1489.81,
+     "between": [
+      756.69,
+      2316.88
+     ]
+    },
+    "inside": {
+     "value": 1180.56,
+     "between": [
+      479.94,
+      2013.62
+     ]
+    },
+    "turrets": {
+     "value": 5.88,
+     "between": [
+      4.38,
+      7.88
+     ]
+    },
+    "lost": {
+     "value": 240.75,
+     "between": [
+      204.38,
+      280.12
+     ]
+    }
+   },
+   "mod": {
+    "value": {
+     "value": 5596.31,
+     "between": [
+      3835.31,
+      7435.44
+     ]
+    },
+    "inside": {
+     "value": 4641.06,
+     "between": [
+      2949.25,
+      6363.25
+     ]
+    },
+    "turrets": {
+     "value": 16.62,
+     "between": [
+      13.0,
+      20.0
+     ]
+    },
+    "lost": {
+     "value": 623.25,
+     "between": [
+      599.88,
+      648.0
+     ]
+    }
+   }
+  },
+  "lakes": {
+   "base": {
+    "value": {
+     "value": 1069.88,
+     "between": [
+      639.25,
+      1553.62
+     ]
+    },
+    "inside": {
+     "value": 607.38,
+     "between": [
+      219.38,
+      1038.38
+     ]
+    },
+    "turrets": {
+     "value": 9.25,
+     "between": [
+      7.5,
+      11.75
+     ]
+    },
+    "lost": {
+     "value": 243.75,
+     "between": [
+      227.12,
+      258.62
+     ]
+    }
+   },
+   "mod": {
+    "value": {
+     "value": 7858.12,
+     "between": [
+      5241.5,
+      10874.56
+     ]
+    },
+    "inside": {
+     "value": 6544.56,
+     "between": [
+      4138.06,
+      9314.12
+     ]
+    },
+    "turrets": {
+     "value": 21.88,
+     "between": [
+      18.12,
+      25.12
+     ]
+    },
+    "lost": {
+     "value": 560.0,
+     "between": [
+      537.88,
+      580.5
+     ]
+    }
+   }
+  },
+  "outposts": {
+   "base": {
+    "value": {
+     "value": 1802.41,
+     "between": [
+      1369.72,
+      2180.06
+     ]
+    },
+    "inside": {
+     "value": 793.81,
+     "between": [
+      470.38,
+      1135.31
+     ]
+    },
+    "turrets": {
+     "value": 15.25,
+     "between": [
+      12.62,
+      18.0
+     ]
+    },
+    "lost": {
+     "value": 215.12,
+     "between": [
+      190.88,
+      241.12
+     ]
+    }
+   },
+   "mod": {
+    "value": {
+     "value": 8148.22,
+     "between": [
+      5997.06,
+      10387.66
+     ]
+    },
+    "inside": {
+     "value": 3548.75,
+     "between": [
+      1804.94,
+      5569.69
+     ]
+    },
+    "turrets": {
+     "value": 49.62,
+     "between": [
+      42.38,
+      58.12
+     ]
+    },
+    "lost": {
+     "value": 517.12,
+     "between": [
+      494.62,
+      542.25
+     ]
+    }
+   }
+  },
+  "fortress": {
+   "base": {
+    "value": {
+     "value": 471.88,
+     "between": [
+      267.19,
+      697.31
+     ]
+    },
+    "inside": {
+     "value": 22.62,
+     "between": [
+      1.56,
+      56.5
+     ]
+    },
+    "turrets": {
+     "value": 7.12,
+     "between": [
+      4.62,
+      9.62
+     ]
+    },
+    "lost": {
+     "value": 371.5,
+     "between": [
+      348.75,
+      400.0
+     ]
+    }
+   },
+   "mod": {
+    "value": {
+     "value": 5158.59,
+     "between": [
+      2260.81,
+      8002.88
+     ]
+    },
+    "inside": {
+     "value": 1931.84,
+     "between": [
+      486.72,
+      3381.12
+     ]
+    },
+    "turrets": {
+     "value": 20.62,
+     "between": [
+      13.88,
+      27.38
+     ]
+    },
+    "lost": {
+     "value": 674.62,
+     "between": [
+      630.0,
+      715.5
+     ]
+    }
+   }
+  }
+ }
+}

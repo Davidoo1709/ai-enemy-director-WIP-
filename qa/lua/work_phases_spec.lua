@@ -12,7 +12,7 @@ defines={events=setmetatable({},{__index=function(_,k) return k end}),entity_sta
   distraction={none=0,by_enemy=1,by_damage=3},compound_command={return_last=2},
   behavior_result={fail=1,success=2,deleted=3},
   group_state={gathering=0,moving=1,attacking_distraction=2,attacking_target=3,finished=4}}
-script={active_mods={base='2.1.25'},on_init=function(f) init=f end,on_configuration_changed=function() end,
+script={active_mods={base='2.1.28'},on_init=function(f) init=f end,on_configuration_changed=function() end,
   on_event=function(events,f)
     for _,event in ipairs(type(events)=='table' and events or {events}) do handlers[event]=f end
   end,on_nth_tick=function(n,f) nth[n]=f end,
@@ -37,7 +37,7 @@ local enemy={get_friend=function() return false end,get_cease_fire=function() re
   get_evolution_factor=function() return 0.2 end}
 local chunks
 local surface={name='nauvis',index=1,peaceful_mode=false,get_tile=function() return {collides_with=function() return false end} end,
-  find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end,find_entities_filtered=function() return {} end,
+  find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end,find_entities_filtered=function() return {} end,count_entities_filtered=function() return 0 end,
   get_pollution=function() return 0 end,is_chunk_generated=function() return true end}
 surface.get_random_chunk=function() if chunks then chunks[#chunks+1]=game.tick end end
 
@@ -86,16 +86,31 @@ local function nest(id,x)
   return {unit_number=id,valid=true,name='biter-spawner',type='unit-spawner',active=true,health=350,max_health=350,
     surface=surface,position={x=x,y=0},force=enemy}
 end
+local function group(id,x)
+  local g={unique_id=id,valid=true,position={x=x,y=0},surface=surface,force=enemy,state=defines.group_state.moving,members={}}
+  g.set_command=function(c) g.command=c end
+  g.start_moving=function() end
+  g.destroy=function() g.valid,g.command=false,nil end
+  g.add_member=function(u)
+    u.commandable.parent_group.members={}
+    u.commandable.parent_group,g.members=g,{u}
+  end
+  return g
+end
+-- A wave that leaves its fight for a breach does so in a new group.
+local made=900
+surface.create_unit_group=function(q)
+  made=made+1
+  return group(made,q.position.x)
+end
 local function wave(id,x)
   local waves=require('campaign.waves')
   local wave_registry=require('campaign.wave_registry')
   local wave_steps=require('campaign.wave_steps')
-  local g={unique_id=id,valid=true,position={x=x,y=0},surface=surface,force=enemy,state=defines.group_state.moving}
+  local g=group(id,x)
   local u={unit_number=id*10,valid=true,type='unit',name='small-biter',position={x=x,y=0},surface=surface,force=enemy,health=15,
-    prototype={speed=0.2,vision_distance=30,attack_parameters={range=1,cooldown=0},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},commandable={parent_group=g}}
+    prototype={speed=0.2,vision_distance=30,attack_parameters={range=1,cooldown=0},collision_mask={layers={player=true}},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}},commandable={parent_group=g}}
   g.members={u}
-  g.set_command=function(c) g.command=c end
-  g.destroy=function() g.valid,g.command=false,nil end
   local w=wave_registry.register(g,nil,game.tick)
   w.steps={{type='go_to',destination={x=x-400,y=0},radius=8,distraction='none'}}
   wave_steps.advance(w,game.tick)
@@ -428,6 +443,7 @@ end
 -- breach called while they do. Returns the save without the profiler's flag.
 local function game_of(before)
   boot()
+  made=900
   local combat=require('field.engagements')
   for i=1,12 do combat.on_spawned{spawner=nest(i,i*200),tick=0} end
   combat.state().watch_nests={[3]=0,[7]=0}

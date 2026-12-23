@@ -23,7 +23,7 @@ INCOMPATIBLE = (
     "real-bug-evolution", "night-raids", "Migration-Paths", "landing-party", "Nightfall", "biter_factions", "Swarmageddon",
     "Hive_Mind", "biter_hunt_group", "sl-biters-rebuild-their-bases", "Hive_Mind_MitchPlay", "Skymageddon", "they-are-biters",
     "heavy-waves", "extra_biter_control", "sl-biters-attack-radar", "territorial-biters", "Enhanced_Biters", "WildNight",
-    "Nightmare_Creatures", "Big-Monsters")
+    "Nightmare_Creatures", "Big-Monsters", "hive-commander-evolved", "advanced-biters")
 
 
 def digest(path):
@@ -152,8 +152,8 @@ if __name__ == "__main__":
     gallery = ROOT/"docs/publication/gallery"
     result["gallery"] = {p.name: png_size(p.read_bytes()) for p in gallery.glob("*.png")}
     # The README shows every panel.
-    panels = {"attack.png", "breakthrough.png", "comparison.png", "decision-roles.png", "performance.png", "roles.png",
-              "round-the-end.png", "scout-way-home.png", "scouting-loop.png", "versions.png"}
+    panels = {"attack.png", "bases.png", "breakthrough.png", "decision-roles.png", "difficulties.png", "performance.png", "roles.png",
+              "round-the-end.png", "scout-way-home.png", "scouting-loop.png", "comparison.png"}
     assert set(result["gallery"]) == panels, result["gallery"]
     assert all(size == (2560, 1440) for size in result["gallery"].values()), result["gallery"]
     readme = (ROOT/"README.md").read_text(encoding="utf-8")

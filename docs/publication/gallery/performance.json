@@ -1,63 +1,60 @@
 {
-  "factory": "A community megabase that makes about 3,000 science packs a minute",
-  "mod": "0.30",
-  "host": false,
-  "engines": [
-    {
-      "engine": "2.0.77",
-      "ticks_per_run": 3600,
-      "update_ms": {
-        "base": [
-          19.464,
-          20.514,
-          20.512,
-          21.315
-        ],
-        "mod": [
-          20.14,
-          21.205,
-          20.287,
-          21.516
-        ]
-      },
-      "script": {
-        "ticks": 30000,
-        "per_tick_ms": 0.3794,
-        "slot_ticks": 15,
-        "slot_ms": {
-          "mean": 5.688,
-          "p95": 11.817,
-          "max": 41.609
-        }
-      }
-    },
-    {
-      "engine": "2.1.25",
-      "ticks_per_run": 3600,
-      "update_ms": {
-        "base": [
-          29.564,
-          27.661,
-          27.101,
-          28.394
-        ],
-        "mod": [
-          32.674,
-          29.028,
-          27.733,
-          27.637
-        ]
-      },
-      "script": {
-        "ticks": 30000,
-        "per_tick_ms": 0.4206,
-        "slot_ticks": 15,
-        "slot_ms": {
-          "mean": 6.306,
-          "p95": 16.507,
-          "max": 61.441
-        }
-      }
-    }
-  ]
+ "mod": "0.35",
+ "base": "large",
+ "ticks": 30000,
+ "difficulty": "nightmare",
+ "engines": [
+  {
+   "engine": "2.0.77",
+   "update_ms": {
+    "base": [
+     1.9859,
+     2.128,
+     2.1034,
+     2.0297
+    ],
+    "mod": [
+     2.6299,
+     2.5309,
+     2.8433,
+     2.72
+    ]
+   },
+   "script_ms": {
+    "regular": 0.2263,
+    "handlers": 0.0267
+   },
+   "slot_ms": {
+    "mean": 3.3945,
+    "p95": 9.49,
+    "max": 22.996
+   }
+  },
+  {
+   "engine": "2.1.28",
+   "update_ms": {
+    "base": [
+     1.7308,
+     1.9326,
+     1.862,
+     1.9381
+    ],
+    "mod": [
+     2.2118,
+     2.1904,
+     2.3236,
+     2.3669
+    ]
+   },
+   "script_ms": {
+    "regular": 0.218,
+    "handlers": 0.0255
+   },
+   "slot_ms": {
+    "mean": 3.2702,
+    "p95": 9.109,
+    "max": 25.653
+   }
+  }
+ ]
 }

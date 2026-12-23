@@ -293,7 +293,7 @@ function trail_legs.plan_leg(notes,unit,length,probing)
   end
   local p,h=trail_legs.turned(t,unit,heading,length,ahead)
   local straight=toward(unit.position,heading,length)
-  local closed=probing and not t.leaving and not (p and gap(h,heading)<=45) and not trip_caution.clear(t,unit.position,straight)
+  local closed=probing and not t.leaving and not (p and gap(h,heading)<=45) and not trip_caution.keeps_off(t,unit.position,straight)
   if flat>=2 and not (closed or t.roam) then return nil,'no_gain' end
   local aside
   if closed then

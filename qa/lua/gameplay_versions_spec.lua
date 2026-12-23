@@ -1,5 +1,5 @@
 -- Wube added the minimum expansion distance setting in 2.1.
-for _,version in ipairs{"2.0.77","2.1.7","2.1.25"} do
+for _,version in ipairs{"2.0.77","2.1.28"} do
   script={active_mods={base=version}}
   package.loaded["campaign.colonies"]=nil
   local colonies=require("campaign.colonies")

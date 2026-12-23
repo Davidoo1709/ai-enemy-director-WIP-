@@ -6,33 +6,38 @@
 
 Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, no AI model needed
 
-![A drawn scene in seven steps: a scout walks along a turret line and reports to its nests, the colony saves and hatches a wave, the wave forms up out of reach, breaks through at one point, and the hole calls another wave.](docs/publication/gallery/attack.png)
-*How an attack is made: scout, report, bank, clutch, form up, strike, call.*
+![A drawn scene in eight steps: a scout walks along a turret line and reports to its nests, the colony saves and hatches a wave, the wave forms up out of reach, strikes at one point, tears a narrow way through the wall, and the hole calls another wave.](docs/publication/gallery/attack.png)
+*How an attack is made: scout, report, bank, clutch, form up, strike, tear in, call.*
 
-> **The mod is still in development.** It is complete without an AI model: its own rules play the enemy. One small local model, Liquid d1-2B, can be added on a Windows host. In our tests the models made the enemy no more dangerous than well written rules, so it is there only to be tested further.
+> **The mod is still in development.** It is complete without an AI model: its own rules play the enemy. One small local model, Liquid d1-2B, can be added on a Windows host. In 16 test wars with 0.35 it was asked at most four times a war, and we could not show that it makes the enemy more dangerous. It is there to be tested further.
 
-## What is new in 0.34
+## What is new in 0.35
 
-- **The enemy fights with more sense.** A wave breaks the front row of your line before it goes for what stands behind. It weighs your turrets by the damage they do, not by their number. A line that beat a wave stays a bad place to attack, also a few tiles further along.
-- **Hard and Nightmare stay hard with few nests.** A small colony can always save for one whole wave, and on Nightmare a clutch that attacks alone has about the size of one.
-- **Scouts get past trees, rocks and cliffs.** Before, a single tree beside your wall could end the search. They also report what is gone.
-- **The bases keep their knowledge.** An update of Factorio or of another mod no longer wipes the turrets, gaps and line ends they know, unless turrets, enemy units or walls really changed.
-- **Colonies build stronger worms.** On Hard and Nightmare the worms they set beside a nest under attack follow evolution, as in the base game.
-- **A failed start of the Windows host says why.**
+- **Waves tear down their own way in.** A wave that stands before a closed line picks the fastest way through, tears it down and goes in. Before, it could stand under your guns for a long time. A row of solar panels or machines in the line is torn down like a wall.
+- **Attacks have an end.** A wave whose second way in fails as well attacks what it can reach around its target. If that brings nothing, it takes another target or goes home. One that finds no way in and only stands under fire leaves after about three seconds.
+- **Waves stand under your guns far less.** A front that waits for its support does not run at turrets it only sees, and goes at once when it is hit. Where a turret holds a wave, the wave attacks it before it takes an open way.
+- **Bases ask each other.** On Hard and Nightmare, a base that finds guns on every way to its targets asks the nests around for an open one that their units saw.
+- **Flamethrower turrets have a back.** The aliens see which way one faces, and waves choose their way and gather by the ground it can hit.
+- **Scouts stay out of reach.** The game walks a scout round woods and cliffs on a way of its own, and that could lead under your turrets. The scout now breaks such a walk off. Messengers between bases and parties that found new nests go round the turrets their base knows, too.
+- **Waves get through woods.** From Medium on, the mod had made a tree as dear as a wall for the game's path search, and whole waves stood before a wood. Now they cross it. They prefer glades and the side with fewer trees.
+- **A colony no longer sits idle on its savings.** Smoke can lead every scout to the same empty spot. The base then knew no target and, on Hard and Nightmare, bought nothing. Now it remembers such trails and sends the next scout another way.
+- **Turrets are enough to go by.** A base that knows your line but no building behind it now uses that for its next wave.
+- **A new window.** The tab **Overview** says in words what the colonies do and how the last four attacks went. **Settings** and **Model and help** are the other two. The radar contacts are gone.
+- **The 2.1 edition needs Factorio 2.1.28.**
 
 [All changes](mod/changelog.txt)
 
 ## A breakthrough
 
 1. **They gather at home.** Your pollution raises attack groups, as in the base game. The Director takes them over and lets a small group wait at its base, up to three minutes on Medium, until it has the size of a real wave.
-2. **They come with mass and strike one point.** A wave goes where its base saw the weakest defense. It walks round the turrets it knows and round the end of a line it has seen, stops out of their reach and then takes down, one by one, the turrets that cover its way. It does not turn back.
+2. **They come with mass and strike one point.** A wave goes where its base saw the weakest defense. It walks round the turrets it knows and round the end of a line it has seen, stops out of their reach and then takes down, one by one, the turrets that cover its way. Where a closed line stops it, it tears down one way in. It fights until it is dead or finds nothing more that it can attack.
 3. **They recognize the hole.** When a turret or a wall falls in sight of a wave, the colony knows that spot as a way in.
 4. **Reinforcements come.** Waves nearby, also those that still wait at home, are called to the hole. They widen it or go through.
 5. **Inside, they go for what keeps you running.** Buildings without turret cover come first, and among them power and running production before the rest.
 6. **They remember.** The hole stays a target for ten minutes, or until an alien sees it closed, so a later attack can use it again. A hole that only killed them is a trap. Their base avoids it until one of its units sees that the guns there are gone.
 
-![The test factory from above: walls, turrets and buildings that fell lie as wrecks on orange ground, and orange ways show the order in which the buildings inside fell.](docs/publication/gallery/breakthrough.png)
-*One recorded breakthrough. It is the strongest run of the mod in the test, not a typical one.*
+![A test factory from above: walls, turrets and buildings that fell lie as wrecks on red ground, and orange lines show the recorded ways of the animals that came in.](docs/publication/gallery/breakthrough.png)
+*One recorded breakthrough, on the test base Corner. It is the strongest of 8 wars there, not a typical one.*
 
 ![A recorded wave on a test map: 24 biters walk from their nest round the open end of a wall with gun turrets, stay out of their reach and take the target behind the line.](docs/publication/gallery/round-the-end.png)
 *One recorded wave. Its base has seen where the line ends.*
@@ -52,46 +57,41 @@ Hard and Nightmare differ in more than size: their colonies earn more, attack a 
 
 ## What it changes, measured
 
-A script plays the same factory again and again: it repairs, rebuilds and adds gun turrets while the enemy attacks for 17 minutes. Each number is the mean of 32 wars on the same start saves, in the raw resources that the destroyed buildings cost.
+We built nine test bases, from the first hours to a late fortress, and let the enemy attack each of them for 17 minutes. A script plays the defender: it repairs and rebuilds, and on most bases it adds gun turrets. We count what the destroyed buildings cost in raw resources, without walls. Each bar is the mean of 8 wars from the same start saves.
 
-| Destroyed per war | Medium | Hard | Nightmare |
-| --- | ---: | ---: | ---: |
-| Base game, which has no such setting | 3,942 | 3,942 | 3,942 |
-| Mod 0.33 | 4,320 | 4,538 | 6,515 |
-| Mod 0.34 | 4,650 | 5,029 | 8,189 |
+![Nine test bases from above, from a few machines with lone guns to a fortress behind rows of walls, with their walls and turrets marked.](docs/publication/gallery/bases.png)
+*The nine test bases.*
 
-![Bars for the base game, 0.33 and 0.34 on Medium, Hard and Nightmare: the value destroyed, the part of it inside the walls, outposts included, and the turrets destroyed.](docs/publication/gallery/versions.png)
-*The mod against the base game, on the same maps.*
+![Bars for the base game and 0.35 on each of nine test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/comparison.png)
+*The mod against the base game on each base, on Nightmare.*
 
-On Nightmare 0.34 destroys about twice as much as the base game and a quarter more than 0.33. On Medium and Hard it also destroys more than 0.33 on average, but that gain is within chance.
+On Nightmare, 0.35 destroys more than the base game on all nine bases, and on none of them is chance enough to explain it.
 
-It is one kind of factory at one stage of the game, and a script is no human player. The test says nothing about the first hours, long games or your own defenses. [How we test, with intervals](docs/publication/Testing.md#the-war-map-three-ways-to-play-the-same-game)
+![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/difficulties.png)
+*The difficulties of the mod against the base game, on two of the bases.*
 
-**With the model, measured with 0.30.** We played 50 wars each with the base game, the mod alone and the mod with its model, on Medium. The mod broke the main line about as often as the base game (30 and 34 of 50 wars). The difference came after the wall was open: 2,501 instead of 1,071 was destroyed inside the walls, most of it in the outposts. With the model it was 2,506, so the model made no difference that stands out from the spread of the wars.
+**What the test cannot tell.** We built the bases ourselves, and a script is no human player. Single wars on the same base differ by thousands. Each war starts with a finished base and lasts 17 minutes, so the test says nothing about long games or your own defenses. The wars ran on Factorio 2.1.28 only. [How we test, with all figures](docs/publication/Testing.md#the-test-wars)
 
-![Bars for the base game, the mod alone and the mod with the model: the value destroyed inside the walls and in all, the runs in which the line was broken, and the losses inside over time.](docs/publication/gallery/comparison.png)
-*Base game, mod alone and mod with the model in 0.30, on the same maps.*
+**What it costs.** On our largest test base, with more than 30,000 buildings and on Nightmare, the mod's script takes 0.24 ms a tick on Factorio 2.1.28 and 0.25 ms on 2.0.77. At 60 UPS a tick has 16.7 ms. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
 
-**What it costs.** On a community megabase, measured with 0.30 and not since, an update took 28.2 ms without the mod and 29.3 ms with it on Factorio 2.1.25, and 20.5 and 20.8 ms on 2.0.77. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
-
-![The regular work of the mod's script takes 0.4 ms a tick on a megabase; bars show the time of a whole update without and with the mod on two versions of Factorio.](docs/publication/gallery/performance.png)
-*What the mod costs a megabase, without the host. Measured with 0.30.*
+![The time of the mod's script on a large test factory, and bars for the time of a whole update without and with the mod on two versions of Factorio.](docs/publication/gallery/performance.png)
+*What the mod costs our largest test base, without the model.*
 
 ## Scouts come first
 
 - **Scouts find the factory.** On Medium and above, a pale scout can follow your pollution from its nest, up to about 380 tiles. It sees 40 tiles, does no damage and keeps clear of every turret it has seen.
 - **They search your walls.** A scout that meets a turret line walks along it, out of reach, and looks for a gap: a stretch of at least 24 tiles that stays 8 tiles outside the reach of every turret it has seen, or a building that no turret covers.
-- **What they bring home counts.** A base attacks what its own units have seen. What no alien saw, no wave is sent to. Without any sighting, a wave follows the pollution.
+- **What they bring home counts.** What no alien saw, no wave is sent to. Without any sighting, a wave follows the pollution. If its base knows turrets but no building, the wave keeps clear of them on its way and in the end attacks the one where the least fire falls on it.
 - **They find the end of your line.** A scout follows a line to its end, past trees, rocks and cliffs and over several trips if the end is far, and its base remembers it. It finds ends up to about 200 tiles from a nest, but not behind a lake.
 - **They tell what is gone.** When a building or a turret that the base knew no longer stands, a scout that looks there reports it.
-- **Bases talk.** On Hard and Nightmare a messenger carries a fresh report to the bases around, together with the turrets it knows there.
+- **Bases talk.** On Hard and Nightmare a messenger carries a fresh report to the bases around, together with the turrets it knows there. It walks round turrets like a scout. A base that finds guns on every way to its targets also asks the nests around for an open one, as far as its messengers go. That question needs no messenger.
 - **They look beyond your pollution.** Where no nest smells your smoke, scouts walk out in every direction: Medium after 60 minutes of the map, Hard after 30, Nightmare after 15. On Hard and Nightmare a colony that finds a factory this way attacks it, even without pollution.
 - **Losses teach them.** A base avoids the direction in which it lost a scout for five minutes. After two losses, the next scout can come with up to four escorts.
 
 ![A scout's recorded trip on a test map: it follows the pollution to a turret line, walks along it out of reach, looks through a 30-tile gap at a solar panel and walks home.](docs/publication/gallery/scouting-loop.png)
 *A scout finds a gap in a turret line and carries it home.*
 
-![A scout's recorded way home: a gun turret stands beside its trail, and the scout goes round it outside its 26-tile margin.](docs/publication/gallery/scout-way-home.png)
+![A scout's recorded way home: a gun turret stands beside its trail, and the scout goes round it, about 26 tiles away.](docs/publication/gallery/scout-way-home.png)
 *A turret placed on its way home does not stop a scout. It goes around.*
 
 ## How to defend yourself
@@ -109,6 +109,7 @@ It is one kind of factory at one stage of the game, and a script is no human pla
 - **Hunt the scouts** with robots, vehicles, spidertrons or your own gun. A dead scout reports nothing. On Hard and Nightmare this holds for messengers, too.
 - **Strengthen your weakest side first.** That is where the waves go.
 - **Close the end of a line, too.** A line of turrets that stops in the open is a way round for every wave whose base has seen the end, and units walk round a short bare wall by themselves.
+- **Cover every part of the wall with turrets.** A closed wall alone only costs a wave time: it tears down a way through where that is fastest.
 - **Repair a hole at once.** Every wave nearby is on its way to it. Once an alien sees it closed, it is no target any more.
 - **Put turrets behind the wall too.** Waves that get in go for uncovered buildings first.
 - A powered **Swarm sensor** puts enemies within 12 tiles on your circuit network.
@@ -140,25 +141,25 @@ Without the host program the rules answer everything. With it, Liquid d1-2B runs
 
 | Your Factorio | Mod release |
 | --- | --- |
-| 2.0.77 | [AI Enemy Director 0.34.20](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/tag/v0.34.20) |
-| 2.1.25 and later 2.1 patches, tested up to 2.1.28 | [AI Enemy Director 0.34.21](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases/tag/v0.34.21) |
+| 2.0.77 | [AI Enemy Director 0.35.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.35.20) |
+| 2.1.28 and later 2.1 patches | [AI Enemy Director 0.35.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.35.21) |
 
 - **Every player** needs the game mod, on Windows or Linux. Guests get it by syncing with the server.
 - **The map** needs hostile nests on Nauvis and peaceful mode off. Base Factorio and Space Age both work.
 - **The model is optional.** It needs **Windows x64**, the **.NET 10 Desktop Runtime x64** and about 1.5 GB of graphics memory beside the game. Setup downloads 1.1 GB for the model and 26 to 770 MB for the program that runs it, depending on your hardware. Only the host of a multiplayer game needs it.
-- **Other mods.** Built for clean vanilla Factorio. There is no support for other mods for now; other enemy-AI mods are incompatible. Both editions declare 49 of them incompatible, among them **Rampant, fixed**, **Enemy Race Manager** and **Enemy AI Enhancement**. Mods that only add enemy types are not blocked.
+- **Other mods.** Built for clean vanilla Factorio. There is no support for other mods for now; other enemy-AI mods are incompatible. Both editions declare 51 of them incompatible, among them **Rampant, fixed**, **Enemy Race Manager** and **Enemy AI Enhancement**. Mods that only add enemy types are not blocked.
 
 ## Quick start
 
-**Without the model:** back up your save, install **AI Enemy Director** from Factorio's Mods menu and play. The panel then says **Running on its own rules (no model connected)**. That is how it should be.
+**Without the model:** back up your save, install **AI Enemy Director** from Factorio's Mods menu and play. The tab **Model and help** of its window then says **No model connected**. That is how it should be.
 
 **With the model, on Windows:**
 
 1. Back up your save and close Factorio.
 2. Extract the whole matching `-host_` ZIP from the release and run `Start.cmd`. It installs the game mod, downloads the model and starts Factorio through Steam.
-3. Load the map, open **AI Enemy Director** and wait for **Decision model ready**.
+3. Load the map, open the window with the mod's symbol at the top left and wait for **The model is ready** on the tab **Model and help**.
 
-**Updating?** Back up your save. It goes on in 0.34, but it cannot go back to an older version. Coming from 0.30 or later, the bases keep what they know, and waves under way plan their way anew. If you use the host, take the new host ZIP: mod and host belong together. [Details, also for 0.20](docs/publication/Portal-FAQ.md#how-do-i-update-and-what-happens-to-my-save)
+**Updating?** Back up your save. It goes on in 0.35, but it cannot go back to an older version. Coming from 0.30 or later, the bases keep what they know, and waves under way go on. If you use the host, take the new host ZIP: mod and host belong together. [Details, also for 0.20](docs/publication/Portal-FAQ.md#how-do-i-update-and-what-happens-to-my-save)
 
 [Mod Portal](https://mods.factorio.com/mod/factorio-enemy-director) · [Windows host guide](packaging/Windows-Host-Guide.txt) · [FAQ](docs/publication/Portal-FAQ.md)
 
@@ -166,12 +167,12 @@ Without the host program the rules answer everything. With it, Liquid d1-2B runs
 
 - [How the Director works](docs/How-the-director-works.md): waves, holes, traps, scouts, the economy, role units and the model.
 - [FAQ](docs/publication/Portal-FAQ.md): setup, difficulty, other mods, data and troubleshooting.
-- [Testing](docs/publication/Testing.md): how every change is checked, and all measured figures.
+- [Testing](docs/publication/Testing.md): how every change is checked, on the last Factorio 2.0 and the newest 2.1 only, the bases our test wars are played on, and all measured figures.
 - [Changelog](mod/changelog.txt)
 
 ## Feedback and development
 
-If a group surprises you, select **Save support report** on the affected map and attach it to an issue with your Factorio version, mod list and what you saw. Ideas and pull requests are welcome. I used AI assistance to develop, document and test this mod. [Open an issue](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/issues/new) · [Pull requests](https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/pulls)
+If a group surprises you, open the affected map, select **Save support report** on the tab **Model and help** and attach it to an issue with your Factorio version, mod list and what you saw. Ideas and pull requests are welcome. I used AI assistance to develop, document and test this mod. [Open an issue](https://github.com/Davidoo1709/ai-enemy-director-WIP-/issues/new) · [Pull requests](https://github.com/Davidoo1709/ai-enemy-director-WIP-/pulls)
 
 <details>
 <summary>Build and verify the release archives on Windows</summary>

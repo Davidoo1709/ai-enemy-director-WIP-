@@ -14,9 +14,16 @@ the same). A gain from nothing is unbounded:
 - the value of the buildings destroyed within the walls of the main place, turrets and walls not counted, and
   of its production and power;
 - the same value within the walls of all places, outposts included;
-- the whole value of the buildings the enemy destroyed.
-Values are in solid raw resources. The draw is of seeds: for all engines together a seed brings its runs on
+- the whole value of the buildings the enemy destroyed, turrets included.
+Walls and gates never count: an enemy that stands before a wall and chews it would seem the better one. Values are in solid raw resources. The draw is of seeds: for all engines together a seed brings its runs on
 every engine, since the same seed on two engines is not two independent pairs.
+
+Each base of the map (qa/war_runs.py --base) is compared by itself, in the same tables one after the other.
+
+A further table tells for each arm how its enemy went about it, per run: the attacks that were sent, that hurt a
+building and that got behind a line, the median tick of the first blow, the units lost before the first building
+fell, the seconds that units stood still under a loaded turret without a fight, the packs of ten and more that stood
+so for over five seconds, and the scouts of the mod that came home and were lost.
 
 For an arm with a model a last table tells what the model was asked in all its runs, and how it answered.
 
@@ -28,22 +35,34 @@ import json
 import math
 from pathlib import Path
 import random
-from statistics import median
+from statistics import fmean, median
 
 from model_link import percentile
 
 DRAWS, BOUNDS, SEED = 10000, (.025, .975), 20261204
+CLASSIC = 'classic'
 
 
-def load(folders):
-    """The runs by engine and arm, then by seed. A folder is given as its path or as name=path."""
-    runs = defaultdict(dict)
+def results(folders):
+    """Every run of the folders with its path and the name of its folder. A folder is given as its path or as name=path."""
     for given in folders:
         name, _, folder = given.rpartition('=')
         for path in sorted(Path(folder).glob('*.json')):
             row = json.loads(path.read_bytes())
-            if 'run' not in row:
-                continue
+            if 'run' in row:
+                yield name, path, row
+
+
+def bases(folders):
+    """The bases that the folders hold runs of. A run that names none is of the classic one."""
+    return sorted({row.get('base', CLASSIC) for _, _, row in results(folders)})
+
+
+def load(folders, base=CLASSIC):
+    """The runs on one base by engine and arm, then by seed."""
+    runs = defaultdict(dict)
+    for name, path, row in results(folders):
+        if row.get('base', CLASSIC) == base:
             if not {'main', 'outposts'} <= row['run']['inside'].keys():
                 raise ValueError(f'{path} was written before the value inside was told by place '
                                  '(inside.main and inside.outposts are missing); play the run again')
@@ -59,6 +78,11 @@ def entered(run, place=None):
     return sum('inside' in g and (not place or place in g['inside']) for g in run['groups'])
 
 
+def destroyed(run):
+    """The value of what the enemy destroyed, walls and gates not counted."""
+    return run['value']['total'] - run['value']['class'].get('walls', 0)
+
+
 # What a run has of the breakthrough and of the loss, in the order of the report.
 MEASURES = dict(
     broken=('Runs with the main line broken', lambda run: int('main' in run['inside']['places'])),
@@ -67,7 +91,7 @@ MEASURES = dict(
     production=('Production inside the main place', lambda run: run['inside']['main']['class'].get('production', 0)),
     power=('Power inside the main place', lambda run: run['inside']['main']['class'].get('power', 0)),
     inside=('Value inside all places', lambda run: run['inside']['value']),
-    value=('Whole value', lambda run: run['value']['total']),
+    value=('Whole value, walls not counted', destroyed),
 )
 
 
@@ -137,6 +161,26 @@ def asked(runs):
     return result
 
 
+def conduct(runs):
+    """How the enemy of each arm went about it, by engine: means of a run, and the median tick of the first blow.
+    Results that were written before a run told this are left out."""
+    result = {}
+    for (engine, arm), rows in sorted(runs.items()):
+        told = [row['run'] for row in rows.values() if 'idle' in row['run']]
+        if not told:
+            continue
+        mean = lambda of: fmean(map(of, told))
+        blows = [run['hits']['first'] for run in told if 'first' in run['hits']]
+        row = dict(runs=len(told), sent=mean(lambda run: run['attacks']['sent']), hit=mean(lambda run: run['attacks']['hit']),
+                   inside=mean(lambda run: run['attacks']['inside']), first=median(blows) if blows else None,
+                   before=mean(lambda run: run['aliens']['before_first']), idle=mean(lambda run: run['idle']['seconds']),
+                   packs=mean(lambda run: run['idle']['packs']))
+        if all('scouts' in run for run in told):
+            row |= dict(scouts_home=mean(lambda run: run['scouts'].get('home', 0)), scouts_lost=mean(lambda run: run['scouts'].get('lost', 0)))
+        result[f'{engine} {arm}'] = row
+    return result
+
+
 def percent(value):
     return 'unbounded' if math.isinf(value) else f'{100*value:+.0f} %'
 
@@ -163,6 +207,14 @@ def text(result):
     return '\n\n'.join(tables)
 
 
+def conduct_text(result):
+    titles = ['Per run', 'Runs', 'Attacks sent', 'Hurt a building', 'Behind a line', 'First blow, median tick',
+              'Units lost before a building fell', 'Seconds idle under a loaded turret', 'Packs that stood so', 'Scouts home', 'Scouts lost']
+    keys = ('sent', 'hit', 'inside', 'first', 'before', 'idle', 'packs', 'scouts_home', 'scouts_lost')
+    return table(titles, [[name, m['runs'], *('-' if m.get(key) is None else f'{m[key]:,.0f}' if key == 'first' else f'{m[key]:,.1f}'
+                                              for key in keys)] for name, m in result.items()])
+
+
 def asked_text(result):
     titles = ['Model', 'Games', 'Questions', 'Answered in time', 'Late', 'Invalid', 'Waves decided by it', 'Other than the rule',
               'Answer in ticks, median (p95)', 'Faults of the host']
@@ -177,17 +229,19 @@ def main():
     parser.add_argument('--pair', nargs=2, action='append', metavar=('ONE', 'OTHER'), default=[])
     parser.add_argument('--json', type=Path)
     args = parser.parse_args()
-    try:
-        runs = load(args.results)
-        result = report(runs, args.pair or [('base', 'alone')])
-    except ValueError as error:
-        parser.exit(1, f'{parser.prog}: {error}\n')
-    print(text(result))
-    if models := asked(runs):
-        print()
-        print(asked_text(models))
+    written = {}
+    for base in bases(args.results):
+        try:
+            runs = load(args.results, base)
+            result = report(runs, args.pair or [('base', 'alone')])
+        except ValueError as error:
+            parser.exit(1, f'{parser.prog}: base {base}: {error}\n')
+        ways, models = conduct(runs), asked(runs)
+        parts = [text(result), *([conduct_text(ways)] if ways else []), *([asked_text(models)] if models else [])]
+        print(f'## {base}\n\n' + '\n\n'.join(parts) + '\n')
+        written[base] = result | (dict(conduct=ways) if ways else {}) | (dict(models=models) if models else {})
     if args.json:
-        args.json.write_text(json.dumps(result | (dict(models=models) if models else {}), indent=1), encoding='utf-8')
+        args.json.write_text(json.dumps(written, indent=1), encoding='utf-8')
 
 
 if __name__ == '__main__':

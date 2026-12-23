@@ -1,0 +1,68 @@
+from pathlib import Path
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+from mod_cost import made_for_both, slots, updates
+
+
+def slot_log(ticks, handlers=True):
+    """The lines the mod writes for a slot every 15 ticks, as in a log of the engine."""
+    lines = []
+    for tick in range(15, ticks + 1, 15):
+        script = '  12.345 Script @__factorio-enemy-director__/campaign/work_phases.lua:140: [enemy-director] '
+        lines.append(f'{script}work phase {tick // 15 % 4} tick {tick} Duration: {tick / 100:f}ms')
+        if handlers:
+            lines.append(f'{script}event handlers until tick {tick} Duration: 0.250000ms')
+    return '\n'.join(lines)
+
+
+def update_log(times, mods=('base', 'war-map')):
+    """The lines of the engine's verbose benchmark."""
+    return '\n'.join([*(f'   1.234 Checksum of {mod}: 12345' for mod in mods), 'run 1:', 'tick,wholeUpdate,',
+                      *(f't{tick},{time},' for tick, time in enumerate(times)), '  checksum: 987'])
+
+
+class SlotTests(unittest.TestCase):
+    def test_slots_and_event_handlers_are_told_apart(self):
+        phases, handlers = slots(slot_log(120), 120)
+        self.assertEqual(phases, {0: [.6, 1.2], 1: [.15, .75], 2: [.3, .9], 3: [.45, 1.05]})
+        self.assertEqual(handlers, [.25] * 8)
+
+    def test_what_the_game_plays_after_the_end_does_not_count(self):
+        after = '  12.345 Script @__factorio-enemy-director-qa__/control.lua:8: PHASES-FINISHED\n'
+        self.assertEqual(slots(f'{slot_log(120)}\n{after}{slot_log(90)}', 120), slots(slot_log(120), 120))
+
+    def test_a_log_with_gaps_is_refused(self):
+        with self.assertRaises(ValueError):
+            slots(slot_log(60), 120)
+        with self.assertRaises(ValueError):
+            slots(slot_log(120, handlers=False), 120)
+
+
+class UpdateTests(unittest.TestCase):
+    def test_times_are_in_milliseconds(self):
+        self.assertEqual(updates(update_log([1500000, 250000]), 2, ['war-map', 'base']), ([1.5, .25], '987'))
+
+    def test_a_missing_update_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'every update'):
+            updates(update_log([1500000, 250000]), 3, ['base', 'war-map'])
+
+    def test_a_run_with_other_mods_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'the engine loaded'):
+            updates(update_log([1500000]), 1, ['base', 'factorio-enemy-director', 'war-map'])
+
+
+class SaveTests(unittest.TestCase):
+    def test_only_a_save_of_the_war_map_without_the_mod_fits_both_arms(self):
+        with tempfile.TemporaryDirectory() as folder:
+            save = Path(folder) / 'save.zip'
+            for mods, fits in ((b'base war-map', True), (b'base', False), (b'base war-map factorio-enemy-director', False)):
+                with self.subTest(mods):
+                    with ZipFile(save, 'w') as archive:
+                        archive.writestr('save/level-init.dat', mods)
+                    self.assertIs(made_for_both(save), fits)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -18,12 +18,12 @@ from uuid import uuid4
 import zipfile
 
 from engine_model_run import runtime_settings
+from engines import ENGINES
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '2.0.77'
-ARCHIVE_SHA256 = 'c4efc11529f74d37c96933e291e0db73fd9f5aa4738913d9301b24680b3e947f'
+ENGINE = ENGINES['2.0']
 PRODUCT = 'factorio-enemy-director'
-PLAYER_CASES = {'tech-progression', 'front-instruments', 'settings', 'diagnostics'}
+PLAYER_CASES = {'tech-progression', 'front-instruments', 'settings', 'diagnostics', 'director-panel'}
 MAX_TICKS = {'front-instruments': 3500, 'tech-progression': 1500}
 
 # Factorio 2.0 has no test_arg or finish_test. Keep every scenario assertion,
@@ -110,7 +110,7 @@ def native_server(command, save, server_settings, log, wanted, checkpoint=None, 
                     process.stdin.flush()
                     console_on_start = None
                 if (not checkpoint or checkpoint.is_file()) and wanted in current_log:
-                    # The server saves before it ends, which takes its time on a megabase.
+                    # The server saves before it ends, which takes its time on a large base.
                     process.communicate('/quit\n', timeout=300)
                     if process.returncode:
                         raise RuntimeError(f'Server shutdown {process.returncode} in {log.name}')
@@ -133,11 +133,13 @@ def mod_list(folder, *, qa=None, active=True, dlc=False, pin=None):
     write_json(folder/'mod-list.json', {'mods':entries})
 
 
-# The modules a scenario keeps beside its control.lua.
+# The modules a scenario keeps beside its control.lua, in folders of its own too.
 def stage_scenario_modules(scenario, mod):
-    for path in scenario.glob('*.lua'):
+    for path in scenario.rglob('*.lua'):
         if path.name not in ('control.lua', 'data.lua'):
-            shutil.copyfile(path, mod/path.name)
+            target = mod/path.relative_to(scenario)
+            target.parent.mkdir(exist_ok=True)
+            shutil.copyfile(path, target)
 
 
 def stage_scenario_prototypes(scenario, mods, qa_name, series):
@@ -171,9 +173,17 @@ def stage(root, work):
     return [root/'bin/x64/factorio', '--config', cfg, '--mod-directory', mods], mods, world, server
 
 
+def known_texts(log):
+    # A scenario writes the texts it shows with log(), where the engine names each key it has no words for.
+    unknown = sorted(set(re.findall(r'Unknown key: ?"[^"]*"', log)))
+    if unknown:
+        raise RuntimeError('Texts without words: ' + ', '.join(unknown))
+
+
 def completion(log, case):
     if not re.search(r'(?m)Script @[^:\n]+:\d+: ENEMY-DIRECTOR-PASS '+re.escape(case)+r'\s*$', log):
         raise RuntimeError('Missing gameplay PASS marker')
+    known_texts(log)
     completed = re.findall(r'(?m)Script @[^:\n]+:\d+: COMPAT-2\.0\.77-FINISHED (\d+)\s*$', log)
     if len(completed)!=1:
         raise RuntimeError('Missing or repeated native finish marker')
@@ -263,12 +273,17 @@ def run_phases(root, work, retained, package, player_save, case, config, previou
                 +'  '+variable+'.receive(event,true)\nend')
     check_module = mod/'enemy-director-qa-phase.lua'
     check_module.write_text('return false\n')
-    (mods/'mod-settings.dat').write_bytes(runtime_settings(VERSION, config.get('runtimeGlobalSettings', {}), config.get('startupSettings')))
+    (mods/'mod-settings.dat').write_bytes(runtime_settings(ENGINE.version, config.get('runtimeGlobalSettings', {}), config.get('startupSettings')))
     space_age = bool(config.get('spaceAge'))
     mod_list(mods, qa=qa_name, active=not config.get('createWithoutMod'), dlc=space_age)
     initial = world/'saves'/'initial.zip'
     player_case = case in PLAYER_CASES
-    if player_case:
+    # A migration variant with savedPlayer starts from the save with a player, so that its
+    # checkpoint holds one with his windows. That save is paused, and the console wants a script
+    # command twice before it runs it.
+    saved_player = config.get('savedPlayer')
+    unpause = '\n'.join(['/c game.tick_paused=false']*2) if saved_player else None
+    if player_case or saved_player:
         shutil.copyfile(player_save,initial)
     else:
         control.write_text(PRELUDE.replace('PHASE', json.dumps(variant))+source)
@@ -285,17 +300,21 @@ def run_phases(root, work, retained, package, player_save, case, config, previou
                 '--benchmark-runs','1'], log_file)
         else:
             content = native_server(command, initial, server, log_file, 'COMPAT-2.0.77-FINISHED ',
-                seconds=config.get('seconds', 180))
+                console_on_start=unpause if index == 0 else None, seconds=config.get('seconds', 180))
         result.append({'phase':phase, 'tick':completion(content,case)})
         if index+1<len(phases):
             next_save = world/'saves'/('qa-'+phase+'.zip')
             initial = world/'saves'/'initial-checkpoint.zip'
-            mod_list(mods, qa=qa_name, active=not config.get('createWithoutMod'), dlc=space_age)
-            logged([*command,'--create',initial,'--map-gen-seed','104729'], retained/'create-checkpoint.log')
-            mod_list(mods, qa=qa_name, dlc=space_age)
+            if saved_player:
+                shutil.copyfile(player_save,initial)
+            else:
+                mod_list(mods, qa=qa_name, active=not config.get('createWithoutMod'), dlc=space_age)
+                logged([*command,'--create',initial,'--map-gen-seed','104729'], retained/'create-checkpoint.log')
+                mod_list(mods, qa=qa_name, dlc=space_age)
             check_module.write_text('return '+json.dumps(phase)+'\n')
-            native_server(command, initial, server, retained/('checkpoint-'+phase+'.log'), 'Saving finished', next_save)
-            # This checkpoint has no player, so use the scenario's own headless
+            native_server(command, initial, server, retained/('checkpoint-'+phase+'.log'), 'Saving finished', next_save,
+                console_on_start=unpause)
+            # Nobody plays on this checkpoint, so use the scenario's own headless
             # phase gate. Its reload assertions compare against the persisted state.
             if migrating and index+2 == len(phases):
                 shutil.rmtree(mod)
@@ -330,14 +349,14 @@ def combined_zip_test(root, scratch, evidence, package, next_package, dlc, mode)
         raise
     if 'Loading mod '+PRODUCT+' '+package.stem.split('_')[-1]+' ' not in log:
         raise RuntimeError('Mod resolution did not select the 2.0 edition')
-    if dlc and 'Loading mod space-age 2.0.77' not in log:
+    if dlc and f'Loading mod space-age {ENGINE.version}' not in log:
         raise RuntimeError('Space Age was not loaded')
     return dict(case=tag, variant=tag, outcome='loaded-compatible-edition')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--engine',type=Path,default=ROOT/f'out/engines/factorio-headless_linux_{VERSION}.tar.xz')
+    parser.add_argument('--engine',type=Path,default=ENGINE.path)
     parser.add_argument('--package',type=Path,default=client_package('2.0'))
     parser.add_argument('--previous-package',type=Path,action='append',default=[],
                         help='A previous 2.0 game ZIP that writes the checkpoints of migration variants; repeat for each series they name')
@@ -354,19 +373,21 @@ def main():
     args = parser.parse_args()
     if args.case and 'unpinned' in args.case and not args.next_package:
         parser.error('--case unpinned requires --next-package')
+    needs_player = not args.case or bool(PLAYER_CASES.intersection(args.case))
     for directory in sorted((ROOT/'qa/scenarios').iterdir()):
         config=directory/'run.json'
         if (args.case and directory.name not in args.case) or not config.is_file():
             continue
         for variant in json.loads(config.read_bytes()):
+            needs_player = needs_player or bool(variant.get('savedPlayer'))
             if variant.get('previousPackage') and not previous_zip(variant, args.previous_package):
                 parser.error(f"{directory.name}/{variant['name']} requires --previous-package: {variant['previousPackage']}")
     evidence = args.output.resolve()/uuid4().hex
     evidence.mkdir(parents=True)
     print(evidence,flush=True)
-    snapshot = dict(engine_version=VERSION, archive_sha256=digest(args.engine), results=[], failures=[])
-    if snapshot['archive_sha256']!=ARCHIVE_SHA256:
-        raise ValueError('Unexpected official 2.0.77 archive hash')
+    snapshot = dict(engine_version=ENGINE.version, archive_sha256=digest(args.engine), results=[], failures=[])
+    if snapshot['archive_sha256']!=ENGINE.sha256:
+        raise ValueError(f'Unexpected official {ENGINE.version} archive hash')
     with tempfile.TemporaryDirectory(prefix='fed-gameplay20-') as temp:
         scratch = Path(temp)
         # Every variant installs the same bytes: the game ZIPs are copied once,
@@ -388,7 +409,7 @@ def main():
             archive.extractall(scratch, filter='data')
         root=scratch/'factorio'
         player_save = args.player_save or player_template(root)
-        if (not args.case or PLAYER_CASES.intersection(args.case)) and not (player_save and player_save.is_file()):
+        if needs_player and not (player_save and player_save.is_file()):
             parser.error('Pass --player-save from your Factorio installation to run scenarios that require a player')
         snapshot['player_fixture'] = player_save.name if player_save else None
         snapshot['engine']=subprocess.check_output([root/'bin/x64/factorio','--version'],text=True).splitlines()[0]

@@ -1,8 +1,8 @@
 -- How much of a walk lies inside seen turret reach (spec 5.2.14 point 4,
 -- 5.2.6 widening): the exact length of a polyline inside the union of the
--- turrets' reach circles, each tile counted once however many reaches
--- overlap there; and how far a place lies from a walk. Pure arithmetic over ordered
--- lists.
+-- turrets' reach circles, or the parts of them in their arcs (field.turret_cover), each tile counted
+-- once however many reaches overlap there; and how far a place lies from a walk. Pure arithmetic over
+-- ordered lists.
 local exposure={}
 
 local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
@@ -15,6 +15,31 @@ function exposure.dist2(p,a,b)
   return (p.x-(a.x+t*dx))^2+(p.y-(a.y+t*dy))^2
 end
 
+-- The part of the stretch a-b in the arc the turret fires into, or not farther beside it than the
+-- margin, as fractions of the stretch; nil when none is. A turret without an arc turns all around.
+local function aimed(t,a,b,margin)
+  if not t.arc then return 0,1 end
+  local from,to=0,1
+  for _,edge in ipairs(t.arc) do
+    local depth=(a.x-t.position.x)*edge.x+(a.y-t.position.y)*edge.y+margin
+    local rise=(b.x-a.x)*edge.x+(b.y-a.y)*edge.y
+    if rise>0 then from=math.max(from,-depth/rise)
+    elseif rise<0 then to=math.min(to,-depth/rise)
+    elseif depth<0 then return end
+  end
+  if to>=from then return from,to end
+end
+
+-- The squared distance from the turret to the part of the straight walk a-b that lies in its arc,
+-- widened by the margin; nil when none does.
+function exposure.aimed2(t,a,b,margin)
+  if not t.arc then return exposure.dist2(t.position,a,b) end
+  local from,to=aimed(t,a,b,margin)
+  if not from then return end
+  local dx,dy=b.x-a.x,b.y-a.y
+  return exposure.dist2(t.position,{x=a.x+dx*from,y=a.y+dy*from},{x=a.x+dx*to,y=a.y+dy*to})
+end
+
 -- The part of the stretch a-b inside the turret's reach, as fractions of the
 -- stretch; nil when none is, or the stretch has no length.
 local function inside(t,a,b)
@@ -25,7 +50,9 @@ local function inside(t,a,b)
   local disc=half*half-square*(fx*fx+fy*fy-t.reach^2)
   if disc<=0 then return end
   local root=math.sqrt(disc)
-  local from,to=math.max(0,(-half-root)/square),math.min(1,(-half+root)/square)
+  local first,last=aimed(t,a,b,0)
+  if not first then return end
+  local from,to=math.max(first,(-half-root)/square),math.min(last,(-half+root)/square)
   if to>from then return from,to end
 end
 
@@ -74,6 +101,28 @@ function exposure.entry(t,path)
     if from then return walked+from*dist(a,b) end
     walked=walked+dist(a,b)
   end
+end
+
+-- What is left of the path from where it first enters the reach of a turret; nil when it never does.
+function exposure.rest(turrets,path)
+  local first
+  for _,t in ipairs(turrets) do
+    local entry=exposure.entry(t,path)
+    if entry and (not first or entry<first) then first=entry end
+  end
+  if not first then return end
+  local rest,walked={},0
+  for i=1,#path-1 do
+    local a,b=path[i],path[i+1]
+    local length=dist(a,b)
+    if walked+length>first then
+      local f=math.max(0,first-walked)/length
+      rest[1]=rest[1] or {x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f}
+      rest[#rest+1]=b
+    end
+    walked=walked+length
+  end
+  return rest
 end
 
 return exposure

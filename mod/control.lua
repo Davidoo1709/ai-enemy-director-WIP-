@@ -12,7 +12,6 @@ local planner = require("campaign.operation_planner")
 local nest_help = require("campaign.nest_help")
 local cycle = require("campaign.wave_cycle")
 local waves = require("campaign.waves")
-local wave_registry = require("campaign.wave_registry")
 local wave_watch = require("campaign.wave_watch")
 local wave_log = require("campaign.wave_log")
 local wave_notes = require("campaign.wave_notes")
@@ -25,7 +24,6 @@ local funnel = require("field.funnel")
 local colonies = require("campaign.colonies")
 local recovery = require("campaign.local_recovery")
 local watch = require("interface.front_watch")
-local recruitment = require("field.recruitment")
 local battle = require("field.battle")
 local retry = require("field.command_retry")
 local ordered = require("field.ordered")
@@ -71,6 +69,7 @@ local function initialize()
   cycle.migrate()
   waves.migrate()
   wave_log.migrate()
+  watch.migrate()
   storage.fed_reference_active=nil
   local profile=compatibility.describe(settings.startup)
   profile.profiles=weapons.summary()
@@ -143,17 +142,17 @@ on_event({defines.events.on_player_created, defines.events.on_player_joined_game
   sync_player(event)
   player_notice.show(game.get_player(event.player_index))
 end)
-on_event({defines.events.on_player_promoted, defines.events.on_player_demoted}, sync_player)
+on_event({defines.events.on_player_promoted, defines.events.on_player_demoted,
+  defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed}, sync_player)
 
 on_event(defines.events.on_gui_click, function(event) panel.click(event, mode(map_rules.get())) end)
 on_event(defines.events.on_gui_closed, function(event) panel.closed(event) end)
-on_event({defines.events.on_player_left_game,defines.events.on_player_changed_force,defines.events.on_player_removed},function(e)
-  watch.leave(e.player_index)
-  if e.name == defines.events.on_player_removed then player_notice.forget(e.player_index) end
+on_event(defines.events.on_player_removed, function(event)
+  player_notice.forget(event.player_index)
+  panel.forget(event.player_index)
 end)
-on_event({
-  defines.events.on_gui_checked_state_changed, defines.events.on_gui_selection_state_changed
-}, function(event) panel.changed(event, mode(map_rules.get())) end)
+on_event(defines.events.on_gui_checked_state_changed, function(event) panel.checked(event, mode(map_rules.get())) end)
+on_event(defines.events.on_gui_selected_tab_changed, function(event) panel.selected_tab(event, mode(map_rules.get())) end)
 
 local live_settings = {
   ["fed-native-map-pacing"] = true, ["fed-native-pathing"] = true,
@@ -295,10 +294,6 @@ end
 -- with more the fronts take turns. Up to 320 fronts each have their turn
 -- within the 600 ticks a front stays watched without a confirming look.
 local FRONT_LOOKS = 32
--- At most 16 commanded waves and their support groups are looked at by the front
--- watch per cycle, in turns: all 256 within 960 ticks, about half the time a contact
--- lasts.
-local WAVE_LOOKS = 16
 
 -- One 15-tick slot: the polls of every slot, and the 60-tick work of its
 -- phase (campaign.work_phases).
@@ -313,25 +308,7 @@ local function update(event)
   local commanding=waves.switch(options)
   if not options or not options.enabled or options.recruitment~="free-units" or game.simulation then return end
   local state = storage.fed_director
-  if phase==1 and not options.reference then
-    local all=colonies.active_groups()
-    local s=storage.fed_combat
-    for _,op in pairs(s and s.operations or {}) do
-      if recruitment.owned(op) then all[#all+1]=op.group end
-      local rescue=op.battle and op.battle.rescue
-      if rescue and recruitment.owned(rescue) then all[#all+1]=rescue.group end
-    end
-    for _,op in pairs(s and s.missions or {}) do all[#all+1]=op.group end
-    local commanded=wave_registry.state()
-    local share
-    share,commanded.watched=work.share(ordered.keys(commanded.records),WAVE_LOOKS,commanded.watched or 0)
-    for _,id in ipairs(share) do
-      local wave=commanded.records[id]
-      all[#all+1]=wave.group
-      if wave.support then all[#all+1]=wave.support.group end
-    end
-    watch.tick(event.tick,all,true)
-  elseif phase==1 then watch.tick(event.tick,{},false) end
+  if phase==1 then watch.tick(event.tick,not options.reference) end
   local rules = budget.rules(options)
   rules.model_missions=not options.reference
   -- The bank earns whether or not a host is there to ask for an offer.

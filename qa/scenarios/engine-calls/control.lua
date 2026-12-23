@@ -4,6 +4,7 @@
 --
 --   reads   lookups and prototype reads that need no time to pass
 --   priors  the damage of each turret's prior against the damage it deals
+--   arcs    which way a unit sees a flamethrower turret face, against where it fires
 --   groups  a vanilla attack group and its units: orders, members, spawner
 --   fight   a commanded wave with its support group against walls and turrets
 --   repair  waves that stop attacking a turret repaired as fast as they hit it, and go on
@@ -22,6 +23,14 @@
 --   round   a wave that knows a walled line of turrets and the open side beyond its end
 --   half    the losses of the same wave when its base knows half of the line
 --   blind   its losses when the base knows no turret of it
+--   corner  a wave at two closed wall lines, and that none of it stands about under fire
+--   corner_blind  the same with more spitters, of a base that knows no turret
+--   corner_stage  the same with biters alone, that meet the line before they are sent
+--   corner_march  the same with a wave on a trail march
+--   corner_panels, corner_solid  corner_stage with solar panels in the line, and as the line
+--   woods   a wave at a closed factory in a dense wood, one side of it cleared
+--   works   a wave in the open works around its target, and what it razes on its way
+--   works_walled, works_panels  the same with a closed ring of walls or solar panels in the works
 --   trap    a gap with hidden guns that kills two waves, and the waves after them
 --   far     a trap near the nest and the target far behind it
 --   hole    a wall a wave opens, the next wave, and the one after it is closed
@@ -38,6 +47,7 @@ local NAME='engine-calls'
 local engagements=require('field.engagements')
 local bases=require('field.bases')
 local seen_turret=require('field.seen_turret')
+local turret_cover=require('field.turret_cover')
 local contacts=require('field.contact_map')
 local breach=require('field.breach')
 local weapons=require('compat.weapons')
@@ -323,14 +333,15 @@ local RESEARCH={bullet=0.5,laser=0.4,flamethrower=0.3,tesla=0.2}
 local GUN_RESEARCH=0.25
 
 -- The damage per second of the turret alone on a walk inside its reach, as the
--- wave's estimate takes it from its own sighting.
+-- wave's estimate takes it from its own sighting. The turrets face north, and a
+-- flamethrower fires only there.
 local function estimated(s,turret,tick)
-  local p=at(turret.position,0,14)
+  local p=at(turret.position,0,-14)
   local wave=lone_wave(s,p)
   notes.observe(engagements.state(),wave,tick)
   local seen=wave.notes.defenses
   assert(#seen==1 and seen[1].id==turret.unit_number,'the wave does not see '..turret.name)
-  local e=order.estimate(engagements.state(),wave,{path={p,p,at(p,0,-6)}},{},tick)
+  local e=order.estimate(engagements.state(),wave,{path={p,p,at(p,0,6)}},{},tick)
   for _,u in ipairs(wave.group.members) do u.destroy() end
   return {dps=e.damage_taken/e.time_under_fire*60,known=e.prior_known,reach=seen[1].reach}
 end
@@ -424,6 +435,51 @@ function priors.update(q,tick)
     expect(q,row.prior.known,'the prior of '..row.name..' is unknown')
     expect(q,math.abs(row.prior.dps-dps)<=0.25*dps,
       row.name..' deals '..round(dps)..' damage per second, its prior says '..round(row.prior.dps))
+  end
+  finish(q)
+end
+
+-- arcs ----------------------------------------------------------------------
+
+-- A flamethrower turret for each side and each angle from the way it faces, with one target there.
+-- What a unit sees of the turret tells whether it fires at the target.
+local arcs={limit=900}
+variants.arcs=arcs
+local ANGLES,AWAY={0,50,70,180},20
+
+function arcs.setup(q)
+  local o={x=2000,y=2000}
+  local s=prepare(o,-48,-48,432,432)
+  q.rows={}
+  for i,side in ipairs{'north','east','south','west'} do
+    for k,angle in ipairs(ANGLES) do
+      local p=at(o,(i-1)*112,(k-1)*112)
+      local turret=assert(s.create_entity{name='flamethrower-turret',position=p,direction=defines.direction[side],force='player'},'no turret')
+      local wave=lone_wave(s,at(turret.position,0,-16))
+      notes.observe(engagements.state(),wave,game.tick)
+      for _,u in ipairs(wave.group.members) do u.destroy() end
+      local seen=wave.notes.defenses[1]
+      assert(seen and seen.id==turret.unit_number,'nobody saw the turret that faces '..side)
+      local way=math.rad((i-1)*90+angle)
+      local target=build(s,'qa-dummy',at(turret.position,AWAY*math.sin(way),-AWAY*math.cos(way)),'enemy')
+      target.commandable.set_command{type=defines.command.stop,ticks_to_wait=arcs.limit,distraction=defines.distraction.none}
+      q.rows[target.unit_number]={turret=turret,name=side..' '..angle,seen=turret_cover.fires_at(seen,target.position),edges=#(seen.arc or {})}
+    end
+  end
+end
+
+function arcs.damaged(q,event)
+  local row=q.rows[event.entity.unit_number]
+  if row then row.hit=true end
+end
+
+function arcs.update(q,tick)
+  for _,row in pairs(q.rows) do row.turret.insert_fluid{name='crude-oil',amount=100} end
+  if tick-q.start<600 then return end
+  for _,row in pairs(q.rows) do
+    q.m[row.name]={hit=row.hit or false,seen=row.seen}
+    expect(q,row.edges==2,row.name..': the sighting has no arc')
+    expect(q,(row.hit or false)==row.seen,row.name..': fired at '..tostring(row.hit or false)..', seen '..tostring(row.seen))
   end
   finish(q)
 end
@@ -906,19 +962,22 @@ function walled.update(q,tick)
   finish(q)
 end
 
--- A group of the named units beside the nest that the product adopts, and of as many
--- small spitters as given: it takes the engine's own groups alone, so this one passes for
--- such a group.
-local function adopted(q,name,count,tick,spitters)
-  local list={}
-  for i=1,count do list[i]=name end
-  for _=1,spitters or 0 do list[#list+1]='small-spitter' end
-  local group=group_at(q.s,at(q.o,24,0),list)
+-- The product adopts the group: it takes the engine's own groups alone, so this one passes
+-- for such a group.
+local function adopt(q,group,tick)
   local eligible=adoption.eligible
   adoption.eligible=function() return true end
   waves.on_gathered{group=group,tick=tick}
   adoption.eligible=eligible
   return assert(wave_registry.state().records[group.unique_id],'the product did not adopt the group')
+end
+
+-- A group of the named units beside the nest, and of as many small spitters as given.
+local function adopted(q,name,count,tick,spitters)
+  local list={}
+  for i=1,count do list[i]=name end
+  for _=1,spitters or 0 do list[#list+1]='small-spitter' end
+  return adopt(q,group_at(q.s,at(q.o,24,0),list),tick)
 end
 
 -- A nest at the origin whose base knows an assembler the given tiles east.
@@ -1006,7 +1065,7 @@ variants.moves=moves
 
 function moves.setup(q)
   q.o={x=4000,y=4000}
-  q.s=prepare(q.o,-64,-64,224,64)
+  q.s=prepare(q.o,-64,-96,224,96)
   base_with_card(q,192)
   q.wave=adopted(q,'medium-biter',10,game.tick)
 end
@@ -1034,8 +1093,9 @@ function moves.update(q,tick)
   expect(q,wave.phase=='holding' and wave.restaged==1,'the wave is '..wave.phase..' after it moved')
   expect(q,q.from.x~=wave.staging.x,'the wave kept its staging point')
   expect(q,q.m.distance>=30,'the wave stages '..q.m.distance..' tiles from the turret')
-  -- The engine stops a group within a tile of where it should.
-  expect(q,q.m.off<=2,'the wave holds '..q.m.off..' tiles from its staging point')
+  -- The engine leads a group along eight headings and stops it where it comes by near enough.
+  q.m.clear=away(wave.group.position,turret.position)
+  expect(q,q.m.off<=16 and q.m.clear>=30,'the wave holds '..q.m.off..' tiles from its staging point and '..q.m.clear..' from the turret')
   expect(q,turret.valid,'the wave fought the turret')
   finish(q)
 end
@@ -1236,8 +1296,7 @@ end
 
 -- The best target of a base lies on an island: its first wave finds no way
 -- there and comes home whole, and the next takes the target it can walk to. With
--- no turret seen there the wave stages at the target; with one it stages on the
--- shore, and its strike finds no way.
+-- a turret seen there or without one it stages on the shore, and its strike finds no way.
 local function cut_off(name)
   local row={limit=30000}
   variants[name]=row
@@ -1266,7 +1325,7 @@ local function cut_off(name)
     q.m.ended,q.m.living=tick-q.start,living
     expect(q,living==#q.units and wave.phase=='done',living..' of '..#q.units..' units live, the wave ended as '..wave.phase)
     expect(q,(q.m.results.fail or 0)>=3,'the order to the island did not fail')
-    expect(q,(phases[2]=='dispatched')==(name=='fort'),'the wave was '..phases[2]..' after it staged')
+    expect(q,phases[2]=='dispatched','the wave was '..phases[2]..' after it staged')
     expect(q,q.base.book.unreachable and q.base.book.unreachable[wave.target.sector],'the base does not know that the sector is out of reach')
     local next_card=adopted(q,'medium-biter',16,tick).target.card
     expect(q,next_card and next_card.id==q.other.unit_number,'the next wave does not go for the target it can walk to')
@@ -1589,6 +1648,284 @@ function round_end.update(q,tick)
   finish(q)
 end
 
+-- corner, corner_blind --------------------------------------------------------
+
+-- The corner of the operator's picture of 2026-12-22, in his tiles: two closed wall lines with
+-- a free tile between them, the outer one ending in the open at y=37, three gun turrets that
+-- are loaded, and a mine behind them. A wave of 60 small and medium biters and spitters comes at it from
+-- the east, or from the north-east with more spitters and without knowing a turret. It goes in and
+-- razes the mine, and on the way no unit stands about under fire: idle is the time, in seconds of
+-- all units together, that they are in the reach of a loaded turret and for 120 ticks have neither moved
+-- a tile nor hit anything. A biter within 4 tiles of a wall that is being torn down
+-- waits for its turn there.
+-- Two more waves are of biters alone, whose base knows no turret: one that walks to its staging
+-- point (corner_stage), and one that knows no building either and marches toward the pollution
+-- (corner_march). Nobody in them shoots over the wall, and as they meet the line they have not been sent, or
+-- walk past it.
+-- On 0.34 the first wave stands about for 79 seconds and needs twice as long, and after 8,000
+-- ticks the second tears at the walls all over with two turrets and half the mine standing.
+local corner={limit=8000,nest={200,20},mix={['small-biter']=22,['medium-biter']=8,['small-spitter']=22,['medium-spitter']=8}}
+variants.corner=corner
+variants.corner_blind=setmetatable({blind=true,nest={200,-40},
+  mix={['small-biter']=12,['medium-biter']=4,['small-spitter']=36,['medium-spitter']=8}},{__index=corner})
+local BITERS={['small-biter']=40,['medium-biter']=20,['small-spitter']=0,['medium-spitter']=0}
+variants.corner_stage=setmetatable({blind=true,nest={200,-40},mix=BITERS},{__index=corner})
+variants.corner_march=setmetatable({blind=true,march=true,nest={200,20},mix=BITERS},{__index=corner})
+-- The first and the last tile of each straight piece of wall.
+local CORNER={{30,10,30,36},{3,10,29,10},{3,-40,3,9},{28,12,28,48},{1,12,27,12},{1,-40,1,11},{13,48,27,48},{13,49,13,90},
+  {-90,-40,0,-40},{-90,-39,-90,90},{-89,90,12,90}}
+local CORNER_GUNS={{23,15},{26,35},{22,46}}
+local CORNER_MINE={{10.5,16.5},{15.5,16.5},{19.5,16.5},{23.5,18.5},{23.5,21.5},{23.5,24.5}}
+local IDLE_TICKS,IDLE_MOST=120,30
+
+function corner.setup(q)
+  local row=variants[q.variant]
+  q.o={x=4000,y=4000}
+  q.s=prepare(q.o,-96,-96,256,96)
+  for _,w in ipairs(CORNER) do
+    for x=w[1],w[3] do
+      for y=w[2],w[4] do build(q.s,'stone-wall',at(q.o,x+.5,y+.5)) end
+    end
+  end
+  local nest=build(q.s,'biter-spawner',at(q.o,row.nest[1],row.nest[2]),'enemy')
+  engagements.on_spawned{entity=nest,tick=game.tick}
+  local book=assert(bases.of(storage.fed_combat,nest),'the nest has no base').book
+  book.cards,book.defenses,q.guns,q.mine={},{},{},{}
+  for i,p in ipairs(CORNER_GUNS) do
+    local gun=build(q.s,'gun-turret',at(q.o,p[1],p[2]))
+    gun.insert{name='firearm-magazine',count=100}
+    q.guns[i]=gun
+    if not row.blind then
+      book.defenses[i]={id=gun.unit_number,name=gun.name,type=gun.type,position={x=gun.position.x,y=gun.position.y},reach=18,seen=game.tick}
+    end
+  end
+  for i,p in ipairs(CORNER_MINE) do
+    local drill=build(q.s,'electric-mining-drill',at(q.o,p[1],p[2]))
+    q.mine[i]=drill
+    book.cards[i]={id=drill.unit_number,name=drill.name,kind=drill.type,position={x=drill.position.x,y=drill.position.y},
+      seen=game.tick,purpose_rank=3,hops=0}
+  end
+  if row.march then
+    book.cards={}
+    for x=-112,304,32 do
+      for y=-112,112,32 do q.s.pollute(at(q.o,x,y),math.max(1,400-1.5*math.max(math.abs(x-10),math.abs(y-20)))) end
+    end
+  end
+  local list={}
+  for _,name in ipairs{'small-biter','medium-biter','small-spitter','medium-spitter'} do
+    for _=1,row.mix[name] do list[#list+1]=name end
+  end
+  q.wave=adopt(q,group_at(q.s,at(q.o,row.nest[1]-24,row.nest[2]),list),game.tick)
+  q.units,q.last,q.torn,q.m.idle,q.m.idle_most={},{},{},0,0
+  for i,u in ipairs(q.wave.group.members) do
+    q.units[i],q.last[u.unit_number]=u,{x=u.position.x,y=u.position.y,tick=game.tick}
+  end
+end
+
+function corner.damaged(q,event)
+  local cause,e=event.cause,event.entity
+  local last=cause and cause.valid and q.last[cause.unit_number]
+  if not last then return end
+  last.tick=event.tick
+  if e.type=='wall' then q.torn[e.unit_number]={x=e.position.x,y=e.position.y,tick=event.tick} end
+end
+
+local function near(p,list,radius)
+  for _,q in pairs(list) do
+    if (p.x-q.x)^2+(p.y-q.y)^2<=radius^2 then return true end
+  end
+  return false
+end
+
+function corner.update(q,tick)
+  if (tick-q.start)%30~=0 then return end
+  local m,loaded,torn,living,idle,mine=q.m,{},{},0,0,0
+  for _,gun in ipairs(q.guns) do
+    if gun.valid and not gun.get_inventory(defines.inventory.turret_ammo).is_empty() then loaded[#loaded+1]=gun.position end
+  end
+  for _,wall in pairs(q.torn) do
+    if tick-wall.tick<=IDLE_TICKS then torn[#torn+1]=wall end
+  end
+  for _,u in ipairs(q.units) do
+    if u.valid then
+      living=living+1
+      local p,last=u.position,q.last[u.unit_number]
+      if (p.x-last.x)^2+(p.y-last.y)^2>1 then last.x,last.y,last.tick=p.x,p.y,tick end
+      if tick-last.tick>IDLE_TICKS and near(p,loaded,18) and not (u.prototype.attack_parameters.range<3 and near(p,torn,4)) then
+        idle=idle+1
+      end
+    end
+  end
+  m.idle,m.idle_most=m.idle+idle/2,math.max(m.idle_most,idle)
+  for _,drill in ipairs(q.mine) do mine=mine+(drill.valid and 1 or 0) end
+  local guns=0
+  for _,gun in ipairs(q.guns) do guns=guns+(gun.valid and 1 or 0) end
+  -- The drills may fall before the last turret: the wave goes on to that.
+  local over=mine+guns==0 or not wave_registry.state().records[q.wave.id]
+  if not over and tick-q.start<corner.limit-30 then return end
+  m.ended,m.living,m.phase,m.mine,m.guns,m.events=tick-q.start,living,q.wave.phase,mine,guns,{}
+  for i,event in ipairs(wave_log.rows().waves[1].events or {}) do
+    m.events[i]=event.what..' '..(event.tick-q.start)..(event.at and ' '..event.at.x-q.o.x..','..event.at.y-q.o.y or '')
+  end
+  expect(q,mine==0 and m.guns==0,mine..' drills and '..m.guns..' turrets stand after '..m.ended..' ticks')
+  expect(q,m.idle<=IDLE_MOST,'units stood about under fire for '..m.idle..' seconds')
+  finish(q)
+end
+
+-- corner_panels, corner_solid -------------------------------------------------
+
+-- The corner of corner_stage with solar panels in the line: in place of the outer wall, or of both.
+-- On the state before this scene every such wave stood at the line for 1,400 to 3,900 seconds in all and
+-- destroyed nothing, on 0.34 it stood for 500 to 3,200.
+local CORNER_OUTER={{{30,10},{31,37}},{{3,10},{30,11}}}
+local CORNER_INNER={{{28,12},{29,49}},{{1,12},{29,13}}}
+
+local function of_panels(areas,x,y,down,along)
+  local row=setmetatable({},{__index=variants.corner_stage})
+  function row.setup(q)
+    corner.setup(q)
+    for _,list in ipairs(areas) do
+      for _,a in ipairs(list) do
+        for _,wall in ipairs(q.s.find_entities_filtered{type='wall',area={at(q.o,a[1][1],a[1][2]),at(q.o,a[2][1],a[2][2])}}) do wall.destroy() end
+      end
+    end
+    for py=13.5,down,3 do build(q.s,'solar-panel',at(q.o,x,py)) end
+    for px=along,x,3 do build(q.s,'solar-panel',at(q.o,px,y)) end
+  end
+  return row
+end
+variants.corner_panels=of_panels({CORNER_OUTER},30.5,10.5,49.5,-0.5)
+variants.corner_solid=of_panels({CORNER_OUTER,CORNER_INNER},29.5,10.5,46.5,2.5)
+
+-- woods -----------------------------------------------------------------------
+
+-- A square factory of 61 tiles in a wood of 0.32 trees a tile, as that of the war map: a closed wall, eight loaded
+-- gun turrets behind it and a mine in the middle, and 14 cleared tiles before its south side. A wave of 60 small and
+-- medium biters and spitters comes from the east, and its base knows the mine but no turret. Units do
+-- not fell a wood, they squeeze through at an eighth of their pace: straight on, most of the wave dies between the
+-- trees before the guns. It goes for the cleared side.
+-- Before the woods counted in its plans 16 units were left on 2.1.28 and 6 on 2.0.77, now 31 and 28.
+local woods={limit=9000}
+variants.woods=woods
+local WOODS_HALF,WOODS_CLEARED,WOODS_TREES=30,14,{'tree-02','tree-03','tree-04','tree-08'}
+local WOODS_GUNS={{-26,-26},{0,-26},{26,-26},{-26,0},{26,0},{-26,26},{0,26},{26,26}}
+local WOODS_MINE={{-9.5,-9.5},{-4.5,-9.5},{.5,-9.5},{-9.5,.5},{-4.5,.5},{.5,.5}}
+local WOODS_LIVING=20
+
+function woods.setup(q)
+  q.o={x=4000,y=4000}
+  q.s=prepare(q.o,-96,-96,224,96)
+  local half,random=WOODS_HALF,game.create_random_generator(2007)
+  for i=-half,half do
+    for _,p in ipairs(math.abs(i)<half and {{i,-half},{i,half},{-half,i},{half,i}} or {{i,-half},{i,half}}) do
+      build(q.s,'stone-wall',at(q.o,p[1]+.5,p[2]+.5))
+    end
+  end
+  for x=-75,95 do
+    for y=-80,79 do
+      local inside=math.abs(x)<=half+1 and math.abs(y)<=half+1
+      local cleared=math.abs(x)<=half and y>half and y<=half+WOODS_CLEARED
+      if random()<.32 and not inside and not cleared then
+        q.s.create_entity{name=WOODS_TREES[random(4)],position=at(q.o,x+.5+(random()-.5)*.6,y+.5+(random()-.5)*.6),force='neutral'}
+      end
+    end
+  end
+  local nest=build(q.s,'biter-spawner',at(q.o,190,0),'enemy')
+  engagements.on_spawned{entity=nest,tick=game.tick}
+  local book=assert(bases.of(storage.fed_combat,nest),'the nest has no base').book
+  book.cards,book.defenses,q.guns,q.mine={},{},{},{}
+  for i,p in ipairs(WOODS_GUNS) do
+    q.guns[i]=build(q.s,'gun-turret',at(q.o,p[1],p[2]))
+    q.guns[i].insert{name='firearm-magazine',count=100}
+  end
+  for i,p in ipairs(WOODS_MINE) do
+    local drill=build(q.s,'electric-mining-drill',at(q.o,p[1],p[2]))
+    q.mine[i]=drill
+    book.cards[i]={id=drill.unit_number,name=drill.name,kind=drill.type,position={x=drill.position.x,y=drill.position.y},
+      seen=game.tick,purpose_rank=3,hops=0}
+  end
+  local list={}
+  for _,row in ipairs{{'small-biter',22},{'medium-biter',8},{'small-spitter',22},{'medium-spitter',8}} do
+    for _=1,row[2] do list[#list+1]=row[1] end
+  end
+  q.wave=adopt(q,group_at(q.s,at(q.o,165,0),list),game.tick)
+  q.units={}
+  for i,u in ipairs(q.wave.group.members) do q.units[i]=u end
+end
+
+function woods.update(q,tick)
+  if (tick-q.start)%30~=0 then return end
+  local m,mine,living,guns=q.m,0,0,0
+  for _,drill in ipairs(q.mine) do mine=mine+(drill.valid and 1 or 0) end
+  if mine>0 and wave_registry.state().records[q.wave.id] and tick-q.start<woods.limit-30 then return end
+  for _,u in ipairs(q.units) do living=living+(u.valid and 1 or 0) end
+  for _,gun in ipairs(q.guns) do guns=guns+(gun.valid and 1 or 0) end
+  m.ended,m.living,m.mine,m.guns,m.phase=tick-q.start,living,mine,guns,q.wave.phase
+  expect(q,mine==0,mine..' drills stand after '..m.ended..' ticks')
+  expect(q,living>=WOODS_LIVING,living..' of '..#q.units..' units are left')
+  finish(q)
+end
+
+-- works, works_walled, works_panels ---------------------------------------------
+
+-- A wave whose strike leads through open works, so that it hits furnaces and belts from its first step on, more
+-- than 16 tiles before its goal. It razes the works on its way: that is no line. Where a closed ring of
+-- walls or of solar panels stands in the works around the goal, that is one, and the wave goes in.
+-- On the state before this scene the furnaces ended the strike as a line does, and the wave went from
+-- building to building: 95 of them in 3,000 ticks in place of 167.
+local works={limit=12000,time=3000,least=125}
+variants.works=works
+variants.works_walled=setmetatable({ring={name='stone-wall',size=1}},{__index=works})
+variants.works_panels=setmetatable({ring={name='solar-panel',size=3}},{__index=works})
+local WORKS,RING=100,21
+
+function works.setup(q)
+  local ring=variants[q.variant].ring
+  q.o={x=4000,y=4000}
+  q.s=prepare(q.o,-64,-96,192,96)
+  q.base=base_with_card(q,WORKS)
+  q.target=q.s.find_entities_filtered{name='assembling-machine-1'}[1]
+  q.town={}
+  if ring then
+    for i=-RING,RING,ring.size do
+      for _,p in ipairs{{i,-RING},{i,RING},{-RING,i},{RING,i}} do
+        local place=at(q.o,WORKS+p[1]+.5,p[2]+.5)
+        if q.s.can_place_entity{name=ring.name,position=place,force='player'} then build(q.s,ring.name,place) end
+      end
+    end
+  end
+  for x=WORKS-74,WORKS-26,6 do
+    for y=-24,24 do q.town[#q.town+1]=build(q.s,'transport-belt',at(q.o,x+2.5,y+.5)) end
+    for y=-24,24,6 do q.town[#q.town+1]=build(q.s,'stone-furnace',at(q.o,x,y)) end
+  end
+  local wave=adopted(q,'medium-biter',40,game.tick)
+  local card=q.base.book.cards[1]
+  wave.target={kind='sector',card=card,sector=contacts.sector(card.position),goal=card.position}
+  wave.phase,wave.sent,wave.dispatch_slots='dispatched',game.tick,wave.slots
+  wave.steps,wave.step={orders.strike_at(wave,card.position)},1
+  wave_steps.leave(wave,game.tick)
+  q.wave=wave
+end
+
+function works.update(q,tick)
+  local wave,m=q.wave,q.m
+  local step=wave.steps[wave.step]
+  m.dug=m.dug or step~=nil and step.dig==true
+  local ring=variants[q.variant].ring
+  local over=not wave_registry.state().records[wave.id]
+  if ring then over=over or not q.target.valid
+  else over=over or tick-q.start>=works.time end
+  if not over and tick-q.start<works.limit-1 then return end
+  local razed=0
+  for _,e in ipairs(q.town) do razed=razed+(e.valid and 0 or 1) end
+  m.ended,m.razed,m.target,m.living=tick-q.start,razed,q.target.valid,table_size(wave.members)
+  if ring then
+    expect(q,not q.target.valid,'the target within the ring stands')
+    expect(q,m.dug,'the wave did not go in through the ring')
+  else expect(q,razed>=works.least,'the wave razed '..razed..' of '..#q.town..' in '..works.time..' ticks') end
+  finish(q)
+end
+
 -- trap ----------------------------------------------------------------------
 
 -- The base knows an assembler with one turret, and a gap in the wall on its way there.
@@ -1788,9 +2125,12 @@ function hole.update(q,tick)
     for i,b in ipairs(holes(q,book.breaches)) do q.open[i]=b.position.y-q.o.y end
   elseif n==2 then
     local known=false
-    for _,y in ipairs(q.open) do known=known or row.way and math.abs(row.way-y)<=4 end
+    -- Where the hole lies right before its staging point the fire behind it draws the wave in
+    -- from there, before it is sent.
+    local way=row.way or row.inside and row.inside.y
+    for _,y in ipairs(q.open) do known=known or way and math.abs(way-y)<=4 end
     expect(q,known,'the second wave was not sent through a hole the first one opened')
-    expect(q,row.inside and row.way and math.abs(row.inside.y-row.way)<=4,'the second wave did not come in through it')
+    expect(q,row.inside and math.abs(row.inside.y-way)<=4,'the second wave did not come in through it')
     for _,p in ipairs(q.all) do
       if not q.s.find_entity('stone-wall',p) then build(q.s,'stone-wall',p) end
     end

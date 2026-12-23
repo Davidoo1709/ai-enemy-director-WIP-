@@ -1,6 +1,8 @@
--- The plan and the measure of the war map (qa/scenarios/war-map), without an engine.
+-- The classic base and the measure of the war map (qa/scenarios/war-map), without an engine.
 package.path='qa/scenarios/war-map/?.lua;'..package.path
 local plan=require('plan')
+local classic=require('bases.classic')
+local ORDER=require('kit.turn').ORDER
 
 -- A generator as the engine's: random(n) and random(a,b), alike for close seeds.
 local function generator(map_seed)
@@ -21,10 +23,10 @@ end
 
 -- Every seed gives the same factory: the sides change places, not numbers. Only
 -- the power line grows with the way to the outposts, and a wall gives way to it.
-local first=counts(plan.draw(generator(1)))
+local first=counts(plan.draw(classic,generator(1)))
 local arrangements={}
 for seed=1,200 do
-  local drawn=plan.draw(generator(seed))
+  local drawn=plan.draw(classic,generator(seed))
   for name,n in pairs(counts(drawn)) do
     if name~='big-electric-pole' and name~='stone-wall' then
       assert(n==first[name],'seed '..seed..' has '..n..' '..name..', seed 1 has '..tostring(first[name]))
@@ -32,11 +34,13 @@ for seed=1,200 do
   end
   local main,iron,coal=drawn.places[1],drawn.places[2],drawn.places[3]
   local key={}
-  for _,side in ipairs(plan.ORDER) do key[#key+1]=main.kinds[side] end
+  for _,side in ipairs(ORDER) do key[#key+1]=main.kinds[side] end
   key[#key+1]=iron.x..','..iron.y..','..coal.x..','..coal.y..','..iron.kinds.north
   arrangements[table.concat(key,' ')]=true
   assert(iron.kinds.north~=coal.kinds.north,'both outposts have one kind')
   assert(#drawn.nests==4,'four enemy bases')
+  -- The figures up to 0.34 are of this base as it lies: it is never turned.
+  assert(drawn.quarters==0 and not drawn.flip and main.half==48,'the classic base is turned')
   for _,nest in ipairs(drawn.nests) do
     local far=math.sqrt(nest.x^2+nest.y^2)
     -- 170 to 200 tiles, and both coordinates are rounded down.
@@ -60,7 +64,7 @@ prototypes={
 defines={events={on_unit_group_created=1,on_unit_added_to_group=2,on_unit_group_finished_gathering=3,
   on_entity_damaged=4,on_entity_died=5},entity_status={working=1}}
 local handlers={}
-script={active_mods={base='2.1.25'},on_event=function(id,fn) handlers[id]=fn end}
+script={active_mods={base='2.1.28'},on_event=function(id,fn) handlers[id]=fn end}
 game={forces={enemy={get_evolution_factor=function() return .5 end}}}
 local measure=require('measure')
 
@@ -136,6 +140,19 @@ march(6,false,three)
 handlers[5]{entity=three,force=player,tick=250}
 assert(r.inside.units==3 and r.groups[4].inside.main==170 and not r.groups[5].inside and r.groups[6].inside.main==190,
   'the groups behind the line')
-r.finished=true
+
+-- How the enemy went about it: the attacks count a divided wave once.
+table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
+prototypes.entity=setmetatable({},{__index=function(_,name) return {items_to_place_this={{name=name}}} end})
+helpers={write_file=function() end,table_to_json=function() end}
+storage={war={player={placed=0}}}
+remote={interfaces={}}
+log=function() end
+surface.count_entities_filtered=function() return 0 end
+assert(r.aliens.before_first==0,'units that fell after the first building count before it')
+assert(r.idle.fought[22]==230 and r.idle.fought[21]==242,'a unit that hurts a building fights')
+measure.finish(r,surface)
+assert(r.attacks.sent==1 and r.attacks.hit==2 and r.attacks.inside==2,'the attacks: '..r.attacks.sent..' sent, '..r.attacks.hit..' hit, '..r.attacks.inside..' inside')
+assert(r.idle.seconds==0 and not r.scouts,'without the mod there are no scouts')
 handlers[5]{entity=wall,force=enemy,cause=biter,tick=700}
 assert(r.destroyed.total==7,'an event after the run counts')

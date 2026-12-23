@@ -45,7 +45,8 @@
 --    to, or attacked without headway, in the last 18,000 ticks comes last of all
 --    (rulings T37-2 and T37-15): no path is checked in advance.
 -- 4. No witnessed target (no current card, or no base): the wave marches the
---    pollution trail (wave_trail).
+--    pollution trail (wave_trail), at whose end it may go at the weakest place of the line
+--    its base knows (targets.weakest).
 --
 -- A target is {kind="breach"|"sector"|"trail"|"further", card=, sector=, goal=,
 -- score=, seen_turrets=, deaths=, last="lured"|"unreachable"|nil, way=the way round its
@@ -66,6 +67,9 @@ local breach=require('field.breach')
 local traps=require('field.traps')
 local route=require('field.route')
 local fire=require('campaign.turret_fire')
+local intel=require('field.intelligence')
+local budget=require('campaign.wave_budget')
+local map_rules=require('campaign.map_rules')
 local targets={card_ticks=36000,unreachable_ticks=18000,death_weight=0.5,weak_point=2,outpost_gap=64,outpost_chain=32}
 
 local CARD_TICKS,DEATH_WEIGHT,WEAK_POINT=targets.card_ticks,targets.death_weight,targets.weak_point
@@ -275,6 +279,26 @@ end
 -- the given slots.
 local function open(loss,slots) return 2*loss<slots end
 
+-- The weakest place of a line, for a wave whose base knows turrets and no building behind them:
+-- of the 48 turrets nearest its anchor the one with the least fire on the straight walk there,
+-- its own included (ties: the nearer one, then the lower unit number), or nil.
+local LINE=48
+function targets.weakest(s,base_id,turrets,tick)
+  local base=bases.get(s,base_id)
+  if not base then return end
+  local rows,power={},targets.firepower(base.book,tick)
+  for i,t in ipairs(turrets) do rows[i]={turret=t,distance=distance(base.anchor,t.position)} end
+  local function nearer(a,b) return a.distance<b.distance or (a.distance==b.distance and a.turret.id<b.turret.id) end
+  table.sort(rows,nearer)
+  local best
+  for i=1,math.min(LINE,#rows) do
+    local row=rows[i]
+    row.fire=power(firing(turrets,{base.anchor,row.turret.position}))
+    if not best or row.fire<best.fire then best=row end
+  end
+  return best and best.turret
+end
+
 -- The base's targets in the default order for a wave of the given slots:
 -- an outpost keeps first place while no turret fires on the way there and the decayed
 -- deaths in its sector, or the slots lost in the traps on the way, are fewer than half the
@@ -304,9 +328,13 @@ end
 
 -- The candidates of the wave's base for its slots, worked out now. The wave keeps its last
 -- list, for the decisions of the same tick and the support report's row (wave_log), which
--- drops it: wave.weighed={tick, slots, list}.
+-- drops it: wave.weighed={tick, slots, list}. Where even the best has guns on the way or cost
+-- lives lately the base first asks its neighbours for one that stands open (intel.ask).
 function targets.weigh(s,wave,tick)
   local list=targets.candidates(s,wave.base,tick,wave.slots)
+  if list[1] and list[1].score>0 and intel.ask(s,wave.base,budget.rules(map_rules.get()).relay_radius,tick) then
+    list=targets.candidates(s,wave.base,tick,wave.slots)
+  end
   wave.weighed={tick=tick,slots=wave.slots,list=list}
   return list
 end

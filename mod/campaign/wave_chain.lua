@@ -12,7 +12,8 @@
 --   The front's faster pace would bring it there alone, so the wave leaves
 --   with a head start of its support group: the front first waits in stops
 --   of at most 600 ticks, 2,400 in all, worked out from both paces and the
---   way. The support group walks the way to its stand-off before that first
+--   way. A front in the reach of a turret it knows does not wait, and one that is hit waits no
+--   longer (wave_dig). It does not run at what it only sees. The support group walks the way to its stand-off before that first
 --   target, and 2 tiles before the reach of a seen turret, or the hole of a
 --   push, it waits until the front has entered it. One that is not slower
 --   than the front walks no farther than the front stands. Where that ground
@@ -38,6 +39,11 @@
 -- * An order that changes nothing is not given again: the same attack, an
 --   area within the 2 tiles of slack the stand-off leaves, a walk within its
 --   own radius.
+-- * Out of a fight. A group in a fight takes no order before that is over. So the support
+--   group leaves one in a new group for the attack on what the front attacks now, and for any
+--   order once it tears at walls (support.torn, the tick it last hit one on an order that is no
+--   attack on one thing). At a wall of the way in (wave_dig) it helps, and shoots at the
+--   turrets in its range first.
 -- * Completions (5.2.2): each gives the next order in the same event: the one
 --   that follows the front now, or, when that is the order just done or
 --   failed, a stop of 60 ticks, before a reach only until the front enters
@@ -223,7 +229,7 @@ local function ground_ahead(wave,name,ahead)
   end
   local function open(q)
     for _,t in ipairs(closed) do
-      if dist(q,t.position)<t.reach then return false end
+      if dist(q,t.position)<t.reach and turret_cover.aims(t,q) then return false end
     end
     return true
   end
@@ -237,7 +243,8 @@ end
 
 -- The corner of the wave's way that the support group walks to first on its way to the
 -- place: the farthest before it to which the straight walk brings its units within 8 tiles of
--- the reach of no seen turret that the way over the corners keeps clear of. Nil when that is so for
+-- the reach of no seen turret that the way over the corners keeps clear of, and leaves them in no
+-- reach longer than that way does. Nil when that is so for
 -- the place itself.
 local function corner_before(wave,ranged,to)
   local points=way(wave)
@@ -257,8 +264,10 @@ local function corner_before(wave,ranged,to)
     local over,round={from},{}
     for i=1,n do over[i+1]=list[i] end
     for _,t in ipairs(turret_cover.near_walk(seen,over,margin)) do round[t.id]=true end
-    for _,t in ipairs(turret_cover.near_walk(seen,{from,list[n]},margin)) do
-      if not round[t.id] then return false end
+    local straight={from,list[n]}
+    for _,t in ipairs(turret_cover.near_walk(seen,straight,margin)) do
+      -- One that fires at the end of the way does not open the walk through its reach.
+      if not round[t.id] or exposure.within(t,straight)>exposure.within(t,over)+SLACK then return false end
     end
     return true
   end
@@ -273,14 +282,13 @@ end
 -- way on, when the support group waits before a reach.
 local function follow_up(wave,ranged)
   local front,support=wave.group,wave.support
-  local state=front.state
-  local fights=state==defines.group_state.attacking_target or state==defines.group_state.attacking_distraction
+  local fights=roster.fights(front)
   local ahead,opens=lead(wave,ranged)
   local focus=wave.focus
   if focus then
     local running=support.step and support.step.target_id==focus.id
     local attack={type='attack',target_id=focus.id,name=focus.name,position=focus.position,surface=focus.surface,
-      distraction=focus.distraction or 'none'}
+      distraction=focus.distraction or 'none',dig=focus.dig}
     if (running or (fights and not opens)) and not orders.gone(attack) then return attack end
   end
   local d=stand_off(ranged)
@@ -325,9 +333,27 @@ local function transfer(wave,list,group)
   end
 end
 
-local function give(support,step)
-  support.step=step
+-- The support group's units go on in a new group (as in wave_groups.pull_out).
+local function pull_out(s,wave)
+  local support=wave.support
+  local old,id=support.group,support.id
+  local list=units_in(wave,old)
+  support.group=game.surfaces.nauvis.create_unit_group{position=old.position,force=old.force}
+  support.id=support.group.unique_id
+  s.groups[support.id]=wave.id
+  transfer(wave,list,support.group)
+  s.groups[id]=nil
+  if old.valid then old.destroy() end
+end
+
+-- Gives the support group the step, where it must out of the fight it is in.
+local function give(s,wave,step)
+  local support=wave.support
+  local moved=roster.fights(support.group) and (support.torn~=nil or step.type=='attack')
+  if moved then pull_out(s,wave) end
+  support.step,support.torn=step,nil
   orders.issue(support,step)
+  if moved then support.group.start_moving() end
 end
 
 -- A dispatched wave's ranged members become its support group, which starts
@@ -363,6 +389,7 @@ local function head_start(wave)
   local ranged=units_in(wave,wave.support.group)
   local points,stops,hole=way(wave)
   if not points or #ranged==0 then return end
+  if turret_cover.in_reach(order.seen(storage.fed_combat,wave),wave.group.position) then return end
   local fast,slow=deadlines.pace(wave.group.members),deadlines.pace(ranged)
   local walked,off=locate(points,wave.support.group.position)
   local length=deadlines.length(points)
@@ -371,7 +398,7 @@ local function head_start(wave)
   for _,entry in ipairs(entries(wave,points,hole)) do ticks=math.max(ticks,longer(entry-SLACK,entry)) end
   ticks=math.min(math.ceil(ticks-stops),HEAD_TICKS*HEAD_STOPS)
   while ticks>0 do
-    table.insert(wave.steps,wave.step,{type='stop',ticks=math.min(ticks,HEAD_TICKS),distraction='by_enemy',head=true})
+    table.insert(wave.steps,wave.step,{type='stop',ticks=math.min(ticks,HEAD_TICKS),distraction='by_damage',head=true})
     ticks=ticks-HEAD_TICKS
   end
 end
@@ -407,14 +434,14 @@ function chain.follow(s,wave,tick)
   if not step then return end
   local command=support.group.command
   if command and command.type==support.issued and same(support.step,step) then return end
-  give(support,step)
+  give(s,wave,step)
 end
 
 -- The support group's order completed. As for a wave, a group that already
 -- holds a command of the type last given reports an order the Director
 -- replaced, and a command of another type was given by the engine: the
 -- support group gets its order back. False when the event is not its own.
-function chain.completed(wave,event)
+function chain.completed(s,wave,event)
   local support=wave.support
   if not support.group.valid then return false end
   local current=support.group.command
@@ -423,7 +450,7 @@ function chain.completed(wave,event)
   if done and done.to and not current and event.result==defines.behavior_result.success then support.passed=done.to end
   local tick,step,opens=event.tick,following(wave)
   if step and (current or not same(support.step,step)) then
-    give(support,step)
+    give(s,wave,step)
     return true
   end
   if event.result~=defines.behavior_result.success then support.step,support.failed=nil,tick end

@@ -156,11 +156,11 @@ do
   local function way(wave) return wave.way and string.format('%d,%d:%g',wave.way.position.x,wave.way.position.y,wave.way.slots) end
   reset{card(200,0)}
   book.weak_points={gap(100,-60),{id='t',position={x=90,y=0},span=0,seen=0}}
-  book.breaches={hole(100,7),hole(195,0)}
+  book.breaches={hole(100,7),hole(155,0)}
   local g=group(5,0,8)
   local wave=gathered(g,0)
-  assert(wave.staging.x==200 and wave.phase=='staging','without a seen turret the wave walks to its target')
-  assert(way(wave)=='195,0:8','the walk to the staging point leads through '..tostring(way(wave)))
+  assert(wave.staging.x==160 and wave.phase=='staging','without a seen turret the wave stages 40 tiles before its target')
+  assert(way(wave)=='155,0:8','the walk to the staging point leads through '..tostring(way(wave)))
   -- Lost while it holds, it proves nothing, nor on a walk that leads through no hole.
   move(g,wave.staging.x,0)
   complete(g,300)
@@ -181,16 +181,16 @@ do
   assert(at(book.lost_ways)=='100,6:8','the wave is lost in '..at(book.lost_ways))
   -- When the staging point moves before the hole, what was on its way through it is so no
   -- longer.
-  book.breaches={hole(195,0)}
+  book.breaches={hole(155,0)}
   g=group(5,0,8)
   wave=gathered(g,900)
   move(g,wave.staging.x,0)
   complete(g,1200)
   local coming=gathered(group(5,0,8),1210)
-  assert(wave.phase=='holding' and coming.staging.x==200 and way(coming)=='195,0:8')
-  book.defenses={gun(50,200,4)}
+  assert(wave.phase=='holding' and coming.staging.x==160 and way(coming)=='155,0:8')
+  book.defenses={gun(50,160,4)}
   waves.decide(1260,{difficulty='medium'})
-  assert(coming.phase=='staging' and coming.staging.x<180 and not coming.way,'walking to '..coming.staging.x..' it is through '..tostring(way(coming)))
+  assert(coming.phase=='staging' and coming.staging.x<140 and not coming.way,'walking to '..coming.staging.x..' it is through '..tostring(way(coming)))
   -- A hole before which it stages is none it is led through.
   reset{card(200,0)}
   book.defenses={gun(50,200,0)}
@@ -768,7 +768,7 @@ do
     return staging,wave
   end
   local staging,wave=plan()
-  assert(staging==200,'without a trap it stages at '..staging)
+  assert(staging==160,'without a trap it stages at '..staging)
   reset{goal}
   traps.file(book,{x=140,y=0},5,0)
   staging,wave=plan()
@@ -836,7 +836,7 @@ do
   reset{goal}
   traps.file(book,{x=10,y=0},5,0)
   staging=plan()
-  assert(staging==200,'a trap at its nests holds the wave at '..staging)
+  assert(staging==160,'a trap at its nests holds the wave at '..staging)
 
   -- Every way in a trap.
   reset{goal}

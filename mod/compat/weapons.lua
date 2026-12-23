@@ -160,6 +160,19 @@ function weapons.arc(profile,source,direction,point,quality)
   local angle=(direction or 0)*math.pi/8
   return dx*math.sin(angle)-dy*math.cos(angle)>=math.sqrt(d)*math.cos(arc*math.pi)
 end
+-- The arc a turret of the direction fires into, as the two directions into it across its edges: a
+-- place lies in it that lies on the inner side of both. Nil for one that turns all around, or more
+-- than half of it.
+function weapons.edges(profile,direction)
+  local arc=profile.turn_range
+  if not arc or arc>0.5 then return end
+  local edges={}
+  for i,side in ipairs{-1,1} do
+    local angle=(direction or 0)*math.pi/8+side*(0.5-arc)*math.pi
+    edges[i]={x=math.sin(angle),y=-math.cos(angle)}
+  end
+  return edges
+end
 local published
 function weapons.summary()
   if published then return published end

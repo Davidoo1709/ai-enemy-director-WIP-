@@ -26,6 +26,12 @@ PREVIOUS_MANAGED = {
 }
 
 
+def patch(version, step):
+    """The Factorio version so many patches later in the same series."""
+    series, number = version.rsplit(".", 1)
+    return f"{series}.{int(number) + step}"
+
+
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -164,7 +170,7 @@ def installed(bundle, client, cache, report, download_d1, factorio, other=None, 
                     options.extend(["-Backend", backend])
                 options.extend(["-HostPort", str(port)])
                 series = json.loads(manifest_for(kit).read_bytes())["factorioSeries"]
-                options.extend(["-Spielversion", version or ("2.0.77" if series=="2.0" else "2.1.25")])
+                options.extend(["-Spielversion", version or ENGINES[series].version])
             launcher = kit / "Install-and-Play.ps1"
             if launcher.is_file():
                 public_flags = {"-ModVerzeichnis":"-ModDirectory", "-HostVerzeichnis":"-HostDirectory",
@@ -362,7 +368,8 @@ def installed(bundle, client, cache, report, download_d1, factorio, other=None, 
                 assert {original_series, second_series} == {"2.0", "2.1"}
                 kits = {original_series:(files,client), second_series:(second,second_client)}
                 marker_before = marker.read_bytes()
-                for kit, version in ((kits["2.0"][0], "2.0.76"), (kits["2.1"][0], "2.1.24")):
+                for kit, _ in kits.values():
+                    version = patch(json.loads(manifest_for(kit).read_bytes())["minimumFactorio"], -1)
                     try:
                         invoke("-Aktion", "Spielen", "-OhneSpiel", "-Offline", kit=kit, version=version)
                     except subprocess.CalledProcessError:
@@ -370,7 +377,7 @@ def installed(bundle, client, cache, report, download_d1, factorio, other=None, 
                     else:
                         raise AssertionError(f"Setup accepted unsupported Factorio {version}")
                 last_target = client
-                for version in (alternate["minimumFactorio"], "2.1.26", original["minimumFactorio"]):
+                for version in (alternate["minimumFactorio"], patch(ENGINES["2.1"].version, 1), original["minimumFactorio"]):
                     series = version.rsplit(".",1)[0]
                     kit, target = kits[series]
                     invoke("-Aktion", "Spielen", "-OhneSpiel", "-Offline", kit=kit, version=version)

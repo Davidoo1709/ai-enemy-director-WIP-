@@ -4,6 +4,9 @@ local groups=require("field.recruitment")
 local bridge=require("inference.map_session")
 local contacts=require("field.contact_map")
 local arrival=require("field.arrival")
+local bases=require("field.bases")
+local route=require("field.route")
+local trip_caution=require("field.trip_caution")
 -- A minimum expansion distance is configurable on the 2.1 branch.
 local supports_expansion_minimum=not (script and script.active_mods and script.active_mods.base:match("^2%.0%."))
 local colonies={
@@ -43,6 +46,21 @@ local function candidate(e,job,p,limit,minimum,other)
     destination=sites.copy(p),limit=limit,min_count=minimum,other=other and other.id}
 end
 
+-- No way led round the turrets the base knows to the place: the nest sends nobody there for so
+-- long. e.closed={["x:y"]=the tick until then}.
+local closed_ticks=1800
+local function place_key(p) return math.floor(p.x)..":"..math.floor(p.y) end
+local function closed(e,p,tick)
+  local until_tick=e.closed and e.closed[place_key(p)]
+  return until_tick~=nil and tick<until_tick
+end
+local function close(e,p,tick)
+  local kept={}
+  for key,until_tick in pairs(e.closed or {}) do if tick<until_tick then kept[key]=until_tick end end
+  kept[place_key(p)]=tick+closed_ticks
+  e.closed=kept
+end
+
 local function add(list,e,job,p,limit,minimum,other)
   list[#list+1]=candidate(e,job,p,limit,minimum,other)
 end
@@ -57,7 +75,8 @@ local function due(mother,child,tick)
       supplier=nil
     end
   end
-  return (supplier or child.parent)==mother.id and tick>=child.next_supply
+  -- One behind a closed way does not keep the convoys from the others.
+  return (supplier or child.parent)==mother.id and tick>=child.next_supply and not closed(mother,child.nest.position,tick)
 end
 
 local function supply_target(st,e,tick)
@@ -88,6 +107,22 @@ local function defer_partner(e,id,tick)
   if #tried>=4 then table.remove(tried,1) end
   tried[#tried+1]={id=id,until_tick=tick+1800}
   e.partner_retries=tried
+end
+
+-- The convoy did not bring the daughter anything: after the second time in a row it is without supply and
+-- asks elsewhere.
+local function undelivered(child,origin,tick)
+  child.failed=math.min(2,child.failed+1)
+  if child.failed>=2 then
+    child.supplied=false
+    if child.supplier==origin then
+      defer_partner(child,origin,tick)
+      child.supplier=nil
+    end
+  end
+  child.next_supply=tick+300
+  local counts=sites.state().counts
+  counts.failed=counts.failed+1
 end
 
 local function waiting_for_partner(e,id,tick)
@@ -121,7 +156,7 @@ local function next_clearing(e,tick,previous)
   for _,site in ipairs(e.clearings) do
     local d=sites.distance(e.nest.position,site.p)
     if tick-site.seen<=21600 and d>=minimum^2 and d<=range^2
-        and (not previous or sites.distance(previous,site.p)>12^2) then
+        and (not previous or sites.distance(previous,site.p)>12^2) and not closed(e,site.p,tick) then
       local warning=e.route_warning
       local dx,dy=site.p.x-e.nest.position.x,site.p.y-e.nest.position.y
       if not warning or not warning.p or tick-warning.tick>3600 then return site.p end
@@ -186,6 +221,9 @@ function colonies.propose(s,n,tick,rules)
       end
     end
   end
+  for i=#list,1,-1 do
+    if closed(e,list[i].destination,tick) then table.remove(list,i) end
+  end
   return list
 end
 
@@ -210,8 +248,18 @@ function colonies.valid(spec,tick,rules)
   return false
 end
 
-local function travel(m,p)
-  m.commanded=sites.copy(p)
+-- How near the centre comes to a corner of the way before the party goes on.
+local corner_room=10
+-- What the nest's base knows of turrets.
+local function caution(n) return trip_caution.of_base((bases.book(storage.fed_combat,n))) end
+
+-- The corners of the way round the turrets the nest's base knows, and whether there is a way.
+local function way(n,from,to) return route.corners(from,to,caution(n).turrets) end
+
+-- To the next corner of its way, or to where it goes.
+local function travel(m)
+  m.commanded=sites.copy(m.via and m.via[1] or m.p)
+  m.walk_from=sites.copy(m.group.position)
   m.stop=false
   m.group.set_command{type=defines.command.go_to_location,destination=m.commanded,radius=0,distraction=defines.distraction.none}
   m.group.start_moving()
@@ -233,9 +281,20 @@ local function owned(m)
       and sites.distance(cmd.destination,m.commanded)<0.01
 end
 
+-- No party leaves for a closed way: for the daughter it is a convoy that failed, for the nest that asks a neighbour a
+-- partner that did not help.
+local function refuse(spec,tick)
+  local e=sites.get(spec.nest)
+  close(e,spec.destination,tick)
+  if spec.job=="supply" then undelivered(sites.state().sites[spec.other],e.id,tick)
+  elseif spec.job=="seek-supply" then defer_partner(e,spec.other,tick) end
+end
+
 function colonies.launch(spec,rules,tick)
   if not colonies.valid(spec,tick,rules) then return end
   local n=spec.nest
+  local via,open=way(n,n.position,spec.destination)
+  if not open then return refuse(spec,tick) end
   local group,_,count=groups.recruit(n,math.min(spec.limit,rules.recruit_limit),1,nil,true)
   if not group then return end
   if #group.members<spec.min_count then group.destroy() return end
@@ -245,7 +304,7 @@ function colonies.launch(spec,rules,tick)
   local e=sites.get(n)
   sites.protect(e)
   local m={id=group.unique_id,group=group,origin=e.id,spec=spec,p=spec.destination,phase="out",started=tick,
-    deadline=tick+7200,members=members,cost=count,sector=contacts.sector(n.position)}
+    deadline=tick+7200,members=members,cost=count,sector=contacts.sector(n.position),via=via}
   e.mission=m.id
   local st=sites.state()
   st.missions[m.id]=m
@@ -254,7 +313,7 @@ function colonies.launch(spec,rules,tick)
     local t=e.route_warning or e.threat
     if t and t.p and tick-t.tick<=3600 then m.warning={p=sites.copy(t.p),tick=t.tick} end
   end
-  travel(m,m.p)
+  travel(m)
   return m.id,count
 end
 
@@ -284,7 +343,25 @@ local function travel_home(m,e,tick)
   local units=real_members(m)
   m.phase="home";m.train_until=nil;m.deadline=tick+2400
   m.p=units[1] and sites.copy(arrival.home_point(e.nest,units[1])) or sites.copy(e.nest.position)
-  travel(m,m.p)
+  m.via=(way(e.nest,m.group.position,m.p))
+  travel(m)
+end
+
+-- At a corner of its way the party goes on to the next one.
+local function turn(m)
+  if not (m.via and sites.distance(m.group.position,m.via[1])<=corner_room^2) then return end
+  table.remove(m.via,1)
+  if not m.via[1] then m.via=nil end
+  if not m.stop then travel(m) end
+end
+
+-- The engine leads the party round a wood toward a reach its base knows, as it does with a scout
+-- (field.trip_caution): it turns home while it lives, and nobody goes there for a while.
+local function led_astray(m,e,units)
+  if m.phase~="out" or m.stop or not m.walk_from then return false end
+  local places={m.group.position}
+  for i,u in ipairs(units) do places[i+1]=u.position end
+  return trip_caution.astray(caution(e.nest),places,m.walk_from,m.commanded)
 end
 
 -- A convoy on its way goes on with its losses and turns home when none of its
@@ -313,7 +390,7 @@ local function crossing(m,u,tick)
   end
   if m.train_until then
     if tick<m.train_until then return true end
-    m.train_until=nil;travel(m,m.p)
+    m.train_until=nil;travel(m)
   end
   return false
 end
@@ -367,18 +444,7 @@ local function finish(m,e,tick,success,can_release)
     local child=st.sites[m.spec.other]
     if child and child.incoming==m.id then
       child.incoming=nil
-      if not success then
-        child.failed=math.min(2,child.failed+1)
-        if child.failed>=2 then
-          child.supplied=false
-          if child.supplier==m.origin then
-            defer_partner(child,child.supplier,tick)
-            child.supplier=nil
-          end
-        end
-        child.next_supply=tick+300
-        st.counts.failed=st.counts.failed+1
-      end
+      if not success then undelivered(child,m.origin,tick) end
     end
   end
   if m.spec.job=="seek-supply" and not success and e then defer_partner(e,m.spec.other,tick) end
@@ -412,6 +478,12 @@ local function progress(m,e,tick)
     finish(m,e,tick,false,true) return
   end
   if (job=="supply" or job=="seek-supply" or job=="evacuate") and crossing(m,units[1],tick) then return end
+  if led_astray(m,e,units) then
+    close(e,m.p,tick)
+    travel_home(m,e,tick)
+    return
+  end
+  turn(m)
   local at=present(m,units)
   if #at<m.spec.min_count and spent(m,units) then travel_home(m,e,tick) return end
   if m.phase=="home" then
@@ -451,7 +523,11 @@ local function progress(m,e,tick)
     if not m.work_tick then
       if not claim(m) then
         local other=not m.redirected and job=="settle" and next_clearing(e,tick,m.p)
-        if other then m.redirected=true;m.p=sites.copy(other);travel(m,m.p) else travel_home(m,e,tick) end
+        local via,open=nil,false
+        if other then via,open=way(e.nest,m.group.position,other) end
+        if not open then return travel_home(m,e,tick) end
+        m.redirected,m.p,m.via=true,sites.copy(other),via
+        travel(m)
         return
       end
       m.work_tick=tick
@@ -489,16 +565,6 @@ function colonies.update(tick,rules)
     if st.missions[id] then live[id]=true end
   end
   return live
-end
-
-function colonies.active_groups()
-  local st=storage.fed_colonies
-  local result={}
-  if st then
-    for _,m in pairs(st.missions) do if owned(m) then result[#result+1]=m.group end end
-    table.sort(result,function(a,b) return a.unique_id<b.unique_id end)
-  end
-  return result
 end
 
 function colonies.status()

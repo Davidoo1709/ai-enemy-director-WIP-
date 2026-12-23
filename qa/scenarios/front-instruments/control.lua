@@ -1,7 +1,5 @@
--- Connect a real combinator, radar and charged substation network. The group
--- passed to the observation routine is controlled, the chart and wires are not.
-local watch=require("interface.front_watch")
-local panel=require("interface.director_panel")
+-- Connect a real motion sensor and a charged substation network. The production handlers read
+-- the sensor; what the wire carries is the engine's.
 local id=defines.wire_connector_id
 local signal={type="virtual",name="signal-fed-motion"}
 
@@ -22,6 +20,7 @@ local function setup(tick,player)
   end
   local sensor=build("fed-motion-sensor",332,96)
   local pole=build("substation",335,93)
+  -- A radar that sees the animals sends the player no alert.
   local radar=build("radar",339,97)
   local out=sensor.get_wire_connector(id.combinator_output_red,true)
   assert(out.connect_to(pole.get_wire_connector(id.circuit_red,true)),"circuit wiring failed")
@@ -33,16 +32,7 @@ local function setup(tick,player)
   end
   group.set_command{type=defines.command.stop,distraction=defines.distraction.none}
   assert(#group.members==3 and sensor.operable==false)
-  storage.qa_instruments={started=tick,sensor=sensor,pole=pole,radar=radar,group=group,
-    number=group.unique_id,units=units,stage="unpowered"}
-end
-
-local function find_action(e,group,action)
-  for _,child in ipairs(e.children) do
-    if child.tags.fed_echo==group and child.tags.fed_action==action then return child end
-    local found=find_action(child,group,action)
-    if found then return found end
-  end
+  storage.qa_instruments={started=tick,sensor=sensor,pole=pole,radar=radar,group=group,units=units,stage="unpowered"}
 end
 
 local function wire(q)
@@ -50,57 +40,47 @@ local function wire(q)
   return network and network.get_signal(signal) or 0
 end
 
+local function alerts(player)
+  local count=0
+  for _,kinds in pairs(player.get_alerts{type=defines.alert_type.custom}) do
+    for _,list in pairs(kinds) do count=count+#list end
+  end
+  return count
+end
+
 script.on_nth_tick(1,function(event)
   local tick,player=event.tick,game.get_player(1)
   if not player or tick<300 then return end
   if not storage.qa_instruments then setup(tick,player) end
   local q=storage.qa_instruments
-  if tick-q.started>=3400 then error("front instruments timed out in "..q.stage) end
+  if tick-q.started>=3000 then error("front instruments timed out in "..q.stage) end
   if q.stage=="unpowered" then
     if tick-q.started<125 then return end
-    watch.tick(tick,{q.group},true)
-    assert(wire(q)==0 and #watch.echoes(player.force,tick)==0,"unpowered instruments produced a contact")
+    assert(wire(q)==0,"a sensor without power sent a signal")
     q.battery=assert(q.sensor.surface.create_entity{name="accumulator",position={335,96},force=player.force})
     q.battery.energy=q.battery.electric_buffer_size
     q.stage="listening"
   elseif q.stage=="listening" then
-    if tick%60~=3 then return end
-    watch.tick(tick,{q.group},true)
-    local echoes=watch.echoes(player.force,tick)
-    if tick-q.started<450 then
+    if tick%60==0 and tick-q.started<450 then
       log("INSTRUMENT-READING "..helpers.table_to_json{wire=wire(q),programmed=q.sensor.get_or_create_control_behavior().parameters.first_constant,
-        sensor_power=q.sensor.energy,sensor_awake=q.sensor.active,disabled=q.sensor.disabled_by_script,radar_power=q.radar.energy,
-        radar_awake=q.radar.active,radar_status=q.radar.status,echo=#echoes,group=q.group.valid,
-        visible=player.force.is_chunk_visible(q.radar.surface,{10,3})})
+        sensor_power=q.sensor.energy,sensor_awake=q.sensor.active,disabled=q.sensor.disabled_by_script,group=q.group.valid})
     end
-    if #echoes==0 or wire(q)~=3 then return end
-    assert(#echoes==1 and echoes[1].id==q.number and q.radar.status==defines.entity_status.working)
-    assert(#watch.echoes(game.forces.neutral,tick)==0)
-    panel.open(player,"waiting")
-    local e=assert(find_action(player.gui.screen.enemy_director_panel,q.number,"ammo"))
-    local click=script.get_event_handler(defines.events.on_gui_click)
-    click{player_index=player.index,element=e,tick=tick,name=defines.events.on_gui_click}
-    local claim=watch.echoes(player.force,tick)[1]
-    assert(claim.owner==player.index and claim.action=="ammo","real panel failed to assign the ammunition marker")
-    local release=assert(find_action(player.gui.screen.enemy_director_panel,q.number,"release"))
-    click{player_index=player.index,element=release,tick=tick,name=defines.events.on_gui_click}
-    assert(not watch.echoes(player.force,tick)[1].owner)
-    q.peak=wire(q)
-    q.last_echo=tick
+    if wire(q)~=3 or q.radar.status~=defines.entity_status.working then return end
+    q.peak,q.heard=3,q.heard or tick
+    -- Long enough for a look of the front watch at every animal a radar sees.
+    if tick-q.heard<180 then return end
+    assert(player.force.is_chunk_visible(q.radar.surface,{10,3}),"the radar does not see the animals")
+    assert(alerts(player)==0,"a radar that sees an animal put an alert on the map")
+    q.left=tick
     for _,u in ipairs(q.units) do u.destroy() end
     q.stage="decay"
   elseif q.stage=="decay" then
     local level=wire(q)
     if level>0 and level<q.peak then q.intermediate=true end
-    if tick-q.last_echo<240 then return end
+    if tick-q.left<360 then return end
     assert(q.intermediate and level==0,"signal did not decay through the physical circuit")
-    if tick-q.last_echo<=1800 then
-      assert(#watch.echoes(player.force,tick)==1,"radar contact disappeared before expiry")
-    else
-      assert(#watch.echoes(player.force,tick)==0,"stale contact stayed visible")
-      log("FRONT-INSTRUMENTS "..helpers.table_to_json{wire_peak=q.peak,wire_final=level,echo_ticks=tick-q.last_echo})
-      log("ENEMY-DIRECTOR-PASS front-instruments")
-      script.finish_test(true)
-    end
+    log("FRONT-INSTRUMENTS "..helpers.table_to_json{wire_peak=q.peak,wire_final=level})
+    log("ENEMY-DIRECTOR-PASS front-instruments")
+    script.finish_test(true)
   end
 end)

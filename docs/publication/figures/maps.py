@@ -65,6 +65,20 @@ def column(points, count, wide=4, gap=2.7, apart=None, seed=5):
     return places
 
 
+def spots(points, count, wide, free, seed, apart=2.6):
+    """Places for animals beside a way, each on free ground and so far apart from the others."""
+    draw, places = random.Random(seed), []
+    total = style.length(points)
+    for _ in range(4000):
+        if len(places) == count:
+            break
+        (x, y), turn = style.along(points, total * draw.random())
+        x, y = x + draw.uniform(-wide, wide), y + draw.uniform(-wide, wide)
+        if free(x, y) and all(math.dist((x, y), place[:2]) > apart for place in places):
+            places.append((x, y, turn + draw.uniform(-.08, .08)))
+    return places
+
+
 def point_at(sheet, world, box, close):
     """Frames the place that a camera window at the left shows, and joins the two."""
     left, top, right, bottom = (*world.at(close.west, close.north), *world.at(close.east, close.south))
@@ -74,15 +88,21 @@ def point_at(sheet, world, box, close):
 
 
 def round_the_end(game, trace):
-    path, wave, wall, guns = (trace[key] for key in ("path", "wave", "wall", "guns"))
+    wave, wall, guns, rows = (trace[key] for key in ("wave", "wall", "guns", "ways"))
     assert wave["living"] == wave["units"] and not wave["damaged"] and wave["nearest_gun"] > guns["reach"]
-    way, target = [(x, y) for _, x, y in path], trace["target"]["at"]
-    past = next(index for index, (_, x, _) in enumerate(path) if x > wall["x"]) + 2
-    formed = next(index for index, row in enumerate(path) if row[0] == wave["dispatched"])
+    way = [tuple(row["group"]) for row in rows]
+    target = trace["target"]["at"]
+    past = next(index for index, (x, _) in enumerate(way) if x > wall["x"]) + 2
+    formed = next(index for index, row in enumerate(rows) if row["phase"] == "dispatched")
+
+    def animals(index):
+        """The wave in one of its rows. A unit that stands looks along the way of the wave."""
+        before, now = rows[index - 1]["units"], rows[index]["units"]
+        ahead = style.heading(way[index], way[index + 1])
+        return [(x, y, style.heading(old, (x, y)) if math.dist(old, (x, y)) > .5 else ahead) for old, (x, y) in zip(before, now)]
 
     def view(west, north, east, size, width, every=0):
-        """The recorded place from above. The wave stands at the moments that the picture names: its middle is recorded,
-        the seats of its animals are not."""
+        """The recorded place from above, with the wave at the moments that the picture names."""
         world = World(game, west, north, east, size)
         meadow(world)
         for y in range(max(wall["from"], math.floor(world.north) - 3), wall["to"]):
@@ -91,9 +111,9 @@ def round_the_end(game, trace):
             world.add("gun-turret", x, y, "west")
         world.add("biter-spawner", *trace["nest"])
         world.add(trace["target"]["name"], *target)
-        for index in (12, formed, past, len(path) - 6):
-            for x, y, turn in column(way[:index + 1], wave["units"]):
-                world.unit("medium-biter", x, y, turn)
+        for index in (12, formed, past, len(way) - 8):
+            for x, y, turn in animals(index):
+                world.unit(wave["name"], x, y, turn)
 
         def under(canvas, factor):
             sheet = Sheet(game, quiet(canvas), factor)
@@ -106,9 +126,9 @@ def round_the_end(game, trace):
     world, ground = view(-15, -39, 247, SIZE, 13, 420)
     sheet = Sheet(game, ground)
     near = 790, 410
-    box = (MARGIN + 14, HEIGHT - MARGIN - 14 - near[1], MARGIN + 14 + near[0], HEIGHT - MARGIN - 14)
+    box = (MARGIN + 14, HEIGHT - MARGIN - 44 - near[1], MARGIN + 14 + near[0], HEIGHT - MARGIN - 44)
     x, y = way[past]
-    close, picture = view(x - 22, y - 6, x + 3.5, near, 26)
+    close, picture = view(x - 21, y - 6, x + 4.5, near, 26)
     point_at(sheet, world, box, close)
     sheet.camera(box, picture)
     sheet.title("Round the end of the wall", f"A recorded wave of {wave['units']} walks where no gun can reach it.")
@@ -122,11 +142,11 @@ def round_the_end(game, trace):
     x, y = world.at(66, 17)
     sheet.label(x, y, f"{wave['units']} medium biters set out", number=1)
     x, y = world.at(way[formed][0] - 8, way[formed][1])
-    sheet.label(x, y - 10, "They form up", f"out of reach, at {seconds(wave['dispatched'])}", number=2, anchor="right")
+    sheet.label(x, y - 265, "They form up", f"out of reach, at {seconds(rows[formed]['tick'])}", number=2, anchor="right")
     sheet.label(WIDTH - MARGIN, HEIGHT - 180, "Past the last gun", f"never within {math.floor(wave['nearest_gun'])} tiles", number=3, anchor="right")
     x, y = world.at(*target)
     sheet.label(WIDTH - MARGIN, y - 190, "The target falls", f"at {seconds(wave['ended'])}, no biter lost", number=4, anchor="right")
-    sheet.note(f"Factorio {trace['game']}. The middle of the wave is recorded, the place of each biter is drawn in.", x=box[2] + 60, anchor="ls")
+    sheet.note(f"Recorded on Factorio {trace['game']}, every biter in its place. The line: the way of the leading group.", x=MARGIN, anchor="ls")
     return sheet.image
 
 
@@ -140,14 +160,16 @@ def smog(sheet, world, chunks):
 
 
 def scouting_loop(game, trace):
-    path, rows, weak, objective, trip = (trace[key] for key in ("path", "turrets", "weak_point", "objective", "trip"))
-    assert trip["ended"] == "objective" and not trip["entered_reach"] and objective["tied_to"] == weak["at"]
-    home = next(index for index, row in enumerate(path) if row[3] == "home")
-    out, back = ([(x, y) for _, x, y, _ in part] for part in (path[:home], path[home + 1:]))
+    path, rows, gap, objective, trip = (trace[key] for key in ("path", "turrets", "gap", "objective", "trip"))
+    assert trip["ended"] == "objective" and not trip["entered_reach"] and objective["tied_to"] == gap["at"]
+    home = next(index for index, row in enumerate(path) if row[3] != "out")
+    out, back = ([(x, y) for _, x, y, _ in part] for part in (path[:home], path[home:]))
     scout = game.roles.name("scout", 1)
     # Both ways end clear of the animal that stands between them.
-    share = 1 - 2.6 / math.dist(*out[-2:])
+    share = 1 - 2.6 / math.dist(*out[-2:]) if math.dist(*out[-2:]) > 2.6 else 0
     short = tuple(a + (b - a) * share for a, b in zip(*out[-2:]))
+    # Where it walks along the line, for the nearer look.
+    beside = min(range(1, home), key=lambda index: abs(out[index][0] - 8) + (out[index][1] > -60) * 99)
 
     def view(west, north, east, size, width, every=0):
         world = World(game, west, north, east, size)
@@ -157,9 +179,8 @@ def scouting_loop(game, trace):
                 world.add(row["type"], x, y, "south")
         world.add(objective["name"], *objective["at"])
         world.add("biter-spawner", *trace["nest"])
-        for index in (38, 53, home - 1):
-            turn = style.heading(out[index - 1], out[index])
-            world.unit(scout, *out[index], turn)
+        for index in (10, beside, home - 1):
+            world.unit(scout, *out[index], style.heading(out[index - 1], out[index]))
 
         def under(canvas, factor):
             sheet = Sheet(game, quiet(canvas), factor)
@@ -170,47 +191,47 @@ def scouting_loop(game, trace):
             return sheet.image
         return world, world.draw(under)
 
-    world, ground = view(-62, -216.5, 190, SIZE, 13, 420)
+    world, ground = view(-125, -178, 197, SIZE, 13, 420)
     sheet = Sheet(game, ground)
     at = world.at
     # What it sees: the panel through the gap.
     sheet.line([at(out[-1][0], out[-1][1] - 3), at(objective["at"][0], objective["at"][1] + 4)], 5, INK, share=.85, dash=(6, 18))
     x, y = at(*objective["at"])
     sheet.brackets((x - 38, y - 38, x + 38, y + 38), ENEMY)
-    left, right = at(*weak["from"]), at(*weak["to"])
+    left, right = (at(gap["at"][0] + side * gap["span"] / 2, gap["at"][1]) for side in (-1, 1))
     sheet.line([left, right], 6, INK, casing=4)
     for x, y in (left, right):
         sheet.line([(x, y - 20), (x, y + 20)], 6, INK, casing=4)
-    x, y = at(*weak["at"])
-    sheet.text(x - 14, y - 26, f"{weak['span']} tiles", LABEL, weight="Bold", anchor="rs", halo=5)
-    names = {"gun-turret": "Gun turrets", "flamethrower-turret": "Flamethrowers", "laser-turret": "Laser turrets"}
-    for row, middle in zip(rows, (-28, 36, 68, 178)):
-        x, y = at(middle, row["positions"][0][1] - 5)
-        sheet.text(x, y, names[row["type"]], LABEL - 4, anchor="ms", halo=4)
+    x, y = at(*gap["at"])
+    sheet.text(x - 14, y - 26, f"{gap['span']} tiles", LABEL, weight="Bold", anchor="rs", halo=5)
+    for name, x, y in (("Gun turrets", -94, -117), ("Laser turrets", 25, -103), ("Flamethrowers", 54, -119), ("Gun turrets", 80, -24)):
+        sheet.text(*at(x, y), name, LABEL - 4, anchor="ms", halo=4)
     sheet.title("The scouting loop", "One recorded scout walks along the line and finds its gap.")
-    sheet.label(MARGIN, 1070, "Out along the pollution", f"from the nest, {trace['nest'][1] - world.south:.0f} tiles south", number=1)
-    sheet.label(1200, 1050, "Along the line", f"{math.floor(min(trip['closest_clearance'].values()))} tiles clear of every reach", number=2)
-    sheet.label(WIDTH - MARGIN, 214, "Looks through the gap", "and sees a solar panel", number=3, anchor="right")
-    sheet.label(700, 1280, "Home by its own trail", "It reports the panel and the gap", number=4)
-    near = 700, 390
-    box = (WIDTH - MARGIN - 14 - near[0], HEIGHT - MARGIN - 44 - near[1], WIDTH - MARGIN - 14, HEIGHT - MARGIN - 44)
-    x, y = out[53]
-    close, picture = view(x - 3.6, y - 2.5, x + 3.6, near, 26)
+    sheet.label(*at(6, -27), "Out along the pollution", "from its nest", number=1, anchor="right")
+    sheet.label(*at(-52, -72), "Along the line", f"{math.floor(min(trip['clear'].values()))} tiles clear of every reach", number=2)
+    sheet.label(*at(-32, -142.5), "Looks through the gap", "and sees a solar panel", number=3, anchor="right")
+    sheet.label(*at(6, -49), "Home by its own trail", "It reports the panel and the gap", number=4, anchor="right")
+    near = 660, 400
+    box = (WIDTH - MARGIN - 14 - near[0], 560, WIDTH - MARGIN - 14, 560 + near[1])
+    x, y = out[beside]
+    close, picture = view(x - 3.6, y - 2.4, x + 3.6, near, 26)
     sheet.camera(box, picture)
     left, top = at(close.west, close.north)
     right, bottom = at(close.east, close.south)
     sheet.line([(left, top), (right, top), (right, bottom), (left, bottom), (left, top)], 4, INK, share=.9)
-    sheet.line([((left + right) / 2, bottom), ((left + right) / 2, box[1] - 14)], 3, INK, share=.6)
+    sheet.line([(right, (top + bottom) / 2), (box[0] - 14, (box[1] + box[3]) / 2)], 3, INK, share=.6)
     sheet.note(f"Factorio {trace['game']}. The way is recorded, the red ground is the pollution by chunk.")
     return sheet.image
 
 
 def way_home(game, trace):
-    gun, events, closest, path = (trace[key] for key in ("gun", "events", "closest", "path"))
+    gun, events, path = (trace[key] for key in ("gun", "events", "path"))
     margin = gun["reach"] + gun["margin"]
-    assert closest["go_around"]["distance"] >= margin and closest["home_leg"]["distance"] >= margin
     between = lambda first, last: [(x, y) for tick, x, y, _ in path if first <= tick <= last]
     before, around = between(0, events["gun_seen"]), between(events["left_the_spot"], events["delivered"])
+    away = [math.dist(point, gun["at"]) for point in around]
+    clear = next(index for index, far in enumerate(away) if far >= margin)
+    nearest = min(away[clear:])
     scout = game.roles.name("scout", 1)
     x, y = events["seen_at"]
 
@@ -219,7 +240,8 @@ def way_home(game, trace):
         meadow(world)
         world.add("gun-turret", *gun["at"], "north")
         world.unit(scout, x, y, .5, 4)
-        for index in (28, 51, 73, 96):
+        for share in (.3, .5, .7):
+            index = round(share * len(around))
             world.unit(scout, *around[index], style.heading(around[index - 2], around[index]))
 
         def under(canvas, factor):
@@ -233,24 +255,22 @@ def way_home(game, trace):
             return sheet.image
         return world, world.draw(under)
 
-    world, ground = view(-73.5, -103, 28.5, SIZE, 15, 470)
+    world, ground = view(-87.8, -104, 37.2, SIZE, 15, 470)
     sheet = Sheet(game, ground)
     sheet.title("The way home", "A new gun beside its trail: the scout goes round it.")
     gx, gy = world.at(*gun["at"])
     sheet.text(gx, gy + 100, f"reach {gun['reach']} tiles", LABEL, weight="SemiBold", anchor="ms", halo=5)
     far = margin * world.scale * .7071
-    sheet.text(gx - far - 26, gy - far - 14, f"its margin, {margin} tiles", LABEL, anchor="rs", halo=5)
+    sheet.text(gx + far + 26, gy - far - 14, f"its margin, {margin} tiles", LABEL, halo=5)
     px, py = world.at(*before[0])
-    sheet.text(px + 26, py + 50, "its trail", LABEL, color=SOFT, halo=5)
-    spot = world.at(x - 1.6, y - 1)
-    left, top, right, bottom = sheet.label(620, 330, "Sees a gun that was not there",
-                                           f"{events['gun_seen_distance']:.1f} tiles away, too near", number=1)
-    sheet.leader((right, (top + bottom) / 2), spot)
-    sheet.label(1520, 250, "Goes round it", f"at least {closest['go_around']['distance']:.1f} tiles away", number=2)
-    sheet.label(WIDTH - MARGIN, HEIGHT - 260, "Home", "to report", number=3, anchor="right")
+    sheet.text(px + 30, py + 30, "its trail", LABEL, color=SOFT, halo=5)
+    left, top, right, bottom = sheet.label(1810, 250, "Sees a gun that was not there", f"{events['gun_seen_distance']:.1f} tiles away, too near", number=1)
+    sheet.leader((left, (top + bottom) / 2), world.at(x + 1.6, y - 1))
+    sheet.label(1170, 660, "Goes round it", f"{nearest:.1f} tiles away or more", number=2, anchor="right")
+    sheet.label(1120, HEIGHT - 220, "Home", "to report", number=3, anchor="right")
     near = 560, 380
     box = (MARGIN + 14, HEIGHT - MARGIN - 44 - near[1], MARGIN + 14 + near[0], HEIGHT - MARGIN - 44)
     _, picture = view(x - 2.9, y - 2.5, x + 2.9, near, 30)
     sheet.camera(box, picture)
-    sheet.note(f"Factorio {trace['game']}. Before this the scout had backed out, and the test had put it back at 1.", x=MARGIN, anchor="ls")
+    sheet.note(f"Factorio {trace['game']}. The test has put the scout back at 1.", x=MARGIN, anchor="ls")
     return sheet.image

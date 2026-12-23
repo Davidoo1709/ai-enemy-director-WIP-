@@ -148,17 +148,18 @@ end
 print("PASS the trip's goal card is carried first")
 
 -- A relay held at a stand-off short of its receiver delivers nothing from afar
--- (review M2): it walks home and ends there as a failed route.
+-- (review M2): it goes on, and one that comes home without having been there is a failed route.
 do
   local s,u,op=fixture()
   op.spec={source="intel",nest=n,kind="relay",position=point(200),id="relay:40:far",label="relay",limit=1,
     receiver={valid=true,unit_number=999,position=point(200)},payload={id=1,seen=0}}
   intel.begin(s,op,0)
-  op.field_notes.standoff=point(100)
+  op.field_notes.standoff,op.started,op.deadline=point(100),0,10000
   op.destination=point(100)
   u.position=point(100)
   local r=step(s,op,u,60,true)
-  assert(r and r.position and not r.outcome and op.field_notes.stage=="home","a relay delivered from its stand-off")
+  assert(r and r.position and not r.outcome and not op.field_notes.delivered,"a relay delivered from its stand-off")
+  op.field_notes.stage="home"
   u.position,op.destination=point(0),point(0)
   r=step(s,op,u,120,true)
   assert(r and r.outcome=="failure" and r.reason=="Relay route failed","a relay that turned back came home as a success")

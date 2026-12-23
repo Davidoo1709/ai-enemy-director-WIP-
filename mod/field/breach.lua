@@ -76,7 +76,8 @@
 --   the hole its plan leads through, more than 24 tiles from there, takes no move: a turret
 --   it met before the line and killed opens no way. Nor does one in focus
 --   fire: the fall of a turret of its set, or of a wall on the way to
---   it, is part of its plan (ruling T37-1).
+--   it, is part of its plan (ruling T37-1). Nor does one on its way in through the walls
+--   (campaign/wave_dig), until its plan is over.
 -- * A wave that is inside as its order ends widens no more: it pushes, and goes on
 --   (ruling T37-11).
 -- * Open. A queue entry is open for 3,600 ticks. A breach the base book holds
@@ -102,6 +103,7 @@
 -- is {kind="widen"|"push", position, way=the points it walks through the passage first}.
 local notes=require('campaign.wave_notes')
 local exposure=require('field.walk_exposure')
+local turret_cover=require('field.turret_cover')
 local crossing=require('field.line_crossing')
 local units=require('campaign.brood_units')
 local roster=require('campaign.wave_roster')
@@ -186,7 +188,8 @@ local function filed(own,p)
   return false
 end
 
-local function copy(d) return {id=d.id,name=d.name,type=d.type,position=point(d.position),reach=d.reach,quality=d.quality,seen=d.seen} end
+local function copy(d) return {id=d.id,name=d.name,type=d.type,position=point(d.position),reach=d.reach,quality=d.quality,
+  arc=d.arc,seen=d.seen} end
 
 -- Nearest the point first, ties to the lower id.
 local function by_distance(list,p)
@@ -366,11 +369,11 @@ local function off_line(p,a,b)
   return math.abs((b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x))/math.sqrt(dist2(a,b))
 end
 
--- How far the point lies outside the reach of the turrets: the least distance to a reach,
--- negative inside one, math.huge without turrets.
+-- How far the point lies outside the fire of the turrets: the least distance to the ground one fires on,
+-- negative on it, math.huge without turrets.
 local function clearance(p,turrets)
   local c=math.huge
-  for _,t in ipairs(turrets) do c=math.min(c,math.sqrt(dist2(p,t.position))-t.reach) end
+  for _,t in ipairs(turrets) do c=math.min(c,turret_cover.off(t,p)) end
   return c
 end
 
@@ -436,7 +439,7 @@ function breach.move(wave,entry)
   local at=passage(entry.position,wave.staging or wave.origin,entry.type,turrets)
   local covering=0
   for _,t in ipairs(turrets) do
-    if dist2(at,t.position)<=t.reach^2 then covering=covering+1 end
+    if turret_cover.off(t,at)<=0 then covering=covering+1 end
   end
   if 2*wave.slots>=(wave.dispatch_slots or wave.slots) and wave.slots>=breach.push_slots*(left+right) and covering<=1 then
     return 'push'
@@ -666,14 +669,24 @@ function breach.next(s,wave,tick)
   return push(wave)
 end
 
+-- The wave tears down its own way in, or goes on through it to what it came for (wave_dig).
+local function goes_in(wave)
+  if not wave.steps[wave.step] then return false end
+  for _,step in ipairs(wave.steps) do
+    if step.dig then return true end
+  end
+  return false
+end
+
 -- The wave is in focus fire: out at its target with a step ahead that attacks
 -- a turret still standing, not a building it razes. What falls just now (dead)
--- stands until its death is reported.
+-- stands until its death is reported. So is a wave on its way in (goes_in).
 local function suppresses(wave,dead)
   if wave.phase~='dispatched' then return false end
-  for i=wave.step,#wave.steps do
-    local step=wave.steps[i]
-    if step.type=='attack' and not step.raze and step.target_id~=dead and seen_turret.find(step.target_id,step) then return true end
+  if goes_in(wave) then return true end
+  for i,step in ipairs(wave.steps) do
+    if i>=wave.step and step.type=='attack' and not step.raze and step.target_id~=dead
+      and seen_turret.find(step.target_id,step) then return true end
   end
   return false
 end
@@ -856,12 +869,12 @@ end
 
 -- The wave can take an order of the breach entry now: waiting at its base or defending a
 -- nest of it, on its way
--- to or at its staging point or out at a target, not inside, not in focus fire, and not
--- redirected within 1,800 ticks.
+-- to or at its staging point or out at a target, not inside, not in focus fire nor on its way in,
+-- and not redirected within 1,800 ticks.
 function breach.callable(wave,entry,tick)
   return wave.group.valid and CALLED[wave.phase] and not wave.release_due and not wave.clutch
     and not wave.inside and next(wave.members)~=nil and not (wave.redirected and tick-wave.redirected<WAVE_COOLDOWN)
-    and not suppresses(wave,entry.dead)
+    and not suppresses(wave,entry.dead) and not goes_in(wave)
 end
 
 -- The wave goes through the hole its plan leads through, and what fell lies elsewhere.

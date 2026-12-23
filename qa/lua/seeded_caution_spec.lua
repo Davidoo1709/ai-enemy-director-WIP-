@@ -101,7 +101,7 @@ local NOW=45000
 local s
 local carried_by -- an ordinary unit's name and vision, in place of the scout
 local function scene(field)
-  game={forces={enemy=enemy,player=player,neutral={}},tick=NOW}
+  game={forces={enemy=enemy,player=player,neutral={}},surfaces={nauvis=surface},tick=NOW}
   prototypes=dofile('qa/lua/roles_fixture.lua').install{entity={['small-biter']={collision_mask={layers={player=true}}}},
     item={['firearm-magazine']={type='ammo'}}}
   defines={entity_status={working=1},command={attack=1,go_to_location=2}}

@@ -41,16 +41,39 @@ function roster.units(wave)
   return roster.among(wave,{wave.group,wave.support and wave.support.group or nil})
 end
 
+local function area(unit)
+  local box=unit.prototype.collision_box
+  return (box.right_bottom.x-box.left_top.x)*(box.right_bottom.y-box.left_top.y)
+end
+
 -- The wave's largest tracked member by collision box (ties to the lower unit
 -- number), by name: the unit a place the wave goes to must have room for.
 function roster.largest(wave)
-  local best,area
+  local best,most
   for _,unit in ipairs(roster.units(wave)) do
-    local box=unit.prototype.collision_box
-    local a=(box.right_bottom.x-box.left_top.x)*(box.right_bottom.y-box.left_top.y)
-    if not best or a>area then best,area=unit,a end
+    local a=area(unit)
+    if not best or a>most then best,most=unit,a end
   end
   return best and best.name
+end
+
+-- Where units of several sizes find room for a group of them all, nil when they are as large as each
+-- other: the place of one of the largest, the nearest to the middle of all (ties to the first). The
+-- engine looks for the way of a group that has not moved yet from the place it was made at, with
+-- the body of its largest member: where a smaller one stands close to a cliff there may be none.
+function roster.room(units)
+  local x,y,least,most=0,0,math.huge,0
+  for _,unit in ipairs(units) do
+    local a=area(unit)
+    x,y,least,most=x+unit.position.x/#units,y+unit.position.y/#units,math.min(least,a),math.max(most,a)
+  end
+  if least>=most then return end
+  local best,nearest
+  for _,unit in ipairs(units) do
+    local d=(unit.position.x-x)^2+(unit.position.y-y)^2
+    if area(unit)==most and (not best or d<nearest-1e-6) then best,nearest=unit,d end
+  end
+  return best.position
 end
 
 -- How far from a spot the ground a group is sent to is looked for: a leg ends up to that
@@ -82,6 +105,11 @@ function roster.free(wave)
   end
   table.sort(list,function(a,b) return a.unit_number<b.unit_number end)
   return list
+end
+
+-- The engine's state of the group: it attacks its target or what distracted it.
+function roster.fights(group)
+  return group.valid and (group.state==defines.group_state.attacking_target or group.state==defines.group_state.attacking_distraction)
 end
 
 return roster

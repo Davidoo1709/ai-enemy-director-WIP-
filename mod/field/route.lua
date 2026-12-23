@@ -3,8 +3,9 @@
 --
 -- * Grid. Cells of 16 tiles over the box of both ends and of the circles that can matter,
 --   with 64 tiles around it for a way round water, at most 48 by 48: a longer box has
---   larger cells. A circle is {position, reach}, a seen
---   turret or a trap of the base. It covers a cell whose centre lies within its reach, 15
+--   larger cells. A circle is {position, reach, arc}, a seen
+--   turret or a trap of the base; one with an arc (field.turret_cover) is only the part of it in there,
+--   with the same distances kept beside it. It covers a cell whose centre lies within its reach, 15
 --   tiles and the spread of the group (wave_roster.spread): the way is walked by the group's
 --   centre and its members stand around that. A step across a corner takes 3 of the 15 and
 --   ground beside the place up to 4 (wave_roster.ground_search), so every member keeps the 8
@@ -36,6 +37,7 @@
 -- Costs and lengths are whole numbers inside the search, and equal costs are taken in the
 -- order of the cells, so the order of the circles changes nothing.
 local exposure=require('field.walk_exposure')
+local turret_cover=require('field.turret_cover')
 local work=require('campaign.work_phases')
 -- edge: how far outside a reach every member of a group stays on a walk that counts as free:
 -- the engine lets some stray from the others by a few tiles.
@@ -93,7 +95,9 @@ end
 -- and the distance it keeps.
 local function widened(circles,spread)
   local list={}
-  for i,c in ipairs(circles) do list[i]={x=c.position.x,y=c.position.y,reach=c.reach,far=c.reach+MARGIN+spread} end
+  for i,c in ipairs(circles) do
+    list[i]={x=c.position.x,y=c.position.y,position=c.position,arc=c.arc,reach=c.reach,far=c.reach+MARGIN+spread}
+  end
   return list
 end
 
@@ -143,7 +147,10 @@ local function covers(g,circles)
         local d=((g.x+x+0.5)*cell-px)^2+high
         if d<far then
           local k=y*columns+x+1
-          cover[k]=(cover[k] or COVERED)+(d<near and FIRED or 0)
+          local p=c.arc and centre(g,k)
+          if not p or turret_cover.aims(c,p,c.far-c.reach) then
+            cover[k]=(cover[k] or COVERED)+(d<near and (not p or turret_cover.aims(c,p)) and FIRED or 0)
+          end
         end
       end
     end
@@ -220,7 +227,8 @@ local function clear(circles,a,b)
     local x,y=c.x-ax,c.y-ay
     local along=x*dx+y*dy
     -- Beside the stretch its middle is nearer than both ends, before and behind it an end is.
-    if along>0 and along<square and x*x+y*y-along*along/square<c.far^2-SLACK then return false end
+    if along>0 and along<square and x*x+y*y-along*along/square<c.far^2-SLACK
+        and exposure.aimed2(c,a,b,c.far-c.reach) then return false end
   end
   return true
 end
@@ -232,7 +240,8 @@ local function fire_on(circles,way,from,to,margin)
   for _,c in ipairs(circles) do
     local near=(c.reach+margin)^2-SLACK
     for i=from,to-1 do
-      if exposure.dist2(c,way[i],way[i+1])<near then
+      local d=exposure.aimed2(c,way[i],way[i+1],margin)
+      if d and d<near then
         list[#list+1]=c
         break
       end
@@ -352,6 +361,26 @@ function route.find(start,goal,circles,spread,limit)
   return {way=way,length=length_of(way),straight=straight,cells=(g.columns-2)*(g.rows-2),expanded=looked}
 end
 
+-- For a party that must not fight: the corners between the two places where the straight walk
+-- leads into a circle, none where it does not. Second false when no way leads round.
+function route.corners(from,to,circles)
+  local function under(way)
+    for _,c in ipairs(circles) do
+      for i=1,#way-1 do
+        if exposure.dist2(c.position,way[i],way[i+1])<c.reach^2-SLACK then return true end
+      end
+    end
+    return false
+  end
+  if not under{from,to} then return nil,true end
+  local found=route.find(from,to,circles,0)
+  if not found or under(found.way) then return nil,false end
+  local way=found.way
+  table.remove(way)
+  table.remove(way,1)
+  return way[1] and way or nil,true
+end
+
 -- The fields kept, the newest first.
 local kept={}
 
@@ -361,7 +390,10 @@ function route.field(start,goals,circles,spread)
   for i,goal in ipairs(goals) do points[i+1]=goal end
   local g=grid_of(box_of(points,wide,0))
   local names={string.format('%.17g,%.17g,%.17g;%d,%d,%d,%d,%d',start.x,start.y,spread,g.cell,g.x,g.y,g.columns,g.rows)}
-  for i,c in ipairs(wide) do names[i+1]=string.format('%.17g,%.17g,%.17g',c.x,c.y,c.reach) end
+  for i,c in ipairs(wide) do
+    names[i+1]=string.format('%.17g,%.17g,%.17g',c.x,c.y,c.reach)
+    for _,edge in ipairs(c.arc or {}) do names[i+1]=names[i+1]..string.format(',%.17g,%.17g',edge.x,edge.y) end
+  end
   local key=table.concat(names,';')
   for i,field in ipairs(kept) do
     if field.key==key then

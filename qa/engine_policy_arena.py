@@ -1,4 +1,4 @@
-"""Matched Windows policy comparison on Factorio 2.0.77 or 2.1.25+.
+"""Matched Windows policy comparison on an engine that engines.py names.
 
 Supply --zip and --factorio. For model arms also supply --assets (installed llama.cpp
 and GGUF directory), --host (EnemyDirector.Host.dll) and --device. Each invocation
@@ -27,6 +27,7 @@ from compare_policy_arena import compare
 from engine_model_run import runtime_settings, stage
 from policy_layouts import FAMILIES, ROTATIONS, specification
 from HostChecks.runtime_fixture import app_command, seed_runtime_fixture
+from engines import ENGINES
 from live_model_game import game, LOOPBACK, ROOT, write_json
 
 
@@ -110,9 +111,9 @@ def run(args,root):
     archive=args.zip.resolve(strict=True)
     design=specification(args.family,args.rotation)
     cfg=stage(root,archive,args.factorio.resolve(strict=True))
-    version=tuple(map(int,cfg['game_version'].split('.')))
-    if not (version==(2,0,77) or version[:2]==(2,1) and version[2]>=25):
-        raise ValueError('Expected Factorio 2.0.77 or 2.1.25+')
+    versions=[engine.version for engine in ENGINES.values()]
+    if cfg['game_version'] not in versions:
+        raise ValueError('Expected Factorio '+' or '.join(versions))
     with ZipFile(archive) as bundle:
         metadata=json.loads(bundle.read(archive.stem+'/info.json'))
     if metadata['name']!='factorio-enemy-director' or metadata['factorio_version']!=cfg['game_version'].rsplit('.',1)[0]:

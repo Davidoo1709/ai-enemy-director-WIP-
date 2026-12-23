@@ -7,6 +7,7 @@
 -- * wave_meeting: waves of a base that join; wave_dispatch: staging and leaving.
 -- * wave_home: the wait for mass and the defence of a nest.
 -- * wave_completion: what follows an order that ended; wave_groups: a group the engine took.
+-- * wave_dig: the way in through a closed line.
 -- * wave_watch: a fight that brings nothing.
 --
 -- What holds for all of them:
@@ -43,7 +44,9 @@ local wave_dispatch=require('campaign.wave_dispatch')
 local wave_home=require('campaign.wave_home')
 local wave_completion=require('campaign.wave_completion')
 local wave_groups=require('campaign.wave_groups')
+local wave_dig=require('campaign.wave_dig')
 local wave_watch=require('campaign.wave_watch')
+local engagements=require('field.engagements')
 local waves={poll_budget=4}
 
 local BUDGET,STALE,RESTAGES=waves.poll_budget,wave_steps.stale_ticks,wave_dispatch.restages
@@ -106,12 +109,17 @@ function waves.on_command_completed(event)
     wave_groups.settle(wave,event.tick)
     return true
   end
-  if own~=wave.group then return chain.completed(wave,event) end
+  -- Nobody of it lives, though its group is still there: no unit to plan for, and the next check ends the wave. Both
+  -- engines report no completed order of an emptied group, so this only keeps a script error out.
+  if next(wave.members)==nil then return true end
+  if own~=wave.group then return chain.completed(wave_registry.state(),wave,event) end
   if own.unique_id~=event.unit_number then return false end
   local current=wave.group.command
   if current and current.type==wave.issued then return false end
   -- The stop in which it waited for its turn to look around completes nothing.
-  if not wave.turn then wave.stale=0 end
+  -- Neither does a wall on the way in: what the wave goes in for does.
+  local step=wave.steps[wave.step]
+  if not (wave.turn or step and step.dig) then wave.stale=0 end
   wave.completed=event.tick
   if current then
     if wave.waiting then wave_completion.recover(wave,event.tick) else wave_steps.advance(wave,event.tick) end
@@ -119,7 +127,7 @@ function waves.on_command_completed(event)
   elseif event.result==defines.behavior_result.success then
     wave_completion.strike_on(wave)
     wave_completion.proceed(wave,event.tick)
-  else wave_completion.failed(wave,event.tick) end
+  else wave_groups.failed(wave,function() wave_completion.failed(wave,event.tick) end) end
   return true
 end
 
@@ -270,12 +278,29 @@ local function check(wave,tick)
   end
 end
 
+-- The wave is in a fight when its group, or its chain's support group, attacks its target or
+-- what distracted it, or when one that is out was hit by a turret lately: units that look for a way
+-- to it read as walking.
+local function fights(wave,tick)
+  if roster.fights(wave.group) or wave.support~=nil and roster.fights(wave.support.group) then return true end
+  return (wave.phase=='staging' or wave_registry.sent_phases[wave.phase]==true)
+    and wave.hurt~=nil and tick-wave.hurt<=wave_steps.lull_ticks
+end
+
+-- A barred wave is at the building it was turned to (wave_dig). While its units look for the way there they read as
+-- walking, but the clocks of its fight run on.
+local function turned(wave)
+  local step=wave.steps[wave.step]
+  return step~=nil and step.raze==true and step.serves~=nil
+end
+
 -- Safety net, every 15-tick slot: every wave a member event marked, or whose group
 -- is gone, has its members settled, then at most 4 records
 -- round-robin by unique_id get the full check (with the scan and the
--- delivery), then every wave that fights is noted (a fight reads otherwise
--- for 2 ticks of every 30, which every visit of a wave may meet), its fight without
--- headway is given up, and every focused wave's turret is watched. A marked wave stays
+-- delivery), then every wave that stands before walls goes in (wave_dig), every wave that
+-- fights is noted (a fight reads otherwise for 2 ticks of every 30, which every visit of a
+-- wave may meet), its fight without headway is given up, also one in which it only stands
+-- under fire, and every focused wave's turret is watched. A marked wave stays
 -- in the round-robin, so every wave gets a full check within ceil(n/4) slots. Returns
 -- the number of distinct waves visited and the follow steps the watch gave.
 function waves.poll(tick,rules)
@@ -306,7 +331,6 @@ function waves.poll(tick,rules)
       check(wave,tick)
     end
   end
-  local followed=0
   for _,id in ipairs(ids) do
     local wave=s.records[id]
     if wave and wave.group.valid then
@@ -317,9 +341,19 @@ function waves.poll(tick,rules)
         breach.track(wave)
         if STAYING[wave.phase] then wave.track.from=nil end
       end
-      local fighting=wave_watch.attacking(wave.group)
-      if fighting then wave.fought=tick end
-      local why=fighting and wave_watch.stuck(wave,tick)
+    end
+  end
+  for _,id in ipairs(wave_dig.turns(s.records)) do
+    local wave=s.records[id]
+    if wave and wave.group.valid then wave_dig.watch(wave,tick) end
+  end
+  local followed=0
+  for _,id in ipairs(ids) do
+    -- A wave that ended there has no record any more.
+    local wave=s.records[id]
+    if wave and wave.group.valid then
+      if roster.fights(wave.group) then wave.fought=tick end
+      local why=(fights(wave,tick) or turned(wave)) and wave_watch.stuck(wave,tick)
       if why then wave_watch.lift(wave,tick,why)
       elseif wave.focus then followed=followed+wave_watch.watch(wave,tick) end
     end
@@ -351,9 +385,14 @@ function waves.decide(tick,rules)
   end
 end
 
+-- A called wave takes its order, out of the fight it is in.
+local function take_call(row,tick,rules)
+  wave_groups.pull_out(row.wave,function() wave_dispatch.to_breach(row.wave,row.order,tick,rules) end)
+end
+
 -- The next waves of a breach call that is under way take their orders.
 function waves.call(tick,rules)
-  for _,row in ipairs(breach.calls(storage.fed_combat,tick,rules)) do wave_dispatch.to_breach(row.wave,row.order,tick,rules) end
+  for _,row in ipairs(breach.calls(storage.fed_combat,tick,rules)) do take_call(row,tick,rules) end
 end
 
 -- The field work, every call (each 60 ticks): the witnesses take their
@@ -363,7 +402,7 @@ end
 -- Returns the work done: the breach entries processed and the follow steps.
 function waves.field(tick,rules)
   local done={breach=0,follow=0}
-  for _,row in ipairs(breach.update(storage.fed_combat,tick,rules)) do wave_dispatch.to_breach(row.wave,row.order,tick,rules) end
+  for _,row in ipairs(breach.update(storage.fed_combat,tick,rules)) do take_call(row,tick,rules) end
   -- An entry that calls no wave is processed too.
   if breach.state().processed==tick then done.breach=1 end
   local s=wave_registry.state()
@@ -377,10 +416,55 @@ function waves.field(tick,rules)
   return done
 end
 
--- The wave is in a fight when its group, or its chain's support group,
--- attacks its target or what distracted it.
-local function fights(wave)
-  return wave_watch.attacking(wave.group) or (wave.support~=nil and wave_watch.attacking(wave.support.group))
+-- What a wave does, for the player to read. A fight reads otherwise for some ticks of every 30
+-- (waves.poll), so one that was seen lately still goes on.
+local function deed(wave,tick)
+  if wave.phase=='staging' or wave_registry.sent_phases[wave.phase] then
+    if fights(wave,tick) or wave.fought and tick-wave.fought<=wave_steps.lull_ticks then return 'fight' end
+    return wave.phase=='breach' and 'breach' or 'coming'
+  end
+  if wave.phase=='adopted' then return 'gathering' end
+  return wave.phase
+end
+
+-- The deeds of waves that are out, and what the player is told first.
+local OUT={fight=true,breach=true,coming=true,holding=true}
+local DEEDS={'fight','breach','coming','holding','gathering','defending'}
+
+-- What the colonies do now, the most pressing first, and how many waves are out: why the
+-- Director commands nothing (disabled, recruitment, peaceful, reference), else the deed of a
+-- wave, else resting after a heavy attack, scouting or quiet.
+function waves.situation(options,tick)
+  local reason=off_reason(options)
+  if reason then return reason=='disabled' and options.enabled and 'recruitment' or reason,0 end
+  local seen,out={},0
+  for _,wave in pairs(storage.fed_waves and storage.fed_waves.records or {}) do
+    local now=deed(wave,tick)
+    seen[now]=true
+    if OUT[now] then out=out+1 end
+  end
+  if engagements.defending() then seen.defending=true end
+  for _,now in ipairs(DEEDS) do
+    if seen[now] then return now,out end
+  end
+  local state=storage.fed_director
+  if budget.phase(state,budget.rules(options),tick)~='build' then return 'resting',out end
+  return budget.recon_parties(state)>0 and 'scouting' or 'quiet',out
+end
+
+-- The newest attacks and how they went (wave_log.recent): one that still runs fights, is on
+-- its way or walks home. Of a split wave the half with the more pressing deed speaks.
+function waves.attacks(limit,tick)
+  return wave_log.recent(limit,function(id)
+    local seen={}
+    for _,wave in pairs(storage.fed_waves and storage.fed_waves.records or {}) do
+      if wave.id==id or wave.half_of==id then
+        local now=deed(wave,tick)
+        seen[(now=='fight' or now=='home') and now or 'coming']=true
+      end
+    end
+    return seen.fight and 'fight' or seen.coming and 'coming' or seen.home and 'home' or nil
+  end)
 end
 
 function waves.status()
@@ -391,7 +475,7 @@ function waves.status()
     status.commanded=status.commanded+1
     if wave.phase=='holding' then status.holding=status.holding+1
     elseif wave.phase=='breach' then status.breaches=status.breaches+1
-    elseif fights(wave) then status.engaged=status.engaged+1 end
+    elseif fights(wave,game.tick) then status.engaged=status.engaged+1 end
   end
   for reason,n in pairs(s.released) do status.released[reason]=n end
   return status

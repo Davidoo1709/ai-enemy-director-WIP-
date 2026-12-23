@@ -16,8 +16,8 @@ Hosting or playing alone
 1. Close Factorio. Extract the entire Windows host ZIP into a folder and open
    Start.cmd. The launcher detects Factorio in your Steam libraries and checks
    the series and minimum patch listed in the extracted Package.json.
-   Choose the 2.0 release for Factorio 2.0.77 or the 2.1 release for 2.1.25
-   and later supported patches in that series.
+   Choose the 2.0 release for Factorio 2.0.77 or the 2.1 release for 2.1.28
+   and later patches in that series.
 2. This host requires Microsoft's .NET 10 Desktop Runtime for Windows x64.
    If it is missing, get the Desktop Runtime x64 directly from Microsoft at
    https://dotnet.microsoft.com/en-us/download/dotnet/10.0 and run Start.cmd
@@ -36,8 +36,8 @@ Hosting or playing alone
    its version and starts the model host and Factorio through Steam.
 5. Enable "AI Enemy Director for new maps" in the mod settings before starting
    a Nauvis map with enemies. Leave "Combat test without models" off for AI
-   play. Load the map and open AI Enemy Director. Look for "Decision model
-   ready".
+   play. Load the map, open AI Enemy Director and choose the tab "Model and
+   help". Look for "The model is ready".
 
 Graphics memory
 
@@ -54,7 +54,7 @@ Joining another player's game
 
 Install AI Enemy Director from Factorio's Mods menu, or download the game
 mod ZIP from the host's matching GitHub release at
-https://github.com/Peckerhacker10203/ai-enemy-director-WIP-/releases
+https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases
 and copy it unchanged to your mods folder. Enable the mod in Factorio. Windows
 normally uses %APPDATA%\Factorio\mods and Linux uses ~/.factorio/mods.
 Match the host's Factorio patch, active mods and startup settings. The host
@@ -114,7 +114,7 @@ changes. To read the text again, open Host-notice.txt or run
       Install and start the host. The terminal prints the exact Steam launch
       options for manually starting this Factorio branch. For a separate
       game instance, pass its actual version, e.g. -GameVersion 2.0.77 for
-      the 2.0 package or -GameVersion 2.1.25 for the 2.1 package.
+      the 2.0 package or -GameVersion 2.1.28 for the 2.1 package.
 
   .\Install-and-Play.ps1 -HostOnly -ImportDirectory "D:\Model cache" -Offline
       Use original GGUF files and runtime ZIPs with their upstream filenames.
@@ -130,7 +130,7 @@ changes. To read the text again, open Host-notice.txt or run
 Diagnostics saves a local JSON report and prints its location. It lists the
 newest errors with their reasons. When a start fails, the window shows the
 reason, and data\last-error.txt in the host folder keeps it.
-Use "Save support report" in the mod window for in-game status and counters.
+Use "Save support report" under "Model and help" in the mod window for in-game status and counters.
 Run "dotnet .\EnemyDirector.Setup.dll" for the advanced setup window.
 Its "Restore previous package" button reactivates a
 verified earlier host installation when one is available. The desktop shortcut

@@ -4,7 +4,7 @@
 -- the AI settings and steering:
 --   2.0.77: every unit shares one ai_settings table (biter-ai-settings.lua)
 --           without size_in_group, which the engine reads as 1; no steering.
---   2.1.25: each unit has its own ai_settings with size_in_group 1/1/2/3 and
+--   2.1.28: each unit has its own ai_settings with size_in_group 1/1/2/3 and
 --           a steering table.
 -- Call it with "2.0" or "2.1"; it sets the globals data, settings, mods and
 -- table.deepcopy, and returns data.
@@ -171,6 +171,6 @@ return function(engine)
       {"medium-spitter",{{0.4,0},{0.7,0.3},{0.9,0.1}}},{"big-spitter",{{0.5,0},{1,0.4}}},
       {"behemoth-spitter",{{0.9,0},{1,0.3}}}}}
   settings={startup={["fed-native-hatching"]={value="map-default"},["fed-role-units"]={value="off"}}}
-  mods={base=engine=="2.0" and "2.0.77" or "2.1.25"}
+  mods={base=engine=="2.0" and "2.0.77" or "2.1.28"}
   return data
 end

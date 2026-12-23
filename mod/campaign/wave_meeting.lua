@@ -139,7 +139,7 @@ function wave_meeting.merge(wave,other,tick)
   if not donor.group.valid or next(donor.members)==nil then
     host.hold_from,host.gathers,host.sent=holds,gathers,host.sent and donor.sent
     notes.absorb(storage.fed_combat,host,donor)
-    wave_log.join(host,donor)
+    wave_log.join(host,donor,tick)
     take_mix(host,donor)
     donor.phase='merged'
     funnel.count('waves_merged',1)

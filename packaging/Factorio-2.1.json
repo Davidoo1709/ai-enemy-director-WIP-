@@ -1,8 +1,8 @@
 {
-  "version": "0.34.21",
+  "version": "0.35.21",
   "factorio_version": "2.1",
   "dependencies": [
-    "base >= 2.1.25",
+    "base >= 2.1.28",
     "! RampantFixed",
     "! RampantFixedNoDeathLandfillUpdated",
     "! RampantFixedNoDeathLandfill",
@@ -51,6 +51,8 @@
     "! Enhanced_Biters",
     "! WildNight",
     "! Nightmare_Creatures",
-    "! Big-Monsters"
+    "! Big-Monsters",
+    "! hive-commander-evolved",
+    "! advanced-biters"
   ]
 }

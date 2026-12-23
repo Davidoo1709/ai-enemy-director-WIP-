@@ -36,6 +36,7 @@ dofile('mod/settings.lua')
 storage.enemy_director={enabled=true,recruitment='free-units',surface_scope='nauvis',initialized_tick=0}
 storage.fed_host_options={}
 surface.find_entities_filtered=function() return {} end
+surface.count_entities_filtered=function() return 0 end
 local waves=require('campaign.waves')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
@@ -48,7 +49,7 @@ local unit_number=1000
 local function unit(name)
   unit_number=unit_number+1
   local u={valid=true,type='unit',name=name or 'small-biter',unit_number=unit_number,position={x=0,y=0},surface=surface,
-    force=enemy,commandable={},prototype={speed=0.2,collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}}
+    force=enemy,commandable={},prototype={speed=0.2,collision_mask={layers={player=true}},collision_box={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}}}
   u.die=function() error('the Director killed a unit') end
   u.destroy=function() error('the Director destroyed a unit') end
   return u
@@ -723,7 +724,7 @@ do
   -- The fight is over: 600 ticks without a hit and the wave in no fight of its own.
   waves.decide(1800,rules)
   assert(wave.defense.base==1,'the wave left before the fight was over')
-  wave_watch.hit{cause=g.list[1],entity={valid=true,type='car',name='car'},final_damage_amount=1,final_health=9,tick=1780}
+  wave_watch.hit{cause=g.list[1],entity={valid=true,type='car',name='car',position={x=0,y=0}},final_damage_amount=1,final_health=9,tick=1780}
   wave.fought=1860
   waves.decide(1860,rules)
   assert(wave.defense.base==1,'the wave turned its back on an attacker')
@@ -915,6 +916,52 @@ do
   assert(status.commanded==1 and status.holding==0 and status.engaged==0 and status.breaches==0)
 end
 print('PASS a holding wave goes at its hold deadline')
+
+-- The completed order of a wave whose last unit died, while its group is still there: a wave
+-- that waited at home, or walked to its staging point, plans nothing for nobody. The next check
+-- ends it.
+do
+  local free_spot,machine=surface.find_non_colliding_position,prototypes.entity['assembling-machine-1']
+  surface.find_non_colliding_position=function(name,p)
+    assert(type(name)=='string','the engine was asked for a free place without a unit name')
+    return {x=p.x+3,y=p.y}
+  end
+  prototypes.entity['assembling-machine-1']={name='assembling-machine-1',radius=1.5}
+  local book=storage.fed_combat.bases[1].book
+  local cards,director=book.cards,storage.fed_director
+  local budget=require('campaign.wave_budget')
+  storage.fed_director=budget.new(0,budget.rules(require('campaign.map_rules').get()))
+  local goal={id=9,name='assembling-machine-1',kind='assembling-machine',position=at(400),seen=0,delivered=0,hops=0,
+    trail={1},risk=0,guns=0,purpose_rank=3}
+  book.cards={goal}
+  for case,set in pairs{
+    ['that waited at home']=function(wave)
+      wave.phase,wave.gathers,wave.steps='gathering',0,{{type='stop',ticks=600,distraction='by_enemy'}}
+    end,
+    ['on its way to its staging point']=function(wave)
+      wave.phase,wave.arrival,wave.staging,wave.steps='staging','staging',at(200),{walk(200)}
+      wave.hold_from,wave.hold_deadline=0,99999
+      wave.target={kind='sector',card=goal,sector='nauvis/12,0',goal=at(400)}
+    end} do
+    fresh()
+    local g=group(95,{unit(),unit()})
+    local wave=wave_registry.register(g,1,0)
+    set(wave)
+    wave_steps.advance(wave,0)
+    for _,u in ipairs(g.list) do
+      waves.entity_died{entity=u,tick=100}
+      u.valid=false
+    end
+    rawset(g,'list',{})
+    assert(next(wave.members)==nil)
+    assert(complete(g,'success',18000) and g.orders==1,'an emptied wave '..case..' got an order')
+    waves.poll(18015,{})
+    assert(not wave_registry.state().records[95],'an emptied wave '..case..' goes on')
+  end
+  book.cards,storage.fed_director=cards,director
+  surface.find_non_colliding_position,prototypes.entity['assembling-machine-1']=free_spot,machine
+end
+print('PASS the completed order of an emptied wave plans nothing')
 
 -- A compound step is one set_command with return_last.
 do

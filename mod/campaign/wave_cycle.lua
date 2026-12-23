@@ -73,7 +73,7 @@
 --   spent. On Hard and Nightmare a clutch whose base knows
 --   a target it may attack waits only the ticks of the difficulty (rules.alone_ticks), so
 --   that a full bank becomes an attack without any pollution. A young colony waits longer
---   (YOUNG).
+--   (YOUNG). Of those that may go alone one leaves in an update.
 -- * Joint strikes (rules.joint_strikes, Nightmare): while two bases wait for a bank that can
 --   hold the deposits of both it saves them and they buy together. The clutch that is ready
 --   first waits for the other, then the ready clutches of all bases that know a target leave
@@ -451,7 +451,7 @@ function cycle.on_returned(wave,list,tick)
   brood.wait(list,tick)
   local row=state().bases[wave.base]
   if row and not row.closed then
-    wave.clutch.leaves=nil
+    wave.clutch.leaves,wave.clutch.goes=nil,nil
     row.clutch,row.owed=wave.clutch,nil
   end
 end
@@ -521,7 +521,13 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
   if waiting then return join(waiting,row,brood.take(base_id,true,sorted)) end
   local hole=breach.open_near(s,base_id,list[1].position,tick,rules)
   local host=not hole and services.host(base_id,clutch,list,tick)
-  local lone=not (hole or host) and departs(s,base_id,clutch,tick,rules,looks,sorted)
+  local lone=not (hole or host) and (clutch.goes or departs(s,base_id,clutch,tick,rules,looks,sorted))
+  -- One that leaves alone works out its target and its way at once, up to 23 ms of Lua: one in an update. The others that
+  -- may go now (clutch.goes) follow in the next ones, also when a pause has begun meanwhile, else the wave is lost.
+  if lone and state().left==tick then
+    clutch.goes=true
+    return
+  end
   if not (hole or host or lone) then return end
   row.clutch=nil
   brood.take(base_id,true,sorted)
@@ -536,7 +542,7 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
     return services.call(wave,host,tick)
   end
   local root=state()
-  root.alone=root.alone+1
+  root.alone,root.left=root.alone+1,tick
   wave.alone=true
   services.start(wave,tick,rules)
 end

@@ -386,21 +386,21 @@ do
   assert(not storage.fed_wave_log,'an event filed a row')
   log.event(b,'defend',{x=0,y=0},4,950)
   log.event(b,'defend',{x=0,y=0},4,1100)
-  log.join(a,b)
+  log.join(a,b,100)
   local ticks={}
   for i,event in ipairs(a.early) do ticks[i]=event.tick end
   equal(table.concat(ticks,' '),'500 600 700 800 900 950 1000 1100','the events of both by tick')
   equal(b.early,nil,'the other wave keeps its events')
-  log.join(b,a)
+  log.join(b,a,100)
   equal(#b.early,8,'a wave without events takes the other\'s')
-  log.join(b,a)
+  log.join(b,a,100)
   equal(#b.early,8,'joining a wave without events')
   -- A wave that was sent before shows them in its row.
   local away,late=wave_of(33),wave_of(34)
   sent(away,50)
   log.event(away,'restage',{x=1,y=0},nil,60)
   log.event(late,'defend',{x=2,y=0},4,55)
-  log.join(away,late)
+  log.join(away,late,100)
   local events=log.rows().waves[1].events
   assert(#events==2 and events[1].tick==55 and events[2].tick==60 and not away.early and not late.early,
     'the events of a wave that joined one that was sent')
@@ -419,3 +419,166 @@ do
   equal(half.early,nil,'a wave without a row gathers events')
 end
 print('PASS the events before a wave is sent are in its row')
+
+-- What the player reads of a wave stays in its row: how many went, the name of the building, and
+-- that it was called to a breach or came inside, also after eight more events.
+do
+  storage={}
+  local wave=wave_of(7,{'a','b','c','d','e','f','g','h','i','j'})
+  wave.members[701].valid=false
+  local choice=target()
+  choice.card.name='assembling-machine-2'
+  sent(wave,600,choice)
+  local row=log.rows().waves[1]
+  equal(row.animals,9,'units sent, more names than a row holds')
+  equal(row.target.card_name,'assembling-machine-2','name of the building')
+  equal(row.called,nil,'no breach yet')
+  log.event(wave,'called',{x=1,y=1},nil,610)
+  equal(row.broke_in,nil,'not inside yet')
+  log.event(wave,'inside',{x=1,y=1},nil,620)
+  for i=1,8 do log.event(wave,'replan',{x=1,y=1},i,630+i) end
+  equal(row.events[1].what,'replan','the list keeps the newest events')
+  equal(row.called,true,'called')
+  equal(row.broke_in,true,'broke in')
+  wave.sent=true
+  log.ended(wave,'destroyed',700)
+  local recent=log.recent(4,function() error('an ended wave was looked up') end)
+  equal(recent[1].result,'broke_in','breaking in wins over the end')
+  equal(recent[1].target.kind,'breach','target of a called wave')
+  -- The half a split wave sent has no row: it breaks in for the whole wave, and only that.
+  local whole=wave_of(8)
+  sent(whole,800)
+  whole.sent=true
+  local half=wave_of(9)
+  half.half_of,half.sent=8,true
+  log.event(half,'called',{x=1,y=1},nil,810)
+  equal(log.rows().waves[2].called,nil,'the half was called, not the wave')
+  equal(log.recent(1,function(id) equal(id,8,'looked up') return 'fight' end)[1].result,'fight','a wave that fights')
+  log.event(half,'inside',{x=1,y=1},nil,820)
+  equal(log.rows().waves[2].broke_in,true,'the half broke in')
+  equal(log.rows().waves[2].events,nil,'the half wrote no event of its own')
+  equal(#log.recent(1,function() end),1,'the limit')
+  equal(log.recent(1,function() end)[1].animals,4,'the newest first')
+  json(log.rows().waves)
+end
+print('PASS a row keeps what the player reads of the wave')
+
+-- A wave that joins another ends its row as joined, and the player reads the attack once, with
+-- what becomes of the wave that took it.
+do
+  local alive={}
+  local function results(limit)
+    local list={}
+    for i,row in ipairs(log.recent(limit or 4,function(id) return alive[id] end)) do
+      list[i]=row.tick..' '..row.animals..' '..row.result
+    end
+    return table.concat(list,', ')
+  end
+  local function away(id,tick,names)
+    local wave=wave_of(id,names)
+    sent(wave,tick)
+    wave.sent=true
+    return wave
+  end
+  -- The host was not sent yet: until it is, the row of the donor stands for the attack.
+  storage={}
+  local donor,host=away(1,100),wave_of(2,{'a','b','c'})
+  log.join(host,donor,200)
+  local row=log.rows().waves[1]
+  equal(row.outcome.what,'joined','the donor ended')
+  equal(row.outcome.into,2,'the wave it joined')
+  alive[2]='coming'
+  equal(results(),'100 4 coming','the donor speaks for the host')
+  -- The host joins a third one before it left: the row follows.
+  local third=wave_of(3,{'a','b','c','d','e','f','g'})
+  log.join(third,host,250)
+  equal(row.outcome.into,3,'the row follows the host')
+  alive={[3]='coming'}
+  sent(third,300)
+  third.sent=true
+  equal(results(),'300 7 coming','one attack, one row')
+  alive[3]='fight'
+  equal(results(),'300 7 fight','the fate of the host')
+  equal(results(1),'300 7 fight','the hidden row takes no place')
+  log.ended(third,'destroyed',400)
+  alive={}
+  equal(results(),'300 7 beaten','the end of the host')
+  -- The host falls off the log before the donor: its end still stands in the donor's row.
+  table.remove(log.rows().waves,2)
+  equal(results(),'100 4 beaten','the end of a host without a row')
+  json(log.rows().waves)
+  -- A host that breaks in without a row of its own marks the donor's.
+  storage={}
+  donor=away(4,500)
+  log.join(wave_of(5),donor,510)
+  local without=wave_of(5)
+  without.sent=true
+  log.event(without,'inside',{x=1,y=1},nil,520)
+  equal(results(),'500 4 broke_in','the host broke in')
+  -- Both were sent: the animals of both went, and more that joined at home show as it leaves again.
+  storage={}
+  host,donor=away(6,600),away(7,610,{'a','b'})
+  log.join(host,donor,620)
+  alive={[6]='coming'}
+  equal(results(),'600 6 coming','the animals of both')
+  host.sent=false
+  for i=1,5 do host.members[900+i]=unit('small-biter',900+i) end
+  sent(host,700)
+  equal(#log.rows().waves,2,'a second row for the same wave')
+  equal(results(),'600 9 coming','those that joined at home')
+  for i=1,5 do host.members[900+i].valid=false end
+  sent(host,710)
+  equal(results(),'600 9 coming','the dead were sent as well')
+  -- A row of an older save whose wave is gone without an end joined another one.
+  storage={}
+  away(8,800)
+  equal(results(),'','a wave that is gone was called off')
+  equal(#log.recent(1,function() end),0,'nothing to read')
+end
+print('PASS a wave that joins another is one attack with it')
+
+-- The row of a split wave ends with its second half, with the better end of the two.
+do
+  local function split(first,second,joined)
+    storage={}
+    local whole,half=wave_of(1),wave_of(2)
+    sent(whole,100)
+    half.half_of,whole.sent,half.sent=1,true,true
+    storage.fed_waves={records={[1]=whole,[2]=half}}
+    local order=first.id==2 and {half,whole} or {whole,half}
+    local row=log.rows().waves[1]
+    log.ended(order[1],first.what,200)
+    equal(row.outcome,nil,'the row ended with the first half')
+    equal(log.recent(4,function(id) equal(id,1,'looked up') return 'fight' end)[1].result,'fight','the other half fights')
+    storage.fed_waves.records[order[1].id]=nil
+    if second=='joined' then log.join(wave_of(9),order[2],300) else log.ended(order[2],second,300) end
+    storage.fed_waves=nil
+    json(row)
+    equal(row.half_outcome,nil,'the end of a half stayed')
+    return row.outcome
+  end
+  for _,id in ipairs{1,2} do
+    equal(split({id=id,what='destroyed'},'done').what,'done','the second half came home')
+    equal(split({id=id,what='done'},'destroyed').what,'done','the first half came home')
+    equal(split({id=id,what='destroyed'},'dissolved').what,'dissolved','called off')
+    equal(split({id=id,what='destroyed'},'destroyed').tick,300,'both beaten: the last end')
+    equal(split({id=id,what='done'},'joined').into,9,'a half that joined goes on')
+  end
+  -- The two halves join each other: the attack goes on as one.
+  for _,first in ipairs{true,false} do
+    storage={}
+    local whole,half=wave_of(1),wave_of(2)
+    sent(whole,100)
+    half.half_of,whole.sent,half.sent=1,true,true
+    storage.fed_waves={records={[1]=whole,[2]=half}}
+    local host,donor=first and whole or half,first and half or whole
+    log.join(host,donor,200)
+    storage.fed_waves.records[donor.id]=nil
+    local row=log.rows().waves[1]
+    equal(row.outcome,nil,'halves that met again ended the wave')
+    equal(row.animals,4,'the halves counted twice')
+    log.ended(host,'destroyed',300)
+    equal(row.outcome.what,'destroyed','the end of the halves together')
+  end
+end
+print('PASS a split wave ends with its second half')

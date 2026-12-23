@@ -37,12 +37,18 @@ local function finish(wave,tick)
   if wave.clutch then cycle.on_returned(wave,units,tick) end
 end
 
+-- The wave tears down a wall on its way in (wave_dig): its order goes on after that.
+local function digs(wave)
+  local step=wave.steps[wave.step]
+  return step~=nil and step.dig==true
+end
+
 -- The wave's current order completed: a release falls due, the march takes its next
 -- step, the wait at its base or a hold is renewed until the wave goes, the next leg of
 -- a walk follows, the walk home ends, or the wave arrives where it walked to.
 function wave_completion.proceed(wave,tick)
   if wave.release_due then return wave_steps.release(wave,wave.release_due) end
-  if wave.march then return wave_dispatch.march(wave,wave_trail.step(storage.fed_combat,wave,tick),tick) end
+  if wave.march and not digs(wave) then return wave_dispatch.march(wave,wave_trail.step(storage.fed_combat,wave,tick),tick) end
   if wave.phase=='gathering' then return wave_home.gather(wave,tick,wave_dispatch.rules_now(tick),true) end
   if wave.phase=='defending' and not wave.steps[wave.step+1] then return wave_home.defend_on(wave,tick) end
   if wave.phase=='holding' and wave.clutch then return wave_meeting.follow(wave,tick,true) end
@@ -75,16 +81,19 @@ local function cut_off(wave)
   return strike.type=='attack_area' and strike.destination.x==goal.x and strike.destination.y==goal.y
 end
 
+-- The trail march ends here, as at its deadline.
+function wave_completion.end_march(wave,tick)
+  wave.march.deadline=tick
+  return wave_dispatch.march(wave,wave_trail.step(storage.fed_combat,wave,tick),tick)
+end
+
 -- The wave's order failed for good. A trail march ends with it (ruling N-1), as
 -- at its deadline. A wave that does not reach the staging point it was moved to
 -- takes its decision where it stands, and moves no more for its target (ruling
 -- N-3). Any other wave takes its next step, and one that could not get to its
 -- target notes the sector (ruling T37-2).
 function wave_completion.give_up(wave,tick)
-  if wave.march then
-    wave.march.deadline=tick
-    return wave_dispatch.march(wave,wave_trail.step(storage.fed_combat,wave,tick),tick)
-  end
+  if wave.march and not digs(wave) then return wave_completion.end_march(wave,tick) end
   if wave.phase=='staging' and wave.restaged and not wave.steps[wave.step+1] then
     local p=wave.group.position
     wave.staging,wave.restaged,wave.arrival={x=p.x,y=p.y},RESTAGES,nil
@@ -122,7 +131,7 @@ function wave_completion.failed(wave,tick)
   local step=wave.steps[wave.step]
   if step and orders.gone(step) then return wave_steps.next_step(wave,tick) end
   retry.failed(wave,'wave',tick)
-  if wave.phase=='home' and wave.retry.reissues>=HOME_REISSUES then return wave_steps.home_blocked(wave,tick) end
+  if wave.phase=='home' and not digs(wave) and wave.retry.reissues>=HOME_REISSUES then return wave_steps.home_blocked(wave,tick) end
   wave_completion.recover(wave,tick)
 end
 

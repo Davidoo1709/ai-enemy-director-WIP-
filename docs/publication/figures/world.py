@@ -8,13 +8,14 @@ import random
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-from .game import lay, pictures
+from .game import channels, lay, pictures
 
 TURN = {"north": 0, "east": .25, "south": .5, "west": .75}
 # The layers from the ground up; within the one of the objects the southern one covers the northern one.
 DECAL, ORE, FLOOR, WRECK, OBJECT, LIGHT = range(6)
 SUPER = 2  # The world is drawn at twice the size, then reduced.
 SHADOW = .5  # How dark the game's shadows lie on the ground.
+LEAVES = .62  # How bright the leaves of a tree are.
 DAYLIGHT = .86  # The exponent that lifts the finished world.
 
 
@@ -84,22 +85,26 @@ class World:
             if not any(left < x < right and top < y < bottom for left, top, right, bottom in clear):
                 self.put(DECAL, pictures(self.random.choice(variants)), x, y)
 
-    def water(self, left, top, right, bottom):
-        """A pond: the deep green of the game's water with a dark shore."""
+    def water(self, runs):
+        """Lakes: the deep green of the game's water with a dark shore. runs: the rows of tiles as [y, first x, last x]."""
         scale = self.scale * SUPER
-        box = [round(v) for v in ((left - self.west) * scale, (top - self.north) * scale, (right - self.west) * scale, (bottom - self.north) * scale)]
-        size, soft = (box[2] - box[0], box[3] - box[1]), max(2, round(.35 * scale))
-        shape = Image.new("L", (size[0] + 4 * soft, size[1] + 4 * soft))
-        ImageDraw.Draw(shape).rounded_rectangle((2 * soft, 2 * soft, size[0] + 2 * soft, size[1] + 2 * soft), 2 * soft, fill=255)
-        shore = shape.filter(ImageFilter.GaussianBlur(soft))
-        deep = shape.filter(ImageFilter.MinFilter(soft // 2 * 2 + 1)).filter(ImageFilter.GaussianBlur(soft / 2))
-        for color, cover in (("#1c170d", shore), ("#27474b", shape), ("#1d3a40", deep)):
-            self.canvas.paste(Image.new("RGB", cover.size, color), (box[0] - 2 * soft, box[1] - 2 * soft), cover)
+        shape = Image.new("L", self.canvas.size)
+        draw = ImageDraw.Draw(shape)
+        for y, first, last in runs:
+            left, top, right, bottom = ((edge - start) * scale for edge, start in zip((first, y, last + 1, y + 1), (self.west, self.north) * 2))
+            draw.rectangle((left, top, right, bottom), fill=255)
+        # The corners of the tiles become a bank.
+        shape = shape.filter(ImageFilter.GaussianBlur(.6 * scale)).point([255 * (value > 127) for value in range(256)])
+        soft = max(1.5, .3 * scale)
+        shore = shape.filter(ImageFilter.GaussianBlur(soft)).point([min(255, 2 * value) for value in range(256)])
+        deep = shape.filter(ImageFilter.GaussianBlur(1.6 * scale)).point([max(0, 2 * value - 255) for value in range(256)])
+        for color, cover in (("#1c170d", shore), ("#27474b", shape.filter(ImageFilter.GaussianBlur(1))), ("#1d3a40", deep)):
+            self.canvas.paste(Image.new("RGB", cover.size, color), (0, 0), cover)
 
     # Entities -------------------------------------------------------------------------------------------------------
 
-    def add(self, name, x, y, direction="north"):
-        """A standing building. Walls join their neighbours when the picture is drawn."""
+    def add(self, name, x, y, direction="north", out=False):
+        """A standing building. Walls join their neighbours when the picture is drawn. out: the end of an underground belt."""
         turn = TURN[direction]
         if name == "stone-wall":
             self.walls.add((math.floor(x), math.floor(y)))
@@ -113,6 +118,8 @@ class World:
                                       row["prepared_animation"][direction], turn), x, y + .01)
         elif kind == "accumulator":
             self.put(OBJECT, pictures(row["chargable_graphics"]["picture"]), x, y)
+        elif name in ("pumpjack", "burner-mining-drill"):
+            self.put(OBJECT, pictures(row["graphics_set"]["animation"], turn, frame), x, y)
         elif kind == "mining-drill":
             graphics = row["graphics_set"]
             self.put(FLOOR, pictures(row["integration_patch"], turn), x, y)
@@ -138,6 +145,27 @@ class World:
         elif kind == "inserter":
             self.put(OBJECT, pictures(row["platform_picture"]["sheet"] | {"frames": 4, "line_length": 4},
                                       (turn + .5) % 1), x, y)
+        elif kind == "splitter":
+            self.put(OBJECT, pictures(row["structure"], turn, frame), x, y)
+        elif kind == "underground-belt":
+            self.put(OBJECT, pictures(row["structure"]["direction_out" if out else "direction_in"], turn), x, y)
+        elif kind == "gate":
+            self.put(OBJECT, pictures(row["vertical_animation" if turn in (0, .5) else "horizontal_animation"]), x, y)
+        elif kind == "straight-rail":
+            looks = row["pictures"][direction]
+            for key in ("stone_path_background", "stone_path", "ties", "backplates", "metals"):
+                self.put(FLOOR, pictures(looks.get(key), 0, frame), x, y)
+        elif kind == "train-stop":
+            for key in ("animations", "top_animations"):
+                self.put(OBJECT, pictures(row[key], turn), x, y)
+        elif kind in ("locomotive", "cargo-wagon"):
+            self.put(OBJECT, pictures(row["pictures"]["rotated"], turn), x, y)
+        elif kind == "lab":
+            self.put(OBJECT, pictures(row["off_animation"]), x, y)
+        elif kind == "storage-tank":
+            self.put(OBJECT, pictures(row["pictures"]["picture"], turn), x, y)
+        elif kind == "pipe-to-ground":
+            self.put(OBJECT, pictures(row["pictures"], turn), x, y)
         elif kind == "pipe":
             self.put(OBJECT, pictures(row["pictures"]["straight_horizontal"]), x, y)
         elif kind == "offshore-pump":
@@ -156,6 +184,20 @@ class World:
         """A tile of rich ore."""
         self.put(ORE, pictures(self.game.prototype("resource", name)["stages"]["sheet"] | {"frame_count": 1},
                                0, self.random.randrange(8)), x, y)
+
+    def tree(self, name, x, y):
+        row = self.game.prototype("tree", name)
+        if "variations" not in row:
+            self.put(OBJECT, pictures(self.random.choice(row["pictures"])), x, y)
+            return
+        looks, leaves = self.random.choice(row["variations"]), channels(self.random.choice(row["colors"]))
+        self.put(OBJECT, pictures(looks["trunk"]), x, y)
+        # The game darkens the leaves again when it lights the map.
+        self.put(OBJECT, pictures(looks["leaves"] | {"tint": [LEAVES * part for part in leaves[:3]] + [1]}), x, y + .01)
+
+    def cliff(self, orientation, x, y):
+        looks = self.game.prototype("cliff", "cliff")["orientations"][orientation.replace("-", "_")]
+        self.put(OBJECT, pictures(self.random.choice(looks["pictures"])), x, y)
 
     def wreck(self, name, x, y, direction="north", burnt=True):
         """What the game leaves where a building fell, on a scorched patch."""

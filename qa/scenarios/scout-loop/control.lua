@@ -18,6 +18,7 @@ local bases=optional('field.bases')
 local ordered=optional('field.ordered')
 local work=optional('campaign.work_phases')
 local waves=optional('campaign.waves')
+local intelligence,missions=optional('field.intelligence'),optional('field.missions')
 local wave_registry=optional('campaign.wave_registry')
 local adoption=optional('campaign.wave_adoption')
 local targets=optional('campaign.wave_targets')
@@ -898,6 +899,159 @@ function closed_wall.update(q,tick)
   pass{ended=trip.ended,failed=#trip.failed,longest=q.longest,ticks=tick-q.start}
 end
 
+-- 6h. A walled factory between woods. The engine walks the centre of a group round the trees
+-- by ways the mod does not judge, and the scout runs after it: into the reach of turrets it
+-- has seen long ago, or it stands behind a tree while its group is gone. Three scouts one
+-- after another enter no such reach and come home with what they saw.
+local WOOD_SEED,WOOD_TRIPS=3000,3
+-- The factory from the generator's numbers, 115 tiles east of the place. Its turrets.
+local function wooded_factory(s,o,rng)
+  local function between(a,b) return a+(b-a)*rng() end
+  local west,east,north,south=115,195,-50,40
+  for x=west,east do
+    for _,y in ipairs{north,south} do build(s,'stone-wall',at(o,x,y)) end
+  end
+  for y=north+1,south-1 do
+    for _,x in ipairs{west,east} do build(s,'stone-wall',at(o,x,y)) end
+  end
+  local turrets={}
+  local function gun(x,y)
+    local turret=build(s,'gun-turret',at(o,math.floor(x),math.floor(y)))
+    turret.insert{name='firearm-magazine',count=100}
+    turrets[#turrets+1]=turret
+  end
+  -- Turrets behind the wall, 10 to 30 tiles from one to the next.
+  for _,y in ipairs{north+6,south-6} do
+    local x=west+6
+    while x<east-3 do gun(x,y) x=x+between(10,30) end
+  end
+  for _,x in ipairs{west+6,east-6} do
+    local y=north+14
+    while y<south-10 do gun(x,y) y=y+between(10,30) end
+  end
+  for i=0,3 do build(s,'solar-panel',at(o,west+25+i*8,-5)) end
+  for _=1,8 do
+    local cx,cy,r,share=between(40,220),between(-110,110),between(14,30),between(.3,.7)
+    for x=-30,30 do
+      for y=-30,30 do
+        local tx,ty=cx+x,cy+y
+        local free=tx<west-3 or tx>east+3 or ty<north-3 or ty>south+3
+        if x*x+y*y<r*r and rng()<share and free and tx*tx+ty*ty>30^2 and math.abs(ty)<135
+            and not s.entity_prototype_collides('tree-01',at(o,tx,ty),false) then
+          build(s,'tree-01',at(o,tx,ty),'neutral')
+        end
+      end
+    end
+  end
+  return turrets
+end
+local wood_walk={}
+function wood_walk.setup(tick)
+  local o={x=3216,y=3184}
+  local s=prepare(o,-64,-144,320,144)
+  local nest,cluster=nest_with(s,o,0)
+  local turrets=wooded_factory(s,o,game.create_random_generator(WOOD_SEED))
+  local cells={}
+  for x=-1,9 do
+    for y=-4,3 do
+      local reading=260-math.sqrt((x*32+16-155)^2+(y*32+16)^2)
+      if reading>0 then cells[#cells+1]={x=math.floor(o.x/32)+x,y=math.floor(o.y/32)+y,value=reading} end
+    end
+  end
+  stock_scouts(nest,WOOD_TRIPS+1)
+  return {nest=nest,cluster=cluster,o=o,turrets=turrets,cells=cells,stage='recon',trips={}}
+end
+function wood_walk.update(q,tick)
+  plume(game.surfaces.nauvis,q.cells)
+  if q.stage=='recon' then
+    if sent(q,'trail') then q.stage,q.left='trip',tick end
+    return
+  end
+  local notes=q.op.field_notes
+  if follow(q) then
+    if not q.scout.valid then return end
+    for _,sighting in ipairs(notes.defenses) do
+      local d=distance(q.scout.position,sighting.position)
+      check(d>=reach('gun-turret'),'the scout walked into a reach it knew',{trip=#q.trips+1,distance=d,
+        at={q.scout.position.x-q.o.x,q.scout.position.y-q.o.y},stage=notes.stage,ticks=tick-q.left})
+    end
+    return
+  end
+  q.trips[#q.trips+1]={ended=notes.trail.ended,ticks=tick-q.left,turrets=#notes.defenses,strayed=#(notes.trail.strayed or {})}
+  local book=bases.book(engagements.state(),q.nest)
+  local known={}
+  for _,d in ipairs(book.defenses) do known[d.id]=true end
+  check(q.scout.valid and distance(q.scout.position,q.o)<=16 and not (book.lost_routes and book.lost_routes[1]),'a scout did not come home',q.trips)
+  for _,sighting in ipairs(notes.defenses) do check(known[sighting.id],'a scout came home without its report',q.trips) end
+  check(#notes.defenses>0,'the scout saw no turret',q.trips)
+  if #q.trips<WOOD_TRIPS then q.stage='recon' return end
+  pass{trips=q.trips,ticks=tick-q.start}
+end
+
+-- 6i. The same factory between two bases. A messenger of the one that found it brings its report
+-- to the other round the turrets it knows and sees, and comes home; so does the next one, whose
+-- base knows the turrets the first one saw.
+local MESSENGER_SEED,MESSENGERS=7000,2
+local messenger={}
+function messenger.setup(tick)
+  local o={x=3216,y=3184}
+  local s=prepare(o,-64,-144,320,144)
+  local nest,cluster=nest_with(s,o,0)
+  local far=build(s,'biter-spawner',at(o,285,30),'enemy')
+  local turrets=wooded_factory(s,o,game.create_random_generator(MESSENGER_SEED))
+  local seen=s.find_entities_filtered{name='solar-panel',area={at(o,100,-60),at(o,200,60)}}[1]
+  stock_scouts(nest,MESSENGERS+1)
+  return {nest=nest,far=far,cluster=cluster,populate={nest},o=o,turrets=turrets,panel=seen,stage='recon',trips={}}
+end
+function messenger.update(q,tick)
+  local s=engagements.state()
+  local book=bases.book(s,q.nest)
+  local there=bases.book(s,q.far)
+  if not (book and there) then
+    check(tick-q.start<600,'the two nests are not known')
+    return
+  end
+  check(book~=there,'the two nests are one base')
+  if q.stage=='recon' then
+    if q.asked~=#q.trips then
+      q.asked=#q.trips
+      local p=q.panel.position
+      book.cards={{id=q.panel.unit_number,name=q.panel.name,kind=q.panel.type,position={x=p.x,y=p.y},seen=tick,delivered=tick,
+        risk=1,guns=1,purpose_rank=3,hops=0,trail={q.nest.unit_number}}}
+      q.seen=tick
+    end
+    local rules=budget.rules(map_rules.get())
+    for _,v in ipairs(intelligence.propose(s,q.nest,tick,rules)) do
+      if v.kind=='relay' then
+        local mid=missions.launch(s,v,rules,tick)
+        if mid then
+          q.op,q.mid,q.scout,q.stage,q.left=s.missions[mid],mid,s.missions[mid].scout,'trip',tick
+          return
+        end
+      end
+    end
+    return
+  end
+  local notes=q.op.field_notes
+  if q.scout.valid then
+    local known={}
+    for _,list in ipairs{book.defenses,notes.defenses} do for _,d in ipairs(list) do known[d.id]=true end end
+    for _,t in ipairs(q.turrets) do
+      local d=distance(q.scout.position,t.position)
+      check(d>=reach('gun-turret') or not known[t.unit_number],'the messenger walked into a reach it knew',{trip=#q.trips+1,distance=d,
+        at={q.scout.position.x-q.o.x,q.scout.position.y-q.o.y},stage=notes.stage,ticks=tick-q.left})
+    end
+  end
+  if follow(q) then return end
+  local report=card(there,q.panel.unit_number)
+  q.trips[#q.trips+1]={ticks=tick-q.left,turrets=#notes.defenses,delivered=notes.delivered or false,strayed=#(notes.caution.strayed or {})}
+  check(report and report.seen==q.seen,'the report did not reach the other base',q.trips)
+  check(q.scout.valid and distance(q.scout.position,q.o)<=16,'the messenger did not come home',q.trips)
+  check(#book.defenses>0,'its base learned nothing of the turrets on the way',q.trips)
+  if #q.trips<MESSENGERS then q.stage='recon' return end
+  pass{trips=q.trips,known=#book.defenses,ticks=tick-q.start}
+end
+
 -- 6d. The way home keeps the margin (R95) and ends in movement (R96): on the
 -- line of 6b the trail scout probes the line and walks home. At every tick of
 -- its way home (trail points and the walk to the nest) the variant records
@@ -1526,6 +1680,8 @@ local variants={
   ['line-end']={line_end,16000},
   ['line-woods']={line_woods,16000},
   ['closed-wall']={closed_wall,16000},
+  ['wood-walk']={wood_walk,40000},
+  ['messenger']={messenger,30000},
   ['stock-starvation']={stock_starvation,16000},
   ['hatch-ground']={hatch_ground,8000},
   ['whole-run']={whole,RUN+1000},

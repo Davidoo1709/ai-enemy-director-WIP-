@@ -182,7 +182,7 @@ end
 -- cycle (phase 2), and plans reference fronts only when they are open.
 do
   local nth,initialize,configure={},nil,nil
-  script={active_mods={base='2.1.25'},on_event=function() end,on_init=function(f) initialize=f end,
+  script={active_mods={base='2.1.28'},on_event=function() end,on_init=function(f) initialize=f end,
     on_configuration_changed=function(f) configure=f end,on_nth_tick=function(n,f) nth[n]=f end}
   defines={events=setmetatable({},{__index=function(_,name) return name end})}
   remote={add_interface=function() end}

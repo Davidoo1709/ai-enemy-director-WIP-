@@ -361,16 +361,21 @@ local function align(t,probe,unit)
   local from=origin(probe,unit)
   local f=local_frame(t,probe,from)
   local own=station(t,f,(frame(f,from)))
-  if not trip_caution.inside(t,from) and dist2(from,own)<=aligned^2 then return end
   local counted=probe.started
+  local close=counted and trip_caution.close_by(t,unit.position)
+  if not close and not trip_caution.inside(t,from) and dist2(from,own)<=aligned^2 then return end
   if counted and probe.steps>=(probe.last_step or steps_per_side) then return false end
-  local p
-  if obstructed(unit,own) then
-    if not trip_caution.inside(t,from) then return end
-    p=moved_out(t,from,unit,own,f.normal,true)
-    probe.obstructed=not p
-  elseif footing.standing(unit,own) and walkable(t,from,unit,own) then p=own end
-  if not (p and near_side(t,probe,p)) then return false end
+  -- The engine calls a walk of a few tiles done where the scout stands. One that was led close
+  -- to a reach goes a whole step away from it: else every walk would start nearer.
+  local p=close and trail_legs.back_out(t,unit)
+  if not p then
+    if obstructed(unit,own) then
+      if not trip_caution.inside(t,from) then return end
+      p=moved_out(t,from,unit,own,f.normal,true)
+      probe.obstructed=not p
+    elseif footing.standing(unit,own) and walkable(t,from,unit,own) then p=own end
+    if not (p and near_side(t,probe,p)) then return false end
+  end
   if counted then probe.steps=probe.steps+1 end
   probe.started=true
   t.walk={kind='align',counted=counted}

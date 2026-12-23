@@ -1,53 +1,69 @@
--- The admin panel's recon and wave lines (spec 5.9.6) and the support report's
--- wave, question and work counts (spec 5.2.2, 5.2.13). Only engine services are
--- simulated; the director status the report reads is stubbed.
+-- The Director's window: its three tabs in every state, for admins and for others, and the
+-- support report's wave, question and work counts (spec 5.2.2, 5.2.13). Only engine services
+-- are simulated; the director status the report reads is stubbed.
 local gui=dofile('qa/lua/gui_fixture.lua')
 
-local snapshot={enabled=true,reference=false,difficulty='medium',recruitment='free-units',surface_scope='nauvis',economy={}}
-settings={global={}}
-for _,key in ipairs{'fed-map-enabled','fed-map-recruitment','fed-map-surface','fed-difficulty',
-    'fed-native-map-pacing','fed-dynamic-pauses','fed-experience','fed-reference-mode'} do
-  settings.global[key]={value=false}
-end
-package.preload['mod-gui']=function() return {get_button_flow=function() return gui(nil,{}) end,button_style='button'} end
-package.loaded['campaign.map_rules']={get=function() return snapshot end}
+local snapshot={enabled=true,reference=false,difficulty='medium',exploring='scouts-and-attacks',recruitment='free-units',
+  surface_scope='nauvis',dynamic_pauses=true,experience=true,native_pathing=true,native_map_pacing=false,economy={}}
+local FIELDS={['fed-difficulty']='difficulty',['fed-exploring']='exploring',['fed-dynamic-pauses']='dynamic_pauses',
+  ['fed-experience']='experience',['fed-native-pathing']='native_pathing',['fed-native-map-pacing']='native_map_pacing',
+  ['fed-reference-mode']='reference'}
+settings={global=setmetatable({},{__index=function(_,key) return {value=snapshot[assert(FIELDS[key],key)]} end})}
+local toolbar=gui(nil,{})
+package.preload['mod-gui']=function() return {get_button_flow=function() return toolbar end,button_style='button'} end
+local changes=0
+package.loaded['campaign.map_rules']={get=function() return snapshot end,
+  change=function(key,value) changes,snapshot[FIELDS[key]]=changes+1,value end}
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
-defines={entity_status={working=1},group_state={moving=1,attacking_distraction=2,attacking_target=3}}
+defines={group_state={moving=1,attacking_distraction=2,attacking_target=3}}
 
 local director_status
 remote={call=function(name,method)
   assert(name=='factorio-enemy-director' and method=='status','the report read something else than the director status')
   return assert(director_status,'the panel asked for the whole status')
 end}
-script={active_mods={base='2.1.25',director='0.30.0'},mod_name='director'}
+script={active_mods={base='2.1.28',director='0.30.0'},mod_name='director'}
 
-local player={index=1,valid=true,admin=true,force={index=1},gui={screen=gui(nil,{})}}
-game={tick=600,is_multiplayer=function() return false end,get_player=function() return player end,
-  connected_players={player}}
+local player={index=1,valid=true,admin=true,name='Ada',display_resolution={width=1920,height=1080},display_scale=1,force={index=1},gui={screen=gui(nil,{})}}
+local nauvis={peaceful_mode=false}
+local shared=false
+game={tick=600000,is_multiplayer=function() return shared end,get_player=function() return player end,
+  connected_players={player},surfaces={nauvis=nauvis},map_settings={unit_group={max_unit_group_size=200}}}
 storage={fed_link={game_port=34197,pending={},status='ready',roles={tactic='ready',operation='ready'}},
   fed_director={credits=40,booked={},recon_booked={},scent={}}}
+prototypes={entity={['gun-turret']={localised_name={'entity-name.gun-turret'}}},mod_data={}}
 
 local budget=require('campaign.wave_budget')
+local waves=require('campaign.waves')
 local panel_ui=require('interface.director_panel')
 local report=require('interface.support_report')
-local minimum=assert(budget.rules(snapshot).scout_minimum,'the wave rules carry no scout minimum')
 
--- The locale text of a caption, as the engine would draw it.
-local locale={}
-do
+-- The words of every locale file, as the engine puts them together.
+local locale,used={},{}
+for _,file in ipairs{'panel','enemy-director','waves','front','roles','target-families'} do
   local section
-  for line in io.lines('mod/locale/en/campaign-panel.cfg') do
+  for line in io.lines('mod/locale/en/'..file..'.cfg') do
+    line=line:gsub('\r$','')
     local name=line:match('^%[(.-)%]$')
     if name then section=name
     else
-      local key,text=line:match('^([%w_%-]+)=(.*)$')
-      if key then locale[section..'.'..key]=text end
+      local key,text=line:match('^([^=]+)=(.*)$')
+      if key then
+        assert(not locale[section..'.'..key],'two texts for '..section..'.'..key)
+        locale[section..'.'..key]=text
+      end
     end
   end
 end
+locale['entity-name.gun-turret']='Gun turret'
 local function render(caption)
+  if type(caption)~='table' then return tostring(caption) end
   local text=assert(locale[caption[1]],'no locale text for '..tostring(caption[1]))
-  return (text:gsub('__(%d+)__',function(n) return tostring(caption[tonumber(n)+1]) end):gsub('\\n','\n'))
+  used[caption[1]]=true
+  text=text:gsub('__plural_for_parameter__(%d)__{1=(.-)|rest=(.-)}__',function(n,one,rest)
+    return tonumber(caption[tonumber(n)+1])==1 and one or rest
+  end)
+  return (text:gsub('__(%d)__',function(n) return render(assert(caption[tonumber(n)+1],'no parameter '..n..' for '..caption[1])) end))
 end
 
 local function copy(value)
@@ -63,114 +79,456 @@ local function same(a,b)
   return true
 end
 
--- Two living scouts and one queued scout egg: the scouts the minimum is
--- compared with. The other stocked unit and the scout of a dead nest are none.
-prototypes={entity={},mod_data={['fed-roles']={data={units={['fed-scout-biter-1']={role='scout'},['fed-tank-biter-1']={role='tank'}}}}}}
-local function stocked(name,home) return {unit={valid=true,name=name},home={valid=home}} end
-storage.fed_brood={stock={stocked('fed-scout-biter-1',true),stocked('fed-scout-biter-1',true),stocked('fed-tank-biter-1',true),
-  stocked('fed-scout-biter-1',false)},stock_size=4,scout_jobs={a={remaining=1}},assault_jobs={}}
-storage.fed_director.recon_booked={[4]=1,[9]=2}
-storage.fed_funnel={recon_returned=5,recon_lost=1,trail_end_budget=4,trail_end_blocked=2,trail_end_water=3,trail_end_hit=9}
-local records={}
-for i,phase in ipairs{'holding','holding','dispatched','breach','staging'} do
-  local state=phase=='dispatched' and defines.group_state.attacking_target or defines.group_state.moving
-  records[i]={id=i,phase=phase,group={valid=true,state=state}}
-end
--- The release reasons are open-ended keys: whatever they are, they sum.
-storage.fed_waves={records=records,released={small=2,['stale-twice']=1,['brand new reason']=8}}
-
--- Admins see both lines, worded as the spec has them.
-local before=copy(storage)
-panel_ui.open(player,'ready')
-local panel=assert(player.gui.screen.enemy_director_panel)
-local recon=assert(panel.fed_recon_status,'no recon line')
-local waves=assert(panel.fed_waves_status,'no wave line')
-assert(recon.visible and waves.visible,'admins do not see the recon and wave lines')
-assert(render(recon.caption)==string.format(
-  'Recon: 2 out, 5 home, 1 lost · scouts 3 of minimum %d · trails ended: budget 4, blocked 2, water 3',minimum),
-  'recon line: '..render(recon.caption))
-assert(render(waves.caption)=='Waves: 5 commanded, 2 holding, 1 engaged, 1 at a breach · released 11',
-  'wave line: '..render(waves.caption))
-assert(same(storage,before),'drawing the lines changed simulation state')
-
--- The campaign line no longer shows the research, the active specialization or the manoeuvre.
-local campaign=assert(panel.fed_campaign_status,'no campaign line')
-assert(campaign.caption[1]=='fed-campaign.status' and #campaign.caption==5,
-  'the campaign line still carries research, specialization or manoeuvre')
-assert(render(campaign.caption)==string.format('Wave credits 40/%d · Committed animals 0 · Incubating 1',campaign.caption[3]),
-  'campaign line: '..render(campaign.caption))
-for _,key in ipairs{'none','runner','armored','siege'} do
-  assert(locale['fed-campaign.'..key]==nil,'the panel locale still names '..key)
-end
-assert(not locale['fed-campaign.status']:find('Research',1,true) and not locale['fed-campaign.status']:find('Manoeuvre',1,true))
-
--- A world without waves, scouts and brood reads as zeros.
-storage.fed_brood,storage.fed_funnel,storage.fed_waves,storage.fed_director.recon_booked=nil,nil,nil,{}
-panel_ui.sync(player,'ready')
-assert(render(panel.fed_recon_status.caption)==string.format(
-  'Recon: 0 out, 0 home, 0 lost · scouts 0 of minimum %d · trails ended: budget 0, blocked 0, water 0',minimum))
-assert(render(panel.fed_waves_status.caption)=='Waves: 0 commanded, 0 holding, 0 engaged, 0 at a breach · released 0')
-
--- A player who is no admin sees neither line.
-player.admin=false
-panel_ui.sync(player,'ready')
-assert(not panel.fed_recon_status.visible and not panel.fed_waves_status.visible,'a non-admin sees the recon or wave line')
-player.admin=true
-panel_ui.sync(player,'ready')
-assert(panel.fed_recon_status.visible and panel.fed_waves_status.visible)
-snapshot.enabled=false
-panel_ui.sync(player,'ready')
-assert(not panel.fed_recon_status.visible and not panel.fed_waves_status.visible,'the lines show on a disabled map')
-snapshot.enabled=true
--- A panel kept in a save from before these lines is built again with them.
-panel.fed_waves_status.destroy()
-panel_ui.sync(player,'ready')
-panel=assert(player.gui.screen.enemy_director_panel)
-assert(panel.fed_recon_status and panel.fed_waves_status and panel.fed_waves_status.visible,'an old panel kept no wave line')
-print('PASS admins see the recon and wave lines, others see neither, and the campaign line lost its retired readers')
-
--- Every live setting of the colonies has its row; a panel of 0.33 without the one for
--- exploring is built again.
-do
-  local exploring=assert(panel.live_rules.fields['fed-exploring'],'no row for exploring')
-  assert(#exploring.items==3)
-  snapshot.exploring='scouts'
-  panel_ui.sync(player,'ready')
-  assert(exploring.selected_index==2,'the row does not show the setting')
-  exploring.destroy()
-  panel_ui.sync(player,'ready')
-  panel=assert(player.gui.screen.enemy_director_panel)
-  assert(panel.live_rules.fields['fed-exploring'],'an open panel of 0.33 kept no row for exploring')
-end
-
--- The rows of the radar contacts stay while the contacts and their claims stay: a click on a
--- button that is made anew under the cursor is lost.
-do
-  local watch=require('interface.front_watch')
-  storage.fed_watch={sensors={},sensor_ids={},cursor=1,feeds={[1]={[7]={id=7,x=35,y=0,tick=600}}}}
-  local function row() return panel.fed_echoes.contact_1 end
-  local function button(action)
-    for _,child in ipairs(row().children) do if child.tags.fed_action==action then return child end end
+local function is(v,w,label) assert(v==w,(label or '')..': expected '..tostring(w)..', got '..tostring(v)) end
+local function window() return assert(player.gui.screen.enemy_director_panel,'no window') end
+local TABS={overview=1,settings=2,help=3}
+local function read(element)
+  render(element.caption or '') render(element.tooltip or '')
+  if element.type=='label' and element.style.maximal_width then
+    assert(element.style.single_line==false and element.style.maximal_width<=384,element.name..' runs out of the window')
   end
-  panel_ui.sync(player,'ready')
-  local take=assert(button('take'),'no button to claim the contact')
-  assert(row().sighting.caption[5]==0)
-  game.tick=840
-  local contact=storage.fed_watch.feeds[1][7]
-  contact.x,contact.direction=51,'E'
-  panel_ui.sync(player,'ready')
-  assert(button('take')==take,'the button was made anew')
-  local caption=row().sighting.caption
-  assert(caption[2]==51 and caption[4]=='E' and caption[5]==4,'the row kept an old place or age')
-  assert(watch.claim(player.force,7,1,'take',840))
-  panel_ui.sync(player,'ready')
-  assert(not button('take') and button('release'),'a claimed contact kept its old buttons')
-  for id=8,10 do storage.fed_watch.feeds[1][id]={id=id,x=id,y=0,tick=700} end
-  panel_ui.sync(player,'ready')
-  assert(panel.fed_echoes.contact_3 and not panel.fed_echoes.contact_4,'a page holds more than three contacts')
-  storage.fed_watch,game.tick=nil,600
+  for _,child in ipairs(element.children) do read(child) end
 end
-print('PASS the panel has a row for exploring and keeps the buttons of standing contacts')
+-- The content of the tab after a click on it, with every text of it read.
+local function tab(name,status)
+  local pane=window().body.pane
+  if pane.selected_tab_index~=TABS[name] then
+    pane.selected_tab_index=TABS[name]
+    panel_ui.selected_tab({player_index=1,element=pane},status)
+  end
+  panel_ui.sync(player,status)
+  read(window())
+  return pane[name].content
+end
+local function click(element,status) panel_ui.click({player_index=1,element=element},status) end
+local function situation(status)
+  local row=tab('overview',status or 'waiting').situation.row
+  return render(row.texts.title.caption),render(row.texts.detail.caption),render(row.texts.mode.words.caption),
+    row.texts.mode.light.sprite,row.animal.sprite
+end
+
+-- The toolbar button of 0.34 becomes the symbol, and the window opens and closes with it.
+do
+  toolbar.add{type='button',name='enemy_director_open',caption='AI Enemy Director (WIP)'}
+  panel_ui.sync(player,'waiting')
+  local button=toolbar.enemy_director_open
+  assert(button.type=='sprite-button' and button.sprite=='fed-symbol' and render(button.tooltip)=='Open the AI Enemy Director')
+  panel_ui.sync(player,'waiting')
+  assert(toolbar.enemy_director_open==button,'the toolbar button was made anew')
+  local before=copy(storage)
+  click(button,'waiting')
+  is(player.opened,window(),'the window ESC closes')
+  assert(same(storage,before),'drawing the window changed simulation state')
+  click(button,'waiting')
+  assert(not player.gui.screen.enemy_director_panel,'the toolbar button did not close the window')
+  click(button,'waiting')
+  click(window().titlebar.close,'waiting')
+  assert(not player.gui.screen.enemy_director_panel,'close did not close the window')
+  click(button,'waiting')
+  panel_ui.closed{player_index=1,element=window()}
+  assert(not player.gui.screen.enemy_director_panel,'ESC did not close the window')
+  -- An element of another player, and one of another mod, do nothing.
+  button.player_index=2
+  click(button,'waiting')
+  assert(not player.gui.screen.enemy_director_panel,'the click of another player opened the window')
+  button.player_index=1
+  click(toolbar.add{type='button',name='foreign'},'waiting')
+  click(button,'waiting')
+end
+print('PASS the symbol on the toolbar opens and closes the window')
+
+-- Each state in its words, the more pressing one first.
+do
+  storage.fed_brood={stock={},stock_size=0,scout_jobs={a={remaining=1}},assault_jobs={}}
+  is(situation(),'All is quiet')
+  is(select(2,situation()),'1 animal is growing in the nests.')
+  storage.fed_brood.assault_jobs.b={remaining=51}
+  is(select(2,situation()),'52 animals are growing in the nests.')
+  is(select(3,situation()),'Medium  ·  own rules, no model')
+  is(select(4,situation()),'utility/status_working')
+  is(select(5,situation()),'entity/medium-biter')
+  local director=storage.fed_director
+  director.recon_booked={[4]=1}
+  is(situation(),'Scouts are out')
+  director.peak_tick=game.tick
+  is(situation(),'The colonies rest')
+  assert(select(2,situation()):find('keep coming'),'the text says that no group comes')
+  local wave={id=7,phase='defending',group={valid=true,state=defines.group_state.attacking_target}}
+  storage.fed_waves={records={[7]=wave},released={}}
+  is(situation(),'The nests defend themselves')
+  -- So does a defence the Director sent from the nests, until its fight is over. A party that builds does not.
+  storage.fed_waves=nil
+  storage.fed_combat={operations={[8]={kind='defend',phase='defend'}}}
+  is(situation(),'The nests defend themselves')
+  storage.fed_combat.operations[8].primary_end=1
+  is(situation(),'The colonies rest')
+  storage.fed_combat.operations={[9]={kind='build'}}
+  is(situation(),'The colonies rest')
+  storage.fed_combat=nil
+  storage.fed_waves={records={[7]=wave},released={}}
+  for _,row in ipairs{{'adopted','A wave gathers at its nest'},{'gathering','A wave gathers at its nest'},{'holding','A wave waits near your defenses'},
+      {'staging','Your factory is under attack'},{'dispatched','Your factory is under attack'},{'breach','Your factory is under attack'}} do
+    wave.phase=row[1]
+    is(situation(),row[2],row[1])
+  end
+  wave.group.state=defines.group_state.moving
+  is(situation(),'A wave heads for a breach')
+  wave.phase='dispatched'
+  is(situation(),'A wave is on its way')
+  -- So does a wave under fire that looks for a way to the turret: walking.
+  for _,phase in ipairs{'dispatched','staging'} do
+    wave.phase,wave.hurt=phase,game.tick-200
+    is(situation(),'Your factory is under attack',phase)
+    wave.hurt=game.tick-201
+    is(situation(),'A wave is on its way',phase)
+  end
+  wave.phase='home'
+  wave.hurt=game.tick
+  assert(situation()~='Your factory is under attack','a wave that walks home under fire attacks')
+  wave.phase,wave.hurt='dispatched',nil
+  -- A fight reads otherwise for some ticks, and a support group fights for its wave.
+  wave.fought=game.tick-200
+  is(situation(),'Your factory is under attack')
+  wave.fought=game.tick-201
+  is(situation(),'A wave is on its way')
+  wave.support={group={valid=true,state=defines.group_state.attacking_distraction}}
+  is(situation(),'Your factory is under attack')
+  wave.support=nil
+  -- The most pressing of several waves speaks, whichever the first is.
+  storage.fed_waves.records[3]={id=3,phase='breach',group=wave.group}
+  storage.fed_waves.records[9]={id=9,phase='gathering',group=wave.group}
+  storage.fed_waves.records[11]={id=11,phase='home',group=wave.group}
+  is(situation(),'A wave heads for a breach')
+  is(tab('overview','waiting').facts.tiles.waves.row.texts.count.caption,2,'waves out')
+  storage.fed_waves.records={[11]=storage.fed_waves.records[11]}
+  is(situation(),'The colonies rest','a wave that walks home is no attack')
+  nauvis.peaceful_mode=true
+  is(situation(),'The aliens are peaceful')
+  is(select(4,situation()),'utility/status_inactive')
+  snapshot.reference=true
+  is(situation('reference'),'A combat test is running')
+  is(select(3,situation('reference')),'Medium  ·  combat test')
+  snapshot.recruitment='none'
+  is(situation(),'The Director is paused')
+  snapshot.enabled=false
+  is(situation('disabled'),'The Director is off on this map')
+  is(select(3,situation('disabled')),'Medium')
+  assert(not tab('overview','disabled').facts.visible,'figures on a disabled map')
+  tab('help','disabled')
+  snapshot.enabled,snapshot.recruitment,snapshot.reference,nauvis.peaceful_mode=true,'free-units',false,false
+  for status,words in pairs{ready='model ready',loading='model is loading',degraded='own rules, model not available',['port-conflict']='own rules, UDP ports clash'} do
+    is(select(3,situation(status)),'Medium  ·  '..words)
+  end
+  is(select(4,situation('loading')),'utility/status_yellow')
+  director.peak_tick,director.recon_booked,storage.fed_waves=nil,{},nil
+end
+print('PASS the state of the colonies in words, the most pressing first')
+
+-- The strength and the tiles, with the right number of each word.
+do
+  local rules=budget.rules(snapshot)
+  local facts=tab('overview','waiting').facts
+  local cap=budget.cap(storage.fed_director,rules)
+  is(render(facts.strength.amount.caption),'40 of '..cap)
+  is(facts.bar.value,math.min(1,40/cap))
+  storage.fed_director.credits=0
+  is(tab('overview','waiting').facts.bar.value,0)
+  storage.fed_director.credits=6
+  local function tile(name)
+    local texts=tab('overview','waiting').facts.tiles[name].row.texts
+    return texts.count.caption..' '..render(texts.word.caption)
+  end
+  is(facts.bar.value*budget.cap(storage.fed_director,rules)<=6,true)
+  is(tile('waves'),'0 waves out') is(tile('scouts'),'0 scouts out') is(tile('growing'),'52 growing')
+  storage.fed_director.recon_booked={[4]=3}
+  storage.fed_waves={records={[1]={id=1,phase='holding',group={valid=true}}},released={}}
+  is(tile('waves'),'1 wave out') is(tile('scouts'),'1 scout out')
+  storage.fed_director.recon_booked={[4]=1,[9]=2}
+  is(tile('scouts'),'2 scouts out')
+  storage.fed_brood,storage.fed_waves,storage.fed_director.recon_booked=nil,nil,{}
+  is(tile('growing'),'0 growing')
+  is(select(2,situation()),'No animals are growing in the nests.')
+end
+print('PASS the strength and the three tiles')
+
+-- The last four attacks, newest first.
+do
+  local function rows()
+    local card,result=tab('overview','waiting').facts.attacks,{}
+    assert(card.none.visible~=card.rows.visible,'the line for no attack stands beside attacks')
+    for i=1,4 do
+      if card.rows['age_'..i].visible and card.rows.visible then
+        result[i]=table.concat({render(card.rows['age_'..i].caption),card.rows['count_'..i].caption,render(card.rows['target_'..i].caption),
+          render(card.rows['result_'..i].caption),card.rows['light_'..i].sprite:match('status_(.*)')},'/')
+      end
+    end
+    return result
+  end
+  storage.fed_wave_log=nil
+  is(#rows(),0,'a world without a log')
+  local tick=game.tick
+  storage.fed_wave_log={
+    {id=1,tick=0,animals=5,target={kind='sector',card_kind='radar'},outcome={what='done'}},
+    {id=2,tick=tick-3600*62,units={['small-biter']=20,['medium-biter']=2},target={kind='sector',goal={x=1,y=1},card_kind='mining-drill'},outcome={what='done'}}}
+  local got=rows()
+  is(#got,2)
+  is(got[1],'1 h/22/Building/went home/inactive')
+  is(got[2],'2 h/5/Building/went home/inactive')
+  local log=storage.fed_wave_log
+  log[3]={id=3,tick=tick-3600*31,animals=36,target={kind='sector',goal={x=1,y=1},card_kind='ammo-turret',card_name='gun-turret'},outcome={what='destroyed'}}
+  log[4]={id=4,tick=tick-3600*14,animals=41,target={kind='trail'},broke_in=true,outcome={what='destroyed'}}
+  log[5]={id=5,tick=tick-3599,animals=58,called=true,target={kind='sector',card_kind='radar'}}
+  storage.fed_waves={records={[5]={id=5,phase='dispatched',group={valid=true,state=defines.group_state.attacking_target}}},released={}}
+  got=rows()
+  is(got[1],'now/58/Breach/in the fight/yellow')
+  is(got[2],'14 min/41/Pollution trail/broke in/not_working')
+  is(got[3],'31 min/36/Gun turret/beaten/working')
+  is(got[4],'1 h/22/Building/went home/inactive')
+  -- The rows are written in place.
+  local row=window().body.pane.overview.content.facts.attacks.rows.age_1
+  storage.fed_waves.records[5].group.state=defines.group_state.moving
+  is(rows()[1],'now/58/Breach/on its way/blue')
+  storage.fed_waves.records[5].phase='home'
+  is(rows()[1],'now/58/Breach/went home/inactive')
+  -- The other half of a split wave speaks for the wave, the more pressing of the two first.
+  storage.fed_waves.records={[5]={id=5,phase='home',group={valid=true}},[6]={id=6,half_of=5,phase='dispatched',group={valid=true}}}
+  is(rows()[1],'now/58/Breach/on its way/blue')
+  storage.fed_waves.records[6].fought=game.tick
+  is(rows()[1],'now/58/Breach/in the fight/yellow')
+  storage.fed_waves.records[5]=nil
+  is(rows()[1],'now/58/Breach/in the fight/yellow')
+  storage.fed_waves=nil
+  is(rows()[1],'14 min/41/Pollution trail/broke in/not_working','a wave that is gone without an end')
+  is(#rows(),4,'a row that is not shown leaves its place to an older one')
+  log[5].outcome={what='dissolved'}
+  is(rows()[1],'now/58/Breach/called off/inactive')
+  assert(window().body.pane.overview.content.facts.attacks.rows.age_1==row,'an update made a row anew')
+  -- Rows of 0.34: the events tell of the breach and the way in, and a building of a mod that is gone keeps its kind.
+  log[5]={id=5,tick=tick,units={['small-biter']=3},target={kind='trail',goal={x=1,y=1}},events={{what='replan'},{what='inside'}},outcome={what='destroyed'}}
+  is(rows()[1],'now/3/Turret/broke in/not_working')
+  log[5]={id=5,tick=tick,animals=3,target={kind='sector',card_kind='electric-turret',card_name='gone'},events={{what='called'}},outcome={what='dissolved'}}
+  is(rows()[1],'now/3/Breach/called off/inactive')
+  log[5].events=nil
+  is(rows()[1],'now/3/Turret/called off/inactive')
+  log[5].target=nil
+  is(rows()[1],'now/3/Breach/called off/inactive')
+  log[5].target={kind='breach',goal={x=1,y=1}}
+  is(rows()[1],'now/3/Breach/called off/inactive')
+  storage.fed_wave_log=nil
+end
+print('PASS the last attacks: how long ago, how many, where and how they went')
+
+-- The settings: every control shows its setting and changes it.
+do
+  local content=tab('settings','waiting')
+  for level,words in pairs{easy='Attacks follow your pollution. Nests do not help each other. Scouts stay on your pollution.',
+      medium='Attacks follow your pollution. The nests of one base help each other with up to 8 units. Scouts roam from minute 60.',
+      hard='Attacks without your pollution. Nests within 96 tiles help each other with up to 16 units. Scouts roam from minute 30.',
+      nightmare='Attacks without your pollution. Nests within 160 tiles help each other with up to 32 units. Scouts roam from minute 15.'} do
+    click(content.difficulty[level].button,'waiting')
+    is(snapshot.difficulty,level)
+    for _,other in ipairs{'easy','medium','hard','nightmare'} do is(content.difficulty[other].button.toggled,other==level,other) end
+    is(render(content.effect.words.caption),words)
+    read(content)
+  end
+  snapshot.difficulty='nightmare'
+  for _,value in ipairs{'off','scouts','scouts-and-attacks'} do
+    click(content.exploring[value],'waiting')
+    is(snapshot.exploring,value)
+    for _,other in ipairs{'off','scouts','scouts-and-attacks'} do is(content.exploring[other].toggled,other==value,other) end
+    is(render(content.effect.words.caption):find('without your pollution',1,true)~=nil,value=='scouts-and-attacks','what exploring lets the difficulty do')
+  end
+  local before=changes
+  click(content.exploring['scouts-and-attacks'],'waiting')
+  is(changes,before,'a click on the chosen button changed the setting')
+  for setting,field in pairs{['fed-dynamic-pauses']='dynamic_pauses',['fed-experience']='experience',['fed-native-pathing']='native_pathing',
+      ['fed-native-map-pacing']='native_map_pacing'} do
+    local box=content.behaviour[setting].box
+    is(box.state,snapshot[field],setting)
+    is(render(box.caption),locale['mod-setting-name.'..setting],'one thing has one name')
+    box.state=not box.state
+    panel_ui.checked({player_index=1,element=box},'waiting')
+    is(snapshot[field],box.state,setting)
+  end
+  snapshot.dynamic_pauses,snapshot.experience,snapshot.native_pathing,snapshot.native_map_pacing=true,true,true,false
+  tab('settings','waiting')
+end
+print('PASS every setting has its control, and the difficulty tells its effect from the rules')
+
+-- The model and help: a sentence for every state.
+do
+  local probed,saved=0,0
+  local bridge,support=require('inference.map_session'),require('interface.support_report')
+  local probe,export=bridge.probe,support.export
+  bridge.probe,support.export=function() probed=probed+1 end,function(p) is(p,player) saved=saved+1 end
+  local steps={waiting=true,degraded=true,['port-conflict']=true}
+  for status,light in pairs{waiting='inactive',loading='yellow',ready='working',degraded='not_working',['port-conflict']='not_working'} do
+    local content=tab('help',status)
+    is(content.model.row.light.sprite,'utility/status_'..light,status)
+    is(content.model.row.title.caption[1],'fed-panel.model-'..status)
+    is(content.model.words.caption[1],'fed-panel.model-'..status..'-text')
+    is(content.steps.visible,steps[status]==true,'steps in '..status)
+    assert(content.check.visible and content.check.enabled)
+    shared=true
+    content=tab('help',status)
+    is(content.model.words.caption[1],'fed-panel.model-'..(({waiting='shared',['port-conflict']='port-conflict-shared'})[status] or status)..'-text')
+    is(content.steps.visible,false,'steps for one who joins')
+    shared=false
+  end
+  is(render(tab('help','port-conflict').model.words.caption):match('port (%d+)'),'34197')
+  shared=true
+  local clash=render(tab('help','port-conflict').model.words.caption)
+  assert(clash:find('port 34197',1,true) and clash:find('single player',1,true),'the host does not read what to do: '..clash)
+  shared=false
+  local content=tab('help','waiting')
+  is(render(content.steps.port.caption),'Factorio listens on UDP port 34197.')
+  click(content.check,'waiting')
+  click(content.export,'waiting')
+  is(probed,1) is(saved,1)
+  local box=content.test['fed-reference-mode'].box
+  box.state=true
+  panel_ui.checked({player_index=1,element=box},'waiting')
+  is(snapshot.reference,true)
+  read(content)
+  is(render(content.model.row.title.caption),'The combat test is on')
+  assert(not content.check.visible)
+  click(content.check,'reference')
+  is(probed,1,'the combat test asked the host')
+  snapshot.reference=false
+  -- Another player saves a report of their own but asks no host.
+  player.admin=false
+  content=tab('help','waiting')
+  assert(not content.check.enabled and render(content.check.tooltip)=='Only admins can change this.' and content.export.enabled~=false)
+  click(content.check,'waiting')
+  click(content.export,'waiting')
+  is(probed,1) is(saved,2)
+  player.admin=true
+  bridge.probe,support.export=probe,export
+end
+print('PASS the model in every state, the steps to it and the support report')
+
+-- Another player reads no more than whether the Director is on, and changes nothing.
+do
+  player.admin=false
+  storage.fed_waves={records={[1]={id=1,phase='dispatched',group={valid=true}}},released={}}
+  local title,detail,mode=situation()
+  is(title,'The Director is on') is(detail,'Only admins see what the colonies are doing.') is(mode,'Nightmare  ·  own rules, no model')
+  assert(not tab('overview','waiting').facts.visible,'another player sees the figures')
+  local content=tab('settings','waiting')
+  local before=changes
+  for _,button in ipairs{content.difficulty.easy.button,content.exploring.off} do
+    assert(not button.enabled and render(button.tooltip)=='Only admins can change this.')
+    click(button,'waiting')
+  end
+  local box=content.behaviour['fed-experience'].box
+  assert(not box.enabled)
+  box.state=false
+  panel_ui.checked({player_index=1,element=box},'waiting')
+  is(box.state,true,'the box of another player keeps a wrong state')
+  is(changes,before,'another player changed a setting')
+  snapshot.enabled=false
+  is(situation('disabled'),'The Director is off on this map')
+  snapshot.enabled,storage.fed_waves=true,nil
+  player.admin=true
+  assert(tab('settings','waiting').difficulty.easy.button.enabled,'a promoted player cannot change the settings')
+end
+print('PASS another player sees the state alone and grey settings')
+
+-- The chosen tab stays, per player, and an update without news writes and makes nothing.
+do
+  tab('settings','waiting')
+  local button=window().body.pane.settings.content.difficulty.easy.button
+  local elements=require('interface.elements')
+  local put,writes=elements.put,0
+  elements.put=function(element,field,value)
+    put(setmetatable({},{__index=element,__newindex=function(_,key,v) writes,element[key]=writes+1,v end}),field,value)
+  end
+  for name in pairs(TABS) do
+    tab(name,'waiting')
+    writes=0
+    panel_ui.sync(player,'waiting')
+    is(writes,0,'an update of '..name..' without news')
+  end
+  elements.put=put
+  local longer={caption={'key'}}
+  put(longer,'caption',{'key',7})
+  is(#longer.caption,2,'a text that got a parameter')
+  tab('settings','waiting')
+  is(window().body.pane.settings.content.difficulty.easy.button,button,'the button after updates')
+  click(window().titlebar.close,'waiting')
+  click(toolbar.enemy_director_open,'waiting')
+  is(window().body.pane.selected_tab_index,2,'the chosen tab')
+  assert(window().body.pane.settings.content.difficulty.nightmare.button.toggled,'the tab it opens on is not up to date')
+  player.index=2
+  storage.fed_panel_tabs[2]=3
+  player.gui.screen.enemy_director_panel.destroy()
+  panel_ui.open(player,'waiting')
+  is(window().body.pane.selected_tab_index,3,'the tab of the other player')
+  panel_ui.forget(2)
+  is(storage.fed_panel_tabs[2],nil) is(storage.fed_panel_tabs[1],2)
+  player.index=1
+end
+print('PASS the chosen tab stays and an update writes only what differs')
+
+-- A window of 0.34 that stood open in the save is built anew where it stood.
+do
+  window().destroy()
+  local old=player.gui.screen.add{type='frame',name='enemy_director_panel'}
+  old.add{type='label',name='host_status'}
+  old.location={x=40,y=50}
+  panel_ui.sync(player,'waiting')
+  assert(not old.valid and window().body,'the old window stayed')
+  is(window().location,old.location,'the place of the window')
+  is(player.opened,window())
+  click(window().titlebar.notice,'waiting')
+  assert(player.gui.screen.enemy_director_notice and not player.gui.screen.enemy_director_panel,'the question mark shows no notice')
+end
+print('PASS a window of an older save is built anew')
+
+-- A click in a window of 0.34 before the first update builds the new one and does nothing else.
+do
+  if player.gui.screen.enemy_director_panel then window().destroy() end
+  local old=player.gui.screen.add{type='frame',name='enemy_director_panel'}
+  local take=old.add{type='button',name='contact',tags={fed_echo=7,fed_action='take'}}
+  click(take,'waiting')
+  assert(not old.valid and window().body,'the old window stayed after a click')
+end
+print('PASS a click in a window of an older save builds the new one')
+
+-- The window fits the screen: 512 units of content where there is room, less at a large scale.
+do
+  local function height(width,high,scale)
+    player.display_resolution,player.display_scale={width=width,height=high},scale
+    panel_ui.sync(player,'waiting')
+    local pane,result=window().body.pane,nil
+    for name in pairs(TABS) do
+      local style=pane[name].style
+      is(style.minimal_height,style.maximal_height,name)
+      is(style.maximal_height,result or style.maximal_height,'the tabs differ')
+      result=style.maximal_height
+    end
+    return result
+  end
+  is(height(1920,1080,1),512) is(height(1280,720,1),512) is(height(1920,1080,1.5),512)
+  is(height(1920,1080,2),428) is(height(1366,768,1.25),502) is(height(1280,720,1.25),464)
+  is(height(640,480,4),120,'a tab never vanishes')
+  local centred=0
+  window().force_auto_center=function() centred=centred+1 end
+  height(640,480,4)
+  is(centred,0,'an update moved the window')
+  height(1920,1080,2)
+  is(centred,1,'a window that changed its size stays off the screen')
+  window().destroy()
+  panel_ui.open(player,'waiting')
+  is(window().body.pane.overview.style.maximal_height,428,'the height at opening')
+end
+print('PASS the window fits the screen at every scale')
+
+-- Every text of the window is shown somewhere.
+for key in pairs(locale) do
+  assert(not key:find('^fed%-panel%.') or used[key],'a dead text: '..key)
+end
+print('PASS the window has no dead text')
 
 -- The support report copies the waves, the questions and the work for admins only.
 local exported

@@ -1,10 +1,10 @@
--- The fed-roles mod-data as data-final-fixes writes it on 2.1.25, derived
+-- The fed-roles mod-data as data-final-fixes writes it on 2.1.28, derived
 -- from the role table, for specs that run runtime code on role units.
 -- install(prototypes) adds it to a prototypes fixture and returns that fixture.
 local roles=require("campaign.roles")
 local fixture={}
 
--- 2.1.25 size_in_group of the vanilla small, medium, big and behemoth units.
+-- 2.1.28 size_in_group of the vanilla small, medium, big and behemoth units.
 local SLOTS={1,1,2,3,3}
 
 function fixture.units()

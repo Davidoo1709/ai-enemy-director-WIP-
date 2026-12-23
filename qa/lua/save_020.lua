@@ -9,7 +9,7 @@ for name in pairs(package.loaded) do
 end
 local f=dofile('qa/lua/front_fixture.lua')()
 local nth,handlers,configure={},{},nil
-script={active_mods={base='2.1.25'},on_init=function() end,on_configuration_changed=function(h) configure=h end,
+script={active_mods={base='2.1.28'},on_init=function() end,on_configuration_changed=function(h) configure=h end,
   on_event=function(e,h) for _,name in ipairs(type(e)=='table' and e or {e}) do handlers[name]=h end end,
   on_nth_tick=function(n,h) nth[n]=h end,register_on_object_destroyed=function(object) return object.unique_id end}
 defines.events=setmetatable({},{__index=function(_,name) return name end})
