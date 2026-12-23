@@ -36,7 +36,8 @@
 --     lures={{position, seen, company}}|nil, -- lures of earlier spots and merged waves,
 --                                 -- until the base is told of them
 --     scanned=tick}               -- the last scan (one scan per tick)
---   wave.fire = {gun=tick, foe=tick, unknown=unit}|nil -- when a turret it can keep out of hit a member last,
+--   wave.fire = {gun=tick, support=tick, foe=tick, unknown=unit}|nil -- when a turret it can keep out of hit a
+--                                 -- member last, and one of its support group,
 --                                 -- and when anybody who is no building did; the member that sees one that
 --                                 -- fires on it and that neither its notes nor its book hold
 --   book.defenses[i].destroyed = tick  -- a survivor saw the turret gone;
@@ -161,7 +162,10 @@ function notes.hit(event)
     return
   end
   -- Nobody turns on artillery that covers all the country.
-  if not defences.beyond(turret.name,defences.wave_reach) then wave.fire.gun=event.tick end
+  if not defences.beyond(turret.name,defences.wave_reach) then
+    wave.fire.gun=event.tick
+    if wave.support and unit.commandable.parent_group.unique_id==wave.support.id then wave.fire.support=event.tick end
+  end
   local own,base=notes.of(wave),bases.get(storage.fed_combat,wave.base)
   defences.hit(own,base and base.book.reaches,event)
   if distance(unit.position,turret.position)>units.sight(unit)^2 then return end

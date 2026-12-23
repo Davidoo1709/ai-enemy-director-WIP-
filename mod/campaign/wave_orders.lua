@@ -682,22 +682,29 @@ function orders.worn(wave)
   return 10*(from.slots-wave.slots)>=sent or 4*(from.left-wave.slots)>=sent
 end
 
--- Whether the walk the wave is on brings all of it out of the fire of the turrets it knows within the tiles, or
--- ends within them. Looked at every 2 tiles.
-function orders.leaves(s,wave,tiles)
-  local seen,spread=order.seen(s,wave),roster.spread(wave)
-  local from,walked=wave.group.position,0
+-- Whether the walk the wave is on brings all of its front out of the fire of the turrets it knows within the tiles, or
+-- ends within them. With its support group whether that one's does, which leads behind the front. Looked at every
+-- 2 tiles.
+function orders.leaves(s,wave,tiles,support)
+  local group=support and support.group or wave.group
+  local seen,spread=order.seen(s,wave),roster.spread_of(#group.members)
+  local from,walked,places=group.position,0,{}
+  if support then
+    if support.step and support.step.type=='go_to' then places[1]=support.step.to or support.step.destination end
+    places[#places+1]=wave.group.position
+  end
+  for i=wave.step,#wave.steps do
+    local walk=wave.steps[i].commands and wave.steps[i].commands[1] or wave.steps[i]
+    if walk.type~='go_to' then break end
+    places[#places+1]=walk.to or walk.destination
+  end
   local function clear(p)
     for _,t in ipairs(seen) do
       if turret_cover.off(t,p)<spread then return false end
     end
     return true
   end
-  for i=wave.step,#wave.steps do
-    local step=wave.steps[i]
-    local walk=step.commands and step.commands[1] or step
-    if walk.type~='go_to' then break end
-    local to=walk.to or walk.destination
+  for _,to in ipairs(places) do
     local length=dist(from,to)
     for d=0,length,2 do
       if walked+d>tiles then return false end

@@ -316,6 +316,57 @@ do
 end
 print('PASS a wave that lost a tenth under fire breaks in once, with one order, unless it is nearly out')
 
+-- Its spitters in the fire alone, while the front walks on far from there: the same two questions are asked for them.
+do
+  -- They walk that far in a slot from their place, on an order to go there, and lose one in every fourth slot.
+  local function alone(o)
+    local wave=marching{biters=39,spitters=13}
+    local group=wave.support.group
+    move(group,o.at[1],o.at[2])
+    wave.support.step=o.to and {type='go_to',destination={x=o.to[1],y=o.to[2]},radius=8,distraction='none'}
+    local front=o.front or {100,-104}
+    move(wave.group,front[1],front[2])
+    for tick=15,720,15 do
+      game.tick=tick
+      if wave.broke then break end
+      move(group,group.position.x+(o.dx or 0),group.position.y+(o.dy or 0))
+      if o.hits~=false and (group.position.x-9)^2+(group.position.y+55)^2<18^2 then
+        shoot(wave,guns[1],tick,group)
+        if tick%(o.every or 60)==0 then
+          local u=group.members[#group.members]
+          waves.entity_died{entity=u,damage_type={name='physical'},tick=tick}
+          table.remove(group.members)
+          u.valid=false
+        end
+      end
+      slots(wave,tick,tick,-1)
+    end
+    return wave,#group.members
+  end
+  local wave,left=alone{at={12,-66},to={40,-104}}
+  assert(wave.broke and left==7,'the spitters die deaf while the front walks on: '..left..' of 13 left')
+  wave,left=alone{at={10,-50},to={40,-104},dx=1,dy=-1.5,every=15}
+  assert(left<=4 and not wave.broke,'spitters that get out of the fire are held in it')
+  -- What they have before them is the way behind their front, and not that of the front alone.
+  wave,left=alone{at={9,-72},to={9,-20},dy=1.5,every=15}
+  assert(wave.broke and left>=6,'spitters on a way through the fire walk on: '..left..' of 13 left')
+  wave,left=alone{at={9,-72},front={30,-20},dy=1.5,every=15}
+  assert(wave.broke and left>=6,'spitters on their way through the fire to their front walk on: '..left..' of 13 left')
+  -- Only the front is under fire, or the spitters were long ago: they may stand and wait.
+  wave=marching{spitters=10}
+  move(wave.group,20,-66)
+  move(wave.support.group,9,-50)
+  slots(wave,15,15)
+  wave.fire={support=20}
+  for tick=240,300,15 do
+    lose(wave,2,tick)
+    shoot(wave,guns[1],tick)
+    slots(wave,tick,tick,1)
+  end
+  assert(orders.worn(wave) and wave.fire.support==20 and not wave.broke,'spitters that nobody fires at hold their front in the fire')
+end
+print('PASS the spitters of a wave do not die in the fire alone')
+
 -- The count starts anew once no gun has hit it for 200 ticks: what it lost at one gun is no part of the tenth at the next.
 do
   local wave=marching{biters=52}

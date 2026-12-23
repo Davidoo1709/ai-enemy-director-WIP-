@@ -10,7 +10,8 @@
 --     count starts anew once nobody has hit it for 200 ticks, but a quarter lost on one march is as good as a
 --     tenth: else it could die gun by gun;
 --   - after that as well while it gets on and its walk leads out of the fire, or ends, within 24 tiles: a
---     turret fells a tenth in seconds, about as long as a wave takes to leave its reach;
+--     turret fells a tenth in seconds, about as long as a wave takes to leave its reach. Its spitters, which walk
+--     behind it, must get out as well where they were hit;
 --   - else it breaks in where it stands: the turrets that have it under fire, then what it came for
 --     (wave_orders.break_in). Once: after that it is an attack like any other, and its walks fight back.
 --   One that stands under fire breaks in at once (wave_dig), and so nobody stands deaf before a turret.
@@ -21,7 +22,8 @@
 -- * Artillery that covers all the country decides nothing: the wave walks on.
 --
 -- wave.march_loss={tick, slots, left} is what the wave had as the count began, and left what it had as its march
--- did, wave.broke the tick it broke in, wave.answers=true while it turns on somebody. The steps of an older save fight back as they were given.
+-- did, wave.broke the tick it broke in, support.stands={x, y, tick} where its support group was when it last came on,
+-- wave.answers=true while it turns on somebody. The steps of an older save fight back as they were given.
 local turret_cover=require('field.turret_cover')
 local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
@@ -120,6 +122,19 @@ local function answer(wave,tick,answers)
   if wave.support then chain.follow(wave_registry.state(),wave,tick) end
 end
 
+-- Where the support group under fire was when it last came a tile on. The front is watched by wave_dig.
+local function note_support(support,tick)
+  local p,last=support.group.position,support.stands
+  if not last or (p.x-last.x)^2+(p.y-last.y)^2>=1 then support.stands={x=p.x,y=p.y,tick=tick} end
+end
+
+-- The wave came on in the last 60 ticks and is nearly out of the fire, its front and, where that was hit, its
+-- support group.
+local function gets_out(s,wave,tick,support)
+  local function out(stands,group) return stands~=nil and tick-stands.tick<STAND and orders.leaves(s,wave,OUT,group) end
+  return out(wave.stands) and (not support or out(support.stands,support))
+end
+
 -- Every slot of a wave: what it does about the fire on its march.
 function wave_march.watch(wave,tick)
   local fire=wave.fire or {}
@@ -145,15 +160,15 @@ function wave_march.watch(wave,tick)
     if followed and orders.worn(wave) then answer(wave,tick,true) end
     return
   end
+  local support=wave.support and wave.support.group.valid and fire.support and tick-fire.support<=LULL and wave.support or nil
+  if support then note_support(support,tick) end
   local s=storage.fed_combat
   if fire.unknown and #notes.observe(s,wave,tick)>0 and wave.plan then wave.replan=true end
   if wave.replan then
     wave_march.replan(wave,tick)
     if not orders.marches(wave) then return end
   end
-  if not orders.worn(wave) then return end
-  local gets_on=wave.stands~=nil and tick-wave.stands.tick<STAND
-  if not (gets_on and orders.leaves(s,wave,OUT)) then wave_march.break_in(wave,tick) end
+  if orders.worn(wave) and not gets_out(s,wave,tick,support) then wave_march.break_in(wave,tick) end
 end
 
 return wave_march
