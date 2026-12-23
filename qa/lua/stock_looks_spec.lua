@@ -1,13 +1,14 @@
 -- One update of the wave cycle sorts the stock by bases once, however many bases look for
--- their clutch in it, and sees who waits as it is at each look.
+-- their clutch in it, and sees who waits as it is at each look. Of the clutches that may go
+-- alone one leaves in an update, as each works out its target and its way in that tick.
 package.path='mod/?.lua;'..package.path
 local f=dofile('qa/lua/front_fixture.lua')()
 f.enemy.get_evolution_factor=function() return .5 end
 f.map.peaceful_mode=false
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 prototypes.mod_data={['fed-roles']={data={units={['small-biter']={role='biter',tier=1,slots=1,price=1,evolution=0}}}}}
-package.loaded['field.breach']={open_near=function() end}
-local card
+local card,hole,host
+package.loaded['field.breach']={open_near=function(_,id) return hole==id end}
 package.loaded['campaign.wave_targets']={known=function() return card end}
 local bases=require('field.bases')
 local brood=require('campaign.brood')
@@ -19,19 +20,19 @@ local lookups=0
 local of=bases.of
 bases.of=function(...) lookups=lookups+1 return of(...) end
 
-local gone,started
+local gone,started,called
 local function start(wave)
   gone[#gone+1]=wave.base
   if started then started(wave) end
 end
-cycle.bind{waiting=function() end,host=function() end,start=start,slots_of=function() return 1 end,
+cycle.bind{waiting=function() end,host=function(id) return host==id or nil end,start=start,call=function(wave) called=wave end,slots_of=function() return 1 end,
   register=function(group,id) return {base=id,group=group} end}
 
 -- Bases of one nest each that all hold a ready clutch of so many units. Returns the rows of
 -- the cycle, the base ids and the stock records of each base.
 local function colony(count,size)
   s.nests,s.index,s.bases,s.base_cells,s.queues={},{},nil,nil,nil
-  gone,started,card={},nil,nil
+  gone,started,called,card,hole,host={},nil,nil,nil,nil,nil
   storage.fed_brood={scout_jobs={},assault_jobs={},stock={},stock_size=0,local_count={},born=0,spots={},spent=0,failed=0,lost=0}
   storage.fed_cycle={bases={},bought=0,alone=0,ended={},outcomes={}}
   storage.fed_director={}
@@ -61,22 +62,24 @@ local function colony(count,size)
   storage.fed_brood.stock_size=count*size
   return storage.fed_cycle.bases,ids,records
 end
-local function update(tick,alone)
+local function update(tick,alone,pause)
   game.tick,lookups=tick,0
-  cycle.update(s,tick,{joint_strikes=3,alone_ticks=alone or 36000})
+  cycle.update(s,tick,{joint_strikes=3,alone_ticks=alone or 36000,defense_only=pause})
 end
 
 -- The looks of clutches that wait on cost one pass over the stock, and so do those of
--- clutches that all leave.
+-- clutches that may all leave. They leave one in an update.
 for _,case in ipairs{{4,45},{12,60}} do
   local count,size=table.unpack(case)
   local rows,ids=colony(count,size)
   update(600)
   assert(#gone==0 and rows[ids[count]].clutch.ready==0,'a clutch left before its time')
   assert(lookups==count*size,count..' waiting clutches read the base of a unit '..lookups..' times for '..count*size..' units')
-  update(36000)
-  assert(#gone==count,#gone..' of '..count..' clutches left')
-  assert(lookups==count*size,count..' leaving clutches read the base of a unit '..lookups..' times for '..count*size..' units')
+  for i=1,count do
+    update(36000+60*(i-1))
+    assert(#gone==i and gone[i]==ids[i],i..' updates let '..#gone..' of '..count..' clutches leave')
+    assert(lookups==count*size,count..' leaving clutches read the base of a unit '..lookups..' times for '..count*size..' units')
+  end
 end
 -- The same holds for three clutches that agree on a joint strike.
 do
@@ -93,7 +96,7 @@ do
   local _,_,records=colony(3,5)
   local seen,parties={},{}
   started=function(wave) parties[#parties+1]=wave.group.members end
-  update(36000)
+  for i=1,3 do update(36000+60*(i-1)) end
   for i,party in ipairs(parties) do
     assert(#party==5,'clutch '..i..' left with '..#party..' units')
     for k,u in ipairs(party) do
@@ -116,6 +119,69 @@ do
     if wave.base==ids[1] then cycle.on_returned({base=ids[2],clutch=clutch},list,36000) end
   end
   update(36000)
-  assert(table.concat(gone,' ')==ids[1]..' '..ids[2],'a clutch that came home in the update was not seen')
+  assert(rows[ids[2]].clutch==clutch and clutch.goes,'a clutch that came home in the update was not seen')
 end
 print('PASS who waits is read anew at each look')
+
+-- The clutches of a joint strike whose walks are alike set out a second apart, as one blow. The
+-- save knows of no last departure at first, as one from before this rule.
+do
+  local rows,ids=colony(3,2)
+  for _,record in pairs(storage.fed_brood.stock) do record.unit.position={x=3,y=0} end
+  card={position={x=3000,y=0}}
+  for i=1,3 do
+    update(1140+60*i,1200)
+    assert(#gone==i,'after '..i..' updates '..#gone..' clutches of the strike are out')
+  end
+  assert(storage.fed_director.blow==1200 and storage.fed_cycle.alone==3 and not rows[ids[3]].clutch,'the strike is not one blow')
+end
+print('PASS a joint strike sets out within two seconds')
+
+-- What comes between the decision to go and the departure.
+do
+  -- A pause holds back only the clutch that had not decided.
+  local rows,ids=colony(3,2)
+  rows[ids[3]].clutch.ready=60
+  update(36000)
+  for i=1,4 do update(36000+60*i,nil,true) end
+  assert(table.concat(gone,' ')==ids[1]..' '..ids[2] and rows[ids[3]].clutch,'a pause let '..#gone..' clutches leave')
+  update(36300)
+  assert(#gone==3,'the last clutch did not leave after the pause')
+
+  -- One whose units died and one whose base fell keep nobody waiting: the next leaves in their place.
+  local records
+  rows,ids,records=colony(4,2)
+  update(36000)
+  for _,record in ipairs(records[2]) do record.unit.valid=false end
+  bases.remove(s,records[3][1].home.unit_number)
+  update(36060)
+  assert(table.concat(gone,' ')==ids[1]..' '..ids[4],'the clutches that left: '..table.concat(gone,' '))
+  assert(not rows[ids[2]].clutch and rows[ids[2]].owed and not rows[ids[3]],'a dead clutch or base goes on')
+
+  -- An open hole and the call of a wave take a clutch along at once, also beside one that
+  -- leaves alone.
+  rows,ids=colony(4,2)
+  hole,host=ids[2],ids[3]
+  update(36000)
+  assert(table.concat(gone,' ')==ids[1]..' '..ids[2],'a clutch waited for the hole')
+  assert(called and called.base==ids[3] and rows[ids[4]].clutch.goes,'a clutch waited with the call')
+  update(36060)
+  assert(gone[#gone]==ids[4],'the last clutch did not follow')
+
+  -- One that decided, was called and came back decides anew.
+  local list
+  rows,ids,records=colony(2,2)
+  update(36000)
+  host=ids[2]
+  update(36060)
+  assert(called and called.clutch.goes,'the clutch was not called')
+  called.group.destroy()
+  host,list=nil,{}
+  for i,record in ipairs(records[2]) do list[i]=record.unit end
+  cycle.on_returned(called,list,36120)
+  update(36120,nil,true)
+  assert(#gone==1 and rows[ids[2]].clutch,'a clutch that came back leaves in a pause')
+  update(36180)
+  assert(#gone==2,'a clutch that came back does not leave after the pause')
+end
+print('PASS a clutch that may go leaves in its turn, whatever comes between')

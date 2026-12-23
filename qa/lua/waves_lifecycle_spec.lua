@@ -917,6 +917,52 @@ do
 end
 print('PASS a holding wave goes at its hold deadline')
 
+-- The completed order of a wave whose last unit died, while its group is still there: a wave
+-- that waited at home, or walked to its staging point, plans nothing for nobody. The next check
+-- ends it.
+do
+  local free_spot,machine=surface.find_non_colliding_position,prototypes.entity['assembling-machine-1']
+  surface.find_non_colliding_position=function(name,p)
+    assert(type(name)=='string','the engine was asked for a free place without a unit name')
+    return {x=p.x+3,y=p.y}
+  end
+  prototypes.entity['assembling-machine-1']={name='assembling-machine-1',radius=1.5}
+  local book=storage.fed_combat.bases[1].book
+  local cards,director=book.cards,storage.fed_director
+  local budget=require('campaign.wave_budget')
+  storage.fed_director=budget.new(0,budget.rules(require('campaign.map_rules').get()))
+  local goal={id=9,name='assembling-machine-1',kind='assembling-machine',position=at(400),seen=0,delivered=0,hops=0,
+    trail={1},risk=0,guns=0,purpose_rank=3}
+  book.cards={goal}
+  for case,set in pairs{
+    ['that waited at home']=function(wave)
+      wave.phase,wave.gathers,wave.steps='gathering',0,{{type='stop',ticks=600,distraction='by_enemy'}}
+    end,
+    ['on its way to its staging point']=function(wave)
+      wave.phase,wave.arrival,wave.staging,wave.steps='staging','staging',at(200),{walk(200)}
+      wave.hold_from,wave.hold_deadline=0,99999
+      wave.target={kind='sector',card=goal,sector='nauvis/12,0',goal=at(400)}
+    end} do
+    fresh()
+    local g=group(95,{unit(),unit()})
+    local wave=wave_registry.register(g,1,0)
+    set(wave)
+    wave_steps.advance(wave,0)
+    for _,u in ipairs(g.list) do
+      waves.entity_died{entity=u,tick=100}
+      u.valid=false
+    end
+    rawset(g,'list',{})
+    assert(next(wave.members)==nil)
+    assert(complete(g,'success',18000) and g.orders==1,'an emptied wave '..case..' got an order')
+    waves.poll(18015,{})
+    assert(not wave_registry.state().records[95],'an emptied wave '..case..' goes on')
+  end
+  book.cards,storage.fed_director=cards,director
+  surface.find_non_colliding_position,prototypes.entity['assembling-machine-1']=free_spot,machine
+end
+print('PASS the completed order of an emptied wave plans nothing')
+
 -- A compound step is one set_command with return_last.
 do
   fresh()
