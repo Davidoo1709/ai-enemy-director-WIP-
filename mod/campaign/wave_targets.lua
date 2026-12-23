@@ -29,7 +29,9 @@
 --    slots lost in the traps the walk enters when those are more. The dead of another sector
 --    count here too, by the share of the turrets on this walk that fire on the walk there as
 --    well, where that is more: a line that beat a wave is as deadly one sector further
---    along. The walk is the straight
+--    along. So do the dead that another base counts within 48 tiles of the card, the most that one of them does: the
+--    bases within the call radius, no farther than a messenger of the difficulty goes, know of each other's
+--    defeats at once. Not where a wave stands inside a hole within 48 tiles: there the line is open. The walk is the straight
 --    one, or the way round (field/route) where less fire falls on that: a card behind the
 --    open end of a line counts none of its turrets. The traps of the straight walk count
 --    either way. One search from the anchor answers for all the cards of the base, and only
@@ -68,6 +70,7 @@ local line_notes=require('field.line_notes')
 local contacts=require('field.contact_map')
 local deaths=require('campaign.death_memory')
 local breach=require('field.breach')
+local notes=require('campaign.wave_notes')
 local traps=require('field.traps')
 local route=require('field.route')
 local fire=require('campaign.turret_fire')
@@ -80,6 +83,7 @@ local targets={card_ticks=36000,unreachable_ticks=18000,death_weight=0.5,weak_po
 
 local CARD_TICKS,DEATH_WEIGHT,WEAK_POINT=targets.card_ticks,targets.death_weight,targets.weak_point
 local OUTPOST_GAP,OUTPOST_CHAIN=targets.outpost_gap,targets.outpost_chain
+local NEIGHBOURS=8
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function point(p) return {x=p.x,y=p.y} end
@@ -307,6 +311,37 @@ local function shared(rows,row)
   return most
 end
 
+-- The bases whose defeats the base knows of at once, by id: the nearest 8 within the call radius that a
+-- messenger reaches. None where the difficulty has no messengers.
+local function neighbours(s,base,tick)
+  local options=map_rules.get()
+  local radius,list=options and budget.rules(options).relay_radius,{}
+  if not radius then return list end
+  local call=notes.call_radius[options.difficulty]^2
+  for _,link in ipairs(bases.links(s,base,radius,tick)) do
+    if link.d>call or #list>=NEIGHBOURS then break end
+    list[#list+1]=link.base
+  end
+  return list
+end
+
+-- Where waves stand inside holes.
+local function holes()
+  local list={}
+  for _,wave in pairs(wave_registry.state().records) do
+    if wave.inside then list[#list+1]=wave.inside.position end
+  end
+  return list
+end
+
+-- What the bases lost near the place, 0 near a hole that a wave stands inside of.
+local function defeats(s,known,inside,p,tick)
+  for _,hole in ipairs(inside) do
+    if distance(hole,p)<=deaths.near^2 then return 0 end
+  end
+  return deaths.around(s,known,p,tick)
+end
+
 -- The losses at an outpost and in the traps on the way there leave it open to a wave of
 -- the given slots.
 local function open(loss,slots) return 2*loss<slots end
@@ -342,8 +377,10 @@ function targets.candidates(s,base_id,tick,slots)
   local rows,found={},representatives(s,base,tick)
   local way,power=ways(base,found,turrets),targets.firepower(base.book,tick)
   for _,row in pairs(found) do survey(s,base,row,turrets,tick,way,power) end
+  local known=neighbours(s,base,tick)
+  local inside=known[1] and holes() or {}
   for _,row in pairs(found) do
-    row.loss=math.max(row.dead,row.lost,shared(found,row))
+    row.loss=math.max(row.dead,row.lost,shared(found,row),defeats(s,known,inside,row.card.position,tick))
     row.score=row.power+DEATH_WEIGHT*row.loss-(row.weak and WEAK_POINT or 0)
     row.first=slots~=nil and not (row.lured or row.unreachable) and not row.guns[1] and open(row.loss,slots)
       and outpost(base.book,row.card,tick,turrets)

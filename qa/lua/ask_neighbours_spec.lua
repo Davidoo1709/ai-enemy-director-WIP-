@@ -400,4 +400,58 @@ do
 end
 print('PASS one base at a time goes for a gun that shells nests, and neighbours hear of it')
 
+-- Defeats of the bases around (0.40): the most that one of them counts within 48 tiles of a target, at once and
+-- fading as at home, within the call radius and no farther than a messenger goes. Measured in 72 wars: 76 of 368 waves
+-- went where only another base had failed, and earned 5.8 an animal against 12.5.
+local deaths=require('campaign.death_memory')
+do
+  local function beside(places,difficulty)
+    local s,nests,books=world(places or {point(0),point(0,100),point(0,-100)},difficulty)
+    storage.fed_waves={records={},groups={},cursor=0,registrations={},marked={},released={}}
+    books[1].cards={card(500,point(112,16)),card(501,point(-112,16),nil,2)}
+    local function loss(id,tick)
+      for _,t in ipairs(targets.candidates(s,1,tick or TICK)) do if t.card.id==id then return t.loss,t.deaths end end
+    end
+    return s,loss,books,nests
+  end
+  local function sector(x,y) return require('field.contact_map').sector(point(x,y)) end
+  local s,loss,known=beside()
+  known[1].defenses={gun(601,point(112,26))}
+  deaths.record(s,2,sector(-112,16),nil,20,TICK)
+  deaths.record(s,3,sector(-112,16),nil,8,TICK)
+  deaths.record(s,3,sector(-80,16),nil,12,TICK)
+  local lost,own=loss(501)
+  assert(lost==20 and own==0,'the greatest loss of a neighbour is '..lost..', its own '..own)
+  assert(loss(500)==0,'a defeat 224 tiles away counts')
+  assert(targets.candidates(s,1,TICK)[1].card.id==500,'the base goes where its neighbour died')
+  assert(loss(501)==20 and targets.candidates(s,1,TICK,41)[1].card.id==501,'twenty slots close an outpost to a wave of 41')
+  assert(targets.candidates(s,1,TICK,40)[1].card.id==500,'an outpost that cost a neighbour half a wave goes first')
+  -- It fades as at home, and what the base lost itself beside the place counts as before.
+  deaths.record(s,1,sector(80,16),nil,30,TICK)
+  assert(loss(500)==0,'the base counts its own dead beside the place in full')
+  assert(loss(501,TICK+18000)==10,'the defeat does not fade')
+  -- A wave inside a hole near by: the line is open there, whoever died before it.
+  storage.fed_waves.records[7]={id=7,base=2,inside={position=point(-112,64)}}
+  assert(loss(501)==0,'defeats count beside a hole that somebody is inside of')
+  storage.fed_waves.records[7].inside.position=point(-112,65)
+  assert(loss(501)==20,'a hole 49 tiles away opens the place')
+  deaths.record(s,3,sector(112,16),nil,4,TICK)
+  assert(loss(500)==4,'the second neighbour is not heard')
+  -- 48 tiles from the middle of the sector.
+  for x,counts in pairs{[63]=0,[64]=20,[159]=20,[161]=0} do
+    local w,lost_at,books=beside()
+    deaths.record(w,2,sector(112,16),nil,20,TICK)
+    books[1].cards[1].position=point(x,16)
+    assert(lost_at(500)==counts,'a defeat '..x-112 ..' tiles away')
+  end
+end
+-- The call radius is 192 tiles on Nightmare, where a messenger goes 320, and on Hard a messenger goes 144.
+for _,case in ipairs{{'medium',90,false},{'hard',144,true},{'hard',145,false},{'nightmare',192,true},{'nightmare',193,false}} do
+  local s=world({point(0),point(0,case[2])},case[1])
+  storage.fed_combat.bases[1].book.cards={card(500,point(112,16))}
+  deaths.record(s,2,require('field.contact_map').sector(point(112,16)),nil,20,TICK)
+  assert((targets.candidates(s,1,TICK)[1].loss==20)==case[3],'a defeat on '..case[1]..' from a base '..case[2]..' tiles away')
+end
+print('PASS bases within the call radius know of the defeats of each other')
+
 print('PASS a base under fire on every way asks its neighbours for an open target')

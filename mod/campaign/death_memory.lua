@@ -3,7 +3,8 @@
 -- types that killed them, with a half-life of 18,000 ticks. At most 64
 -- sectors per base: a new sector drops the one recorded longest ago (ties to
 -- the lower sector key). The base learns deaths only from delivered wave
--- notes and from loss records, never from the deaths themselves.
+-- notes and from loss records, never from the deaths themselves. What a base counts its neighbours know at once
+-- (deaths.around, wave_targets).
 --
 -- book.deaths = {[sector]={count=number, by_type={[damage_type]=number}, tick=integer, looked=tick|nil}}
 -- holds each sector's values as of its tick; reads decay them to the asked tick.
@@ -13,10 +14,12 @@
 -- came to help a nest under attack (nest_help), which counts among the deaths as well.
 local bases=require('field.bases')
 local ordered=require('field.ordered')
+local contacts=require('field.contact_map')
 -- A decayed rest below least counts as no recent loss.
-local deaths={half_life=18000,limit=64,least=0.5}
+-- A defeat counts for a place whose sector's middle lies within 48 tiles of it.
+local deaths={half_life=18000,limit=64,least=0.5,near=48}
 
-local HALF,LIMIT=deaths.half_life,deaths.limit
+local HALF,LIMIT,NEAR=deaths.half_life,deaths.limit,deaths.near
 
 local function factor(row,tick) return 0.5^((tick-row.tick)/HALF) end
 
@@ -70,6 +73,22 @@ end
 
 function deaths.count(s,base_id,sector,tick) return count(s,base_id,'deaths',sector,tick) end
 function deaths.count_help(s,base_id,sector,tick) return count(s,base_id,'help_deaths',sector,tick) end
+
+-- The most deaths that one of the bases counts in one sector near the place.
+function deaths.around(s,base_ids,p,tick)
+  local most=0
+  if not base_ids[1] then return most end
+  for x=-1,1 do
+    for y=-1,1 do
+      local middle={x=(math.floor(p.x/32)+x+.5)*32,y=(math.floor(p.y/32)+y+.5)*32}
+      if (middle.x-p.x)^2+(middle.y-p.y)^2<=NEAR^2 then
+        local sector=contacts.sector(middle)
+        for _,id in ipairs(base_ids) do most=math.max(most,deaths.count(s,id,sector,tick)) end
+      end
+    end
+  end
+  return most
+end
 
 function deaths.by_type(s,base_id,sector,tick)
   local base=bases.get(s,base_id)
