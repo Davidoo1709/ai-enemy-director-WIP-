@@ -390,7 +390,7 @@ local function update(event)
   if phase~=2 then return end
   nest_help.update(event.tick,rules,commanding)
   local offer, gate = budget.offer(state, rules, event.tick, table_size(live), engagements.has_alarm(event.tick),
-    table_size(live_recon), brood.scout_reserve(rules,planner.scout_nursery(event.tick,rules)))
+    table_size(live_recon), brood.scout_reserve(rules,planner.scout_nursery(event.tick,rules),event.tick))
   local id,count,class
   if options.reference then
     -- Reference play has no reconnaissance. It only defends its nests.

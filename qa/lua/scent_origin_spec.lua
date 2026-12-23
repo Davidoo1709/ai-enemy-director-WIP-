@@ -99,6 +99,15 @@ do
 end
 print('PASS the census keeps the eight most polluted live nests in order')
 
+-- Ten nests of one base do not fill the list: the best nest of every base has a row, then the others by their smoke.
+do
+  local w=world({90,89,88,87,86,85,84,83,82,81,5,3},function(i) return i<=10 and 3*i or i*1000 end)
+  budget.advance(w.state,w.rules,120,w.s)
+  budget.advance(w.state,w.rules,240,w.s)
+  assert(ids(w.state.scent)=='1,2,3,4,5,6,11,12','one base fills the scent list: '..ids(w.state.scent))
+end
+print('PASS every base with smoke has a row before one has a second')
+
 -- A row whose nest left the registry yields no origin, even while another
 -- nest holds its old registry slot.
 do

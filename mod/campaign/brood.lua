@@ -382,8 +382,37 @@ function brood.command_completed(event)
   end
 end
 
+-- While smoke reaches nests of several bases a second one scouts too, so that two of them send long trips at
+-- once: at a nest that keeps smelling smoke as long as it has a scout or room to hatch some. The first base keeps its nursery and its
+-- minimum, and Easy sends no long trips. The clutch is a single one, paid from the same recon credits: another follows
+-- when none of its scouts lives, and none while it would bring the colony over its ceiling.
+local function second_nursery(s,tick,rules,nursery)
+  local first=nursery and bases.of(storage.fed_combat,nursery)
+  if not first or rules.difficulty=='easy' then return end
+  local best
+  for _,e in ipairs(budget.scent_origins(storage.fed_director,storage.fed_combat,tick)) do
+    if e.base~=first.id and (e.id==s.second or not best) and (nursery_stock(s,e.nest)>0 or scout_place(s,e.nest,rules)) then
+      best=e.nest
+    end
+  end
+  return best
+end
+
+-- The second nest when it is its turn to get a clutch.
+local function second_due(s,tick,rules,nursery)
+  local nest=second_nursery(s,tick,rules,nursery)
+  if nest and nursery_stock(s,nursery)>=rules.scout_minimum and nursery_stock(s,nest)==0
+      and scout_stock(s)+scout_batch<=scout_ceiling then return nest end
+end
+
 function brood.ensure_scouts(tick,rules,nest) return start_scouts(tick,rules,nest,rules.scout_minimum,nursery_stock) end
-function brood.top_up_scouts(tick,rules,nest) return start_scouts(tick,rules,nest,scout_ceiling,scout_stock) end
+-- The top-up leaves the second base the room for its clutch.
+function brood.top_up_scouts(tick,rules,nest)
+  local s=state(tick)
+  local second=second_nursery(s,tick,rules,nest)
+  local kept=second and nursery_stock(s,second)==0 and scout_batch or 0
+  return start_scouts(tick,rules,nest,scout_ceiling-kept,scout_stock)
+end
 
 -- Read-only: an offer never creates the brood state.
 local unborn={scout_jobs={},assault_jobs={},stock={},stock_size=0,local_count={}}
@@ -392,11 +421,13 @@ local unborn={scout_jobs={},assault_jobs={},stock={},stock_size=0,local_count={}
 -- clutch's worth of the nursery's own scouts is stocked or queued, while a
 -- clutch could start there, so reconnaissance cannot starve the clutch where
 -- trails leave (ruling R2). Topping the stock up to the minimum then competes
--- with reconnaissance. Without a nursery, or where no clutch can start, such
+-- with reconnaissance. The one clutch of the second scouting base is held back for in the same
+-- way. Without a nursery, or where no clutch can start, such
 -- as on a peaceful map, nothing is held back.
-function brood.scout_reserve(rules,nursery)
+function brood.scout_reserve(rules,nursery,tick)
   local s=storage.fed_brood or unborn
-  return scout_place(s,nursery,rules) and nursery_stock(s,nursery)<scout_batch and scout_batch*scout_price or 0
+  local short=scout_place(s,nursery,rules) and nursery_stock(s,nursery)<scout_batch or second_due(s,tick,rules,nursery)
+  return short and scout_batch*scout_price or 0
 end
 
 -- Assault clutches (R77) hatch a mix of units split by weight (largest
@@ -869,6 +900,9 @@ function brood.update(tick,rules,nursery)
   hatch_all(s,s.scout_jobs,tick,rules,fair)
   hatch_all(s,s.assault_jobs,tick,rules,fair)
   brood.ensure_scouts(tick,rules,nursery)
+  local second=second_nursery(s,tick,rules,nursery)
+  s.second=second and second.unit_number
+  if second_due(s,tick,rules,nursery) then start_scouts(tick,rules,second,scout_batch,nursery_stock) end
 end
 
 -- The brood's state and the composition trials: of one base's target sector
