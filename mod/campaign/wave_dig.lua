@@ -7,7 +7,9 @@
 --   it at the same one. Then its order goes on.
 -- * It never stands under fire. Hits draw the units off their walk to a turret behind a line, and
 --   they stand before that though the way of their order is open. So a wave that was sent goes
---   at the turret that has it in its reach, and then on (wave_orders.against). One on its walk to a
+--   at the turret that has it in its reach, and then on (wave_orders.against), also while it still bites at the wall
+--   beside an open way: its order would only be the same again. One on its march leaves its way there for good
+--   (wave_march.break_in). One on its walk to a
 --   staging point that stands in such a reach, or before a line, leaves for its target from there
 --   (wave_dispatch.strike), and so does one on a trail march in a reach, for what it has found.
 -- * It breaks in at one place. In an attack on an area every unit tears at another thing, and a
@@ -56,10 +58,11 @@ local wave_dispatch=require('campaign.wave_dispatch')
 local wave_completion=require('campaign.wave_completion')
 local chain=require('campaign.wave_chain')
 local wave_groups=require('campaign.wave_groups')
+local wave_march=require('campaign.wave_march')
 local ordered=require('field.ordered')
 local seen_turret=require('field.seen_turret')
 local woods=require('field.woods')
-local wave_dig={stand_ticks=60,again_ticks=300,idle_ticks=200,near=28,ways=2,apart=8,beside=8,told_by=9}
+local wave_dig={stand_ticks=wave_march.stand_ticks,again_ticks=300,idle_ticks=200,near=28,ways=2,apart=8,beside=8,told_by=9}
 
 local STAND,AGAIN,IDLE=wave_dig.stand_ticks,wave_dig.again_ticks,wave_dig.idle_ticks
 local NEAR,WAYS,APART,BESIDE=wave_dig.near,wave_dig.ways,wave_dig.apart,wave_dig.beside
@@ -284,9 +287,10 @@ end
 -- where the way is open and it stands in the reach of a turret it has not given up, the attack on that, to which it
 -- looks for the way in the next slot, and its step again. False where it is barred, nil where the step stands.
 -- gained is the tick of its last headway. A wave that hits buildings beside an open way, and does not stand,
--- keeps its step. One that tore at a wall beside it gets its order again, unless it stands under fire: each hit turns the
+-- keeps its step. One that tore at a wall beside it gets its order again, unless it is under fire: each hit turns the
 -- units from their walk to the turret behind the wall, however often the order is given. On its way through a hole it
--- lets no such turret draw it away.
+-- lets no such turret draw it away. A wave on its march turns on no single turret: where it stands under fire it
+-- breaks in, and as long as it only bites on its way it walks on (wave_march).
 local function instead(wave,step,unit,still,gained,tick)
   local goal=orders.goal(step)
   -- An attack of an older save does not say where.
@@ -294,13 +298,18 @@ local function instead(wave,step,unit,still,gained,tick)
   local rest=orders.instead(storage.fed_combat,wave,step)
   local way=way_in(wave,unit,goal,not (rest[1] and rest[1].type=='attack'))
   local turret,given=shooter(wave,unit)
-  local held=still and turret and not given and turret.id~=step.target_id and not through_hole(wave,step)
-  if way and (way[1] or since(wave.torn_wall,wave) and not held) then
+  local fire,wall=wave.hurt~=nil and tick-wave.hurt<=LULL,since(wave.torn_wall,wave)
+  if orders.marches(wave) and not (way and way[1]) then
+    if still and turret then return wave_march.break_in(wave,tick) end
+    if fire and not still then return end
+  end
+  local held=(still or wall and fire) and turret and not given and turret.id~=step.target_id and not through_hole(wave,step)
+  if way and (way[1] or wall and not held) then
     local steps=orders.through(way,rest[1] or step)
     for _,after in ipairs(rest) do steps[#steps+1]=after end
     return steps,way
   end
-  if way and not (turret and still) then return end
+  if way and not (held or turret and still) then return end
   local steps=turret and not given and turret.id~=step.target_id and orders.against(wave,turret) or {}
   if steps[1] then
     steps[2],wave.met,wave.dug=step,tick,nil

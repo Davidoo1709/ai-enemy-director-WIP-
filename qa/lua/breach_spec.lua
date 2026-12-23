@@ -169,6 +169,15 @@ local function cross(wave,g,tick)
     tick=tick+1
   end
 end
+-- The wave attacks the area at the turret it widens the hole at, from farther off after its deaf walk to the place before
+-- the passage.
+local function widens(wave,g,x,y)
+  for i=wave.step,#wave.steps-1 do
+    assert(wave.steps[i].through and wave.steps[i].distraction=='none','it listens on its way to the hole')
+  end
+  cross(wave,g,game.tick)
+  return attack(g,12,'by_damage',x,y)
+end
 local function reset()
   wave_steps.dissolve_all('disabled')
   storage.fed_breaches,storage.fed_cycle=nil,nil
@@ -505,7 +514,7 @@ print('PASS a clutch waiting for a wave the breach takes goes there with it')
 -- them go through. A wave
 -- attacks each turret it still sees standing within 24 tiles once, then it
 -- pushes: attack_area (16, by_enemy) at its goal behind the
--- line, else at the nearest card of its notes behind it, else 32 tiles
+-- line, else at the best card it or its base knows behind it, else 32 tiles
 -- inward along its approach. After the push it walks home.
 do
   reset()
@@ -520,13 +529,13 @@ do
   notes.of(c).cards={{id=5,position={x=40,y=6},seen=0},{id=4,position={x=25,y=3},seen=0},{id=3,position={x=-5,y=0},seen=0}}
   kill(t,100,w.group.members[1])
   waves.field(120,rules())
-  assert(attack(ag,12,'by_damage',10,8),'the nearest wave did not widen at the nearest neighbouring turret')
-  assert(attack(bg,12,'by_damage',10,-15),'the next wave did not widen at the next neighbouring turret')
+  assert(widens(a,ag,10,8),'the nearest wave did not widen at the nearest neighbouring turret')
+  assert(widens(b,bg,10,-15),'the next wave did not widen at the next neighbouring turret')
   assert(c.phase=='breach' and pushes(c,cg,10,-4,25,3),'a wave beyond the neighbouring turrets did not go through')
   -- A still sees the second turret standing: it widens there too.
   gone[n1.unit_number]=true
   complete(ag,400)
-  assert(a.phase=='breach' and attack(ag,12,'by_damage',10,-15),'a wave left a standing turret within 24 tiles')
+  assert(a.phase=='breach' and widens(a,ag,10,-15),'a wave left a standing turret within 24 tiles')
   gone[n2.unit_number]=true
   complete(ag,700)
   assert(pushes(a,ag,10,0,60,0),'the wave did not push to its goal behind the line')
@@ -545,7 +554,7 @@ do
   w.redirected=nil
   kill(u,4000,w.group.members[1])
   waves.field(4060,rules())
-  assert(attack(dg,12,'by_damage',10,45))
+  assert(widens(d,dg,10,45))
   complete(dg,4300)
   assert(d.phase=='breach' and d.breach.pushed and pushes(d,dg,10,40,42,40,14),'a wave held at an open hole')
   -- A wave the call finds on the breach has no approach: it pushes there.
@@ -572,12 +581,179 @@ do
   w.dispatch_slots=100
   assert(#entry.turrets==1 and breach.move(w,entry)=='push','a healer beside the hole holds the witness')
   waves.field(120,rules())
-  assert(attack(ag,12,'by_damage',10,-15),'the wave went for the healer first')
+  assert(widens(a,ag,10,-15),'the wave went for the healer first')
   gone[gun.unit_number]=true
   complete(ag,400)
   assert(a.breach.pushed,'the wave goes for the healer')
 end
 print('PASS called waves widen at the neighbouring turrets, then push behind the line or 32 tiles inward')
+
+-- Old news (0.40). A gun that a wave saw fall leaves every entry of the queue, one that the book of the
+-- called wave holds as gone since is not told, and one that the wave learns of underway ends its order: nobody
+-- goes to widen at a dead gun. Red on 0.35: the called wave widens at n1.
+do
+  local function hole()
+    reset()
+    local w=wave_at(0,0,5,base.id)
+    local t,n1=turret(10,0),turret(10,8)
+    saw(w,{t,n1})
+    local entry=kill(t,100,w.group.members[1])
+    entry.called=100
+    local a,ag=wave_at(-30,0,3,base.id,{target={kind='sector',goal={x=60,y=0}}})
+    return entry,n1,w,a,ag
+  end
+  local entry,n1,w,a,ag=hole()
+  entry.assigned[n1.unit_number]=true
+  -- Its fall within 600 ticks makes no entry of its own.
+  assert(not kill(n1,300,w.group.members[1]))
+  assert(#entry.turrets==0 and next(entry.assigned)==nil,'a gun that fell stays in the entry')
+  waves.entity_died{entity=w.group.members[1],damage_type={name='physical'},tick=310}
+  assert(breach.join(a,entry,400).kind=='push','a called wave does not push where no gun is left')
+
+  for _,mark in ipairs{'destroyed','unconfirmed'} do
+    entry,n1,w,a=hole()
+    base.book.defenses={sighting(n1)}
+    assert(breach.join(a,entry,400).gun==n1.unit_number,'the order does not say which gun it widens at')
+    entry.assigned={}
+    base.book.defenses[1][mark]=300
+    local late=wave_at(-40,0,3,base.id)
+    -- One it saw itself before is out as well, but not one seen after the mark.
+    saw(late,{n1})
+    assert(breach.join(late,entry,400).kind=='push','the wave widens at a gun its base knows to be '..mark)
+    entry.turrets[1].seen=350
+    assert(breach.join(wave_at(-40,0,3,base.id),entry,400).kind=='widen','a gun seen later counts as '..mark)
+  end
+
+  -- Underway: seen dead from afar, before any leg or wall on the way.
+  local orders=require('campaign.wave_orders')
+  entry,n1,w,a,ag=hole()
+  local order=breach.join(a,entry,400)
+  a.phase,a.steps,a.step='breach',wave_steps.breach_steps(a,order),1
+  table.insert(a.steps,1,{type='go_to',destination={x=0,y=0},radius=8,distraction='none'})
+  wave_steps.advance(a,400)
+  waves.poll(405,rules())
+  assert(a.step==1 and ag.command.type==defines.command.go_to_location,'the wave leaves a gun that stands')
+  -- Its base may know of it before a member sees the empty spot, by a scout or another wave.
+  base.book.defenses={sighting(n1)}
+  assert(not orders.gone(a.steps[#a.steps],a))
+  base.book.defenses[1].destroyed=410
+  assert(orders.gone(a.steps[#a.steps],a) and orders.fallen(a),'the wave walks on to a gun its base knows to be dead')
+  base.book.defenses={}
+  gone[n1.unit_number]=true
+  waves.poll(420,rules())
+  assert(a.breach.pushed and pushes(a,a.group,10,0,60,0),'the wave walks on to a dead gun')
+  -- The same for the walls before a gun it attacks by itself, and not without a wall.
+  local at={type='attack',target_id=n1.unit_number,name='gun-turret',position={x=10,y=8},surface='nauvis'}
+  local wall={type='attack',target_id=1,dig=true}
+  a.steps,a.step={wall,wall,at},1
+  assert(orders.fallen(a)==3,'the wave tears down the walls before a dead gun')
+  a.steps={wall,{type='go_to',destination={x=0,y=0}},at}
+  assert(not orders.fallen(a),'the wave leaves its way for a dead gun behind it')
+  a.steps={at}
+  assert(not orders.fallen(a))
+  a.steps,notes.of(a).defenses[1].destroyed={wall,at},nil
+  assert(not orders.fallen(a),'the wave leaves a gun that stands')
+end
+print('PASS nobody widens a hole at a gun that is known to be dead')
+
+-- A wave that widens a hole from afar goes there deaf (0.40), as to a push: to the place before the passage, outside every
+-- reach it knows, and only from there in one attack that listens. Near the hole it goes at the gun at once, and
+-- so does one that has no approach.
+do
+  local function from(x,y,kind)
+    reset()
+    local w=wave_at(0,0,5,base.id)
+    local t,n=turret(10,0),turret(10,12)
+    saw(w,{t,n})
+    if kind=='wall' then t=f.entity('wall','stone-wall',10,0,f.player) end
+    local entry=kill(t,100,w.group.members[1])
+    if kind=='wall' then for i=#entry.turrets,1,-1 do if entry.turrets[i].id~=n.unit_number then table.remove(entry.turrets,i) end end end
+    local a=wave_at(x,y,3,base.id)
+    a.phase='breach'
+    a.steps,a.step=wave_steps.breach_steps(a,breach.join(a,entry,400)),1
+    wave_steps.advance(a,400)
+    return a,n
+  end
+  local cover,orders=require('field.turret_cover'),require('campaign.wave_orders')
+  for _,kind in ipairs{'turret','wall'} do
+    for _,at in ipairs{{-60,0},{-40,60}} do
+      local a,n=from(at[1],at[2],kind)
+      local last=a.steps[#a.steps]
+      assert(#a.steps>=2 and last.gun==n.unit_number and orders.marches(a),'a widening from afar listens on its way')
+      for i=1,#a.steps-1 do
+        local step=a.steps[i]
+        assert(step.type=='go_to' and step.through and step.distraction=='none')
+        assert(cover.off(sighting(n),step.to)>=8,'the walk to the hole ends in the reach')
+      end
+      -- A gun that falls meanwhile ends all of it.
+      for _,d in ipairs(notes.of(a).defenses) do d.destroyed=500 end
+      assert(orders.fallen(a)==#a.steps)
+    end
+  end
+  -- The next gun as well, when it still stands far off as it takes it.
+  local a,n=from(-60,0)
+  saw(a,{turret(10,20)})
+  local order=breach.next(s,a,500)
+  assert(order.gun~=n.unit_number and order.way[1],'the next widening from afar listens on its way')
+  for _,at in ipairs{{-8,0},{10,0}} do
+    local a=from(at[1],at[2])
+    assert(#a.steps==1 and a.steps[1].type=='attack_area','a wave at the hole walks off first')
+  end
+end
+print('PASS a wave that widens a hole goes there deaf')
+
+-- The push goes at what the wave or its base knows behind the hole, best first (0.40): the notes of a wave are
+-- emptied with every delivery. Red on 0.35: 32 tiles inward.
+do
+  local function card(id,x,rank,seen,guns) return {id=id,position={x=x,y=2},seen=seen or 0,purpose_rank=rank,guns=guns or 0} end
+  -- Reached or not, the base knows these guns, and the wave those.
+  local function goal(own,book,o,guns,seen)
+    reset()
+    local w=wave_at(0,0,5,base.id)
+    local t=turret(10,0)
+    saw(w,{t})
+    local entry=kill(t,40000,w.group.members[1])
+    local a=wave_at(-30,0,3,base.id)
+    notes.of(a).cards,base.book.cards=own,book
+    a.aside=o
+    for i,g in ipairs(guns or {}) do base.book.defenses[i]={id=9000+i,name=g.name or 'gun-turret',type='ammo-turret',position={x=g[1],y=g[2]},reach=g.reach or 18,seen=30000,destroyed=g.dead} end
+    for i,g in ipairs(seen or {}) do notes.of(a).defenses[i]={id=9100+i,name='gun-turret',type='ammo-turret',position={x=g[1],y=g[2]},reach=18,seen=30000} end
+    -- Each wave pushes at once: no gun beside the hole is left to widen at.
+    local order=breach.join(a,entry,40000)
+    assert(order.kind=='push')
+    return order.position.x
+  end
+  assert(goal({},{card(1,30,1,30000),card(2,50,2,30000)})==50,'the push does not go for the best its base knows')
+  assert(goal({card(1,60,2,30000)},{card(2,50,2,30000)})==50,'the push does not take the nearer of two alike')
+  assert(goal({card(1,60,3,30000)},{card(2,50,2,30000)})==60,'the push forgets what the wave knows itself')
+  assert(goal({},{card(1,75,2,30000),card(2,-5,2,30000),card(3,30,2,3999)})==42,'the push goes too far, back or for old news')
+  assert(goal({},{card(1,50,2,30000)},{{id=1}})==42,'the push goes at what the wave gave up')
+  -- What stands behind guns is no aim for the hole, however much it is worth: a scout may have seen it from afar.
+  local drill,plant=card(1,30,1,30000),card(2,70,3,30000)
+  assert(goal({},{drill,plant})==70)
+  for _,by in ipairs{'book','notes'} do
+    local function open(...)
+      if by=='book' then return goal({},{drill,plant},nil,{...}) end
+      return goal({},{drill,plant},nil,nil,{...})
+    end
+    assert(open({76,10})==30,'the push goes at a plant under a gun of the '..by)
+    assert(open({50,15})==30,'the push goes past a gun of the '..by..' to a plant in the open')
+    assert(open({50,40})==70,'a gun of the '..by..' that reaches neither shuts the plant')
+  end
+  -- Artillery that covers all the country shuts nothing.
+  local old=prototypes.entity['artillery-turret']
+  prototypes.entity['artillery-turret']={name='artillery-turret',type='artillery-turret',attack_parameters={cooldown=200,range=224}}
+  assert(goal({},{drill,plant},nil,{{200,0,name='artillery-turret',reach=224}})==70,'artillery shuts the plant')
+  prototypes.entity['artillery-turret']=old
+  assert(goal({},{drill,plant},nil,{{76,10,dead=35000}})==70,'a gun that fell shuts the plant')
+  assert(goal({},{drill,card(2,70,3,30000,2)})==30,'the push goes at a plant that was seen under two guns')
+  local unread=card(2,70,3,30000)
+  unread.guns=nil
+  assert(goal({},{drill,unread})==30,'a building nobody could read counts as open')
+  -- Nothing stands open: the nearest, whatever it is worth.
+  assert(goal({},{card(1,40,1,30000,1),card(2,70,3,30000,2)})==40,'without an open building the push does not take the nearest')
+end
+print('PASS a push goes at the best that is known behind the hole')
 
 -- T37-3: what a wave loses on the orders of a breach, and on its way back from
 -- there, counts for the breach's sector, not for the target it had; once it pushes
@@ -660,7 +836,7 @@ do
   end
   local w,g,n=witness{target=goal,staging={x=-20,y=0},dispatch_slots=12}
   waves.field(120,rules())
-  assert(attack(g,12,'by_damage',10,8) and lose(w,g)=='goal','a loss of the witness as it widens does not count for its target')
+  assert(widens(w,g,10,8) and lose(w,g)=='goal','a loss of the witness as it widens does not count for its target')
   gone[n.unit_number]=true
   complete(g,400)
   assert(attack(g,16,'by_enemy',5,2),'a witness that widened does not push at its own goal')
@@ -673,7 +849,7 @@ do
     w.inside=inside and {position={x=10,y=0},tick=300,slots=5} or nil
     complete(g,400)
     if inside then assert(attack(g,16,'by_enemy',5,2) and w.breach.pushed,'a wave that is inside widens on')
-    else assert(attack(g,12,'by_damage',10,-15),'a wave outside left a turret at the hole') end
+    else assert(widens(w,g,10,-15),'a wave outside left a turret at the hole') end
   end
   w,g=witness{target={kind='trail'},staging={x=-20,y=0}}
   waves.field(120,rules())
@@ -738,7 +914,7 @@ do
     local a,ag=wave_at(-20,0,3,base.id,{target={kind='sector',sector='nauvis/1,0',goal={x=60,y=0}}})
     kill(t,100,w.group.members[1])
     waves.field(120,rules())
-    assert(attack(ag,12,'by_damage',10,10))
+    assert(widens(a,ag,10,10))
     gone[beside.unit_number]=true
     move(ag,10,({at=4,near=10})[where] or 60)
     a.inside=where=='inside' and {position={x=10,y=0},tick=200,slots=3} or nil
@@ -854,7 +1030,9 @@ do
   -- if it still stands crosses between it and 10,-26 on the other side of the hole, not in
   -- the narrower gap between it and 10,30 on its own side.
   local c=gap{turret(10,5)}
-  assert(attack(c.group,12,'by_damage',10,5),'the wave did not widen at the turret in the gap')
+  local before=c.group.position
+  assert(widens(c,c.group,10,5),'the wave did not widen at the turret in the gap')
+  move(c.group,before.x,before.y)
   complete(c.group,300)
   -- The point between them farthest outside the reach of both is 10,-10; 32 tiles out the
   -- wave stands clear of them.
@@ -979,9 +1157,9 @@ do
   saw(a,{near,far,aside})
   kill(t,100,w.group.members[1])
   waves.field(120,rules())
-  assert(attack(ag,12,'by_damage',10,-20),'the wave did not widen first where its walk is least exposed')
+  assert(widens(a,ag,10,-20),'the wave did not widen first where its walk is least exposed')
   complete(ag,400)
-  assert(attack(ag,12,'by_damage',10,10),'the wave did not widen at the other turret next')
+  assert(widens(a,ag,10,10),'the wave did not widen at the other turret next')
 end
 print('PASS a widening wave takes the neighbouring turret its walk reaches through the least seen reach first')
 
@@ -1222,7 +1400,7 @@ do
   local joined=wave_registry.state().records[g.unique_id]
   assert(joined.target.kind=='breach' and joined.target.entry==entry.id and joined.phase=='breach',
     'a wave adopted in reach of a breach did not join it')
-  assert(attack(g,12,'by_damage',-140,8) and joined.sent and joined.dispatch_slots==3,
+  assert(widens(joined,g,-140,8) and joined.sent and joined.dispatch_slots==3,
     'the joining wave did not widen as a dispatch')
   assert(storage.fed_funnel.waves_dispatched==dispatched+1)
   local probe={base=base.id,group={position={x=-190,y=0}}}
@@ -1252,14 +1430,14 @@ do
   assert(h.slots==160 and not h.sent)
   kill(t,100,w.group.members[1])
   waves.field(120,rules())
-  assert(h.phase=='breach' and h.sent and h.dispatch_slots==80 and attack(hg,12,'by_damage',10,8),
+  assert(h.phase=='breach' and h.sent and h.dispatch_slots==80 and widens(h,hg,10,8),
     'a holding wave did not leave for the breach as its dispatch')
   local second
   for _,other in pairs(wave_registry.state().records) do if other.half_of==h.id then second=other end end
   assert(second and second.phase=='breach' and second.breach and second.breach.point.x==10 and second.breach.done[n1.unit_number]
     and second.breach.done~=h.breach.done,'the split half did not share the breach')
   assert(second.breach_sector==require('field.contact_map').sector{x=10,y=0} and second.breach_sector==h.breach_sector,'the losses of the split half count elsewhere')
-  assert(second.group.command.type==defines.command.stop and second.steps[2].type=='attack_area')
+  assert(second.group.command.type==defines.command.stop and second.steps[2].through and second.steps[#second.steps].type=='attack_area')
   for key,value in pairs(h.breach) do
     assert(type(value)=='table' or second.breach[key]==value,'the split half lost the breach field '..key)
   end
@@ -1278,7 +1456,7 @@ do
   -- what it sees, in the completion event.
   local sg=second.group
   complete(sg,180)
-  assert(attack(sg,12,'by_damage',10,8))
+  assert(widens(second,sg,10,8))
   gone[n1.unit_number]=true
   complete(sg,400)
   assert(second.phase=='breach' and pushes(second,sg,10,0),'the split half did not push once the turret fell')

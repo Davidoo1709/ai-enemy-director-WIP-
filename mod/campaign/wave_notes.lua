@@ -36,6 +36,10 @@
 --     lures={{position, seen, company}}|nil, -- lures of earlier spots and merged waves,
 --                                 -- until the base is told of them
 --     scanned=tick}               -- the last scan (one scan per tick)
+--   wave.fire = {gun=tick, support=tick, nowhere=tick, foe=tick, unknown=unit}|nil -- when a turret it can keep out of
+--                                 -- hit a member last, one of its support group, and one where nothing it knew fires,
+--                                 -- and when anybody who is no building did; the member that sees one that
+--                                 -- fires on it and that neither its notes nor its book hold
 --   book.defenses[i].destroyed = tick  -- a survivor saw the turret gone;
 --                                      -- a later sighting replaces the record
 --   book.defenses[i].unconfirmed = tick -- a unit saw its spot empty; a later
@@ -135,16 +139,34 @@ local function follow(own,id,tick,till)
   if count<FIRING then own.firing[id]={from=tick,last=tick,till=till} end
 end
 
+local function holds(defenses,id)
+  for _,d in ipairs(defenses or {}) do
+    if d.id==id then return true end
+  end
+  return false
+end
+
 -- A turret of a player hit a tracked member that sees it (on_entity_damaged):
 -- the observed fire rate of its kind (spec 5.2.14, point 4) is the damage over
 -- the ticks between its hits. The first volley only starts the clock. One that hits it from beyond
 -- the reach known shows that also where the member does not see it (defences.hit). wave.hurt is the tick a
--- member was hit last.
+-- member was hit last, wave.fire says by what (wave_march).
 function notes.hit(event)
   local unit,turret=event.entity,event.cause
   local wave=turret and turret.valid and roster.of(unit)
-  if wave then wave.hurt=event.tick end
-  if not (wave and contacts.player_defense(turret)) then return end
+  if not wave then return end
+  wave.hurt=event.tick
+  local gun=contacts.player_defense(turret)
+  wave.fire=wave.fire or {}
+  if not gun then
+    if turret.force~=unit.force then wave.fire.foe=event.tick end
+    return
+  end
+  -- Nobody turns on artillery that covers all the country.
+  if not defences.beyond(turret.name,defences.wave_reach) then
+    wave.fire.gun=event.tick
+    if wave.support and unit.commandable.parent_group.unique_id==wave.support.id then wave.fire.support=event.tick end
+  end
   local own,base=notes.of(wave),bases.get(storage.fed_combat,wave.base)
   defences.hit(own,base and base.book.reaches,event)
   if distance(unit.position,turret.position)>units.sight(unit)^2 then return end
@@ -152,7 +174,10 @@ function notes.hit(event)
   local id,till=turret.unit_number,tick+FIRE_PAUSE+(profile.cooldown or 0)
   own.firing=own.firing or {}
   local bout=own.firing[id]
-  if not bout or bout.till<tick then return follow(own,id,tick,till) end
+  if not bout or bout.till<tick then
+    if not (holds(own.defenses,id) or base and holds(base.book.defenses,id)) then wave.fire.unknown=unit end
+    return follow(own,id,tick,till)
+  end
   if tick==bout.from then return end
   own.fire=own.fire or {}
   local key=defences.key(turret.name,turret.prototype)
@@ -243,12 +268,20 @@ local function note_gone(own,book,unit,defenses,known,tick)
   own.gone=next(gone) and gone
 end
 
--- One scan per poll visit from the observing member, within its own sight.
+-- The member that a turret nobody knew has hit since the last scan, once: it stands where the turret is seen.
+local function hit_by_unknown(wave)
+  local unit=wave.fire and wave.fire.unknown
+  if not unit then return end
+  wave.fire.unknown=nil
+  return unit.valid and wave.members[unit.unit_number] and unit or nil
+end
+
+-- One scan per poll visit from the member hit by an unknown turret, else from the observing one, within its own sight.
 -- A turret the notes hold inside that sight which a full scan no longer shows
 -- is marked destroyed, one only the book holds is gone. Returns the defense
 -- sightings new to the notes.
 function notes.observe(s,wave,tick)
-  local unit=notes.observer(wave)
+  local unit=hit_by_unknown(wave) or notes.observer(wave)
   if not unit then return {} end
   local own=notes.of(wave)
   own.scanned=tick

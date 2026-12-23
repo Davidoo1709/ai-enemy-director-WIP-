@@ -133,6 +133,7 @@ local fire=require('campaign.turret_fire')
 local units=require('campaign.brood_units')
 local roster=require('campaign.wave_roster')
 local staging=require('campaign.wave_staging')
+local wave_cards=require('campaign.wave_cards')
 local targets=require('campaign.wave_targets')
 local order={sample=4,objective_area=8,attack_radius=16,replan_ticks=120,high=0.6,medium=0.3,weak_corridors=4,
   peripheral_targets=3,further_places=6,further_turrets=48}
@@ -304,7 +305,7 @@ end
 -- turret name what it deals and takes (gun_of).
 local function view_of(s,wave,tick)
   local base=bases.get(s,wave.base)
-  local view={tick=tick,base=base,book=base and base.book or {},own=wave.notes or {},seen=order.known(s,wave),
+  local view={tick=tick,base=base,book=base and base.book or {},own=wave.notes or {},seen=wave_cards.turrets(s,wave),
     members=roster.units(wave),kinds={},slots=0,cards={},guns={},health={},ways={}}
   view.planned=defences.avoidable(view.seen,defences.wave_reach)
   view.pace=deadlines.pace(view.members)
@@ -451,38 +452,8 @@ local function band(win)
   return 'low'
 end
 
--- The turrets the wave counts as standing: its base book's seen turrets,
--- less those its own notes (5.7.1, not delivered yet) saw destroyed or whose
--- spot they saw empty since, and the turrets only its notes hold, standing. A
--- turret the book knows is added from the notes only when the wave saw it
--- standing after another unit found its spot empty; a destroyed one never is:
--- a unit number does not come back. Of a turret both know the newer sighting counts. Each has the
--- reach that the wave or its base felt guns of its kind to have (defences.felt).
-function order.known(s,wave)
-  local base=bases.get(s,wave.base)
-  local own,empty=wave.notes and wave.notes.defenses or {},wave.notes and wave.notes.gone or {}
-  local gone,known,latest={},{},{}
-  for _,d in ipairs(own) do
-    if d.destroyed then gone[d.id]=true else latest[d.id]=d end
-  end
-  for _,d in ipairs(base and base.book.defenses or {}) do known[d.id]=d end
-  local list={}
-  for _,held in ipairs(base and base.book.defenses or {}) do
-    local mine=latest[held.id]
-    local d=mine and mine.seen>held.seen and mine or held
-    if bases.standing(held) and not gone[d.id] and not (empty[d.id] and d.seen<=empty[d.id]) then list[#list+1]=d end
-  end
-  for _,d in ipairs(own) do
-    local held=known[d.id]
-    if not d.destroyed and (not held or not held.destroyed and held.unconfirmed and d.seen>held.unconfirmed) then
-      list[#list+1]=d
-    end
-  end
-  return defences.felt(list,base and base.book.reaches,wave.notes and wave.notes.reaches)
-end
-
--- Those of them that the wave plans its ways by: the ones it can keep out of (defences).
-function order.seen(s,wave) return defences.avoidable(order.known(s,wave),defences.wave_reach) end
+-- The turrets that the wave plans its ways by: of those it counts as standing the ones it can keep out of (defences).
+function order.seen(s,wave) return defences.avoidable(wave_cards.turrets(s,wave),defences.wave_reach) end
 
 -- The ticks the wave needs to kill each turret of the set by its id, none for
 -- one that repair keeps up: its health as seen over the members' damage less
@@ -805,7 +776,7 @@ end
 -- the traps of its base.
 local function sightings(s,wave)
   local ids,shut={},ordered.keys(wave.notes and wave.notes.closed)
-  for i,t in ipairs(order.known(s,wave)) do ids[i]=t.id..':'..t.reach end
+  for i,t in ipairs(wave_cards.turrets(s,wave)) do ids[i]=t.id..':'..t.reach end
   table.sort(ids)
   local base=bases.get(s,wave.base)
   for _,row in ipairs(base and base.book.traps or {}) do shut[#shut+1]=section(row.position)..'='..row.lost end

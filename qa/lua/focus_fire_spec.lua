@@ -51,6 +51,7 @@ local waves=require('campaign.waves')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_watch=require('campaign.wave_watch')
+local wave_completion=require('campaign.wave_completion')
 local roster=require('campaign.wave_roster')
 -- The first event of the kind in the wave's row of the support report's log.
 local function happened(wave,what)
@@ -214,7 +215,7 @@ do
   -- The direct strike lets every turret of the set fire until the last dies.
   assert(direct.estimate.damage_taken>suppress.estimate.damage_taken,'an unfocused strike took no more fire')
   local steps=orders.plan_steps(wave,suppress)
-  assert(steps[1].type=='go_to' and steps[1].destination.x==wave.corridor.staging.x and steps[1].distraction=='by_damage'
+  assert(steps[1].type=='go_to' and steps[1].destination.x==wave.corridor.staging.x and steps[1].distraction=='none'
     and steps[1].radius==8,'the plan does not start at the corridor staging point')
   for i,id in ipairs{30,20,10} do
     local step=steps[1+i]
@@ -507,7 +508,7 @@ do
   sightings[wave.id]={turret(40,'light-turret',205,10,240)}
   waves.poll(600,{})
   assert(#g.log==before+1 and g.command.type==defines.command.go_to_location
-    and g.command.distraction==defines.distraction.by_damage,'a new turret on the corridor did not re-plan the direct strike')
+    and g.command.distraction==defines.distraction.none,'a new turret on the corridor did not re-plan the direct strike')
   assert(ahead(wave)=='go_to 174,-46; attack 40; attack_area 200,0','the re-plan is '..ahead(wave))
   -- A second new turret on the way to the flank keeps that walk, and dies first as the
   -- nearer one to it.
@@ -1090,6 +1091,78 @@ do
     assert(fails==3 and not (lost and lost[island]),part..': a walk elsewhere put the sector out of reach')
     assert((lost~=nil)==(part=='raze') and (not lost or lost[contacts.sector({x=230,y=0})]),part..': the wrong sector is out of reach')
   end
+  -- A place that nothing can be reached from (0.40): 14 animals on a shore gave up four targets there, could not walk
+  -- home either, and the base took its whole west for closed. The walk home tells such a place from an island with
+  -- several targets on it: a wave that gets away from there leaves its notes with the base. Red on 0.35: they stay
+  -- in the book in both cases.
+  local at_fault=card(52,220,45,2)
+  for _,case in ipairs{'stuck','newer','moved','leaves','drifts','alone'} do
+    reset()
+    book({far},{})
+    base.book.unreachable=nil
+    local g=vanilla(5,0,10)
+    local wave=gathered(g,0)
+    local tick=0
+    local function sector_of(c) return contacts.sector(c.position) end
+    local function noted(c) return wave.notes.unreachable and wave.notes.unreachable[sector_of(c)] end
+    -- The order fails until the wave gives it up.
+    local function fail()
+      local target=wave.target
+      while wave.target==target and wave.phase=='dispatched' do
+        tick=tick+60
+        g=complete(wave.group,tick,wave.waiting and 'success' or 'fail')
+      end
+    end
+    while wave.phase~='dispatched' do
+      tick=tick+60
+      if g.command.destination then move(g,g.command.destination) end
+      g=complete(g,tick)
+    end
+    move(wave.group,{x=180,y=0})
+    book({far,at_fault,card(53,190,-50,1)},{})
+    local first=wave.target
+    fail()
+    assert(wave.target.card==at_fault and noted(far),case..': the first failure notes nothing')
+    if case=='moved' then move(wave.group,{x=185,y=0}) end
+    -- With one target alone the way there may end for good.
+    if case=='alone' then
+      book({far},{})
+      wave.phase,wave.target,wave.steps,wave.step='dispatched',first,{orders.strike_at(wave,first.goal)},1
+      wave_steps.advance(wave,tick)
+    end
+    fail()
+    if wave.phase=='dispatched' then fail() end
+    assert(wave.phase=='home' and noted(far) and (case=='alone' or noted(at_fault)),case..': two targets on an island are not noted')
+    -- Its base learns of it, and of another sector before.
+    base.book.unreachable={x={seen=1}}
+    for sector,row in pairs(wave.notes.unreachable) do base.book.unreachable[sector]={seen=row.seen} end
+    local lost=base.book.unreachable
+    if case=='newer' then lost[sector_of(far)].seen=tick+1 end
+    if case=='leaves' then
+      tick=tick+60
+      wave.steps={wave.steps[wave.step],{type='go_to',destination={x=50,y=0},radius=8,distraction='none'}}
+      wave.step=1
+      g=complete(wave.group,tick)
+      assert(not wave.blocked,'a wave that walks is caught')
+    end
+    if case=='drifts' then move(wave.group,{x=175,y=0}) end
+    while wave_registry.state().records[wave.id] do
+      tick=tick+60
+      complete(wave.group,tick,wave.waiting and 'success' or 'fail',true)
+    end
+    local kept={stuck={},newer={far=true},alone={far=true},moved={far=true},leaves={far=true,at_fault=true},drifts={far=true,at_fault=true}}
+    assert((lost[sector_of(far)]~=nil)==(kept[case].far==true) and (lost[sector_of(at_fault)]~=nil)==(kept[case].at_fault==true) and lost.x,
+      case..': the book holds the wrong notes')
+    base.book.unreachable=nil
+  end
+  -- A stop that ends proves nothing, and a newer note of a sector stays.
+  local waits={steps={{type='stop'}},step=1,blocked={}}
+  wave_completion.succeeded(waits)
+  assert(waits.blocked,'a stop frees the wave')
+  local holder={unreachable={a={seen=2},b={seen=1}}}
+  bases.forget_unreachable(holder,'a',1)
+  bases.forget_unreachable(holder,'b',1)
+  assert(holder.unreachable.a and not holder.unreachable.b,'the wrong note went')
   -- The notes of a merged wave go along; the newest 32 sectors are kept.
   local a,b={base=base.id,group={position={x=0,y=0}}},{base=base.id,group={position={x=0,y=0}}}
   for i=1,33 do bases.note_unreachable(notes.of(b),'nauvis/'..i..',0',i) end
@@ -2297,7 +2370,8 @@ print('PASS a wave that may not walk as far as its goal any more takes the way i
 -- at 560, or the line itself, when its base knew only the gun at the goal at 400. A wave that stands under
 -- the line by then, or is inside, fights on.
 do
-  local function met(knows,case)
+  local function met(knows,case,o)
+    o=o or {}
     reset()
     f.awaited()
     local post=turret(9,'gun-turret',400,10)
@@ -2318,6 +2392,13 @@ do
     assert(wave.phase=='dispatched' and not wave.steps[wave.step].through and wave.corridor.kind==(knows and 'around' or 'direct'),
       'the wave has a corner before it')
     local x=g.position.x+42
+    if o.worn then wave.march_loss={tick=2100,slots=wave.slots+2,left=wave.slots+2} end
+    -- The steps of an older save.
+    for _,step in ipairs(o.listens and wave.steps or {}) do
+      for _,part in ipairs(step.commands or {step}) do
+        if part.type=='go_to' then part.distraction='by_damage' end
+      end
+    end
     if case=='under fire' then move(g,knows and {x=x-12,y=g.position.y} or {x=290,y=0}) end
     if case=='inside' then wave.inside={position={x=0,y=0},tick=1} end
     local line=wall(-600,72)
@@ -2335,8 +2416,17 @@ do
     assert(turret_cover.exposure(line,wave.corridor.path)==0,'the way leads into the line')
     for _,id in ipairs(targets_of(wave)) do assert(id==9,'it attacks a turret of the line') end
     assert(wave.corridor.limit<=(knows and 1120 or 800) and deadlines.length(wave.corridor.path)<=wave.corridor.limit,'the wave walks farther than it may')
+    -- In a fight it stays, and so does one on its march in the fire once a tenth of it is lost. Before that, and out of
+    -- the fire, it goes round the line as well (0.40).
+    if not knows then
+      for case,o in pairs{['under fire']={},['before the fire']={worn=true}} do
+        wave=met(knows,case,o)
+        assert(wave.corridor.kind=='around' and corners(wave.steps)[1],'a wave on its march '..case..' attacks the line: '..ahead(wave))
+      end
+      assert(not met(knows,'under fire',{worn=true}).steps[1].through,'a worn wave looks for a way from the fire')
+    end
     for _,case in ipairs{'under fire','inside'} do
-      wave=met(knows,case)
+      wave=met(knows,case,{listens=true})
       assert(wave.corridor.kind==(knows and 'around' or 'direct') and not wave.steps[wave.step].through and (targets_of(wave)[2] or not knows),'a wave '..case..' leaves the line it fights: '..ahead(wave))
     end
   end
