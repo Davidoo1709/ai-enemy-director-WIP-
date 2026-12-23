@@ -614,6 +614,15 @@ do
   for i=1,4 do units[i].commandable.parent_group=nil end
   wave_steps.dissolve_all('disabled')
 end
+-- The game tells of a hit on every type that a scan looks for.
+do
+  local told={turret=true}
+  for _,row in ipairs(filters.on_entity_damaged) do
+    if row.type then told[row.type]=true end
+    if row.filter=='turret' then for _,kind in ipairs(require('compat.weapons').turrets) do told[kind]=true end end
+  end
+  for _,kind in ipairs(require('compat.weapons').targets) do assert(told[kind],'no event tells of a hit on a '..kind) end
+end
 print('PASS hits of bought units in a wave pause the budget, those of native units and nest defenders do not')
 
 -- The front watch serves the motion sensors alone, once every 60 ticks, and stands still in the

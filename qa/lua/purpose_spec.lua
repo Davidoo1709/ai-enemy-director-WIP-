@@ -9,7 +9,10 @@ local function machine(x,product)
   return e
 end
 prototypes={item={plate={},cartridge={type='ammo'},rifle={type='gun'},sentry={place_result={type='ammo-turret'}}},
-  get_entity_filtered=function() return {} end}
+  get_entity_filtered=function(q)
+    return q[1].filter=='building' and {{type='pipe',is_building=true},{type='electric-energy-interface',is_building=true},
+      {type='beacon',is_building=true}} or {}
+  end,entity={['small-biter']={collision_mask={layers={player=true}}}}}
 local plain=machine(8,'plate')
 local ammo=machine(12,'cartridge')
 local gun=machine(14,'rifle')
@@ -27,6 +30,14 @@ do
     assert(value==rank(power) and evidence=='power supply' and listed[kind],'a '..kind..' is no power supply')
   end
 end
+-- An energy interface is what it produces: a power plant, or a helper that is nothing by itself.
+do
+  local turbine=f.entity('electric-energy-interface','wind-turbine',32,0,f.player)
+  turbine.power_production=5000
+  assert(rank(turbine)==rank(power),'a wind turbine is no power supply')
+  turbine.power_production=0
+  assert(rank(turbine)==0,'a helper without production has rank '..rank(turbine))
+end
 for _,e in ipairs{ammo,gun,turret} do
   local value,evidence=rank(e)
   assert(value>rank(plain) and evidence:find(e.get_recipe().products[1].name,1,true),'observed production output missing')
@@ -35,6 +46,27 @@ ammo.status=17
 ammo.get_recipe=function() error('reading a stopped recipe') end
 assert(rank(ammo)<rank(plain),'a stopped weapon line kept its production rank')
 print('PASS supply, active weapon outputs and idle alternatives')
+
+-- What a unit sees of the plants of mods.
+do
+  settings={global={['fed-difficulty']={value='medium'},['fed-experience']={value=false}}}
+  local intel=require('field.intelligence')
+  local unit=f.entity('unit','small-biter',500,0,f.enemy)
+  local function building(kind,name,x,y)
+    local e=f.entity(kind,name,x,y,f.player)
+    e.prototype.is_building=true
+    return e
+  end
+  -- Forty pipes come before the plant in every scan.
+  for i=0,39 do building('pipe','pipe',505+i%10,2+math.floor(i/10)) end
+  local turbine=building('electric-energy-interface','wind-turbine',510,10)
+  turbine.power_production=5000
+  local _,cards=intel.wave_scan({cards={},defenses={}},unit,5,{x=0,y=0})
+  local seen={}
+  for _,card in ipairs(cards) do seen[card.id]=card end
+  assert(seen[turbine.unit_number] and seen[turbine.unit_number].purpose_rank==5,'the wind turbine drowns among pipes')
+end
+print('PASS a plant of a mod is seen among its pipes')
 
 local survey=require('field.industry_survey')
 local book={}

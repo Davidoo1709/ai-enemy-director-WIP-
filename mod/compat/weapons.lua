@@ -15,7 +15,9 @@ weapons.facility_roles={['mining-drill']='production',['assembling-machine']='pr
 weapons.facilities={}
 for kind in pairs(weapons.facility_roles) do weapons.facilities[#weapons.facilities+1]=kind end
 table.sort(weapons.facilities)
-weapons.targets={'radar'}
+-- An energy interface is a power plant of a mod, a wind turbine for example, or a helper of one: it is looked for
+-- with the facilities and has no role by its type. What it produces decides (field.target_purpose).
+weapons.targets={'radar','electric-energy-interface'}
 for _,list in ipairs{weapons.facilities,weapons.defenses} do
   for _,kind in ipairs(list) do weapons.targets[#weapons.targets+1]=kind end
 end
