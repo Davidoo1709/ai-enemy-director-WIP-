@@ -1,23 +1,26 @@
 -- A nest at 0,0 and its trail scout on open ground, for specs that send the scout along
 -- lines of turrets. f.wet(p) and f.blocked(p) put water and obstacles on it: a tree, a
--- rock, a cliff or a building. Every read of the scout lies within its sight.
+-- rock, a cliff or a building. Every read of the scout lies within its sight, of turrets alone
+-- within the one it has for them: 40 tiles, or as many as the fixture is given.
 local intel=require("field.intelligence")
 local trail=require("field.trail")
 local deadlines=require("field.deadlines")
 local bases=require("field.bases")
+local units=require("campaign.brood_units")
 local contacts=require("field.contact_map")
 local live=dofile("qa/lua/live_object.lua")
 local rules=dofile("qa/lua/engine_rules.lua")
 
-return function()
+return function(guns)
+  units.far_sight.guns=guns or 40
   local f={rules={difficulty="medium",alternate_route=true,experience=false}}
   local observer
   local enemy={index=2,get_friend=function() return false end,get_cease_fire=function() return false end}
   local player={index=1}
   local function point(x,y) return {x=x,y=y or 0} end
   local function dist2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
-  local function watched(p,radius)
-    assert(not observer or math.sqrt(dist2(p,observer.position))+(radius or 0)<=40+1e-9,"The scout read beyond its vision")
+  local function watched(p,radius,sight)
+    assert(not observer or math.sqrt(dist2(p,observer.position))+(radius or 0)<=(sight or 40)+1e-9,"The scout read beyond its vision")
   end
   -- The nest reads the air it stands in itself (contacts.air_source).
   local nest_air=contacts.air_source
@@ -37,10 +40,13 @@ return function()
   surface.entity_prototype_collides=function(_,p) watched(p) return f.blocked(p) or f.wet(point(math.floor(p.x),math.floor(p.y))) end
   surface.find_entities_filtered=function(q)
     rules.search(q)
+    local kinds,result,turrets={},{},true
+    for _,k in ipairs(type(q.type)=="table" and q.type or {q.type}) do
+      kinds[k]=true
+      turrets=turrets and k:sub(-6)=='turret'
+    end
     -- An area is a quarter of the view (contact_map).
-    if not q.area then watched(q.position,q.radius) end
-    local kinds,result={},{}
-    for _,k in ipairs(type(q.type)=="table" and q.type or {q.type}) do kinds[k]=true end
+    if not q.area then watched(q.position,q.radius,turrets and units.far_sight.guns) end
     local function within(p)
       local a=q.area
       if a then return p.x>=a[1][1] and p.x<=a[2][1] and p.y>=a[1][2] and p.y<=a[2][2] end

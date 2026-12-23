@@ -3,6 +3,9 @@
 -- escort and search from the first step, a turret the scout finds missing
 -- leaves the trip and is unconfirmed in the book, and a trail first looks
 -- again through a filed gap near its heading.
+-- The looks here go as far as a scout sees everything, 40 tiles, as in a place too dense for the far one
+-- (scout_sight_spec has that).
+require("campaign.brood_units").far_sight.guns=40
 local intel=require("field.intelligence")
 local trail=require("field.trail")
 local turret_cover=require("field.turret_cover")
@@ -192,14 +195,14 @@ for _,kind in ipairs{'trail','escort','search'} do
 end
 print("PASS a trail, an escort and a search start with the base's standing sightings of 36,000 ticks")
 
--- At most 64, the nearest to the route, nearest first.
+-- At most 128 with a scout, the nearest to the route, nearest first.
 for _,kind in ipairs{'trail','escort','search'} do
   local book=scene()
   local expected={}
-  for i=100,1,-1 do
+  for i=150,1,-1 do
     local d=sighting('gun',250,60+i,NOW-100,1000+i)
     book.defenses[#book.defenses+1]=d
-    if i<=64 then table.insert(expected,1,d) end
+    if i<=128 then table.insert(expected,1,d) end
   end
   equal(ids(trips[kind]()),ids(expected),kind.." keeps")
 end
@@ -208,7 +211,7 @@ do
   book.defenses={sighting('gun',200,-60,NOW-100,1002),sighting('gun',200,60,NOW-100,1001),sighting('gun',200,-60,NOW-100,1003)}
   equal(ids(trips.trail()),'1001,1002,1003',"equally near sightings")
 end
-print("PASS a trip starts with the 64 sightings nearest its route")
+print("PASS a trip starts with the 128 sightings nearest its route")
 
 -- The first leg keeps reach + 8 from a turret no scout of the trip has seen:
 -- straight on and the 30-degree turns pass within 26 tiles.
@@ -612,7 +615,7 @@ do
   for i=0,63 do turret('gun',8+i%8,-25+math.floor(i/8)) end
   reach(op,u,NOW+1)
   assert(op.field_notes.trail.ended=='blind' and not op.field_notes.gone,"A full scan reported a turret gone")
-  equal(#op.field_notes.trail.turrets,64,"turrets after a full scan")
+  equal(#op.field_notes.trail.turrets,65,"turrets after a full scan")
   -- What the scout saw itself stays on its caution for the trip.
   book=scene()
   op,u=leave('trail')

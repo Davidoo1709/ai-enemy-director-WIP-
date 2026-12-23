@@ -75,20 +75,20 @@ do
   w.book.defenses={{id=dead,name='gun-turret',type='ammo-turret',position=point(100,30),reach=18,seen=100}}
   local op=w.leave(600)
   w.move(80,0)
-  missions.update(w.s,615,w.rules)
+  missions.update(w.s,630,w.rules)
   equal(#op.field_notes.trail.turrets,2,'turrets the trail knows')
-  w.die(gun,620)
+  w.die(gun,635)
   equal(#op.field_notes.trail.turrets,1,'turrets once one died in sight')
   assert(not w.book.breaches and not w.book.defenses[1].destroyed,'the base learned of the breach before the scout was back')
-  missions.update(w.s,630,w.rules)
+  missions.update(w.s,660,w.rules)
   equal(#op.field_notes.trail.turrets,1,'turrets after the next scan')
   w.deliver(900)
   local b=w.book.breaches[1]
-  assert(#w.book.breaches==1 and b.type=='ammo-turret' and b.tick==620 and b.position.x==100 and b.position.y==30,
+  assert(#w.book.breaches==1 and b.type=='ammo-turret' and b.tick==635 and b.position.x==100 and b.position.y==30,
     'the breach did not reach the base')
   assert(b.near[beside.unit_number] and not b.near[dead],'the breach does not name the turret left beside it')
   for _,d in ipairs(w.book.defenses) do
-    equal(d.destroyed,d.id==dead and 620 or nil,'the mark of turret '..d.id)
+    equal(d.destroyed,d.id==dead and 635 or nil,'the mark of turret '..d.id)
   end
 end
 print('PASS a trail files a turret it saw die as a breach and as destroyed when it is back')
@@ -191,10 +191,10 @@ do
   local op=w.leave(600)
   assert(op.destination.x<75,'the search does not stand off')
   w.move(65,0)
-  missions.update(w.s,615,w.rules)
-  assert(op.destination.x<75,'the search walks into the standing turret')
-  w.die(gun,620)
   missions.update(w.s,630,w.rules)
+  assert(op.destination.x<75,'the search walks into the standing turret')
+  w.die(gun,635)
+  missions.update(w.s,660,w.rules)
   equal(op.destination.x,150,'the goal once the turret died')
 end
 print('PASS a search walks on once the turret that stopped it died in its sight')
@@ -207,10 +207,10 @@ for kind,spec in pairs{trail=false,search={position=point(200),contact_id=7,seen
   w.book.breaches={{position=point(100,10),tick=300,type='wall',near={}},{position=point(100,20),tick=200,type='wall',near={}}}
   local op=w.leave(600)
   w.move(50,0)
-  missions.update(w.s,615,w.rules)
+  missions.update(w.s,660,w.rules)
   assert(not op.field_notes.closed,kind..': a hole out of sight was seen closed')
   w.move(80,0)
-  missions.update(w.s,630,w.rules)
+  missions.update(w.s,660,w.rules)
   equal(#w.book.breaches,2,kind..': breaches the base knows while the party is out')
   wall.valid=false
   w.deliver(900)

@@ -2,7 +2,7 @@
 -- in 32-tile legs, keeps clear of every turret it has seen and walks home along
 -- its own leg endpoints. The scout reads pollution only at its own position and
 -- at probe points 32 tiles out, inside its vision, and knows turrets only from
--- its own sightings and from what its base told it as it left. A defended line
+-- its own sightings, up to 100 tiles off (units.far_sight), and from what its base told it as it left. A defended line
 -- it cannot pass is probed for weak points, and where the scout sees that it
 -- ends it goes round the end and looks on from behind it; one turret alone it walks
 -- past. A base remembers the
@@ -36,9 +36,9 @@
 -- * filed, stops: what it knew of the gaps it filed, and the places a later trip goes on from.
 -- * side, shores, water, failed: the side and number of its shore legs, the water that ended
 --   it, and the leg ends it could not walk to.
--- * perimeter, rounded, reopened, extensions, extended: the probe along a line and the one it
---   left round an end, that a turret is gone and it plans anew, and the look extensions with
---   the tick of the last.
+-- * perimeter, rounded, sees, reopened, extensions, extended: the probe along a line and the one it
+--   left round an end, how far its last look for turrets went, that a turret is gone and it plans
+--   anew, and the look extensions with the tick of the last.
 -- * ended, back, home, homing: why it turned home, the trail point it walks to, that place, and
 --   how it gets on (field.way_home).
 local bases=require('field.bases')
@@ -233,7 +233,7 @@ function trail.begin(op,routes,tick,length,book,seen)
     roam=roam and {from=point(here),tiles=op.spec.tiles} or nil}
   local in_view=seen and seen.standing or {}
   trip_caution.told(t,book)
-  t.turrets=trip_caution.known(book,tick,unit,t.margin,in_view)
+  t.turrets=trip_caution.known(book,tick,unit,t.margin,seen)
   local told={}
   for _,turret in ipairs(t.turrets) do told[turret.id]=true end
   for _,d in ipairs(seen and trip_caution.avoidable(t,op.field_notes,seen) or {}) do
@@ -270,7 +270,7 @@ function trail.begin(op,routes,tick,length,book,seen)
     local off=math.sqrt(math.min(dist2(turret.position,home),dist2(turret.position,here)))
     trip_caution.cut_reach(turret,off-t.margin)
   end
-  t.turrets=trip_caution.along(t.turrets,here,toward(here,heading,max_legs*leg))
+  t.turrets=trip_caution.along(t.turrets,here,toward(here,heading,max_legs*leg),unit)
   -- The trip remembers where it was sent: the heading and the first leg's end.
   t.goal,t.sent=p,{heading=heading,position=point(p)}
   t.leaving=retreat or nil

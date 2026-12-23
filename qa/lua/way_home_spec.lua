@@ -2,6 +2,9 @@
 -- its best distance to its nest and changes its way when it makes no progress,
 -- a nest inside the margin of a seen turret can still be reached, and the
 -- funnel counts why each trail ended.
+-- The looks here go as far as a scout sees everything, 40 tiles, as in a place too dense for the far one
+-- (scout_sight_spec has that).
+require("campaign.brood_units").far_sight.guns=40
 local intel=require("field.intelligence")
 local trail=require("field.trail")
 local trip_caution=require("field.trip_caution")

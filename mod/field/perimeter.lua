@@ -5,7 +5,8 @@
 -- * side, dir: the side of the line the scout walks on (1 or -1) and the direction along it.
 -- * steps, last_step: the steps of this side, and the one it ends at past a filed gap.
 -- * anchor: the seen turret the scout was least clear of at the last step.
--- * at: the station it planned last; views: where it looked from on this side.
+-- * at: the station it planned last; views: where it looked for turrets from on this side, and how far
+--   (radius; one of an older save as far as the scout sees everything).
 -- * path, start_dir, start_side, mark: the stations of the first side, its direction and side,
 --   and the number of trail points before it.
 -- * switched, back: it is on, or on its way to, the second side, and the station of the first
@@ -208,7 +209,7 @@ local function sweep(notes,probe,anchor,unit,tick)
       local mid={x=a.x+e.x*(from+c.lo)/2,y=a.y+e.y*(from+c.lo)/2}
       local seen=dist2(unit.position,mid)<=units.sight(unit)^2
       local passed_by=seen
-      for _,v in ipairs(probe.views or {}) do passed_by=passed_by or dist2(v,mid)<=units.sight(unit)^2 end
+      for _,v in ipairs(probe.views or {}) do passed_by=passed_by or dist2(v,mid)<=(v.radius or units.sight(unit))^2 end
       if c.lo-from>=span_min and passed_by then
         local row=line_notes.weak_point(mid,c.lo-from,tick)
         row.far=point(far)
@@ -292,16 +293,17 @@ end
 local function obstructed(unit,p) return footing.in_sight(unit,p) and not footing.ground(unit,p) and not footing.water(unit,p) end
 
 -- The scout's views of the current side: where it stood at each full
--- inspection and turret read since the side began.
-local function view(probe,p)
+-- inspection and turret read since the side began. A trip holds how far its last one went (sees).
+local function view(t,probe,p)
   probe.views=probe.views or {}
-  probe.views[#probe.views+1]=point(p)
+  probe.views[#probe.views+1]={x=p.x,y=p.y,radius=t.sees}
 end
 
-function perimeter.viewed(notes,unit)
+function perimeter.viewed(notes,unit,radius)
   local t=notes.trail
   local probe=t and t.perimeter
-  if probe and notes.stage=='out' then view(probe,unit.position) end
+  if t then t.sees=radius end
+  if probe and notes.stage=='out' then view(t,probe,unit.position) end
 end
 
 -- The last turret of the line along the side's direction. Turrets the scout only heard of
@@ -320,14 +322,15 @@ end
 -- The line ahead is seen out once the scout's own views have covered reach +
 -- 8 + 64 tiles past the last seen turret along the side's direction, with no
 -- further turret in them: the line has ended or turned out of view. A view
--- covers the line as far ahead as the scout's sight reaches it across; a view
--- at sight or farther across from the line saw none of it and covers nothing.
+-- covers the line as far ahead as its radius reaches it across; a view
+-- so far or farther across from the line saw none of it and covers nothing.
 local function seen_out(t,probe,unit)
   local d,last=probe.dir,last_seen(t,probe)
   if not last then return true end
-  local sight,covered=units.sight(unit),-math.huge
+  local covered=-math.huge
   local a=last.position
   for _,v in ipairs(probe.views or {}) do
+    local sight=v.radius or units.sight(unit)
     local x,y=v.x-a.x,v.y-a.y
     local across=x*d.y-y*d.x
     if across*across<sight*sight then covered=math.max(covered,x*d.x+y*d.y+math.sqrt(sight*sight-across*across)) end
@@ -335,12 +338,19 @@ local function seen_out(t,probe,unit)
   return covered>=last.reach+t.margin+stray
 end
 
+-- The planned start lies past the cover of the last turret of the line: a scout that looks far has seen the
+-- line out long before, but from in front of it no leg leads round its end.
+local function past_end(t,probe,from)
+  local last=last_seen(t,probe)
+  return not last or dot(from,probe.dir)-dot(last.position,probe.dir)>=last.reach+t.margin
+end
+
 -- The next station 16 tiles along the line, until the scout has seen the
--- line out. Three steps past the last cover let the scout see the far side
+-- line out and stands past its end. Three steps past the last cover let the scout see the far side
 -- of a 24-tile gap in a gun or laser line.
 local function next_step(t,probe,unit)
-  if probe.steps>=(probe.last_step or steps_per_side) or seen_out(t,probe,unit) then return end
   local from=origin(probe,unit)
+  if probe.steps>=(probe.last_step or steps_per_side) or seen_out(t,probe,unit) and past_end(t,probe,from) then return end
   local f=local_frame(t,probe,from)
   local goal=station(t,f,(frame(f,from))+step)
   local p=moved_out(t,from,unit,goal,f.normal)
@@ -463,7 +473,7 @@ local function advance(notes,probe,unit,tick)
   if probe.switched or probe.resumed then return end
   probe.switched,probe.side,probe.steps,probe.dir=true,-probe.side,0,{x=-probe.dir.x,y=-probe.dir.y}
   probe.views,probe.last_step,probe.obstructed={},nil,nil
-  view(probe,unit.position)
+  view(t,probe,unit.position)
   if #probe.path>1 then
     probe.back=#probe.path
     return walk_back(t,probe,unit)
@@ -501,7 +511,7 @@ function perimeter.step(notes,unit,tick,over,extensions)
   if not probe then
     probe=enter(t,unit)
     if not probe then return nil,'blocked' end
-    view(probe,unit.position)
+    view(t,probe,unit.position)
     t.perimeter=probe
   end
   notes.weak_points=notes.weak_points or {}
