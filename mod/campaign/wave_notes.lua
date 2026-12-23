@@ -36,8 +36,8 @@
 --     lures={{position, seen, company}}|nil, -- lures of earlier spots and merged waves,
 --                                 -- until the base is told of them
 --     scanned=tick}               -- the last scan (one scan per tick)
---   wave.fire = {gun=tick, support=tick, foe=tick, unknown=unit}|nil -- when a turret it can keep out of hit a
---                                 -- member last, and one of its support group,
+--   wave.fire = {gun=tick, support=tick, nowhere=tick, foe=tick, unknown=unit}|nil -- when a turret it can keep out of
+--                                 -- hit a member last, one of its support group, and one where nothing it knew fires,
 --                                 -- and when anybody who is no building did; the member that sees one that
 --                                 -- fires on it and that neither its notes nor its book hold
 --   book.defenses[i].destroyed = tick  -- a survivor saw the turret gone;

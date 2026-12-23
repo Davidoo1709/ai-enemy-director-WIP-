@@ -11,7 +11,8 @@
 --     tenth: else it could die gun by gun;
 --   - after that as well while it gets on and its walk leads out of the fire, or ends, within 24 tiles: a
 --     turret fells a tenth in seconds, about as long as a wave takes to leave its reach. Its spitters, which walk
---     behind it, must get out as well where they were hit;
+--     behind it, must get out as well where they were hit, and nobody gets out of the fire of a turret that hits
+--     them from beyond all they know;
 --   - else it breaks in where it stands: the turrets that have it under fire, then what it came for
 --     (wave_orders.break_in). Once: after that it is an attack like any other, and its walks fight back.
 --   One that stands under fire breaks in at once (wave_dig), and so nobody stands deaf before a turret.
@@ -128,6 +129,16 @@ local function note_support(support,tick)
   if not last or (p.x-last.x)^2+(p.y-last.y)^2>=1 then support.stands={x=p.x,y=p.y,tick=tick} end
 end
 
+-- The wave was hit for the second time within 200 ticks where no turret that it knows fires at any of it: something
+-- that it does not see reaches farther than it thinks. Once may be the last shot of a turret it has just left.
+local function hit_from_nowhere(wave)
+  local fire=wave.fire
+  local last=fire.nowhere
+  if fire.gun==last or under_fire_of(wave)[1] then return false end
+  fire.nowhere=fire.gun
+  return last~=nil and fire.gun-last<=LULL
+end
+
 -- The wave came on in the last 60 ticks and is nearly out of the fire, its front and, where that was hit, its
 -- support group.
 local function gets_out(s,wave,tick,support)
@@ -168,7 +179,7 @@ function wave_march.watch(wave,tick)
     wave_march.replan(wave,tick)
     if not orders.marches(wave) then return end
   end
-  if orders.worn(wave) and not gets_out(s,wave,tick,support) then wave_march.break_in(wave,tick) end
+  if orders.worn(wave) and (not gets_out(s,wave,tick,support) or hit_from_nowhere(wave)) then wave_march.break_in(wave,tick) end
 end
 
 return wave_march

@@ -367,6 +367,52 @@ do
 end
 print('PASS the spitters of a wave do not die in the fire alone')
 
+-- A gun that reaches farther than its members see is in no notes, and the wave looks clear of every fire. What hits it
+-- twice where nothing it knows reaches anybody of it says otherwise; once, it was the last shot of a gun it has just left.
+do
+  local wave=marching{biters=52}
+  base.book.defenses={}
+  local far=gun(20,-50)
+  wave.steps,wave.step={{type='go_to',destination={x=-400,y=-100},distraction='none',through=true},{type='attack_area',destination={x=-400,y=-100},distraction='by_enemy',radius=16}},1
+  move(wave.group,60,-100)
+  for tick=15,600,15 do
+    if wave.broke then break end
+    game.tick=tick
+    move(wave.group,wave.group.position.x-3,-100)
+    shoot(wave,far,tick)
+    lose(wave,2,tick)
+    polls(wave,tick,tick)
+  end
+  assert(wave.broke and not notes.of(wave).defenses[1] and wave.slots>=40,'a wave dies under a gun it does not see: '..wave.slots..' of 52 left')
+  assert(wave.steps[1].type=='attack_area' and wave.group.command.distraction~=D.none,'it does not go at its target')
+  far.valid=false
+
+  for _,shots in ipairs{1,2} do
+    wave=marching()
+    move(wave.group,20,-66)
+    slots(wave,15,15)
+    shoot(wave,guns[1],20)
+    lose(wave,4,20)
+    move(wave.group,40,-90)
+    slots(wave,30,30)
+    if shots==2 then shoot(wave,guns[1],40) end
+    slots(wave,45,180,1)
+    assert((wave.broke~=nil)==(shots==2),shots..' shots from beyond every reach: it broke in at '..tostring(wave.broke))
+  end
+  -- Two that lie farther apart are two last shots.
+  wave=marching()
+  move(wave.group,40,-90)
+  slots(wave,15,15)
+  wave.dispatch_slots=10
+  for tick=20,260,240 do
+    lose(wave,2,tick)
+    shoot(wave,guns[1],tick)
+    slots(wave,tick+10,tick+100,1)
+    assert(not wave.broke,'the last shot of another gun counts')
+  end
+end
+print('PASS a wave breaks in under a gun that it does not see')
+
 -- The count starts anew once no gun has hit it for 200 ticks: what it lost at one gun is no part of the tenth at the next.
 do
   local wave=marching{biters=52}
