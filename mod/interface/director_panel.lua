@@ -14,8 +14,8 @@ local open_name = 'enemy_director_open'
 local panel_name = 'enemy_director_panel'
 -- The shape of the window. One of another shape, kept open in a save, is built anew.
 local version = 2
--- The content of a tab is 512 units high, so that no tab but the settings needs a scroll bar. Where the
--- screen has no room for that it is what the frame, the title and the tabs (112 units) leave of it.
+-- The content of a tab is 512 units high, so that no tab needs a scroll bar. Where the screen
+-- has no room for that it is what the frame, the title and the tabs (112 units) leave of it.
 local content_height, frame_height, least_height = 512, 112, 120
 
 local tabs = {

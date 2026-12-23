@@ -64,17 +64,19 @@ function elements.allow(element,admin,tooltip)
   elements.put(element,'tooltip',admin and tooltip or {'fed-panel.admin-required'})
 end
 
-function elements.checkbox(parent,setting,note)
+-- The box of a setting, under its name in the mod settings where no other is given.
+function elements.checkbox(parent,setting,caption)
   local row=elements.flow(parent,setting,'vertical',0)
-  row.add{type='checkbox',name='box',state=false,caption={'mod-setting-name.'..setting},tags={fed_setting=setting}}
-  local label=elements.text(row,'note',note,elements.width-22,'grey_label')
-  label.style.left_margin=22
+  row.add{type='checkbox',name='box',state=false,caption=caption or {'mod-setting-name.'..setting},tags={fed_setting=setting}}
+  return row
 end
 
-function elements.update_checkbox(parent,setting,state,admin)
-  local box=parent[setting].box
+-- The note, if there is one, is for everybody, also for those who may not change the box.
+function elements.update_checkbox(parent,setting,state,admin,note)
+  local box,locked=parent[setting].box,{'fed-panel.admin-required'}
   elements.put(box,'state',state)
-  elements.allow(box,admin,{'mod-setting-description.'..setting})
+  elements.put(box,'enabled',admin)
+  elements.put(box,'tooltip',admin and (note or '') or note and {'',note,'\n',locked} or locked)
 end
 
 return elements

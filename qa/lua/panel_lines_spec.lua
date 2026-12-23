@@ -59,6 +59,11 @@ end
 locale['entity-name.gun-turret']='Gun turret'
 local function render(caption)
   if type(caption)~='table' then return tostring(caption) end
+  if caption[1]=='' then
+    local parts={}
+    for i=2,#caption do parts[i-1]=render(caption[i]) end
+    return table.concat(parts)
+  end
   local text=assert(locale[caption[1]],'no locale text for '..tostring(caption[1]))
   used[caption[1]]=true
   text=text:gsub('__plural_for_parameter__(%d)__{1=(.-)|rest=(.-)}__',function(n,one,rest)
@@ -347,11 +352,16 @@ do
     is(snapshot.first_attack,minute)
     for _,other in ipairs{0,30,60,120} do is(content.first_attack['m'..other].toggled,other==minute,other) end
   end
+  is(content.behaviour.type..content.behaviour.column_count,'table2','the boxes stand in two columns')
   for setting,field in pairs{['fed-dynamic-pauses']='dynamic_pauses',['fed-experience']='experience',['fed-native-pathing']='native_pathing',
       ['fed-native-map-pacing']='native_map_pacing',['fed-night-attacks']='night_attacks',['fed-outpost-nests']='outpost_nests'} do
     local box=content.behaviour[setting].box
     is(box.state,snapshot[field],setting)
-    is(render(box.caption),locale['mod-setting-name.'..setting],'one thing has one name')
+    -- One thing has one name, but for the one that is too long for a column.
+    is(render(box.caption),setting=='fed-native-map-pacing' and 'Speed up native attacks' or locale['mod-setting-name.'..setting])
+    is(#content.behaviour[setting].children,1,'a box without a line below it')
+    is(render(box.tooltip),({['fed-dynamic-pauses']='New attacks of the Director pause for a while.',
+      ['fed-outpost-nests']='On Hard and Nightmare, with enemy expansion.',['fed-native-map-pacing']='Pollution cost and expansion, all planets.'})[setting] or '')
     box.state=not box.state
     panel_ui.checked({player_index=1,element=box},'waiting')
     is(snapshot[field],box.state,setting)
@@ -427,7 +437,8 @@ do
     click(button,'waiting')
   end
   local box=content.behaviour['fed-experience'].box
-  assert(not box.enabled)
+  assert(not box.enabled and render(box.tooltip)=='Only admins can change this.')
+  is(render(content.behaviour['fed-outpost-nests'].box.tooltip),'On Hard and Nightmare, with enemy expansion.\nOnly admins can change this.')
   box.state=false
   panel_ui.checked({player_index=1,element=box},'waiting')
   is(box.state,true,'the box of another player keeps a wrong state')
