@@ -259,6 +259,21 @@ function observations.role(kind)
   return objectives[kind] and 'defense' or 'infrastructure'
 end
 
+local helpers={}
+-- A building nobody can select. Mods hide such helpers in their machines, for power or an effect: what a
+-- player cannot point at is no target, the machine around it is one.
+function observations.helper(e)
+  local known=helpers[e.name]
+  if known==nil then
+    local p=e.prototype
+    local box=p and p.selection_box
+    known=p~=nil and p.selectable_in_game==false
+      or box~=nil and (box.right_bottom.x<=box.left_top.x or box.right_bottom.y<=box.left_top.y)
+    helpers[e.name]=known
+  end
+  return known
+end
+
 -- The role of the building: a fence is a defence like a wall.
 function observations.role_of(e) return observations.role(defences.line_type(e)) end
 

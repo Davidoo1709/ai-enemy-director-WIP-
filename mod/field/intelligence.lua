@@ -177,7 +177,7 @@ end
 -- covering its objective in the same scan. Defenses are no cards: every seen
 -- weapon becomes a dated defense sighting of the turret scan. Entities stay
 -- out of the notes. A scan too full to show every building is crowded. A
--- building within 36 tiles of home is no card.
+-- building within 36 tiles of home is no card, nor is one that nobody can select.
 local function inspect(unit,tick,origin,wanted,observe_shift,outside_home)
   local sight=units.sight(unit)
   local seen=contacts.scout_contacts(unit,sight)
@@ -189,7 +189,7 @@ local function inspect(unit,tick,origin,wanted,observe_shift,outside_home)
   for _,e in ipairs(seen) do
     if contacts.is_objective(e) and in_view(unit,e) then
       if contacts.role_of(e)~='defense' then
-        if away(outside_home,e) then
+        if not contacts.helper(e) and away(outside_home,e) then
           if industry[e.type] and e.status==defines.entity_status.working then productive=true end
           found[#found+1]=e
         end
@@ -570,8 +570,8 @@ local function field_hit(book,anchor,n,id,name,kind,position,health,seen,deliver
 end
 
 function intel.impact(s,n,target,tick)
-  -- A hit on a wall or turret is no card.
-  if contacts.role_of(target)=='defense' then return end
+  -- A hit on a wall or turret is no card, nor is one on what nobody can select.
+  if contacts.role_of(target)=='defense' or contacts.helper(target) then return end
   local book,base=bases.book(s,n)
   if not book then return end
   field_hit(book,base.anchor,n,target.unit_number,target.name,target.type,target.position,target.health,tick,tick,tick)

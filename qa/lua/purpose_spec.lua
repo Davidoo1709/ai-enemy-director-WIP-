@@ -47,26 +47,46 @@ ammo.get_recipe=function() error('reading a stopped recipe') end
 assert(rank(ammo)<rank(plain),'a stopped weapon line kept its production rank')
 print('PASS supply, active weapon outputs and idle alternatives')
 
--- What a unit sees of the plants of mods.
+-- What a unit sees of the plants and the helpers of mods.
 do
   settings={global={['fed-difficulty']={value='medium'},['fed-experience']={value=false}}}
   local intel=require('field.intelligence')
+  local engagements=require('field.engagements')
   local unit=f.entity('unit','small-biter',500,0,f.enemy)
-  local function building(kind,name,x,y)
+  local function building(kind,name,x,y,fields)
     local e=f.entity(kind,name,x,y,f.player)
     e.prototype.is_building=true
+    for key,value in pairs(fields or {}) do e.prototype[key]=value end
     return e
   end
   -- Forty pipes come before the plant in every scan.
   for i=0,39 do building('pipe','pipe',505+i%10,2+math.floor(i/10)) end
   local turbine=building('electric-energy-interface','wind-turbine',510,10)
   turbine.power_production=5000
-  local _,cards=intel.wave_scan({cards={},defenses={}},unit,5,{x=0,y=0})
+  local box=function(r) return {left_top={x=-r,y=-r},right_bottom={x=r,y=r}} end
+  local helpers={building('beacon','hidden-beacon',495,3,{selectable_in_game=false,selection_box=box(1)}),
+    building('solar-panel','hidden-panel',495,6,{selectable_in_game=true,selection_box=box(0)})}
+  local plain=building('beacon','beacon',495,-3,{selectable_in_game=true,selection_box=box(1)})
+  local guard=building('ammo-turret','hidden-gun',495,-6,{selectable_in_game=false,selection_box=box(0),attack_parameters={range=18}})
+  local defenses,cards=intel.wave_scan({cards={},defenses={}},unit,5,{x=0,y=0})
   local seen={}
   for _,card in ipairs(cards) do seen[card.id]=card end
   assert(seen[turbine.unit_number] and seen[turbine.unit_number].purpose_rank==5,'the wind turbine drowns among pipes')
+  assert(seen[plain.unit_number],'a beacon is no card')
+  for _,e in ipairs(helpers) do assert(not seen[e.unit_number],'nobody can select the '..e.name..', and it is a card') end
+  assert(#defenses==1 and defenses[1].id==guard.unit_number,'a gun that nobody can select is not seen')
+  -- A hit tells of no helper either.
+  local s=engagements.state()
+  s.nests[1]={id=n.unit_number,nest=n}
+  s.index[n.unit_number]=1
+  local bases=require('field.bases')
+  bases.migrate(s)
+  intel.impact(s,n,helpers[1],6)
+  assert(#bases.book(s,n).cards==0,'a hit on a hidden helper is a card')
+  intel.impact(s,n,plain,6)
+  assert(#bases.book(s,n).cards==1,'a hit on a beacon is no card')
 end
-print('PASS a plant of a mod is seen among its pipes')
+print('PASS a plant of a mod is seen among its pipes, and what nobody can select is no target')
 
 local survey=require('field.industry_survey')
 local book={}
