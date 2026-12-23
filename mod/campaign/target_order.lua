@@ -996,6 +996,21 @@ function order.further(s,wave,rows,tick)
   end
 end
 
+-- A wave that is too weak for all it knows asks once more, at most once in its life: its base asks the neighbours for an
+-- open target, and the wave takes one only if its way there is open as well. Without one it strikes as it would have.
+-- One that goes for a gun that shells nests stays with it: that stands deep, and somebody has to go. Both the questions
+-- and the waves they turned are counted.
+local function asked_target(s,wave,tick)
+  local card=wave.target and wave.target.card
+  if wave.asked or card and card.shelled then return end
+  wave.asked=true
+  funnel.count('waves_asked')
+  local strike=targets.ask_again(s,wave,tick) and order.peripheral(s,wave,tick)
+  if not (strike and open_way(bases.get(s,wave.base),wave,strike.corridor)) then return end
+  funnel.count('waves_turned')
+  return strike
+end
+
 local function option(kind,corridor,e)
   return {kind=kind,corridor=corridor,estimate=e,time_under_fire=e.time_under_fire,destroyed_value=e.destroyed_value,band=e.band}
 end
@@ -1036,7 +1051,8 @@ end
 -- * peripheral: only as the default, when no option has a medium or high win
 --   chance, merging is not offered and the operation model did not send the
 --   wave at its target (sent; ruling T37-6): a strike at the peripheral target
---   (order.peripheral);
+--   (order.peripheral), or once a wave, when there is none, at an open one that its base
+--   asks its neighbours for (asked_target);
 -- * with none of these the default is the option with the best win
 --   chance (ties in this order): a wave never stops attacking (5.2.7).
 -- Each option is {kind, time_under_fire, destroyed_value, band, corridor,
@@ -1061,7 +1077,7 @@ function order.options(s,wave,tick,leaving,sent)
   end
   local chosen=default(options)
   if not chosen then
-    local strike=not sent and order.peripheral(s,wave,tick)
+    local strike=not sent and (order.peripheral(s,wave,tick) or asked_target(s,wave,tick))
     if strike then
       chosen=option('peripheral',strike.corridor,strike.corridor.estimate)
       chosen.target=strike.target

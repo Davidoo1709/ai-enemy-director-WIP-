@@ -134,6 +134,60 @@ do
 end
 print('PASS a peripheral strike goes round the factory that stands before its target')
 
+-- A wave too weak for all it knows asks the neighbours of its base once for an open target (0.40).
+do
+  local nest=f.entity('unit-spawner','biter-spawner',0,-100,f.enemy)
+  s.nests[2]={id=nest.unit_number,nest=nest}
+  s.index[nest.unit_number]=2
+  bases.migrate(s)
+  local theirs=bases.of(s,nest).book
+  assert(theirs~=book,'both nests are one base')
+  settings.global['fed-difficulty'].value='nightmare'
+  require('campaign.map_rules').change('fed-difficulty','nightmare')
+  local function told(id,x,y)
+    local card=panel(id,x,y)
+    card.hops,card.trail,card.risk,card.delivered=0,{},0,0
+    return card
+  end
+  -- The base takes the way to its target for open, so it does not ask by itself: only the wave saw the guns.
+  local function play(change)
+    local own=panel(1,185,0)
+    own.hops,own.trail,own.risk=0,{},0
+    theirs.cards,theirs.defenses={told(20,-200,100)},{}
+    book.cards,book.defenses,book.fire={own},{},{gun={rate=420,tick=0}}
+    bases.of(s,home).links=nil
+    storage.fed_funnel=nil
+    local wave=wave_at(110,0,24,own)
+    wave.notes={cards={},defenses=line(true)}
+    if change then change(wave,own) end
+    return select(2,order.options(s,wave,0,true,wave.is_sent)),wave,storage.fed_funnel or {}
+  end
+  local chosen,wave,count=play()
+  assert(chosen.kind=='peripheral' and chosen.target.card.id==20 and #chosen.corridor.set==0,'the wave went on at its line: '..chosen.kind)
+  assert(count.waves_asked==1 and count.waves_turned==1,'the question was not counted')
+  -- Once only, with an answer or without.
+  chosen,wave,count=play(function(w) theirs.cards={} w.asked=nil end)
+  assert(chosen.kind=='suppress' and chosen.estimate.band=='low' and count.waves_asked==1 and not count.waves_turned,'without an answer it does not strike as before')
+  theirs.cards={told(20,-200,100)}
+  chosen=select(2,order.options(s,wave,60,true))
+  assert(chosen.kind=='suppress' and count.waves_asked==1 and #book.cards==1,'the wave asked twice')
+  -- Not to a target beside a gun that the wave alone knows, though it would win there.
+  chosen,wave,count=play(function(w) table.insert(w.notes.defenses,gun(900,-190,100)) end)
+  assert(order.peripheral(s,wave,0).corridor.estimate.band~='low','the case needs a gun that the wave beats')
+  assert(chosen.kind=='suppress' and count.waves_asked==1 and not count.waves_turned,'it turned to a target it has to fight for')
+  -- Nor a wave that goes for a gun that shells nests, nor one that the operation model sent.
+  chosen,wave,count=play(function(_,own) own.shelled=true end)
+  assert(chosen.kind=='suppress' and not count.waves_asked,'a wave left the gun that shells nests')
+  chosen,wave,count=play(function(w) w.is_sent=true end)
+  assert(chosen.kind=='suppress' and not count.waves_asked,'a wave the model sent turned away')
+  -- A wave that wins asks nobody.
+  chosen,wave,count=play(function(w) w.notes=nil end)
+  assert(chosen.kind=='direct' and not wave.asked and not count.waves_asked,'a wave with a good plan asked')
+  theirs.cards={}
+  book.fire=nil
+end
+print('PASS a wave too weak for all it knows asks once for an open target')
+
 -- The plan and the question of a wave at its staging point ask for the same candidates.
 do
   local decisions=require('campaign.wave_decisions')

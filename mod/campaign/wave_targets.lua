@@ -433,6 +433,14 @@ function targets.weighed(s,wave,tick)
   return targets.weigh(s,wave,tick)
 end
 
+-- The base of a wave asks its neighbours for open targets whatever its own list says: what the members saw on the way it
+-- does not know yet. True when it learned of one; the wave weighs anew then.
+function targets.ask_again(s,wave,tick)
+  if not intel.ask(s,wave.base,budget.rules(map_rules.get()).relay_radius,tick) then return false end
+  wave.weighed=nil
+  return true
+end
+
 -- The wave's target under the wave rules: a breach in reach, the first
 -- candidate of its base for the wave's slots, or the pollution trail.
 function targets.choose(s,wave,tick,rules)
