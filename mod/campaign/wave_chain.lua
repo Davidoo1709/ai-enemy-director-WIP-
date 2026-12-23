@@ -48,6 +48,9 @@
 --   that follows the front now, or, when that is the order just done or
 --   failed, a stop of 60 ticks, before a reach only until the front enters
 --   it (at least 15). A failed order is given again after the stop.
+-- * Out of a place without room. A group that has not moved yet is made in the middle of another one, where
+--   perhaps no body fits, and then all its orders may fail. So the first order that fails forms it
+--   anew where its largest have room (make_room), as the front does (wave_groups.failed).
 -- * The end. When the wave goes home the support group's units join the
 --   front again, and the wave walks as one group. When the front dies the
 --   support group becomes the wave's group and goes on with the wave's step
@@ -58,7 +61,8 @@
 -- left for an attack, step=the last order given (a wave_orders step with
 -- aim=the point it was worked out for; nil once it failed), issued=its
 -- command's type, followed=the last follow step's tick, failed=the tick an
--- order last failed, or nil, passed=the last corner of the way it came to}. A step of the wave
+-- order last failed, or nil, passed=the last corner of the way it came to, moved=true from
+-- the new group a failed order made until an order succeeds, or nil}. A step of the wave
 -- with head=true is a stop
 -- of the head start.
 local turret_cover=require('field.turret_cover')
@@ -333,17 +337,31 @@ local function transfer(wave,list,group)
   end
 end
 
--- The support group's units go on in a new group (as in wave_groups.pull_out).
-local function pull_out(s,wave)
+-- The support group's units go on in a new group (as in wave_groups.pull_out), made at the place
+-- or where the old one stands.
+local function pull_out(s,wave,at)
   local support=wave.support
   local old,id=support.group,support.id
   local list=units_in(wave,old)
-  support.group=game.surfaces.nauvis.create_unit_group{position=old.position,force=old.force}
+  support.group=game.surfaces.nauvis.create_unit_group{position=at or old.position,force=old.force}
   support.id=support.group.unique_id
   s.groups[support.id]=wave.id
   transfer(wave,list,support.group)
   s.groups[id]=nil
   if old.valid then old.destroy() end
+end
+
+-- An order of the support group failed: it goes on in a new group where its largest have room. Once
+-- until an order succeeds: where that did not help, another group would not either, and a group whose
+-- orders all fail must not make one after another as long as the front lives. True when it did.
+local function make_room(s,wave)
+  local support=wave.support
+  if support.moved then return false end
+  local at=roster.room(units_in(wave,support.group))
+  if not at then return false end
+  pull_out(s,wave,at)
+  support.moved=true
+  return true
 end
 
 -- Gives the support group the step, where it must out of the fight it is in.
@@ -448,14 +466,17 @@ function chain.completed(s,wave,event)
   if current and current.type==support.issued then return false end
   local done=support.step
   if done and done.to and not current and event.result==defines.behavior_result.success then support.passed=done.to end
+  local failed=event.result~=defines.behavior_result.success
+  if done and not (failed or current) then support.moved=nil end
+  local moved=failed and not current and done and not orders.gone(done) and make_room(s,wave)
   local tick,step,opens=event.tick,following(wave)
-  if step and (current or not same(support.step,step)) then
-    give(s,wave,step)
-    return true
+  if step and (current or not same(support.step,step)) then give(s,wave,step)
+  else
+    if failed then support.step,support.failed=nil,tick end
+    local ticks=opens and math.max(GATE_TICKS,math.min(WAIT,math.ceil(opens))) or WAIT
+    orders.issue(support,{type='stop',ticks=ticks,distraction=step and step.type=='go_to' and 'by_damage' or 'by_enemy'})
   end
-  if event.result~=defines.behavior_result.success then support.step,support.failed=nil,tick end
-  local ticks=opens and math.max(GATE_TICKS,math.min(WAIT,math.ceil(opens))) or WAIT
-  orders.issue(support,{type='stop',ticks=ticks,distraction=step and step.type=='go_to' and 'by_damage' or 'by_enemy'})
+  if moved then support.group.start_moving() end
   return true
 end
 

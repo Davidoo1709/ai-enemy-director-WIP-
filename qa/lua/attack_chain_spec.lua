@@ -856,6 +856,7 @@ do
   -- A failed order waits 60 ticks, whatever the follow step says, and is
   -- given again.
   complete(support,580,'fail')
+  support=wave.support.group
   assert(support.command.type==C.stop and support.command.ticks_to_wait==60,'a failed order did not wait')
   local before=#support.log
   chain.follow(wave_registry.state(),wave,639)
@@ -902,6 +903,75 @@ do
   assert(not wave.support and wave.slots==8 and #g.log==orders)
 end
 print('PASS every completion of the support group gives its next order in the same event')
+
+-- The support group is made in the middle of another group, where perhaps none of its units has room, and there every
+-- order it gets may fail. So when one fails it goes on in a new group, made where one of its largest members stands,
+-- the nearest to the middle of all. Another one would not help: only after an order that succeeded a failure forms it
+-- once more.
+do
+  local function spread(group,x)
+    for i,u in ipairs(group.members) do
+      u.position={x=x+i,y=i}
+      local size=i==4 and .4 or .2
+      u.prototype.collision_box={left_top={x=-size,y=-size},right_bottom={x=size,y=size}}
+    end
+    group.position={x=x+2.5,y=2.5}
+  end
+  local wave,g,support=marching()
+  spread(support,150)
+  local front,old=wave.group,support.unique_id
+  chain.follow(wave_registry.state(),wave,400)
+  complete(support,410,'fail')
+  local new=wave.support.group
+  assert(new~=support and not support.valid and wave.group==front,'a support group whose order failed stays where it is')
+  assert(new.position.x==154 and new.position.y==4 and #new.members==4 and new.started==1,'the new group is not made at its largest, or does not set out')
+  assert(wave.support.id==new.unique_id and waves.is_wave(new) and wave_registry.state().groups[old]==nil and count(wave.members)==12,
+    'the wave does not know its new support group')
+  assert(new.command.type==C.stop and new.command.ticks_to_wait==60,'it does not wait before it tries again')
+  complete(new,470)
+  assert(wave.support.group==new and new.command.type==C.go_to_location,'it does not get its order again')
+  -- However long it goes on, and wherever the engine sees the middle of the group.
+  local before=#made
+  for tick=480,6000,120 do
+    new=wave.support.group
+    new.position={x=150+tick%50,y=0}
+    complete(new,tick,'fail')
+    complete(wave.support.group,tick+60)
+  end
+  assert(#made==before and wave.support.group==new,'a support group whose orders all fail made '..#made-before..' more groups')
+  -- It got somewhere, and may stand at another cliff now.
+  complete(new,6100)
+  spread(new,170)
+  move(g,240)
+  chain.follow(wave_registry.state(),wave,6200)
+  complete(new,6210,'fail')
+  assert(wave.support.group~=new and wave.support.group.position.x==174,'after an order that succeeded it does not form anew')
+  -- Where the front went on meanwhile, the next order follows at once, in the new group too.
+  wave,g,support=marching()
+  spread(support,150)
+  chain.follow(wave_registry.state(),wave,400)
+  move(g,198)
+  complete(support,410,'fail')
+  new=wave.support.group
+  assert(new~=support and new.command.type==C.go_to_location and new.started==1,'the new group does not set out on the next order')
+  -- An attack that failed since its turret fell, and an order the engine replaced, need no other group.
+  wave,g,support=marching(true)
+  move(g,175)
+  g.state=G.attacking_target
+  field(420)
+  if support.command.type~=C.attack then
+    support.state=G.moving
+    chain.follow(wave_registry.state(),wave,540)
+  end
+  assert(support.command.type==C.attack,'the support group does not attack with the front')
+  live[wave.focus.id].valid=false
+  complete(support,550,'fail')
+  assert(wave.support.group==support,'an attack whose turret fell forms the support group anew')
+  support.command={type=C.wander}
+  assert(waves.on_command_completed{unit_number=support.unique_id,result=defines.behavior_result.fail,tick=560})
+  assert(wave.support.group==support,'an order the engine replaced forms the support group anew')
+end
+print('PASS a support group whose order failed goes on from where it has room')
 
 -- The support group's losses are the wave's: slots and notes. The wave fights on with
 -- what is left, whatever it lost (ruling WS-1).
