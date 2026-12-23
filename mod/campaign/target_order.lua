@@ -450,17 +450,19 @@ end
 -- spot they saw empty since, and the turrets only its notes hold, standing. A
 -- turret the book knows is added from the notes only when the wave saw it
 -- standing after another unit found its spot empty; a destroyed one never is:
--- a unit number does not come back.
+-- a unit number does not come back. Of a turret both know the newer sighting counts.
 function order.seen(s,wave)
   local base=bases.get(s,wave.base)
   local own,empty=wave.notes and wave.notes.defenses or {},wave.notes and wave.notes.gone or {}
-  local gone,known={},{}
+  local gone,known,latest={},{},{}
   for _,d in ipairs(own) do
-    if d.destroyed then gone[d.id]=true end
+    if d.destroyed then gone[d.id]=true else latest[d.id]=d end
   end
   for _,d in ipairs(base and base.book.defenses or {}) do known[d.id]=d end
   local list={}
-  for _,d in ipairs(targets.seen(s,wave.base)) do
+  for _,held in ipairs(targets.seen(s,wave.base)) do
+    local mine=latest[held.id]
+    local d=mine and mine.seen>held.seen and mine or held
     if not gone[d.id] and not (empty[d.id] and d.seen<=empty[d.id]) then list[#list+1]=d end
   end
   for _,d in ipairs(own) do

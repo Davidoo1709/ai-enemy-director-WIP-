@@ -126,6 +126,12 @@ local function group_of(members,x,y,scripted)
   for _,u in ipairs(members) do u.commandable.parent_group=g end
   return g
 end
+-- A gun turret the units see with the reach the base knows of it.
+local function gun_at(x,y)
+  local gun=f.entity('ammo-turret','gun-turret',x,y,f.player)
+  gun.prototype.attack_parameters={range=18}
+  return gun
+end
 -- Every script group the Director makes, oldest first.
 local made={}
 f.map.create_unit_group=function(q)
@@ -1224,7 +1230,7 @@ do
   -- The front stands far off: only the support group saw it.
   move(g,185,200)
   move(support,174)
-  local gun=f.entity('ammo-turret','gun-turret',186,0,f.player)
+  local gun=gun_at(186,0)
   waves.entity_died{entity=gun,cause=support.members[1],tick=400}
   gun.valid=false
   move(g,185)
@@ -1674,6 +1680,42 @@ do
     assert((wall and true or false)==stands,walkers..' of 27 walk'..(fire and ' under fire' or ''))
     assert(not wall or math.abs(wall.position.y)<=1,'it goes in from '..(wall and wall.position.y or 0))
   end
+  -- Only who is in the front tells: not the spitters that stand and shoot as its support group, nor who was thrown out
+  -- of it or left in another half. Who joins it does not make one walk that stands.
+  for _,how in ipairs{'split','thrown out','halved','merged'} do
+    raise_walls()
+    reset()
+    book({},{})
+    g=mixed(150,0,4,8)
+    wave=wave_registry.register(g,base.id,0)
+    wave.phase,wave.sent='dispatched',true
+    wave.steps={{type='go_to',destination={x=400,y=0},radius=8,distraction='by_damage'}}
+    wave_steps.advance(wave,900)
+    wave.hurt=915
+    wave_dig.watch(wave,915)
+    local walkers,standing={table.unpack(g.members,1,4)},{table.unpack(g.members,5,12)}
+    if how=='split' then
+      chain.split(wave_registry.state(),wave,920)
+      assert(#g.members==4 and #wave.support.group.members==8)
+    elseif how=='merged' then
+      local donor=wave_registry.register(mixed(190,0,12,0),base.id,300)
+      orders.merge(wave,donor,920)
+      assert(#g.members==24)
+    else
+      local other=how=='halved' and wave_registry.register(mixed(150,0,1,0),base.id,300)
+      for _,u in ipairs(standing) do if other then other.group.add_member(u) else leave(u) end end
+      assert(#g.members==4)
+    end
+    for tick=930,1020,15 do
+      if how~='merged' then for _,u in ipairs(walkers) do u.position={x=u.position.x+3,y=0} end end
+      local sum=0
+      for _,u in ipairs(g.members) do sum=sum+u.position.x end
+      g.position={x=sum/#g.members,y=0}
+      wave.hurt=tick
+      wave_dig.watch(wave,tick)
+    end
+    assert(wave.stands.tick==(how=='merged' and 915 or 1020),how..': it stands since '..wave.stands.tick)
+  end
   -- Nor does a front get on that shuffles before the wall.
   wave,g=before_walls(180)
   fights(wave,315,390,function(tick)
@@ -1847,7 +1889,7 @@ do
   assert(wave.group.command.destination.x==260 and #wave.steps==1,'a strike at nothing goes on at the walls')
   -- An attack on the area of a turret becomes one on the turret.
   wave,g=striking(180)
-  local gun=f.entity('ammo-turret','gun-turret',200,4,f.player)
+  local gun=gun_at(200,4)
   gun.prototype.is_building=true
   base.book.defenses={turret(gun.unit_number,200,4)}
   wave.steps,wave.step={{type='attack_area',destination={x=200,y=4},radius=12,distraction='by_damage'}},1
@@ -2061,8 +2103,8 @@ do
   raise_walls(180)
   reset()
   wave_registry.state().dug=nil
-  local tower=f.entity('ammo-turret','gun-turret',190,0,f.player)
-  local far=f.entity('ammo-turret','gun-turret',190,6,f.player)
+  local tower=gun_at(190,0)
+  local far=gun_at(190,6)
   tower.prototype.is_building,far.prototype.is_building=true,true
   book({},{turret(far.unit_number,190,6),turret(tower.unit_number,190,0)})
   g=mixed(175,0,8,0)
@@ -2274,7 +2316,7 @@ do
   raise_walls()
   reset()
   wave_registry.state().dug=nil
-  local left,right=f.entity('ammo-turret','gun-turret',190,0,f.player),f.entity('ammo-turret','gun-turret',190,6,f.player)
+  local left,right=gun_at(190,0),gun_at(190,6)
   left.prototype.is_building,right.prototype.is_building=true,true
   book({},{turret(left.unit_number,190,0),turret(right.unit_number,190,6)})
   g=mixed(175,0,8,0)
@@ -2304,7 +2346,7 @@ do
 
   -- Inside a factory whose way is open the buildings it hits on its way are no line: its strike goes on, also
   -- in the reach of a turret. A wall beside the open way ends it, and so does what closes the way.
-  local near_gun=f.entity('ammo-turret','gun-turret',160,10,f.player)
+  local near_gun=gun_at(160,10)
   near_gun.prototype.is_building=true
   local function through_factory(kind,to,...)
     raise_walls(...)
@@ -2441,7 +2483,7 @@ do
     raise_walls(...)
     reset()
     wave_registry.state().dug=nil
-    local gun=f.entity('ammo-turret','gun-turret',190,0,f.player)
+    local gun=gun_at(190,0)
     gun.prototype.is_building=true
     book({},{turret(gun.unit_number,190,0)})
     local g=mixed(175,0,8,0)
@@ -2481,7 +2523,7 @@ do
   gun.valid=false
   -- A turret it has not given up comes first, however far.
   wave,g,gun=under_fire(function(gun) return {id=gun.unit_number,gave=true} end,strike(185))
-  local farther=f.entity('ammo-turret','gun-turret',190,6,f.player)
+  local farther=gun_at(190,6)
   farther.prototype.is_building=true
   for _,rows in ipairs{{gun,farther},{farther,gun}} do
     base.book.defenses={turret(rows[1].unit_number,190,rows[1].position.y),turret(rows[2].unit_number,190,rows[2].position.y)}

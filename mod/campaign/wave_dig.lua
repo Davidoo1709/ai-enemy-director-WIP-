@@ -83,14 +83,20 @@ local function some_of(wave)
   return list
 end
 
--- The front went on: its centre moved a tile, and so did half of the members noted then, under fire. A few that walk
--- or die draw the centre along while the others stand.
+-- The unit still walks with the front: not in the support group, another half or no group at all.
+local function in_front(wave,unit)
+  local group=unit.valid and unit.commandable.parent_group
+  return group and group.valid and group.unique_id==wave.group.unique_id
+end
+
+-- The front went on: its centre moved a tile, and so did half of the members noted then, under fire, that are still
+-- in it. A few that walk or die draw the centre along while the others stand.
 local function went_on(wave,last)
   local p=wave.group.position
   if (p.x-last.x)^2+(p.y-last.y)^2<1 then return false end
   local gone,there=0,0
   for _,noted in ipairs(last.some or {}) do
-    if noted.unit.valid then
+    if in_front(wave,noted.unit) then
       local q=noted.unit.position
       if (q.x-noted.x)^2+(q.y-noted.y)^2>=1 then gone=gone+1 else there=there+1 end
     end
