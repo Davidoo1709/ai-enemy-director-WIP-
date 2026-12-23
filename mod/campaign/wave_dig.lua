@@ -305,8 +305,6 @@ local function instead(wave,step,unit,still,gained,tick)
   end
   local held=(still or wall and fire) and turret and not given and turret.id~=step.target_id and not through_hole(wave,step)
   if way and (way[1] or wall and not held) then
-    -- The same order again: under fire the wave does not wait for its next look as long as after another.
-    if not way[1] and fire then wave.dug=tick-AGAIN+STAND end
     local steps=orders.through(way,rest[1] or step)
     for _,after in ipairs(rest) do steps[#steps+1]=after end
     return steps,way

@@ -553,7 +553,25 @@ do
   assert(given==0,'a building beside an open way sends it at the gun')
   w,given=bites{fire=guns[1],distraction='by_damage',hole=true}
   assert(given==1 and w.group.command.type==C.go_to_location,'a gun draws the wave from its hole')
-  -- No gun that it knows: the order again, and its next look comes after 60 ticks, not 300.
+  -- The same order over and over would keep the units looking for their way: before its hole, where it does not turn on
+  -- the gun, a wave gets it every 300 ticks.
+  wave=marching()
+  wave_registry.state().dug=nil
+  wave.phase='breach'
+  wave.breach={entry=1,point={x=0,y=-20},from={x=60,y=-60},type='wall',near={},done={},pushed=true}
+  wave.steps,wave.step={orders.strike_at(wave,{x=-10,y=0})},1
+  move(wave.group,8,-38)
+  wave_steps.advance(wave,0)
+  local groups,last=0,wave.group
+  for tick=15,900,15 do
+    wave.group.state=G.attacking_distraction
+    shoot(wave,guns[1],tick)
+    wave.torn,wave.torn_wall,wave.struck=tick,tick,tick
+    slots(wave,tick,tick)
+    if wave.group~=last then groups,last=groups+1,wave.group end
+  end
+  assert(groups==3,'a wave before its hole gets the same order '..groups..' times in 900 ticks')
+  -- Nor does it where it knows no gun.
   for _,e in ipairs(guns) do e.valid=false end
   local known=base.book.defenses
   w=marching()
@@ -564,7 +582,7 @@ do
   shoot(w,guns[1],10)
   w.torn,w.torn_wall=10,10
   wave_dig.watch(w,15)
-  assert(w.dug==15-wave_dig.again_ticks+wave_dig.stand_ticks,'under fire it waits after a repeated order: '..tostring(w.dug))
+  assert(w.dug==15,'under fire the same order comes sooner: '..tostring(w.dug))
   base.book.defenses=known
 end
 print('PASS a deaf wave stands before nothing under fire')
