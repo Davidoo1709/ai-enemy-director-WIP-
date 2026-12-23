@@ -170,6 +170,7 @@ end
 function round_end.damaged(q,event)
   local e,cause=event.entity,event.cause
   if e.type=='wall' and cause and cause.valid and cause.type=='unit' and underway(q.wave) then q.m.bites=q.m.bites+1 end
+  if e.type=='unit' and cause and cause==q.sixth then q.m.sixth_hit=q.m.sixth_hit or event.tick-q.start end
   if e.type~='unit' or q.first[e.unit_number] then return end
   -- What turned the front so far from the guns is the open question of that game: who is hit first, where, on which order.
   q.first[e.unit_number]=true
@@ -186,6 +187,10 @@ function round_end.update(q,tick)
   if wave.group.valid and wave_registry.state().records[wave.id] and #m.track<240 then
     local p,step=wave.group.position,wave.steps[wave.step]
     m.track[#m.track+1]=string.format('%.0f,%.0f %s %d',p.x-q.o.x,p.y-q.o.y,step and step.type or '-',wave.slots)
+  end
+  -- Whether the wave learned of the sixth gun by its first hit or saw it before.
+  for _,d in ipairs(q.sixth and not m.sixth_known and wave.notes and wave.notes.defenses or {}) do
+    if q.sixth.valid and d.id==q.sixth.unit_number then m.sixth_known=tick-q.start end
   end
   for i,u in ipairs(q.units) do
     if u.valid then
@@ -377,8 +382,9 @@ function shore.update(q,tick)
   m.noted_most=math.max(m.noted_most or 0,noted)
   local left=standing(q.targets)
   if left>0 and wave_registry.state().records[q.wave.id] and tick-q.start<shore.limit-15 then return end
-  m.ended,m.living,m.targets,m.noted,m.events=tick-q.start,living,left,noted,events(q,q.wave)
-  expect(q,noted==0,noted..' sectors are out of reach for the base')
+  local kept=table_size(q.base.book.unreachable or {})
+  m.ended,m.living,m.targets,m.noted,m.events=tick-q.start,living,left,kept,events(q,q.wave)
+  expect(q,kept==0,kept..' sectors are out of reach for the base')
   expect(q,m.left and m.left<=1200,'the animals did not leave the shore')
   expect(q,left==0,left..' targets stand')
   finish(q)
