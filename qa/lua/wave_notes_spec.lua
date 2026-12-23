@@ -616,9 +616,24 @@ do
   dark.status=1
   assert(#notes.observe(s,wave,3010)==1 and not own().silent,'a gun loaded again is no news')
   assert(#notes.observe(s,wave,3020)==0,'it is news at every scan')
+  -- The wave goes by the newer sighting: a scout of its base saw the gun silent after the wave saw it loaded.
+  local function told(seen)
+    base.book.defenses={{id=dark.unit_number,name=dark.name,type=dark.type,position={x=805,y=0},reach=9,seen=seen,silent=seen}}
+    wave.replan=nil
+  end
+  dark.status=2
+  told(3100)
+  hit(3200)
+  assert(wave.replan and own().seen==3200 and not own().silent,'the gun that a scout saw silent wakes up, and the wave does not see it')
+  told(3150)
+  hit(3300)
+  assert(not wave.replan,'an older sighting of the base makes a gun that fires silent')
+  dark.status=1
+  told(3400)
+  assert(#notes.observe(s,wave,3500)==1 and #notes.observe(s,wave,3510)==0,'a gun loaded since the scout saw it is no news')
   -- The base learns it.
   move(g,100)
-  assert(notes.deliver(s,wave,3030) and not base.book.defenses[1].silent,'the base takes the gun for silent')
+  assert(notes.deliver(s,wave,3530) and not base.book.defenses[1].silent,'the base takes the gun for silent')
   observer,dark.valid,base.book.defenses=nil,false,{}
 end
 print('PASS a silent gun that fires or is loaded again counts at once')

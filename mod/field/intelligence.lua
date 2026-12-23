@@ -323,13 +323,14 @@ function intel.shot_by(op,turret,tick)
   end
 end
 
--- A turret hit a member of a wave with the notes. True when they or, where they do not hold it, the book had it for
+-- A turret hit a member of a wave with the notes. True when the newer sighting of the notes and the book had it for
 -- silent: the notes know better now.
 function intel.fires(notes,book,turret,tick)
   local id=turret.unit_number
-  local known=get(notes.defenses,id) or book and get(book.defenses,id)
+  local own,held=get(notes.defenses,id),book and get(book.defenses,id)
+  local known=own and not (held and held.seen>own.seen) and own or held
   if not (known and known.silent) then return false end
-  if not record(notes.defenses,firing(turret,weapons.of(turret),tick),trip_defenses) then known.silent=nil end
+  if not record(notes.defenses,firing(turret,weapons.of(turret),tick),trip_defenses) then own.silent=nil end
   notes.sightings_changed=true
   return true
 end

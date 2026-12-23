@@ -294,9 +294,13 @@ function notes.observe(s,wave,tick)
   if not unit then return {} end
   local own=notes.of(wave)
   own.scanned=tick
-  local known,silent={},{}
-  for _,d in ipairs(own.defenses) do known[d.id],silent[d.id]=true,d.silent end
-  local base=bases.get(s,wave.base)
+  local base,known=bases.get(s,wave.base),{}
+  for _,d in ipairs(own.defenses) do known[d.id]=d end
+  -- Of two sightings the wave goes by the newer (wave_cards.turrets).
+  for _,held in ipairs(base and base.book.defenses or {}) do
+    local mine=known[held.id]
+    if mine and held.seen>mine.seen then known[held.id]=held end
+  end
   -- From staging on, the wave walks the approach to its target sector.
   local goal=wave.phase=='dispatched' and wave.target and wave.target.sector
   local defenses,cards=intel.wave_scan(own,unit,tick,base and base.anchor or wave.group.position,goal,
@@ -310,7 +314,7 @@ function notes.observe(s,wave,tick)
     seen[d.id]=true
     local bout=own.firing and own.firing[d.id]
     if bout and bout.till>=tick then d.silent=nil end
-    if not known[d.id] or silent[d.id] and not d.silent then fresh[#fresh+1]=d end
+    if not known[d.id] or known[d.id].silent and not d.silent then fresh[#fresh+1]=d end
   end
   if #defenses>0 then own.sightings_changed=true end
   if not defenses.blind then
