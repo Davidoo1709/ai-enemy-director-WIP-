@@ -15,9 +15,15 @@ local KINDS,TOLL={'tree','simple-entity'},woods.toll
 -- The walk is looked at in stretches of 32 tiles, each in a box with at least 8 tiles on both sides.
 local STRETCH,BESIDE=32,8
 
+-- The layers of the smallest recruit, read once: a walk is looked at in many stretches.
+local smallest
+
 -- What a search for the trees and rocks in the area asks for: those in the way of a unit with the layers, by
 -- default of the smallest recruit.
-function woods.among(area,layers) return {area=area,type=KINDS,collision_mask=layers or walker.layers()} end
+function woods.among(area,layers)
+  smallest=smallest or walker.layers()
+  return {area=area,type=KINDS,collision_mask=layers or smallest}
+end
 
 -- Calls visit(length, trees and rocks for each tile) for each stretch of the straight walk over the points.
 local function each(points,visit)

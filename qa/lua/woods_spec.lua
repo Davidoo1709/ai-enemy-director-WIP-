@@ -16,9 +16,11 @@ local function close(a,b) return math.abs(a-b)<1e-6 end
 
 -- The wood: trees a tile where the place lies in it.
 local wood=function() return 0 end
+local mask,reads=prototypes.entity['small-biter'].collision_mask,0
+prototypes.entity['small-biter']=setmetatable({},{__index=function(_,key) assert(key=='collision_mask') reads=reads+1 return mask end})
 f.map.count_entities_filtered=function(q)
   assert(q.type[1]=='tree' and q.type[2]=='simple-entity' and #q.type==2,'it counts other things than trees and rocks')
-  assert(q.collision_mask==prototypes.entity['small-biter'].collision_mask.layers,'it counts trees that units walk through')
+  assert(q.collision_mask==mask.layers,'it counts trees that units walk through')
   local n=0
   for x=q.area[1][1]+.5,q.area[2][1] do for y=q.area[1][2]+.5,q.area[2][2] do n=n+wood(x,y) end end
   return n
@@ -32,6 +34,8 @@ assert(close(woods.length{{x=0,y=0},{x=64,y=0}},64) and close(woods.length{{x=10
 assert(close(woods.length(walk),32+16*4+16*7),'the length over several stretches: '..woods.length(walk))
 assert(close(woods.slowness(walk),(32+16*4+16*7)/64) and woods.slowness{{x=0,y=0},{x=0,y=0}}==1,'how much a walk is slowed')
 assert(close(woods.on_walk(walk),.3) and close(woods.on_walk{{x=124,y=0},{x=108,y=0},{x=0,y=0}},.3) and woods.on_walk{{x=0,y=0},{x=20,y=0}}==0,'the thickest stretch')
+assert(reads==1,'the layers of the smallest recruit are read '..reads..' times')
+prototypes.entity['small-biter']={collision_mask=mask}
 print('PASS a wood costs what a group needs to get through it')
 
 -- The rest of a walk from the first reach on.
