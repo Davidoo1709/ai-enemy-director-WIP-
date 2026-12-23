@@ -20,9 +20,10 @@ script.register_on_object_destroyed=function(object) return object.unique_id end
 prototypes.mod_data={['fed-turret-priors']=f.priors,
   ['fed-roles']={data={units={['medium-biter']={role='melee',slots=3}}}}}
 -- The player force's research bonuses for turrets and ammunition.
-local bonuses={turret={},ammo={}}
+local bonuses={turret={},ammo={},speed={}}
 f.player.get_turret_attack_modifier=function(name) return bonuses.turret[name] or 0 end
 f.player.get_ammo_damage_modifier=function(category) return bonuses.ammo[category] or 0 end
+f.player.get_gun_speed_modifier=function(category) return bonuses.speed[category] or 0 end
 
 -- A TriggerItem array that deals the damage on impact, as the runtime
 -- reports a prototype's actions.
@@ -519,7 +520,8 @@ do
     'the laser turret did not take its data-stage prior: '..tostring(e.damage_taken)..' '..tostring(e.win))
   bonuses.ammo.laser,bonuses.turret['laser-turret']=0.5,1/3
   -- A second hostile force without research: the strongest bonus counts.
-  game.forces.rival={get_turret_attack_modifier=function() return 0 end,get_ammo_damage_modifier=function() return 0 end}
+  game.forces.rival={get_turret_attack_modifier=function() return 0 end,get_ammo_damage_modifier=function() return 0 end,
+    get_gun_speed_modifier=function() return 0 end}
   e=order.estimate(s,wave,corridor,{t},0)
   assert(near(e.damage_taken,300) and near(e.win,.7),'the hostile bonus did not scale the prior: '..e.damage_taken)
   game.forces.rival=nil
@@ -542,8 +544,27 @@ do
   assert(e.prior_known and near(e.damage_taken,468.75) and near(e.win,.6),
     'the hostile bonus did not scale the magazine: '..e.damage_taken..' '..e.win)
   bonuses.ammo.bullet,bonuses.turret['gun-turret']=nil,nil
+  -- Research on shooting speed shortens the pause (0.40): twice the shots, each as weak as before, so
+  -- that a hide which takes 4 off a hit takes 4 off each.
+  bonuses.speed.bullet=1
+  e=order.estimate(s,wave,corridor,{t},0)
+  assert(near(e.damage_taken,500),'the shooting speed does not count: '..e.damage_taken)
+  local fire=require('campaign.turret_fire')
+  local shot=fire.of(book,'gun-turret',gun_turret,0)
+  assert(shot.per_second==100 and #shot.hits==1 and shot.hits[1].amount==5,'the speed makes the hits harder')
+  -- A rate that was observed holds it already.
+  book.fire={gun={rate=60,tick=0}}
+  assert(fire.of(book,'gun-turret',gun_turret,0).per_second==60)
+  book.fire,bonuses.speed.bullet=nil,nil
+  -- Of two forces the one that gets the most out of both, not the best of each.
+  bonuses.ammo.bullet=.5
+  game.forces.rival={recipes=f.player.recipes,get_turret_attack_modifier=function() return 0 end,get_ammo_damage_modifier=function() return 0 end,
+    get_gun_speed_modifier=function() return 1 end}
+  shot=fire.of(book,'gun-turret',gun_turret,0)
+  assert(shot.per_second==100 and shot.hits[1].amount==5,'the bonuses of two forces are mixed: '..shot.per_second)
+  game.forces.rival,bonuses.ammo.bullet=nil,nil
 end
-print('PASS a gun turret takes its magazine times the hostile damage bonus')
+print('PASS a gun turret takes its magazine times the hostile damage bonus and shooting speed')
 
 -- T19 re-review N1: a turret with an unknown prior that never fires on the
 -- corridor (its reach is far from the walk and the samples) leaves the

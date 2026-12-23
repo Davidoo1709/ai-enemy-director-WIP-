@@ -88,7 +88,7 @@ local function force(open)
   local recipes={}
   for name in pairs(raw.recipe) do recipes[name]={enabled=open[name] or false} end
   return {recipes=recipes,get_ammo_damage_modifier=function(category) return bonus[category] or 0 end,
-    get_turret_attack_modifier=function() return 0 end}
+    get_turret_attack_modifier=function() return 0 end,get_gun_speed_modifier=function() return 0 end}
 end
 local player=force{['firearm-magazine']=true}
 game={forces={enemy=enemy,neutral={},player=player}}

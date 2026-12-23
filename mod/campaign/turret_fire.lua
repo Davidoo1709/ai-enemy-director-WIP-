@@ -9,9 +9,11 @@
 --   with. Nobody looks into the magazine: it counts as loaded with the weakest one that a
 --   hostile force can make, a plain one before one that improves on it, and the gun turret
 --   of the base game with the firearm magazine. What hits a unit tells the rest.
--- * Every prior counts the strongest damage bonus a force hostile to the enemy holds for that
---   turret and its ammo category (LuaForce turret attack and ammo damage modifiers). Quality is
---   ignored: the prior is the normal quality's.
+-- * Every prior counts the research of the force hostile to the enemy that makes the most of that
+--   turret and its ammo category: the damage bonus of a hit (LuaForce turret attack and ammo
+--   damage modifiers), and the shooting speed, which shortens the pause between two shots and
+--   leaves the hits as they are, so that resistances take their part of each. An observed rate holds
+--   both already. Quality is ignored: the prior is the normal quality's.
 -- * A turret that does no damage has no fire. One whose damage nobody can read (its walk
 --   missed a part, or a script deals it) counts as two gun turrets until it was seen
 --   firing, and is not known.
@@ -75,15 +77,17 @@ local function hostile()
   return list
 end
 
--- The strongest damage bonus one of the forces holds for the turret and the ammo category:
--- (1 + ammo damage modifier) x (1 + turret attack modifier); 1 without a force.
+-- How many times the damage of a hit and how many times as fast the force fires the turret with the ammo
+-- category that gets the most out of both: (1 + ammo damage modifier) x (1 + turret attack
+-- modifier), and 1 + gun speed modifier; 1 and 1 without a force.
 local function bonus(forces,name,category)
-  local best
-  for _,force in ipairs(forces) do
-    local f=(1+(category and force.get_ammo_damage_modifier(category) or 0))*(1+force.get_turret_attack_modifier(name))
-    if not best or f>best then best=f end
+  local damage,speed=1,1
+  for i,force in ipairs(forces) do
+    local d=(1+(category and force.get_ammo_damage_modifier(category) or 0))*(1+force.get_turret_attack_modifier(name))
+    local v=1+(category and force.get_gun_speed_modifier(category) or 0)
+    if i==1 or d*v>damage*speed then damage,speed=d,v end
   end
-  return best or 1
+  return damage,speed
 end
 
 -- One of the forces can make the item.
@@ -112,16 +116,16 @@ local function magazine(forces,name,rows)
   return best.row
 end
 
--- A seen turret's attack, the prior of its shot times the hostile bonus.
+-- A seen turret's attack, the prior of its shot with the hostile bonus.
 local function turret_attack(name)
   local shots,forces=defences.shots(),hostile()
   local rows=shots.magazines and shots.magazines[name]
   local row=rows and magazine(forces,name,rows) or shots.turrets and shots.turrets[name]
   if not row then return {hits={},cooldown=0,prior_known=defences.fireless(name)} end
-  local factor=bonus(forces,name,row.category)
+  local factor,speed=bonus(forces,name,row.category)
   local hits={}
   for i,hit in ipairs(row.hits) do hits[i]={amount=hit.amount*factor,type=hit.type} end
-  return {hits=hits,cooldown=row.cooldown,prior_known=not row.uncertain}
+  return {hits=hits,cooldown=row.cooldown/speed,prior_known=not row.uncertain}
 end
 
 -- The row with the rate the book or notes hold in the field by the key (defences.key), or nil: none, or
