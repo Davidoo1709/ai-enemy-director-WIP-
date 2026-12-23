@@ -3048,6 +3048,34 @@ do
     end
   end
 
+  -- When it gets dark one wave leaves in a decision, whatever base it is of: each weighs its targets and its way
+  -- as it goes. So it is when an admin takes the setting back by day.
+  for _,case in ipairs{'dark','off'} do
+    local undo,at={},{home}
+    for i=1,3 do at[i+1],undo[i]=another_nest(0,-600*i) end
+    reset{difficulty='nightmare',evolution=.5,credits=0}
+    sun{}
+    f.map.daytime=0
+    for i,nest in ipairs(at) do
+      bases.of(s,nest).book.cards={card(60+i,200,nest.position.y)}
+      musters(vanilla(5,nest.position.y,60),30)
+    end
+    local function waiting()
+      local n=0
+      for _,wave in ipairs(units_out()) do if wave.phase=='gathering' then n=n+1 end end
+      return n
+    end
+    local from=case=='dark' and DARK or 3000
+    for tick=60,from-60,60 do pass(tick) end
+    is(waiting(),4,case..': the waves that wait')
+    if case=='off' then map_rules.change('fed-night-attacks',false) end
+    for i=1,4 do
+      pass(from+60*(i-1))
+      is(waiting(),4-i,case..': the waves that wait after '..i..' decisions')
+    end
+    for i=#undo,1,-1 do undo[i]() end
+  end
+
   -- Who is away by day has the time until the evening.
   do
     local nest,remove=another_nest(-300,0)
