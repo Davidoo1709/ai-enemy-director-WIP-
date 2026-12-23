@@ -4,7 +4,12 @@
 --   home-wave  a small wave that gathers at the nest fights the car, walks back and waits on
 --   shelled    an artillery turret shells the nest from out of its sight, and the next wave
 --              of the base attacks the turret
--- The car's shots are damage by script with the car as their cause. Everything the enemy does
+--   siege      the turret shells the nests of two bases for five minutes, and is silent then: which
+--              bases have it as a target, and for how long after its last shell
+--   away-*     a character or a tank attacks a nest for long, while another base, too far off to help
+--              and within reach of a messenger, has a full bank and knows a building of the
+--              factory: when its wave leaves. away-quiet is the same without the attack
+-- The shots of car, character and tank are damage by script with them as the cause. Everything the enemy does
 -- is the product's and the engine's.
 local engagements=require('field.engagements')
 local bases=require('field.bases')
@@ -12,6 +17,8 @@ local intelligence=require('field.intelligence')
 local recruitment=require('field.recruitment')
 local adoption=require('campaign.wave_adoption')
 local waves=require('campaign.waves')
+local budget=require('campaign.wave_budget')
+local map_rules=require('campaign.map_rules')
 local wave_registry=require('campaign.wave_registry')
 
 local O={x=700,y=0}
@@ -56,16 +63,16 @@ local function prepare()
   game.map_settings.enemy_expansion.enabled=false
 end
 
--- The car stands 34 tiles from the nest, where the nest still sees it, and shoots at it once
--- a second. The units at the nest do not see it.
+-- The attacker, a car where nothing else is said, stands 34 tiles from the nest, where the nest
+-- still sees it, and shoots at it once a second. The units at the nest do not see it.
 local function shoot(q,tick)
   if not q.car or (tick-q.first)%60~=0 then return end
   q.nest.health=q.nest.max_health
   q.nest.damage(5,game.forces.player,'physical',q.car)
 end
 
-local function begin_fight(q,tick)
-  q.car,q.first=build('car',at(0,34),'player'),tick
+local function begin_fight(q,tick,attacker)
+  q.car,q.first=build(attacker or 'car',at(0,34),'player'),tick
 end
 
 -- help ----------------------------------------------------------------------
@@ -197,15 +204,16 @@ end
 local shelled={}
 variants.shelled=shelled
 
-function shelled.setup(q)
+local function artillery(q)
   q.nest=build('biter-spawner',at(0,0),'enemy')
-  local gun=build('artillery-turret',at(150,0),'player')
-  assert(gun.insert{name='artillery-shell',count=10}>0)
-  q.gun=gun
+  q.gun=build('artillery-turret',at(150,0),'player')
+  assert(q.gun.insert{name='artillery-shell',count=10}>0)
   -- A shell of full force destroys the nest.
   game.forces.player.set_ammo_damage_modifier('artillery-shell',-.95)
-  game.forces.player.chart(q.nest.surface,{at(-64,-64),at(224,64)})
+  game.forces.player.chart(q.nest.surface,{at(-64,-72),at(224,72)})
 end
+
+function shelled.setup(q) artillery(q) end
 
 function shelled.update(q,tick)
   strip(q.nest,{})
@@ -235,6 +243,105 @@ function shelled.update(q,tick)
   return {shot=q.shot,card=q.card,gun_attacked=tick-q.start}
 end
 
+-- siege ---------------------------------------------------------------------
+-- KEPT is the time the bases go by a gun that fell silent (field/intelligence.lua); the last shell
+-- they noted may be 600 ticks older than the last one.
+local SHELLED,KEPT,NOTED=18000,3600,600
+local siege={limit=60000}
+variants.siege=siege
+
+function siege.setup(q)
+  artillery(q)
+  -- A base of its own: farther than 32 tiles from the first one.
+  q.second=build('biter-spawner',at(0,60),'enemy')
+  for _,y in ipairs{-6,6} do assert(build('gun-turret',at(140,y),'player').insert{name='firearm-magazine',count=50}>0) end
+  q.shells,q.most={},0
+end
+
+function siege.hit(q,nest,tick)
+  nest.health=nest.max_health
+  q.shot,q.last=q.shot or tick,tick
+  local row=bases.of(engagements.state(),nest)
+  if row then q.shells[tostring(row.id)]=(q.shells[tostring(row.id)] or 0)+1 end
+end
+
+-- How many bases hold a card of the gun that shells their nest.
+local function holders(q)
+  local n=0
+  for _,base in pairs(engagements.state().bases or {}) do
+    for _,card in ipairs(base.book.cards) do
+      if card.shelled and card.id==q.gun.unit_number then n=n+1 end
+    end
+  end
+  return n
+end
+
+function siege.update(q,tick)
+  strip(q.nest,{})
+  strip(q.second,{})
+  assert(q.gun.valid and q.nest.valid and q.second.valid,'the gun or a nest is gone')
+  if tick%60~=0 then return end
+  local n=holders(q)
+  q.most=math.max(q.most,n)
+  if n>0 then q.card=q.card or tick-q.shot end
+  if not q.shot then return end
+  if tick-q.shot<SHELLED then
+    q.gun.insert{name='artillery-shell',count=1}
+    assert(n>0 or not q.card,'the gun is no target any more while it fires')
+    return
+  end
+  q.gun.get_inventory(defines.inventory.artillery_turret_ammo).clear()
+  if n>0 then return end
+  assert(q.card,'no base learned of the gun that shells it')
+  local kept=tick-q.last
+  assert(kept>=KEPT-NOTED,'the gun was forgotten '..kept..' ticks after its last shell')
+  return {first=q.shot-q.start,shells=q.shells,card=q.card,holders=q.most,kept=kept}
+end
+
+-- away ----------------------------------------------------------------------
+-- On Hard helpers come from up to 96 tiles and messengers go up to 144: the other base lies between.
+local LEFT_WITHIN=14400
+local function away(attacker)
+  local variant={limit=LEFT_WITHIN+1800}
+
+  function variant.setup(q)
+    q.nest=build('biter-spawner',at(0,0),'enemy')
+    q.other=build('biter-spawner',at(124,0),'enemy')
+    for _,y in ipairs{-12,12} do build('biter-spawner',at(124,y),'enemy') end
+    q.lab=build('lab',at(320,0),'player')
+    game.map_settings.pollution.enabled=false
+    game.forces.enemy.set_evolution_factor(.5,q.nest.surface)
+  end
+
+  function variant.update(q,tick)
+    strip(q.nest,{})
+    -- The nests hatch their own units first.
+    if tick==q.start+1200 then
+      local state=storage.fed_director
+      intelligence.impact(engagements.state(),q.other,q.lab,tick)
+      state.maturity=100
+      state.credits=budget.cap(state,budget.rules(map_rules.get()))
+      q.full=tick
+      if attacker then begin_fight(q,tick,attacker) end
+    end
+    if not q.full or tick%60~=0 then return end
+    local own=bases.of(engagements.state(),q.nest)
+    local other=assert(bases.of(engagements.state(),q.other),'the other base is not registered')
+    assert(own~=other,'both nests are one base')
+    assert(not next(engagements.state().helpers or {}),'the other base helps, it lies too near')
+    for _,wave in pairs(wave_registry.state().records) do
+      if wave.base==other.id then
+        assert(not attacker or q.car.valid,'the attacker is gone')
+        return {attacker=attacker or 'nobody',left=tick-q.full,slots=wave.slots,alarms=engagements.state().alarms}
+      end
+    end
+    assert(tick-q.full<LEFT_WITHIN,'no wave left the other base')
+  end
+
+  return variant
+end
+variants['away-character'],variants['away-tank'],variants['away-quiet']=away('character'),away('tank'),away()
+
 script.on_event(defines.events.on_tick,(function(native)
   return function(event)
     if native then native(event) end
@@ -256,11 +363,11 @@ script.on_event(defines.events.on_tick,(function(native)
       log('ENEMY-DIRECTOR-PASS nest-help')
       script.finish_test(true)
     end
-    assert(event.tick-q.start<9000,'nest-help '..script.test_arg..' timed out')
+    assert(event.tick-q.start<(variant.limit or 9000),'nest-help '..script.test_arg..' timed out')
   end
 end)(script.get_event_handler(defines.events.on_tick)))
 
--- The car takes no harm and remembers who hit it first; the first shell that hits the nest.
+-- The attacker takes no harm and remembers who hit it first; the shells that hit a nest.
 script.on_event(defines.events.on_entity_damaged,(function(native)
   return function(event)
     native(event)
@@ -272,6 +379,7 @@ script.on_event(defines.events.on_entity_damaged,(function(native)
       local group=cause and cause.valid and cause.type=='unit' and cause.commandable.parent_group
       local party=group and (engagements.state().helpers or {})[group.unique_id]
       if party or q.wave and group and group.unique_id==q.wave.id then q.hitter=cause.unit_number end
+    elseif q.second and cause==q.gun and (event.entity==q.nest or event.entity==q.second) then siege.hit(q,event.entity,event.tick)
     elseif q.gun and event.entity==q.nest and cause==q.gun then q.shot=q.shot or event.tick-q.start
     elseif q.gun and event.entity==q.gun and q.wave and q.wave.members[cause.unit_number] then q.hitter=cause.unit_number end
   end
