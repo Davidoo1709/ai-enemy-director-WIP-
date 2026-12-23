@@ -64,15 +64,15 @@ script.on_nth_tick(60,function(event)
     if works.update(q,s,event.tick,config.ticks) then log('WAR-BASE-CHECKED '..config.base) end
   end
   player.load(s,event.tick)
-  measure.watch(q.record,s,event.tick)
+  measure.watch(q,s,event.tick)
   if event.tick%600==0 then
     if config.quiet then haze(s) end
     world.study(game.forces.player,base.research)
     player.trains(q,s)
     player.visit(q,s,event.tick)
     player.walk_line(q,s)
-    measure.sample(q.record,s,event.tick)
-    if event.tick-q.record.start==config.ticks then measure.finish(q.record,s) end
+    measure.sample(q,s,event.tick)
+    if event.tick-q.record.start==config.ticks then measure.finish(q,s) end
   end
   if config.check and check.update(q,s,event.tick) then
     log('ENEMY-DIRECTOR-PASS war-map')

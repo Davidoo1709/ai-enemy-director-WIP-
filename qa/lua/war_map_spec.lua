@@ -62,7 +62,7 @@ prototypes={
     ['iron-plate']={ingredients={{type='item',name='iron-ore',amount=1}},products={{name='iron-plate',amount=1}}}},
   entity={}}
 defines={events={on_unit_group_created=1,on_unit_added_to_group=2,on_unit_group_finished_gathering=3,
-  on_entity_damaged=4,on_entity_died=5},entity_status={working=1}}
+  on_entity_damaged=4,on_entity_died=5},entity_status={working=1},command={attack=1,go_to_location=2,stop=3,wander=4}}
 local handlers={}
 script={active_mods={base='2.1.28'},on_event=function(id,fn) handlers[id]=fn end}
 game={forces={enemy={get_evolution_factor=function() return .5 end}}}
@@ -70,13 +70,22 @@ local measure=require('measure')
 
 local q={origin={x=1000,y=1000},nests={{x=200,y=0}},places={{name='main',x=0,y=0,half=48,
   kinds={north='light',east='firm',south='firm',west='heavy'}},{name='iron',x=-200,y=0,half=20,kinds={}}}}
-local surface={map_gen_settings={seed=7}}
+-- What stands in the world, for a count of the works of a place.
+local standing={}
+local surface={map_gen_settings={seed=7},find_entities_filtered=function(q)
+  local list={}
+  for _,e in ipairs(q.area and standing or {}) do
+    if e.position.x>=q.area[1][1] and e.position.x<=q.area[2][1] and e.position.y>=q.area[1][2] and e.position.y<=q.area[2][2] then list[#list+1]=e end
+  end
+  return list
+end}
+remote={interfaces={}}
 local attacked={}
 measure.listen(function() return q end,function(_,tick,place,side) attacked[#attacked+1]=tick..' '..place.name..' '..side end)
 
 local player,enemy={name='player'},{name='enemy'}
 local function entity(name,kind,force,x,y,id)
-  return {valid=true,name=name,type=kind,force=force,position={x=1000+x,y=1000+y},unit_number=id,max_health=75,
+  return {valid=true,name=name,type=kind,force=force,surface=surface,position={x=1000+x,y=1000+y},unit_number=id,max_health=75,
     prototype={is_building=force==player,items_to_place_this={{name=name,count=1}}}}
 end
 local biter=entity('medium-biter','unit',enemy,0,-50,11)
@@ -146,13 +155,128 @@ table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 prototypes.entity=setmetatable({},{__index=function(_,name) return {items_to_place_this={{name=name}}} end})
 helpers={write_file=function() end,table_to_json=function() end}
 storage={war={player={placed=0}}}
-remote={interfaces={}}
 log=function() end
 surface.count_entities_filtered=function() return 0 end
 assert(r.aliens.before_first==0,'units that fell after the first building count before it')
 assert(r.idle.fought[22]==230 and r.idle.fought[21]==242,'a unit that hurts a building fights')
-measure.finish(r,surface)
+measure.finish(q,surface)
 assert(r.attacks.sent==1 and r.attacks.hit==2 and r.attacks.inside==2,'the attacks: '..r.attacks.sent..' sent, '..r.attacks.hit..' hit, '..r.attacks.inside..' inside')
 assert(r.idle.seconds==0 and not r.scouts,'without the mod there are no scouts')
 handlers[5]{entity=wall,force=enemy,cause=biter,tick=700}
 assert(r.destroyed.total==7,'an event after the run counts')
+
+-- A place is razed when under a quarter of the worth of its works stands, turrets and walls left out.
+local razed=require('razed')
+standing={}
+for i=1,8 do standing[i]=entity('stone-wall','furnace',player,-200,i-5) end
+standing[9]=entity('stone-wall','wall',player,-200,5)
+standing[10]=entity('laser-turret','electric-turret',player,-200,6)
+standing[11]=entity('stone-wall','furnace',player,-200,21)
+local state=razed.new(surface,q)
+assert(state[1].worth==0 and state[2].worth==80,'the works of the place are worth '..state[2].worth)
+local function tear(i,tick)
+  razed.lost(state,surface,q,q.places[2],standing[i],tick)
+  table.remove(standing,i)
+end
+for i=6,1,-1 do tear(i,i) end
+assert(razed.result(state).total==0,'a place of which a quarter stands is razed')
+tear(1,70)
+local result=razed.result(state)
+assert(result.total==1 and result.first==70 and result.places.iron==1 and result.places.main==nil,'the place is not razed')
+tear(1,80)
+assert(razed.result(state).total==1,'one razing counts twice')
+-- It counts once more only after half of it stood again, and what was put up since the last look counts at once.
+local function rebuild(n) for _=1,n do table.insert(standing,1,entity('stone-wall','furnace',player,-200,0)) end end
+rebuild(3)
+razed.look(state,surface,q)
+tear(1,90) tear(1,91)
+assert(razed.result(state).total==1,'a place that never stood again is razed again')
+rebuild(4)
+razed.look(state,surface,q)
+tear(1,100) tear(1,101)
+rebuild(6)
+tear(1,102) tear(1,103) tear(1,104)
+assert(razed.result(state).total==1,'what the robots put up meanwhile does not count')
+for i=1,5 do tear(1,110+i) end
+result=razed.result(state)
+assert(result.total==2 and result.first==70,'the second razing of a place is missed: '..result.total)
+
+-- The watchdog tells of a group that has an order and neither moves nor hurts anything, once for each stand.
+local stalled=require('stalled')
+state=stalled.new()
+local counts={[1]={script=true},[2]={},[3]={sent=5}}
+local group={valid=true,position={x=1010,y=1020},members={1,2},command={type=defines.command.go_to_location}}
+local others={{valid=true,position={x=0,y=0},members={},command={type=defines.command.attack}},{valid=true,position={x=0,y=0},members={},command={type=defines.command.stop}}}
+stalled.watch(state,1,group) stalled.watch(state,2,others[1]) stalled.watch(state,3,others[2])
+local clock=0
+local function look(n,each)
+  for i=1,n do
+    clock=clock+60
+    if each then each(i) end
+    stalled.look(state,counts,q.origin,clock)
+  end
+end
+look(60)
+assert(#state.told==0,'a stand of under 3,600 ticks is told')
+look(1)
+assert(#state.told==1 and state.told[1].since==60 and state.told[1].x==10 and state.told[1].y==20 and state.told[1].units==2,
+  'a wave that stands with an order is not told, or one that gathers or waits is')
+look(10)
+assert(#state.told==1 and state.told[1].ticks==4200,'the stand is not one, or its length is wrong')
+group.position={x=1013,y=1020}
+look(50)
+counts[1].damage=5
+look(60)
+assert(#state.told==1 and state.told[1].ticks==4200,'a group that walked or hurt a building stalls')
+counts[1].damage=6
+-- An order that fails again and again, with a wait after each: only the ticks under the order count.
+look(121,function(i) group.command={type=defines.command[i%2==0 and 'go_to_location' or 'stop']} end)
+assert(#state.told==2,'a wave whose orders all fail is not told')
+look(1,function() group.command=nil end)
+group.valid=false
+look(1)
+assert(not state.groups[1] and #stalled.result(state)==2,'a group that is gone is watched on')
+
+-- What the waves of the mod left for, from its log: read again and again, each wave counts once.
+local aims=require('aims')
+state=aims.new()
+local function wave(id,tick,kind,sector,guns,last) return {id=id,tick=tick,target=kind and {kind=kind,sector=sector,seen_turrets=guns,last=last}} end
+local rows={wave(1,500,'trail'),wave(2,600,'sector','a',2),wave(3,700,'breach','b'),wave(4,800)}
+aims.read(state,rows,60) aims.read(state,rows,60)
+result=aims.result(state)
+assert(result.sent==4 and result.blind==1 and result.called==2 and result.open==0 and not result.first_open
+  and result.busiest.waves==1 and result.busiest.sector=='a','the waves are told wrong')
+table.remove(rows,1)
+rows[#rows+1]=wave(5,900,'sector','b',0,'unreachable')
+rows[#rows+1]=wave(6,1000,'sector','b',0)
+rows[#rows+1]=wave(7,1100,'sector','c',0)
+aims.read(state,rows,60)
+result=aims.result(state)
+assert(result.sent==7 and result.open==2 and result.first_open==940 and result.busiest.sector=='b' and result.busiest.waves==3,
+  'the open targets or the busiest one are told wrong')
+
+-- The whole of it in a run with a measuring package of the mod: the figures reach the record.
+standing={}
+rebuild(4)
+q.record=measure.new(surface,q,60,60000)
+r=q.record
+local status={wave_log={waves=rows},funnel={waves_dispatched=6,cards_delivered=1,scouts_hatched_auto=4,recon_launched=3},waves={cycle={}},active_recon=1}
+local members={{x=1000,y=1000},{x=1000,y=900},{x=1000,y=958}}
+remote={interfaces={['factorio-enemy-director']={},['factorio-enemy-director-qa']={}},call=function(name,what)
+  if what=='status' then return status end
+  if what=='bases' then return {{open=0,told=0},{open=2,told=1},{open=1,told=1}} end
+  return {{what='inside',tick=5,members=members},{what='dig',tick=6}}
+end}
+r.aims=require('aims').new()
+q.player,surface.get_total_pollution={},function() return 0 end
+measure.watch(q,surface,60+19980)
+assert(not r.known,'the bases are asked too early')
+measure.watch(q,surface,60+20040)
+measure.watch(q,surface,60+20100)
+assert(r.known.tick==20040 and r.known.bases==3 and r.known.open==2 and r.known.told==1,'what the bases know is told wrong')
+measure.sample(q,surface,600)
+assert(r.samples[1].director.sent==6 and r.aims.sent==6,'a sample does not read the wave log')
+for i=1,4 do handlers[5]{entity=table.remove(standing),force=enemy,tick=1000+i} end
+measure.finish(q,surface)
+assert(r.aims.first_open==940 and r.scouts.hatched==4 and r.razed.total==1 and r.razed.first==944 and #r.stalled==0 and r.origin==q.origin,'a figure is not in the record')
+assert(r.trace[1].units==3 and r.trace[1].outside==2 and not r.trace[1].members and r.trace[2].what=='dig','the trace does not tell who stands outside')

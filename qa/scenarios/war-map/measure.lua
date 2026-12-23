@@ -4,42 +4,17 @@
 -- the enemy force destroyed.
 local area=require('area')
 local idle=require('idle')
+local worth=require('worth')
+local razed=require('razed')
+local stalled=require('stalled')
+local aims=require('aims')
 local turn=require('kit.turn')
 local measure={}
 
-local CLASS={['ammo-turret']='turrets',['electric-turret']='turrets',['fluid-turret']='turrets',['artillery-turret']='turrets',
-  wall='walls',gate='walls',
-  ['assembling-machine']='production',furnace='production',['mining-drill']='production',lab='production',
-  ['rocket-silo']='production',
-  boiler='power',generator='power',['solar-panel']='power',accumulator='power',['electric-pole']='power',
-  ['offshore-pump']='power',reactor='power'}
-
--- Solid raw resources (ore, coal, stone, wood) in one item, by the recipes of
--- the running engine. An item without a recipe of its own name is raw itself.
--- Fluids count nothing.
-local costs={}
-local function raw(name)
-  if costs[name] then return costs[name] end
-  local recipe=prototypes.recipe[name]
-  if not recipe then
-    costs[name]=1
-    return 1
-  end
-  local sum,made=0,0
-  for _,part in ipairs(recipe.ingredients) do
-    if part.type=='item' then sum=sum+part.amount*raw(part.name) end
-  end
-  for _,product in ipairs(recipe.products) do
-    if product.name==name then made=made+(product.amount or (product.amount_min+product.amount_max)/2) end
-  end
-  costs[name]=sum/made
-  return costs[name]
-end
-
-local function value(e)
-  local items=e.prototype.items_to_place_this
-  return items and items[1] and raw(items[1].name)*items[1].count or 0
-end
+-- The mod, and what a measuring package of it tells beside that (qa/measuring_package.py).
+local DIRECTOR,TOLD='factorio-enemy-director','factorio-enemy-director-qa'
+-- When the bases are asked what they know.
+local KNOWN_AT=20000
 
 local function count(counts,key,n) counts[key]=(counts[key] or 0)+(n or 1) end
 
@@ -90,7 +65,8 @@ function measure.new(s,q,tick,ticks)
     inside={units=0,places={},buildings=0,value=0,class={},
       main={buildings=0,value=0,class={}},outposts={buildings=0,value=0,class={}}},
     hits={damage=0},aliens={lost=0,health=0,name={},by={},where={},nests=0,worms=0},
-    groups={},member={},behind={},losses={},samples={},idle=idle.new()}
+    groups={},member={},behind={},losses={},samples={},idle=idle.new(),
+    razed=razed.new(s,q),stalled=stalled.new(),aims=remote.interfaces[DIRECTOR] and aims.new() or nil}
 end
 
 local function working(s)
@@ -101,22 +77,27 @@ local function working(s)
   return n
 end
 
--- What the Director holds and has sent so far, nil without it.
-local function bank()
-  if not remote.interfaces['factorio-enemy-director'] then return end
-  local d=remote.call('factorio-enemy-director','status')
+-- The mod's own account of itself, nil without it.
+local function director() return remote.interfaces[DIRECTOR] and remote.call(DIRECTOR,'status') or nil end
+
+-- What the Director holds and has sent so far.
+local function bank(d)
   return {credits=d.credits,cap=d.credit_cap,income=d.last_income,pollution=d.local_pollution,
     sent=d.funnel.waves_dispatched,cards=d.funnel.cards_delivered,bought=d.waves.cycle.bought,alone=d.waves.cycle.alone,pacing=d.pacing}
 end
 
 -- One row every 600 ticks. Nothing is added up here that an event did not count.
-function measure.sample(r,s,tick)
+function measure.sample(q,s,tick)
+  local r=q.record
   if r.finished then return end
+  razed.look(r.razed,s,q)
+  local d=director()
+  if d then aims.read(r.aims,d.wave_log.waves,r.start) end
   r.samples[#r.samples+1]={tick=tick-r.start,destroyed=r.destroyed.total,value=r.value.total,aliens=r.aliens.lost,
     units=s.count_entities_filtered{force='enemy',type='unit'},
     nests=s.count_entities_filtered{force='enemy',type='unit-spawner'},
     turrets=s.count_entities_filtered{force='player',type={'ammo-turret','electric-turret'}},
-    working=working(s),evolution=game.forces.enemy.get_evolution_factor(s),pollution=s.get_total_pollution(),director=bank()}
+    working=working(s),evolution=game.forces.enemy.get_evolution_factor(s),pollution=s.get_total_pollution(),director=d and bank(d)}
 end
 
 -- The attacks, a wave that a script divided counted once: those sent, those that
@@ -135,22 +116,57 @@ end
 -- The mod's own count of its scouts.
 local function scouts(d)
   local f=d.funnel
-  return {out=d.active_recon,sent=f.recon_launched,home=f.recon_returned,late=f.recon_timeout,lost=f.recon_lost,failed=f.recon_failed}
+  return {hatched=f.scouts_hatched_auto,out=d.active_recon,sent=f.recon_launched,home=f.recon_returned,late=f.recon_timeout,lost=f.recon_lost,failed=f.recon_failed}
+end
+
+-- How many bases with a living nest know a target that stands open (aims.lua), and how many of
+-- them have it from another base. Only a measuring package tells it.
+local function known(tick)
+  local result={tick=tick,bases=0,open=0,told=0}
+  for _,base in ipairs(remote.call(TOLD,'bases')) do
+    result.bases=result.bases+1
+    if base.open>0 then result.open=result.open+1 end
+    if base.open>0 and base.told==base.open then result.told=result.told+1 end
+  end
+  return result
 end
 
 -- Every second.
-function measure.watch(r,s,tick)
-  if not r.finished then idle.sample(r.idle,s,tick) end
+function measure.watch(q,s,tick)
+  local r=q.record
+  if r.finished then return end
+  idle.sample(r.idle,s,tick)
+  stalled.look(r.stalled,r.groups,q.origin,tick-r.start)
+  if tick-r.start>=KNOWN_AT and not r.known and remote.interfaces[TOLD] then r.known=known(tick-r.start) end
 end
 
-function measure.finish(r,s)
+-- The trace of a measuring package. Of a wave that the mod calls inside it names where every member
+-- stands: told is how many of them have the line of no place behind them yet.
+local function trace(q)
+  local rows=remote.call(TOLD,'trace')
+  for _,row in ipairs(rows) do
+    if row.what=='inside' then
+      row.units,row.outside=#row.members,0
+      for _,p in ipairs(row.members) do
+        if not within(q,p,true) then row.outside=row.outside+1 end
+      end
+      row.members=nil
+    end
+  end
+  return rows
+end
+
+function measure.finish(q,s)
+  local r=q.record
   r.finished=true
   r.attacks=attacks(r)
   r.idle=idle.result(r.idle)
+  r.razed=razed.result(r.razed)
+  r.stalled=stalled.result(r.stalled)
   r.aliens.before_first=r.aliens.before_first or r.aliens.lost
   r.member,r.behind=nil,nil
   r.values={}
-  for name in pairs(r.destroyed.name) do r.values[name]=raw(prototypes.entity[name].items_to_place_this[1].name) end
+  for name in pairs(r.destroyed.name) do r.values[name]=worth.raw(prototypes.entity[name].items_to_place_this[1].name) end
   local groups={}
   for id,g in pairs(r.groups) do
     if g.sent or g.destroyed or g.damage or g.inside then
@@ -161,11 +177,13 @@ function measure.finish(r,s)
   table.sort(groups,function(a,b) return a.id<b.id end)
   r.groups=groups
   r.added=storage.war.player.placed
-  local director=remote.interfaces['factorio-enemy-director']
-  if director then
-    r.director=remote.call('factorio-enemy-director','status')
+  r.director=director()
+  if r.director then
     r.scouts=scouts(r.director)
+    aims.read(r.aims,r.director.wave_log.waves,r.start)
+    r.aims=aims.result(r.aims)
   end
+  if remote.interfaces[TOLD] then r.origin,r.trace=q.origin,trace(q) end
   helpers.write_file('war.json',helpers.table_to_json(r),false,0)
   log('WAR-RUN-FINISHED '..r.start+r.ticks)
 end
@@ -214,28 +232,29 @@ end
 
 local function building_died(q,r,event,target)
   if not event.force or event.force.name~='enemy' then return count(r.other_deaths,target.name) end
-  local class,worth,at=CLASS[target.type] or 'other',value(target),where(q,target.position)
+  local class,value,at=worth.class(target),worth.of(target),where(q,target.position)
   r.destroyed.total=r.destroyed.total+1
   r.destroyed.first=r.destroyed.first or event.tick-r.start
   r.aliens.before_first=r.aliens.before_first or r.aliens.lost
   count(r.destroyed.class,class)
   count(r.destroyed.name,target.name)
   count(r.destroyed.place,at)
-  r.value.total=r.value.total+worth
-  count(r.value.class,class,worth)
-  local place=class~='turrets' and class~='walls' and within(q,target.position)
+  r.value.total=r.value.total+value
+  count(r.value.class,class,value)
+  local place=worth.works(target) and within(q,target.position)
   if place then
+    razed.lost(r.razed,target.surface,q,place,target,event.tick-r.start)
     -- The same loss, in the total of all places and in that of its own kind of place.
     for _,inside in ipairs{r.inside,place.name=='main' and r.inside.main or r.inside.outposts} do
       inside.buildings=inside.buildings+1
-      inside.value=inside.value+worth
-      count(inside.class,class,worth)
+      inside.value=inside.value+value
+      count(inside.class,class,value)
     end
   end
   local g,id=group_of(r,event.cause)
   if g then
     g.destroyed=(g.destroyed or 0)+1
-    g.value=(g.value or 0)+worth
+    g.value=(g.value or 0)+value
   end
   r.losses[#r.losses+1]={event.tick-r.start,target.name,math.floor(target.position.x-q.origin.x),
     math.floor(target.position.y-q.origin.y),id or 0}
@@ -274,6 +293,7 @@ function measure.listen(run,attacked)
   on('on_unit_group_created',function(q,r,event)
     r.groups[event.group.unique_id]={made=event.tick-r.start,script=event.group.is_script_driven,
       nest=(nest_of(q,event.group.position))}
+    stalled.watch(r.stalled,event.group.unique_id,event.group)
   end)
   on('on_unit_added_to_group',function(_,r,event)
     local id,unit=event.group.unique_id,event.unit.unit_number
