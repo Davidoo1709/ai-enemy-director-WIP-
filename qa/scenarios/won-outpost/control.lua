@@ -1,7 +1,8 @@
 -- Where the settlers of a base go after a win, and where they do not (0.40).
---   won     a wave destroys an outpost of four drills, comes back in call of its base, and founders of the
---           base build one nest there. A second outpost falls to the next wave: nobody founds a nest there before the
---           20 minutes are over. The scene waits for a while and then turns the clock of that pause on
+--   won     a wave destroys an outpost of four drills, whose belts, poles and wall stay, comes back in call of its base,
+--           and founders of the base build one nest there, on a free spot beside them. A second outpost falls to the next
+--           wave: nobody founds a nest there before the 20 minutes are over. The scene waits for a while and then turns
+--           the clock of that pause on
 --   fallen  an artillery turret destroys a nest: does the engine name the gun as the cause, what range does the
 --           product read of it, and does a nest nearby send no founders into it any more
 -- The scene places what stands, tells the base of one drill and sends the waves; what they do, their report and the
@@ -51,10 +52,23 @@ local WAVE,QUIET=40,6000
 local won={limit=45000}
 variants.won=won
 
+-- Four drills with a belt between them, poles and a piece of wall on the side away from the base. The wave cannot raze what is no drill: whatever
+-- waves leave of an outpost, the nest must find its place beside it.
 local function outpost(x)
   local drills={}
   for i,p in ipairs{{0,-3},{4,-3},{0,3},{4,3}} do drills[i]=build('electric-mining-drill',at(x+p[1],p[2]),'player') end
-  return {x=x,drills=drills}
+  local rest={}
+  for dx=-12,12 do rest[#rest+1]=build('transport-belt',at(x+dx,0),'player') end
+  for _,dx in ipairs{-6,2,10} do rest[#rest+1]=build('medium-electric-pole',at(x+dx,1),'player') end
+  for dy=-6,6 do rest[#rest+1]=build('stone-wall',at(x+(x>0 and 14 or -14),dy),'player') end
+  for _,e in ipairs(rest) do e.destructible=false end
+  return {x=x,drills=drills,rest=rest}
+end
+
+-- All that is no drill stands.
+local function rest_stands(place)
+  for _,e in ipairs(place.rest) do if not e.valid then return false end end
+  return true
 end
 
 local function falls(place)
@@ -111,6 +125,8 @@ function won.update(q,tick)
     end
     if #founded(q.first)>0 then
       assert(q.told and row_of(q.first).founded,'a nest that nobody was told to found')
+      assert(rest_stands(q.first),'the belts, poles and walls are gone')
+      assert(distance(founded(q.first)[1].position,row_of(q.first).p)<=16.8,'the nest stands too far from the place')
       q.built=tick
       -- The pause between any two nests that the Director founds is over: the one of won places stays.
       sites.state().settle_ready=nil
