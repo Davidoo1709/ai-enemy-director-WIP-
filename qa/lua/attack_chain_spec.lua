@@ -521,6 +521,8 @@ do
   live[10]=nil
   chain.follow(wave_registry.state(),wave,600)
   move(wave.group,180)
+  -- It has its staging point behind it.
+  wave.step=#wave.steps-1
   chain.follow(wave_registry.state(),wave,700)
   assert(at(wave.support.group.command,189),'a fallen turret ends the way')
 end
@@ -1558,6 +1560,78 @@ do
   assert(to and to.y==60,'the support group is sent through the reach to '..wave.support.step.destination.x..','..wave.support.step.destination.y)
 end
 print('PASS a support group cuts no corner through the reach its way ends in')
+
+-- The way round the north end of the live game of 2026-12-23: from (128,-70) over the corners to the guns behind the line. The
+-- straight walk of the spitters to their place passed two guns at 0.1 and 1.3 tiles from their reach, and they drew the first
+-- shot; and with the front drawn off its way to the wall, nearest to the last stretch, they were sent there alone.
+do
+  local wave,g,support=marching(true)
+  book({},{turret(10,6,-57,true),turret(11,9,-55,true),turret(12,6,-54,true)})
+  local function guns_way(step)
+    wave.steps={}
+    for i,p in ipairs{{72,-72},{40,-104},{24,-104},{8,-104},{-1,-96}} do
+      wave.steps[i]={type='go_to',destination={x=p[1],y=p[2]},to={x=p[1],y=p[2]},radius=8,distraction='by_damage',through=true}
+    end
+    wave.steps[6]={type='attack',target_id=10,name='gun-turret',position={x=6,y=-57},surface='nauvis',distraction='none'}
+    wave.step=step
+    g.state,support.state,wave.focus,wave.support.passed=G.moving,G.moving,nil,nil
+    wave.support.from,wave.support.step={x=128,y=-70},nil
+    -- Slower than the front, they go ahead of it.
+    for _,u in ipairs(support.members) do u.prototype.speed=.1 end
+    chain.follow(wave_registry.state(),wave,500)
+    return wave.support.step
+  end
+  move(support,60,-62)
+  move(g,120,-70)
+  local step=guns_way(1)
+  assert(step.to and step.to.x==-1 and step.to.y==-96,'the spitters pass the guns beside their place, to '..step.destination.x..','..step.destination.y)
+  -- The front has left its way for the wall: the spitters that wait before the reach stay there.
+  move(support,2.5,-77)
+  move(g,19,-64)
+  step=guns_way(2)
+  local to=step.destination
+  assert((to.x-6)^2+(to.y+57)^2>=18^2,'the spitters go in ahead of a front that left its way, to '..to.x..','..to.y)
+end
+-- In a compound order the front has its staging point before it, and then behind it: only then the spitters go past that.
+do
+  reset()
+  book({{id=50,name='assembling-machine-1',kind='assembling-machine',position={x=200,y=0},seen=0,purpose_rank=3}})
+  local g=mixed(5,0,8,4)
+  local wave=gathered(g,0)
+  while wave.phase=='staging' do arrive(g,game.tick+10) end
+  while wave.steps[wave.step].head do complete(g,game.tick+10) end
+  local staging=wave.corridor.staging.x
+  assert(wave.steps[wave.step].type=='compound' and wave.support,'the wave takes no compound order')
+  move(g,staging+20)
+  move(wave.support.group,staging)
+  chain.follow(wave_registry.state(),wave,2000)
+  assert(near(wave.support.step.aim.x,staging+20),'the spitters stay at the staging point, at '..wave.support.step.aim.x)
+end
+
+-- From (0,0) to a place at (80,10), straight or over the corners (0,40) and (80,40), with one gun. Whether they go straight.
+do
+  local wave,g,support=marching(true)
+  local function straight(x,y)
+    book({},{turret(10,x,y,true)})
+    turret(11,80,0,true)
+    wave.steps={{type='go_to',destination={x=0,y=40},radius=8,through=true},{type='go_to',destination={x=80,y=40},radius=8,through=true},
+      {type='attack',target_id=11,name='gun-turret',position={x=80,y=0},surface='nauvis',distraction='none'}}
+    wave.step=3
+    move(support,0,0)
+    move(g,80,6)
+    g.state,support.state,wave.focus,wave.support.passed=G.attacking_target,G.moving,nil,nil
+    wave.support.from,wave.support.step={x=0,y=0},nil
+    f.map.find_non_colliding_position=function(_,p) return {x=80,y=10} end
+    chain.follow(wave_registry.state(),wave,500)
+    f.map.find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end
+    return wave.support.step.to==nil
+  end
+  assert(not straight(60,-15),'they pass a gun nearer than they will stand')
+  assert(straight(75,-12.45),'they go round a gun that is as near to their place')
+  assert(straight(40,23),'they go round over corners that lie nearer to the gun')
+  assert(not straight(74.5,-1.8),'they walk long through the fire that reaches their place')
+end
+print('PASS the spitters keep the margin on a walk of their own, and count no stretch the front has not begun')
 
 -- The front came in through a hole and died behind the line; the support group never did.
 -- The wave is inside no more, and goes through that hole, in place of the order that leads

@@ -29,10 +29,12 @@
 --   group's living members less 2 tiles, at most back at the start of the
 --   approach. While the front fights (attacking_target or
 --   attacking_distraction) it attacks the area there instead (radius the
---   stand-off, by_enemy). Where the straight walk to its place would bring it into
---   the reach of a seen turret that the way of the wave goes round, its order is a leg to
+--   stand-off, by_enemy). Where the straight walk to its place would bring it nearer to
+--   the reach of a seen turret than 8 tiles and its spread, or than the place itself lies, and nearer than the
+--   way of the wave does, its order is a leg to
 --   the farthest corner of that way it can walk straight to, and the next one follows
---   there: the engine would lead it through the line by the shortest way. In a focus step
+--   there: the engine would lead it through the line by the shortest way, and alone it
+--   would draw the first shot. In a focus step
 --   (5.2.14) it makes the same attack
 --   once the front attacks the turret inside its reach, so the front still
 --   arrives first, and keeps to it while the turret stands.
@@ -141,11 +143,12 @@ end
 
 -- The way to what the wave attacks first, as its points (where a leg brings the group's
 -- centre, not past it), the ticks its orders still stop
--- on it, and for a breach push the index of the hole among the points: the end of its way
--- through the passage, else the breach. Nil when it has none or has made that attack.
+-- on it, for a breach push the index of the hole among the points: the end of its way
+-- through the passage, else the breach, and the index of the point its current walk leads to, nil
+-- when it is on none. Nil when it has none or has made that attack.
 local function way(wave)
   local pushed=wave.breach and wave.breach.pushed
-  local points,stops,hole={wave.support.from},0
+  local points,stops,hole,leg={wave.support.from},0
   for i,step in ipairs(wave.steps) do
     for _,c in ipairs(step.commands or {step}) do
       local target=c.type=='attack' and seen_turret.find(c.target_id,c)
@@ -155,11 +158,12 @@ local function way(wave)
       elseif c.type=='go_to' then
         if not pushed then points[#points+1]=p
         elseif c.through then points[#points+1],hole=p,#points+1 end
+        if i==wave.step and points[#points]==p and orders.walks(wave) then leg=leg or #points end
       elseif i<wave.step then return
       elseif p then
         if pushed and not hole then points[#points+1],hole=wave.breach.point,#points+1 end
         points[#points+1]=p
-        return points,stops,hole
+        return points,stops,hole,leg
       end
     end
   end
@@ -202,12 +206,14 @@ end
 -- Where the support group walks to while the front is on its way to its first
 -- target: the way's points, the length along it and how far the front has
 -- come; and, before a reach, the ticks until the front enters it. Nil once the
--- front is there.
+-- front is there. The front is looked for up to the end of its current walk only: one that left its way
+-- may stand nearest to a stretch it has not begun, and its spitters would go there alone.
 local function lead(wave,ranged)
-  local points,_,hole=way(wave)
+  local points,_,hole,leg=way(wave)
   if not points then return end
   local front=wave.group
-  local length,walked=deadlines.length(points),locate(points,front.position)
+  local length=deadlines.length(points)
+  local walked=locate({table.unpack(points,1,leg or #points)},front.position)
   if walked>=length then return end
   local pace=deadlines.pace(front.members)
   local limit,gate=length-stand_off(ranged)
@@ -245,9 +251,21 @@ local function ground_ahead(wave,name,ahead)
   end
 end
 
+-- How near the walk along the path comes to the ground the turret fires on, math.huge when it never comes
+-- before it.
+local function off_walk(t,path,margin)
+  local least=math.huge
+  for i=1,#path-1 do
+    local d=exposure.aimed2(t,path[i],path[i+1],margin)
+    if d then least=math.min(least,math.sqrt(d)-t.reach) end
+  end
+  return least
+end
+
 -- The corner of the wave's way that the support group walks to first on its way to the
--- place: the farthest before it to which the straight walk brings its units within 8 tiles of
--- the reach of no seen turret that the way over the corners keeps clear of, and leaves them in no
+-- place: the farthest before it to which the straight walk is free of every seen turret: it comes no nearer
+-- to its reach than 8 tiles and the spread of the group, or than the place it leads to less the slack, unless
+-- the way over the corners comes as near, and leaves them in no
 -- reach longer than that way does. Nil when that is so for
 -- the place itself.
 local function corner_before(wave,ranged,to)
@@ -265,13 +283,14 @@ local function corner_before(wave,ranged,to)
   list[#list+1]=to
   local seen,margin=order.seen(storage.fed_combat,wave),roster.spread_of(#ranged)+route.edge
   local function free(n)
-    local over,round={from},{}
+    local over={from}
     for i=1,n do over[i+1]=list[i] end
-    for _,t in ipairs(turret_cover.near_walk(seen,over,margin)) do round[t.id]=true end
     local straight={from,list[n]}
     for _,t in ipairs(turret_cover.near_walk(seen,straight,margin)) do
+      local off=off_walk(t,straight,margin)
+      if off<turret_cover.off(t,list[n])-SLACK and off<off_walk(t,over,margin) then return false end
       -- One that fires at the end of the way does not open the walk through its reach.
-      if not round[t.id] or exposure.within(t,straight)>exposure.within(t,over)+SLACK then return false end
+      if exposure.within(t,straight)>exposure.within(t,over)+SLACK then return false end
     end
     return true
   end

@@ -601,6 +601,14 @@ local function past_staging(wave,corridor)
   return false
 end
 
+-- Whether the wave is still on the walk of its current step: a leg, or the part of a compound order before
+-- its attack.
+function orders.walks(wave)
+  local step=wave.steps[wave.step]
+  if step and step.type=='compound' then return step.commands[1].type=='go_to' and not past_staging(wave,wave.corridor) end
+  return step~=nil and step.type=='go_to'
+end
+
 -- The wave's current step for another group: a leg that brings the group's centre to its
 -- place (orders.leg) goes as far past it as this group spreads. A new step: the halves of a
 -- split wave hold the same steps (orders.split).
