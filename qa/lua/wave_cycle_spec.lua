@@ -3080,7 +3080,13 @@ do
   end
 
   -- When it gets dark one wave leaves in a decision, whatever base it is of: each weighs its targets and its way
-  -- as it goes. So it is when an admin takes the setting back by day.
+  -- as it goes. So it is when an admin takes the setting back by day. The nests of earlier cases are gone.
+  for i,e in pairs(s.nests) do
+    if e.nest~=home then
+      bases.remove(s,e.id)
+      s.nests[i],s.index[e.id]=nil,nil
+    end
+  end
   for _,case in ipairs{'dark','off'} do
     local undo,at={},{home}
     for i=1,3 do at[i+1],undo[i]=another_nest(0,-600*i) end
