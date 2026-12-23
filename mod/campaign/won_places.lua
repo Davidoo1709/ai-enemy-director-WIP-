@@ -27,7 +27,6 @@ local bases=require('field.bases')
 local contacts=require('field.contact_map')
 local turret_cover=require('field.turret_cover')
 local weapons=require('compat.weapons')
-local defences=require('compat.defences')
 local map_rules=require('campaign.map_rules')
 local roster=require('campaign.wave_roster')
 local sites=require('campaign.colony_sites')
@@ -150,12 +149,8 @@ end
 function won.holds(p,tick) return rows_at(p,tick)[1]~=nil end
 
 -- A turret that the nest's base knows to stand reaches the place or comes near to it, wherever it faces: a nest is wide.
-local function in_reach(n,p)
-  local book,turrets=bases.book(storage.fed_combat,n),{}
-  for _,d in ipairs(book and defences.felt(book.defenses,book.reaches) or {}) do
-    if bases.standing(d) then turrets[#turrets+1]=d end
-  end
-  return turret_cover.covered(turrets,p)
+local function in_reach(n,p,tick)
+  return turret_cover.covered(sites.standing((bases.book(storage.fed_combat,n)),tick),p)
 end
 
 -- Whether founders of the nest may go to the place, or build there now. Any place that is not a won one is free; one that
@@ -166,7 +161,7 @@ function won.allows(n,p,tick,marked)
   for _,row in ipairs(here) do if row.founded then return false end end
   local st,standing=sites.state(),0
   for _,row in ipairs(st.won) do if stands(row) then standing=standing+1 end end
-  return permitted() and standing<STANDING and tick>=(st.won_ready or 0) and not in_reach(n,p)
+  return permitted() and standing<STANDING and tick>=(st.won_ready or 0) and not in_reach(n,p,tick)
 end
 
 -- The founders of the nest find something near the point that keeps them from settling there.
@@ -182,7 +177,7 @@ end
 -- Where the founders of the nest build at a won place, or nil: then they do not come again.
 function won.spot(n,p,tick)
   local spot=not occupied(n,p) and n.surface.find_non_colliding_position(n.name,p,ASIDE,1)
-  if spot and not occupied(n,spot) and sites.in_distance(n,spot) and sites.safe(n,spot,tick) and not in_reach(n,spot) then
+  if spot and not occupied(n,spot) and sites.in_distance(n,spot) and sites.safe(n,spot,tick) and not in_reach(n,spot,tick) then
     return spot
   end
   sites.forget_clearings(n,p)

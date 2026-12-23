@@ -688,6 +688,14 @@ do
       book.cards[1].shot_range=280
     end),kind.." that was seen to reach farther")
   end
+  local function sighted(age,kind,reach)
+    return settles(function(book)
+      book.defenses={seen(kind,kind=="far-laser" and "electric-turret" or kind,150,reach)}
+      book.defenses[1].seen=200-age
+    end)
+  end
+  assert(not sighted(215999,"artillery-turret",0) and sighted(216000,"artillery-turret",0),"artillery once seen closes its range for good")
+  assert(not sighted(215999,"far-laser",150) and sighted(216000,"far-laser",150),"a gun over all the country once seen")
   assert(not settles(function(book) book.cards={shells("long-gun","ammo-turret",55)} end),"a turret that shells the base")
   assert(settles(function(book)
     book.cards={shells("artillery-turret","artillery-turret",150)}
@@ -885,6 +893,13 @@ do
   assert(not offered(guarded(125,18)) and offered(guarded(127,18)),"the reach of a turret and 8 tiles more")
   assert(not offered(guarded(129,18,function(book) book.reaches={["gun-turret"]={factor=1.25,tick=1000}} end)),"the reach felt")
   assert(offered(guarded(110,18,function(book) book.defenses[1].destroyed=950 end)),"a turret that is gone")
+  local function aged(name,range)
+    return offered(guarded(110,range,function(book)
+      prototypes.entity[name]={name=name,type="electric-turret",attack_parameters={range=range,min_range=0,turn_range=1}}
+      book.defenses[1].name,book.defenses[1].seen=name,1100-216000
+    end))
+  end
+  assert(aged("far-laser",150) and not aged("near-laser",24),"a gun over all the country closes a won place for good, or any turret is forgotten")
   w,n,e,book=conquer()
   local done=build(n,1100)
   guarded(117,18)(book);done()

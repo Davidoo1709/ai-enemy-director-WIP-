@@ -176,7 +176,7 @@ function fallen.update(q,tick)
     assert(row and distance(row.p,at(0,0))<1,'the place of the fallen nest does not rest')
     assert(not sites.safe(q.other,at(20,0),tick),'the place is safe')
     -- The gun goes on shooting at the other nest, whose base learns of it.
-    for _,gun in ipairs(sites.artillery((bases.book(engagements.state(),q.other)))) do known[#known+1]={x=gun.p.x-O.x,range=gun.range} end
+    for _,gun in ipairs(sites.artillery((bases.book(engagements.state(),q.other)),tick)) do known[#known+1]={x=gun.p.x-O.x,range=gun.range} end
     if not known[1] then return end
     assert(known[1].range>=224,'the range of the gun reads '..known[1].range)
     assert(not settles(q,tick),'founders go into the range of the gun')

@@ -20,7 +20,7 @@ local observer_limit=512
 sites.place_radius=32
 -- The difficulties on which the colonies found nests.
 sites.founding={hard=true,nightmare=true}
--- For how long a place rests where a nest fell.
+-- For how long a place rests where a nest fell, and for how long the sight of artillery counts.
 sites.rest_ticks=216000
 local kept_fallen=32
 
@@ -244,23 +244,30 @@ function sites.on_damage(event)
   e.threat={x=x,y=y,p=sites.copy(source.position),tick=event.tick,count=repeated and math.min(3,last.count+1) or 1}
 end
 
-local function covers_country(profile,name)
-  return profile.kind=="artillery-turret" or profile.kind=="artillery-wagon" or defences.beyond(name,defences.wave_reach)
+local function covers_country(kind,name)
+  return kind=="artillery-turret" or kind=="artillery-wagon" or defences.beyond(name,defences.wave_reach)
+end
+
+-- The turrets of the book that settlers take to stand. The sight of a gun that covers all the country counts for an hour:
+-- it closes too much of it, and one deep in a factory is never seen gone.
+function sites.standing(book,tick)
+  local list={}
+  for _,d in ipairs(book and book.defenses or {}) do
+    if bases.standing(d) and (tick-d.seen<sites.rest_ticks or not covers_country(d.type,d.name)) then list[#list+1]=d end
+  end
+  return defences.felt(list,book and book.reaches)
 end
 
 -- The artillery the book knows of now, each {p=, range=}: what units saw standing, and the guns that shell a
 -- nest of the base (intelligence.shelled) for as long as the book holds their cards. Nobody reads the research that
 -- lengthens the range: a gun that shelled a nest reaches as far as it stood from there, at least.
-function sites.artillery(book)
+function sites.artillery(book,tick)
   local guns={}
   local function add(row,kind,reach)
-    local profile=weapons.profile(prototypes.entity[row.name],row.name,kind)
-    if row.shelled or covers_country(profile,row.name) then
-      guns[#guns+1]={p=row.position,range=math.max(profile.range,reach)}
-    end
+    guns[#guns+1]={p=row.position,range=math.max(weapons.profile(prototypes.entity[row.name],row.name,kind).range,reach)}
   end
-  for _,d in ipairs(book and defences.felt(book.defenses or {},book.reaches) or {}) do
-    if bases.standing(d) then add(d,d.type,d.reach) end
+  for _,d in ipairs(sites.standing(book,tick)) do
+    if covers_country(d.type,d.name) then add(d,d.type,d.reach) end
   end
   for _,card in ipairs(book and book.cards or {}) do
     if card.shelled then add(card,card.kind,card.shot_range or 0) end
@@ -271,7 +278,7 @@ end
 -- A nest died. When a gun did it that covers all the country, its place rests.
 function sites.on_nest_died(event)
   local n,gun=event.entity,event.cause
-  if not (contacts.is_nest(n) and gun and gun.valid and covers_country(weapons.of(gun),gun.name)) then return end
+  if not (contacts.is_nest(n) and gun and gun.valid and covers_country(gun.type,gun.name)) then return end
   local st=sites.state()
   st.fallen=st.fallen or {}
   table.insert(st.fallen,1,{p=sites.copy(n.position),tick=event.tick})
@@ -283,7 +290,7 @@ function sites.safe(n,p,tick)
   for _,row in ipairs(sites.state().fallen or {}) do
     if tick-row.tick<sites.rest_ticks and sites.distance(row.p,p)<=sites.place_radius^2 then return false end
   end
-  for _,gun in ipairs(sites.artillery((bases.book(storage.fed_combat,n)))) do
+  for _,gun in ipairs(sites.artillery((bases.book(storage.fed_combat,n)),tick)) do
     if sites.distance(gun.p,p)<=gun.range^2 then return false end
   end
   return true
