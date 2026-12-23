@@ -44,6 +44,19 @@ SLOT = re.compile(r'work phase (\d) tick (\d+) Duration: ([\d.]+)ms')
 HANDLERS = re.compile(r'event handlers until tick (\d+) Duration: ([\d.]+)ms')
 
 
+# No step of the game takes ten minutes. A clock that was set back while the engine measured gives the time as
+# a number just below 2^64, and one such tick would make up the whole mean.
+LONGEST_MS = 600_000
+
+
+def checked(times):
+    """The times in ms, refused when the clock of the machine jumped during the run."""
+    jumped = sum(not 0 <= time <= LONGEST_MS for time in times)
+    if jumped:
+        raise ValueError(f'The clock of the machine jumped during the run: {jumped} of {len(times)} times are none. Measure again.')
+    return times
+
+
 def summarize(times):
     ordered = sorted(times)
     at = lambda share: round(ordered[math.ceil(len(ordered) * share) - 1], 3)
@@ -60,7 +73,7 @@ def updates(log, ticks, mods):
     if not re.search(r'(?m)^tick,wholeUpdate,\s*$', log) or [int(tick) for tick, _ in rows] != list(range(ticks)):
         raise ValueError('The log does not hold every update of the benchmark')
     checksum, = re.findall(r'(?m)^\s*checksum:.*?(\S+)\s*$', log)
-    return [int(time) / 1_000_000 for _, time in rows], checksum
+    return checked([int(time) / 1_000_000 for _, time in rows]), checksum
 
 
 def slots(log, ticks):
@@ -75,6 +88,8 @@ def slots(log, ticks):
     handlers = {tick: float(time) for tick, time in HANDLERS.findall(log)}
     if handlers.keys() != {tick for _, tick, _ in SLOT.findall(log)}:
         raise ValueError('The log does not hold the event handlers of every slot')
+    for times in [*phases.values(), list(handlers.values())]:
+        checked(times)
     return phases, list(handlers.values())
 
 

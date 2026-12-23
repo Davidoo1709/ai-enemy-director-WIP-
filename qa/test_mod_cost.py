@@ -39,10 +39,20 @@ class SlotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             slots(slot_log(120, handlers=False), 120)
 
+    def test_a_clock_that_was_set_back_is_refused(self):
+        for time in ('0.600000ms', '0.250000ms'):
+            with self.subTest(time), self.assertRaisesRegex(ValueError, 'jumped during the run'):
+                slots(slot_log(120).replace(time, '18446744071442.252313ms', 1), 120)
+
 
 class UpdateTests(unittest.TestCase):
     def test_times_are_in_milliseconds(self):
         self.assertEqual(updates(update_log([1500000, 250000]), 2, ['war-map', 'base']), ([1.5, .25], '987'))
+
+    def test_a_clock_that_was_set_back_is_refused(self):
+        # As the engine wrote it under WSL.
+        with self.assertRaisesRegex(ValueError, 'jumped during the run: 1 of 2 times'):
+            updates(update_log([1500000, 18446744071442252313]), 2, ['war-map', 'base'])
 
     def test_a_missing_update_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'every update'):
