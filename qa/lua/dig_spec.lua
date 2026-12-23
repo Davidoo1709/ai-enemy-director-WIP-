@@ -296,6 +296,21 @@ do
   local list=dig.way(surface,from,{x=from.x+4,y=from.y+1},{layers=LAYERS,forces=FORCES,price=price})
   assert(#list==1 and list[1].type=='wall','it tears down what it goes to')
 end
+-- Whatever lies over the goal is not in the way, in either order the game names it: a machine too dear to fell with
+-- a protected part in it, as a part of a line. The unit reaches it on its own side of the line.
+for _,first in ipairs{1,2} do
+  local function part(size,destructible,x,y,cost)
+    return {valid=true,quality=NORMAL,get_health_ratio=whole,destructible=destructible,name='part'..size,position={x=X+x+.5,y=Y+y+.5},
+      prototype={is_building=true,tile_width=size,tile_height=size,price=cost}}
+  end
+  local parts={part(9,true,16,16,300),part(3,false,16,16,1)}
+  local built={parts[first],parts[3-first]}
+  for x=-20,52 do if x<12 or x>20 then built[#built+1]=part(1,true,x,14,40) end end
+  local ground=surface_of{'a'}
+  ground.find_entities_filtered=function(q) return q.type and {} or built end
+  local list=dig.way(ground,{x=X+.5,y=Y+16.5},parts[1].position,{layers=LAYERS,forces=FORCES,price=price})
+  assert(list and #list==0,'a goal in two buildings, number '..first..' first')
+end
 for _,tile in ipairs{'~','C'} do
   local shore=tall{'.#....','a#.'..tile:rep(3),'.#....'}
   local surface,from=surface_of(shore)
