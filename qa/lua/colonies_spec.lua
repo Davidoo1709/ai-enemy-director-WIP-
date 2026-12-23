@@ -32,8 +32,16 @@ local function world()
   prototypes={entity={["small-biter"]={collision_mask={layers={player=true}}}}}
   local w={name="nauvis",index=1,no_enemies_mode=false,peaceful_mode=false,things={}, pollution=0,serial=20}
   function w.get_tile() return {name='grass-1',collides_with=function() return false end} end
-  -- The free tile next to a spawner lies three tiles east of its centre.
-  function w.find_non_colliding_position(_,p) return {x=p.x+3,y=p.y} end
+  -- The free tile next to a spawner lies three tiles east of its centre. For a nest it is the nearest free one.
+  function w.find_non_colliding_position(name,p,radius)
+    if name~="biter-spawner" then return {x=p.x+3,y=p.y} end
+    local best,least
+    for dx=-radius,radius do for dy=-radius,radius do
+      local q,d={x=p.x+dx,y=p.y+dy},dx^2+dy^2
+      if d<=radius^2 and (not best or d<least) and w.can_place_entity{position=q} then best,least=q,d end
+    end end
+    return best
+  end
   function w.entity(name,type,x,y,owner)
     w.serial=w.serial+1
     local e={valid=true,active=true,force=owner or force,unit_number=w.serial,position={x=x,y=y},name=name,type=type,surface=w}
@@ -56,7 +64,10 @@ local function world()
   end
   w.get_pollution=function() return w.pollution end
   w.is_chunk_generated=function() return true end
-  w.can_place_entity=function(q) return not w.block and #w.find_entities_filtered{type={"unit-spawner","turret","mining-drill"},position=q.position,radius=4}==0 end
+  w.can_place_entity=function(q)
+    return not w.block and #w.find_entities_filtered{type={"unit-spawner","turret","mining-drill"},position=q.position,radius=4}==0
+      and #w.find_entities_filtered{type="transport-belt",position=q.position,radius=2.7}==0
+  end
   w.create_entity=function(q)
     if not w.can_place_entity(q) then return end
     return w.entity(q.name,q.name:find("worm") and "turret" or "unit-spawner",q.position.x,q.position.y,q.force)
@@ -866,32 +877,69 @@ do
     change(book)
     return goes(n,1100)==100
   end
-  assert(not offered(guarded(117,18)) and offered(guarded(119,18)),"the reach of a turret")
-  assert(not offered(guarded(121,18,function(book) book.reaches={["gun-turret"]={factor=1.25,tick=1000}} end)),"the reach felt")
+  assert(not offered(guarded(125,18)) and offered(guarded(127,18)),"the reach of a turret and 8 tiles more")
+  assert(not offered(guarded(129,18,function(book) book.reaches={["gun-turret"]={factor=1.25,tick=1000}} end)),"the reach felt")
   assert(offered(guarded(110,18,function(book) book.defenses[1].destroyed=950 end)),"a turret that is gone")
   w,n,e,book=conquer()
   local done=build(n,1100)
   guarded(117,18)(book);done()
   assert(nests(w,100)==0,"a nest was founded in a reach heard of meanwhile")
 
-  -- Founders find a building of a player or a nest within 32 tiles: they go home and nobody comes again.
-  local function finds(x,building,owner,kind)
-    w,n,e=conquer()
+  -- Founders find a machine of a player within 64 tiles, a turret of his within 32 or a nest within 32: they go home and
+  -- nobody comes again. What else is left of an outpost does not stop them.
+  local function finds(x,kind,owner,change)
+    w,n,e,book=conquer()
     local done=build(n,1100)
-    local other=w.entity(kind or "transport-belt",kind or "transport-belt",x,0,owner or player)
-    other.prototype={is_building=building}
+    w.entity(kind,kind,x,0,owner or player)
+    if change then change(w,book) end
+    local before=nests(w,100)
     done()
-    local built=nests(w,100)
+    local built=nests(w,100)-before
     w.units(n,9)
     storage.fed_colonies.settle_ready=nil
     return built==0,goes(n,3000)
   end
-  local empty,again=finds(131,true)
-  assert(empty and not again,"a nest beside a belt of a player, or its founders come again")
-  assert(not finds(133,true),"a belt 33 tiles away")
-  assert(not finds(110,false,nil,"character"),"a player who stands there")
-  empty,again=finds(131,false,force,"unit-spawner")
-  assert(empty and not again,"a second nest at the place")
+  for _,kind in ipairs{"transport-belt","inserter","pipe","electric-pole","straight-rail","container","wall","radar","entity-ghost","character"} do
+    assert(not finds(105,kind),"a "..kind.." that is left sends the founders home")
+  end
+  for _,case in ipairs{{"assembling-machine",163,165},{"mining-drill",163,165},{"roboport",163,165},{"ammo-turret",131,133},
+      {"artillery-turret",131,133},{"unit-spawner",131,133,force}} do
+    local empty,again=finds(case[2],case[1],case[4])
+    assert(empty and not again,"a nest beside a "..case[1]..", or its founders come again")
+    assert(not finds(case[3],case[1],case[4]),"a "..case[1].." far enough away")
+  end
+  assert(not finds(110,"turret",force),"a worm sends the founders home")
+  assert(not finds(120,"lab",{}),"a machine of nobody they fight")
+
+  -- The nest goes to the first free spot within 16 tiles of the place, and what is asked of the place holds for that spot.
+  local function belts(from,to,change)
+    return function(w,book)
+      for x=from,to do for y=-20,20 do w.entity("transport-belt","transport-belt",x,y,player) end end
+      if change then change(w,book) end
+    end
+  end
+  local function founded_at(change)
+    local empty,again=finds(1000,"transport-belt",nil,change)
+    local spot
+    for _,nest in ipairs(w.find_entities_filtered{type="unit-spawner",position={x=100,y=0},radius=24}) do spot=nest.position.x end
+    return not empty and spot,again
+  end
+  assert(founded_at(belts(80,106))==109,"no nest beside the belts that are left")
+  assert(storage.fed_colonies.won[1].nest.position.x==109 and storage.fed_colonies.won[1].p.x==100,"the nest at the spot does not count")
+  assert(founded_at(belts(80,113))==116,"the farthest spot")
+  local spot,again=founded_at(belts(80,114))
+  assert(not spot and not again,"a nest farther off than 16 tiles, or founders come again for nothing")
+  assert(not founded_at(belts(80,106,function(w) w.entity("lab","lab",37,0,player) end)),"a machine near the place alone")
+  for name,change in pairs{
+      ["a machine"]=function(w) w.entity("lab","lab",172,0,player) end,
+      ["a turret"]=function(w) w.entity("ammo-turret","ammo-turret",140,0,player) end,
+      ["a nest"]=function(w) w.nest(140,0) end,
+      ["a reach"]=function(_,book) guarded(134,18)(book) end,
+      ["the place of a nest that fell to artillery"]=function() storage.fed_colonies.fallen={{p={x=140,y=0},tick=1100}} end,
+      ["the end of the map's distance"]=function() game.map_settings.enemy_expansion.max_expansion_distance=3.3 end} do
+    assert(founded_at(change)==100,name.." is too near to the place already")
+    assert(not founded_at(belts(80,106,change)),name.." is too near to the spot")
+  end
 
   -- 20 minutes between two, and at most 3 that stand.
   w,n,e=conquer(100,1000)

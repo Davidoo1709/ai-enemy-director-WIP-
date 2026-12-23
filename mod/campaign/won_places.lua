@@ -11,8 +11,12 @@
 --   clearing. A wave that dies tells nobody.
 -- * Bounds. Only while the map lets the enemy expand, on Hard and Nightmare, with the setting on; at most 3 such
 --   nests stand on the map at a time, and 20 minutes lie between two; never beyond the distances of the map's own
---   expansion, in the range of artillery or in the reach of any turret the base knows; and founders who find a building
---   of a player or a nest within 32 tiles go home, and nobody comes again.
+--   expansion, in the range of artillery or within 8 tiles of the reach of any turret the base knows.
+-- * On the spot. The founders look for a machine within 64 tiles (the outpost stands again, or a factory nobody had seen
+--   lies there), a turret of a player within 32 and a nest within 32. Where they find one they go home, and nobody
+--   comes again. Belts, pipes, poles, rails, chests, walls, radars and ghosts are what is left of an outpost that fell:
+--   they stop nobody, and the nest goes to the nearest free spot, 16 tiles off at most. All the bounds hold for that
+--   spot as well.
 -- * One nest a place. A nest counts among the 3 as long as it stands, whatever else grows beside it. Once it is
 --   dead it counts no more, but for an hour its place is free only after a wave razed an outpost there again.
 --   What a scout saw gone there is no way round these bounds; anywhere else they do not hold for it.
@@ -30,11 +34,15 @@ local sites=require('campaign.colony_sites')
 local won={memory=72000}
 
 local PAUSE,STANDING,KEPT,RUINS=72000,3,16,8
-local PLACE,APART=sites.place_radius,64
+local PLACE,APART,ASIDE=sites.place_radius,64,16
 
 local function within(a,b,radius) return sites.distance(a,b)<=radius^2 end
 
 local function machine(kind) return weapons.facility_roles[kind]~=nil and kind~='electric-pole' end
+local machines={}
+for _,kind in ipairs(weapons.facilities) do
+  if machine(kind) then machines[#machines+1]=kind end
+end
 
 -- The map and its settings let founders go to a won place.
 local function permitted()
@@ -141,13 +149,13 @@ end
 -- The point belongs to a won place.
 function won.holds(p,tick) return rows_at(p,tick)[1]~=nil end
 
--- A turret that the nest's base knows to stand reaches the place, wherever it faces.
+-- A turret that the nest's base knows to stand reaches the place or comes near to it, wherever it faces: a nest is wide.
 local function in_reach(n,p)
   local book,turrets=bases.book(storage.fed_combat,n),{}
   for _,d in ipairs(book and defences.felt(book.defenses,book.reaches) or {}) do
     if bases.standing(d) then turrets[#turrets+1]=d end
   end
-  return turret_cover.covers(turrets,p,0)
+  return turret_cover.covered(turrets,p)
 end
 
 -- Whether founders of the nest may go to the place, or build there now. Any place that is not a won one is free; one that
@@ -161,16 +169,23 @@ function won.allows(n,p,tick,marked)
   return permitted() and standing<STANDING and tick>=(st.won_ready or 0) and not in_reach(n,p)
 end
 
--- What the founders of the nest see at a won place: a building of a player or a nest. They do not come again.
-function won.occupied(n,p,tick)
-  if not won.holds(p,tick) then return false end
+-- The founders of the nest find something near the point that keeps them from settling there.
+local function occupied(n,p)
   local surface,forces=n.surface,contacts.hostile_forces(n)
-  local found=surface.find_entities_filtered{type='unit-spawner',position=p,radius=PLACE,limit=1}[1]~=nil
-  for _,e in ipairs(forces[1] and surface.find_entities_filtered{force=forces,position=p,radius=PLACE} or {}) do
-    found=found or e.prototype.is_building
+  local function finds(types,radius,owners)
+    return surface.find_entities_filtered{type=types,force=owners,position=p,radius=radius,limit=1}[1]~=nil
   end
-  if found then sites.forget_clearings(n,p) end
-  return found
+  return finds('unit-spawner',PLACE)
+    or forces[1]~=nil and (finds(machines,APART,forces) or finds(weapons.turrets,PLACE,forces))
+end
+
+-- Where the founders of the nest build at a won place, or nil: then they do not come again.
+function won.spot(n,p,tick)
+  local spot=not occupied(n,p) and n.surface.find_non_colliding_position(n.name,p,ASIDE,1)
+  if spot and not occupied(n,spot) and sites.in_distance(n,spot) and sites.safe(n,spot,tick) and not in_reach(n,spot) then
+    return spot
+  end
+  sites.forget_clearings(n,p)
 end
 
 -- The nest founded another one there.

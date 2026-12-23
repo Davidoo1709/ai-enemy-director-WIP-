@@ -413,13 +413,17 @@ local function place(m,e,at,tick)
   local surface,n=e.nest.surface,e.nest
   local clearing=m.spec.job=="settle"
   local name=clearing and n.name or worm_of(n)
+  local spots={}
+  for i,offset in ipairs{{0,0},{4,0},{0,4},{-4,0},{0,-4}} do spots[i]={x=m.p.x+offset[1],y=m.p.y+offset[2]} end
   if clearing then
-    local nearby=surface.find_entities_filtered{type={"mining-drill","unit-spawner"},position=m.p,radius=16,limit=1}
-    if #nearby>0 or not sites.safe(n,m.p,tick) or not won_places.allows(n,m.p,tick,m.won) or won_places.occupied(n,m.p,tick) then return false end
+    if not won_places.allows(n,m.p,tick,m.won) then return false end
+    if won_places.holds(m.p,tick) then spots={won_places.spot(n,m.p,tick)}
+    else
+      local nearby=surface.find_entities_filtered{type={"mining-drill","unit-spawner"},position=m.p,radius=16,limit=1}
+      if #nearby>0 or not sites.safe(n,m.p,tick) then return false end
+    end
   end
-  local geom={{0,0},{4,0},{0,4},{-4,0},{0,-4}}
-  for _,offset in ipairs(geom) do
-    local p={x=m.p.x+offset[1],y=m.p.y+offset[2]}
+  for _,p in ipairs(spots) do
     if surface.is_chunk_generated{x=math.floor(p.x/32),y=math.floor(p.y/32)}
         and surface.can_place_entity{name=name,position=p,force=n.force} then
       local built=surface.create_entity{name=name,position=p,force=n.force}
