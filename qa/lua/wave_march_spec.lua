@@ -486,7 +486,7 @@ do
   slots(wave,60,240,-1)
   assert(wave.answers and #wave.group.log==before,'it gets its order again and again')
   slots(wave,255,255,-1)
-  assert(not wave.answers and not wave.march_loss and wave.group.command.distraction==D.none and #wave.group.log==before+1,'it stays drawn off')
+  assert(not wave.answers and not orders.worn(wave) and wave.group.command.distraction==D.none and #wave.group.log==before+1,'it stays drawn off')
   -- A gun fires while it turns on him.
   slots(wave,270,285,-1)
   lose(wave,5,300)
@@ -507,7 +507,26 @@ do
   before=#wave.group.log
   slots(wave,345,345)
   assert(not wave.answers and #wave.group.log==before)
+  -- A player beside his guns: what they cost while it turns on him counts on, and it breaks in where it does not get out.
+  wave=marching{biters=52}
+  move(wave.group,30,-60)
+  local since=0
+  for tick=15,1500,15 do
+    if wave.answers then
+      since=since+15
+      if since>=60 then shoot(wave,guns[1],tick) lose(wave,1,tick) end
+    elseif not wave.broke then
+      since=0
+      shoot(wave,player,tick)
+      if tick%60==0 then lose(wave,1,tick) end
+    end
+    -- It is drawn into the reach of the guns.
+    if not wave.broke then slots(wave,tick,tick,wave.answers and -3 or -.5) end
+  end
+  assert(wave.broke and not wave.answers and wave.slots>=42,'a player beside his guns keeps the wave turning: '..wave.slots..' of 52 left')
   -- On its way home it is none of this.
+  wave=marching()
+  before=#wave.group.log
   wave.answers,wave.phase=true,'home'
   slots(wave,360,360)
   assert(not wave.answers and #wave.group.log==before)
