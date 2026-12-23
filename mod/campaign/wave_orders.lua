@@ -673,10 +673,13 @@ function orders.retune(wave)
   for i=wave.step,#wave.steps do wave.steps[i]=tuned(wave.steps[i]) end
 end
 
--- Whether a tenth of the slots the wave left with died on its march lately (wave.march_loss, wave_march).
+-- Whether a tenth of the slots the wave left with died on its march lately, or a quarter since that began
+-- (wave.march_loss, wave_march).
 function orders.worn(wave)
   local from=wave.march_loss
-  return from~=nil and 10*(from.slots-wave.slots)>=(wave.dispatch_slots or from.slots)
+  if not from then return false end
+  local sent=wave.dispatch_slots or from.left
+  return 10*(from.slots-wave.slots)>=sent or 4*(from.left-wave.slots)>=sent
 end
 
 -- Whether the walk the wave is on brings all of it out of the fire of the turrets it knows within the tiles, or
@@ -747,14 +750,15 @@ end
 
 -- The wave on an attack plan may still leave its way for one round what it meets. A way
 -- through a hole stands, and so does one to a target it went on to; a wave in a fight, by
--- its order or under fire, fights on. On its march it turns under fire as well, until a tenth of it is lost.
+-- its order or under fire, fights on. On its march it turns under fire as well, until a tenth of it is lost there.
 -- One that is on its way round (walks) may always.
 local function turns(s,wave,step,walks)
   local marches,kind=orders.marches(wave),wave.corridor.kind
-  if wave.inside or marches and orders.worn(wave) then return false end
+  local under_fire=turret_cover.in_reach(order.seen(s,wave),wave.group.position)
+  if wave.inside or under_fire and orders.worn(wave) then return false end
   if walks then return true end
   return step.type~='attack' and kind~='weak' and kind~='peripheral' and wave.target.kind~='further'
-    and (marches or not turret_cover.in_reach(order.seen(s,wave),wave.group.position))
+    and (marches or not under_fire)
 end
 
 -- The group comes near a turret on its way that it did not on the old one.

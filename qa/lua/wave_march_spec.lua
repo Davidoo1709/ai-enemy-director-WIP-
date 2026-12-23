@@ -316,6 +316,55 @@ do
 end
 print('PASS a wave that lost a tenth under fire breaks in once, with one order, unless it is nearly out')
 
+-- The count starts anew once no gun has hit it for 200 ticks: what it lost at one gun is no part of the tenth at the next.
+do
+  local wave=marching{biters=52}
+  local first,second=gun(-90,-100),gun(-200,-100)
+  base.book.defenses={sighting(first),sighting(second)}
+  notes.of(wave).defenses={sighting(first),sighting(second)}
+  wave.steps,wave.step={{type='go_to',destination={x=-2000,y=-110},distraction='none',through=true},{type='attack_area',destination={x=-2000,y=-110},distraction='by_enemy',radius=16}},1
+  move(wave.group,-60,-110)
+  local tick,hits=0,{[first]=0,[second]=0}
+  while wave.group.position.x>-240 do
+    tick=tick+15
+    move(wave.group,wave.group.position.x-3,-110)
+    for turret,n in pairs(hits) do
+      if math.abs(turret.position.x-wave.group.position.x)<15 then
+        shoot(wave,turret,tick)
+        hits[turret]=n+1
+        -- Six slots of 52 at the first, one at the second.
+        if n<(turret==first and 6 or 1) then lose(wave,1,tick) end
+      end
+    end
+    slots(wave,tick,tick)
+    assert(not (wave.broke and hits[second]==0),'it breaks in at the first gun, which it leaves')
+  end
+  assert(hits[second]>0 and not wave.broke,'one bullet of the next gun ends the way of a wave that got out of the fire of the first')
+
+  -- But a quarter of it lost on one march counts, however many guns took part, each less than a tenth.
+  wave=marching{biters=52}
+  local row={}
+  for i=1,12 do row[i]=gun(-90*i,-100) end
+  base.book.defenses={}
+  for i,turret in ipairs(row) do base.book.defenses[i],notes.of(wave).defenses[i]=sighting(turret),sighting(turret) end
+  wave.steps,wave.step={{type='go_to',destination={x=-2000,y=-110},distraction='none',through=true},{type='attack_area',destination={x=-2000,y=-110},distraction='by_enemy',radius=16}},1
+  move(wave.group,-20,-110)
+  local at,lost={},0
+  for slot=1,400 do
+    move(wave.group,wave.group.position.x-3,-110)
+    for i,turret in ipairs(row) do
+      if not wave.broke and math.abs(turret.position.x-wave.group.position.x)<15 then
+        shoot(wave,turret,slot*15)
+        at[i]=(at[i] or 0)+1
+        if at[i]<=5 then lose(wave,1,slot*15) lost=lost+1 end
+      end
+    end
+    if not wave.broke then slots(wave,slot*15,slot*15) end
+  end
+  assert(wave.broke and lost>=13 and lost<=16,'a deaf wave dies gun by gun: '..lost..' of 52 lost')
+end
+print('PASS the losses at one gun do not count at the next')
+
 -- A wave at a breach goes on with what it was to attack there.
 do
   local wave=marching()
@@ -393,23 +442,23 @@ do
     wave.members[number]=member
   end
   member.valid,intel.wave_scan,orders.replan=true,scan,way_round
-  -- Once a tenth is lost it looks for no way any more.
+  -- In the reach a wave that marches looks for one as long as no tenth of it is lost, whatever its corridor, and one that
+  -- does not march not at all. Out of the reach both do: it says of a wave that is worn only that it is in a fight.
   local refresh=order.way_round
-  order.way_round=function() error('a worn wave looks for a way round') end
-  wave.corridor.near,wave.replanned,wave.replan={},nil,true
-  lose(wave,4,340)
-  shoot(wave,sixth,340)
-  slots(wave,345,345,-1)
-  -- On another corridor it looks for one in the reach as well, as long as it marches.
-  for _,deaf in ipairs{true,false} do
-    wave=marching()
-    move(wave.group,8,-38)
-    wave.corridor.kind,wave.corridor.near='left',{}
-    wave.steps[wave.step].distraction=deaf and 'none' or 'by_damage'
-    local looks=0
-    order.way_round=function() looks=looks+1 end
-    orders.replan(s,wave,wave.steps[wave.step],400)
-    assert(looks==(deaf and 1 or 0),'a wave in the fire looked '..looks..' times for a way round')
+  for _,case in ipairs{{x=8,looks=1},{x=8,worn=true,looks=0},{x=8,listens=true,looks=0},
+      {x=60,looks=1},{x=60,worn=true,looks=1},{x=60,listens=true,looks=1}} do
+    for _,kind in ipairs(case.listens and {'left'} or {'left','around'}) do
+      wave=marching()
+      move(wave.group,case.x,-38)
+      wave.corridor.kind,wave.corridor.near=kind,{}
+      -- A gun beside its way that the plan did not count.
+      wave.steps[wave.step].distraction=case.listens and 'by_damage' or 'none'
+      wave.march_loss=case.worn and {tick=390,slots=wave.slots+4,left=wave.slots+4} or nil
+      looks=0
+      order.way_round=function() looks=looks+1 end
+      orders.replan(s,wave,wave.steps[wave.step],400)
+      assert(looks==case.looks,'at '..case.x..' on the way '..kind..(case.worn and ' a worn' or ' a')..' wave looked '..looks..' times for a way round')
+    end
   end
   order.way_round=refresh
 end

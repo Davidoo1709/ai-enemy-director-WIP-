@@ -6,7 +6,9 @@
 --   with one decision for the whole wave. Under the fire of a turret:
 --   - it learns of a turret that neither it nor its base knew from the member that is hit, and asks for
 --     another way at once, still at most once per 120 ticks;
---   - until a tenth of the slots it left with is lost within 900 ticks it walks on: its plan knew the others;
+--   - until a tenth of the slots it left with is lost within 900 ticks it walks on: its plan knew the others. The
+--     count starts anew once nobody has hit it for 200 ticks, but a quarter lost on one march is as good as a
+--     tenth: else it could die gun by gun;
 --   - after that as well while it gets on and its walk leads out of the fire, or ends, within 24 tiles: a
 --     turret fells a tenth in seconds, about as long as a wave takes to leave its reach;
 --   - else it breaks in where it stands: the turrets that have it under fire, then what it came for
@@ -17,8 +19,8 @@
 --   Then it is deaf again.
 -- * Artillery that covers all the country decides nothing: the wave walks on.
 --
--- wave.march_loss={tick, slots} is what the wave had as the 900 ticks began, wave.broke the tick it broke in,
--- wave.answers=true while it turns on somebody. The steps of an older save fight back as they were given.
+-- wave.march_loss={tick, slots, left} is what the wave had as the count began, and left what it had as its march
+-- did, wave.broke the tick it broke in, wave.answers=true while it turns on somebody. The steps of an older save fight back as they were given.
 local turret_cover=require('field.turret_cover')
 local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
@@ -135,7 +137,9 @@ function wave_march.watch(wave,tick)
     return
   end
   local from=wave.march_loss
-  if not from or tick-from.tick>=LOSS_TICKS then wave.march_loss={tick=tick,slots=wave.slots} end
+  if not from or tick-from.tick>=LOSS_TICKS or not (shot or followed) then
+    wave.march_loss={tick=tick,slots=wave.slots,left=from and from.left or wave.slots}
+  end
   if not shot then
     if followed and orders.worn(wave) then answer(wave,tick,true) end
     return

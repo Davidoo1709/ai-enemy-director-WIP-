@@ -2360,7 +2360,8 @@ print('PASS a wave that may not walk as far as its goal any more takes the way i
 -- at 560, or the line itself, when its base knew only the gun at the goal at 400. A wave that stands under
 -- the line by then, or is inside, fights on.
 do
-  local function met(knows,case)
+  local function met(knows,case,o)
+    o=o or {}
     reset()
     f.awaited()
     local post=turret(9,'gun-turret',400,10)
@@ -2381,8 +2382,14 @@ do
     assert(wave.phase=='dispatched' and not wave.steps[wave.step].through and wave.corridor.kind==(knows and 'around' or 'direct'),
       'the wave has a corner before it')
     local x=g.position.x+42
-    if case=='worn' then wave.march_loss={tick=2100,slots=wave.slots+2} end
-    if case=='under fire' or case=='worn' then move(g,knows and {x=x-12,y=g.position.y} or {x=290,y=0}) end
+    if o.worn then wave.march_loss={tick=2100,slots=wave.slots+2,left=wave.slots+2} end
+    -- The steps of an older save.
+    for _,step in ipairs(o.listens and wave.steps or {}) do
+      for _,part in ipairs(step.commands or {step}) do
+        if part.type=='go_to' then part.distraction='by_damage' end
+      end
+    end
+    if case=='under fire' then move(g,knows and {x=x-12,y=g.position.y} or {x=290,y=0}) end
     if case=='inside' then wave.inside={position={x=0,y=0},tick=1} end
     local line=wall(-600,72)
     if knows then
@@ -2399,14 +2406,17 @@ do
     assert(turret_cover.exposure(line,wave.corridor.path)==0,'the way leads into the line')
     for _,id in ipairs(targets_of(wave)) do assert(id==9,'it attacks a turret of the line') end
     assert(wave.corridor.limit<=(knows and 1120 or 800) and deadlines.length(wave.corridor.path)<=wave.corridor.limit,'the wave walks farther than it may')
-    -- In a fight it stays, and so does one on its march once a tenth of it is lost. Before that it goes round the line
-    -- from the fire as well (0.40).
+    -- In a fight it stays, and so does one on its march in the fire once a tenth of it is lost. Before that, and out of
+    -- the fire, it goes round the line as well (0.40).
     if not knows then
-      wave=met(knows,'under fire')
-      assert(wave.corridor.kind=='around' and corners(wave.steps)[1],'a wave on its march attacks the line that shoots at it: '..ahead(wave))
+      for case,o in pairs{['under fire']={},['before the fire']={worn=true}} do
+        wave=met(knows,case,o)
+        assert(wave.corridor.kind=='around' and corners(wave.steps)[1],'a wave on its march '..case..' attacks the line: '..ahead(wave))
+      end
+      assert(not met(knows,'under fire',{worn=true}).steps[1].through,'a worn wave looks for a way from the fire')
     end
-    for _,case in ipairs{knows and 'under fire' or 'worn','inside'} do
-      wave=met(knows,case)
+    for _,case in ipairs{'under fire','inside'} do
+      wave=met(knows,case,{listens=true})
       assert(wave.corridor.kind==(knows and 'around' or 'direct') and not wave.steps[wave.step].through and (targets_of(wave)[2] or not knows),'a wave '..case..' leaves the line it fights: '..ahead(wave))
     end
   end
