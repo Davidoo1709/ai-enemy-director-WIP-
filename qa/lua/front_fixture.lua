@@ -86,8 +86,8 @@ return function()
       return (p.x-q.position.x)^2+(p.y-q.position.y)^2<=q.radius^2
     end
     for _,u in ipairs(world) do
-      -- With a collision mask the buildings that units run into.
-      if u.valid and (not q.collision_mask or u.prototype.is_building) and (not q.type or kinds[u.type]) and (not q.name or names[u.name]) and (not q.force or forces[u.force]) and inside(u.position) then
+      -- With a collision mask what units run into: here all of a type that is asked for, else the buildings.
+      if u.valid and (not q.collision_mask or q.type or u.prototype.is_building) and (not q.type or kinds[u.type]) and (not q.name or names[u.name]) and (not q.force or forces[u.force]) and inside(u.position) then
         found[#found+1]=u
         if #found==q.limit then break end
       end

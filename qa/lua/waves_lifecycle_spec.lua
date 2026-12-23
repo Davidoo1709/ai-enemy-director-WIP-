@@ -16,7 +16,7 @@ script.register_on_object_destroyed=function(object)
   registered=registered+1
   return registered,object.unique_id,1
 end
-prototypes={entity={},mod_data={['fed-roles']={data={units={
+prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={['fed-roles']={data={units={
   ['small-biter']={slots=1},['fed-tank-biter-3']={slots=3},['fed-swarm-biter-1']={slots=0.5}}}}}}
 local surface={name='nauvis',index=1,peaceful_mode=false}
 surface.find_non_colliding_position=function(_,p) return {x=p.x+3,y=p.y} end

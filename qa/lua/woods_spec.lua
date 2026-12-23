@@ -18,6 +18,7 @@ local function close(a,b) return math.abs(a-b)<1e-6 end
 local wood=function() return 0 end
 f.map.count_entities_filtered=function(q)
   assert(q.type[1]=='tree' and q.type[2]=='simple-entity' and #q.type==2,'it counts other things than trees and rocks')
+  assert(q.collision_mask==prototypes.entity['small-biter'].collision_mask.layers,'it counts trees that units walk through')
   local n=0
   for x=q.area[1][1]+.5,q.area[2][1] do for y=q.area[1][2]+.5,q.area[2][2] do n=n+wood(x,y) end end
   return n

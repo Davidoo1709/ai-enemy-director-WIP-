@@ -15,7 +15,7 @@
 -- 200 tiles, 1,000 ticks and more, is closed, like cliffs and the water they cannot wade through. So the way
 -- is the fastest one: round the end of a line near by, and through it where it is weakest.
 --
--- Trees and rocks stand in no way, but between them a group comes on slowly (field.woods). A tile costs as much
+-- Trees and rocks are not torn down, but between them a group comes on slowly (field.woods). A tile costs as much
 -- more as trees stand on it and the eight around it, so the way leads over the cleared side, through a
 -- glade or to a gap near by, if that is faster. Where no building stands no wood is looked at.
 --
@@ -123,7 +123,7 @@ function dig.way(surface,from,to,about)
   end
   -- What the wood adds to the price of a tile, in whole tiles; nil where the box has none.
   local slow
-  for _,e in ipairs(surface.find_entities_filtered{area=area,type=woods.kinds}) do
+  for _,e in ipairs(surface.find_entities_filtered(woods.among(area,about.layers))) do
     local p=e.position
     local column,row=math.floor(p.x)-left,math.floor(p.y)-top
     slow=slow or {}

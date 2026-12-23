@@ -5,11 +5,19 @@
 -- wood without a way round, 2.1.28, spitters and small biters much the same). So a tile of wood takes as long as
 -- 1 + 20 times its trees a tile. The larger ones get stuck for good where the path
 -- finder keeps them off the trees (campaign.native_economy).
-local woods={kinds={'tree','simple-entity'},thick=.1,toll=20}
+--
+-- A tree or a rock counts where it stands in the way. Mods have trees that units walk through, and
+-- helpers of the type of a rock on a layer of their own, which nobody sees.
+local walker=require('field.walker')
+local woods={thick=.1,toll=20}
 
-local KINDS,TOLL=woods.kinds,woods.toll
+local KINDS,TOLL={'tree','simple-entity'},woods.toll
 -- The walk is looked at in stretches of 32 tiles, each in a box with at least 8 tiles on both sides.
 local STRETCH,BESIDE=32,8
+
+-- What a search for the trees and rocks in the area asks for: those in the way of a unit with the layers, by
+-- default of the smallest recruit.
+function woods.among(area,layers) return {area=area,type=KINDS,collision_mask=layers or walker.layers()} end
 
 -- Calls visit(length, trees and rocks for each tile) for each stretch of the straight walk over the points.
 local function each(points,visit)
@@ -22,7 +30,7 @@ local function each(points,visit)
     for k=1,n do
       local x1,y1,x2,y2=a.x+dx*(k-1)/n,a.y+dy*(k-1)/n,a.x+dx*k/n,a.y+dy*k/n
       local left,top,right,bottom=math.min(x1,x2)-BESIDE,math.min(y1,y2)-BESIDE,math.max(x1,x2)+BESIDE,math.max(y1,y2)+BESIDE
-      local count=surface.count_entities_filtered{area={{left,top},{right,bottom}},type=KINDS}
+      local count=surface.count_entities_filtered(woods.among{{left,top},{right,bottom}})
       visit(length/n,count/((right-left)*(bottom-top)))
     end
   end

@@ -44,7 +44,7 @@ local function surface_of(rows)
   local surface={find_entities_filtered=function(q)
       if q.type=='cliff' then return within(cliffs,q.area) end
       if q.type then
-        assert(q.type[1]=='tree' and q.type[2]=='simple-entity' and #q.type==2)
+        assert(q.type[1]=='tree' and q.type[2]=='simple-entity' and #q.type==2 and q.collision_mask==LAYERS,'it asks for other things than the wood in the way')
         return within(trees,q.area)
       end
       assert(q.collision_mask==LAYERS and q.force==FORCES and not q.type,'it asks for other things than what stands in the way')

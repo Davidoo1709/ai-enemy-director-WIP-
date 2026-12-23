@@ -2466,7 +2466,11 @@ do
   -- It counts the trees once in 60 ticks.
   wave,g=before_walls(180)
   local count_trees,counted=f.map.count_entities_filtered,0
-  f.map.count_entities_filtered=function(q) counted=counted+1 return count_trees(q) end
+  f.map.count_entities_filtered=function(q)
+    counted=counted+1
+    assert(q.collision_mask==prototypes.entity['small-biter'].collision_mask.layers,'it counts trees that units walk through')
+    return count_trees(q)
+  end
   for tick=315,555,15 do wave_dig.watch(wave,tick) end
   f.map.count_entities_filtered=count_trees
   assert(counted>=4 and counted<=6,'it counts trees '..counted..' times in 240 ticks')
