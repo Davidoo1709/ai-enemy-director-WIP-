@@ -42,9 +42,6 @@ local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
 dofile(qa_dir..'/roles_fixture.lua').install(prototypes)
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
-  get_ammo_type=function() return {action=damage(5,'physical'),range_modifier=1} end}}
-prototypes.get_item_filtered=function() return prototypes.item end
 prototypes.get_entity_filtered=function() return {} end
 local BOX={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}
 local function unit_prototype(name)

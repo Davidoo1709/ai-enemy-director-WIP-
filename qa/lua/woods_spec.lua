@@ -6,10 +6,7 @@ defines.compound_command={return_last=2}
 defines.group_state={gathering=0,moving=1,attacking_distraction=2,attacking_target=3,finished=4}
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script={active_mods={base='2.1.28'},register_on_object_destroyed=function() return 1 end}
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
-  get_ammo_type=function() return {action={{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=5,type='physical'}}}}}}},range_modifier=1} end}}
-prototypes.get_item_filtered=function() return prototypes.item end
-prototypes.mod_data={['fed-roles']={data={units={}}}}
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={}}}}
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 480 end,tile_width=2,tile_height=2,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 

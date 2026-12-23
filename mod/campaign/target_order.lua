@@ -49,16 +49,16 @@
 --   what the way to each is longer than going on to the goal.
 -- * Damage taken: each seen turret fires at its class's observed rate
 --   (book.fire, damage per second before its victims' resistances, while the
---   base has one of the last 36,000 ticks), else at the prior from its
---   prototype's attack with the first ammunition of its category by name. Resistances
+--   base has one of the last 36,000 ticks), else at the prior of its shot
+--   (campaign/turret_fire). Resistances
 --   take their part of each hit, so the hits of the prior are scaled to the mean hit
 --   observed with the rate (book.fire hit): the ammunition loaded may hit harder. It
 --   fires while the walk is inside its own reach, and on, while it covers the
 --   corridor, until it dies in focus order (a turret outside the set until the
 --   set is dead).
 -- * Priors (campaign/turret_fire): a turret firing on the wave with an unknown prior and no
---   observed rate makes the estimate prior_known=false with a win chance of 0: an
---   unknown never raises it.
+--   observed rate counts as two gun turrets, makes the estimate prior_known=false and its
+--   chance medium at best: a guess is no reason to go before a way that is known.
 -- * A sighting whose prototype a removed mod took away stands for nothing:
 --   it dies at once and deals no damage.
 -- * Win chance: the share of the wave's slots alive when the set is dead.
@@ -141,6 +141,8 @@ local HIGH,MEDIUM,WEAK_CORRIDORS,PERIPHERAL=order.high,order.medium,order.weak_c
 local FURTHER,CROWD=order.further_places,order.further_turrets
 -- The win chances, best first.
 local BANDS={high=1,medium=2,low=3}
+-- The best chance against a gun whose fire is only guessed, just below high.
+local GUESSED=HIGH-0.01
 local INF=math.huge
 local KINDS={direct=1,left=2,right=3,around=4,weak=5}
 
@@ -364,7 +366,7 @@ local function gun_of(view,t)
   end
   local class=weapons.profile(proto,t.name,t.type).class
   gun.repair=math.max(repair_rate(view.book,class,view.tick),repair_rate(view.own,class,view.tick))
-  gun.shot=fire.of(view.book,t.name,proto,class,view.tick)
+  gun.shot=fire.of(view.book,t.name,class,view.tick)
   return gun
 end
 
@@ -583,7 +585,8 @@ function order.estimate(s,wave,corridor,set,tick,unfocused,view)
       end
     end
   end
-  local win=prior_known and math.max(0,survivors(view,incoming)-(lost>0 and lost/wave.slots or 0)) or 0
+  local win=math.max(0,survivors(view,incoming)-(lost>0 and lost/wave.slots or 0))
+  if not prior_known then win=math.min(win,GUESSED) end
   local value=0
   if band(win)~='low' then
     local objective=corridor.objective or (wave.target and wave.target.card)

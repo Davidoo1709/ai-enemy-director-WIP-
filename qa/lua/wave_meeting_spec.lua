@@ -12,7 +12,7 @@ table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
 f.enemy.get_evolution_factor=function() return 0 end
 f.map.peaceful_mode=false
-prototypes.mod_data={['fed-roles']={data={units={['small-biter']={role='biter',tier=1,slots=1,price=1,evolution=0}}}}}
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={['small-biter']={role='biter',tier=1,slots=1,price=1,evolution=0}}}}}
 storage.fed_link.roles.operation='off'
 
 local waves=require('campaign.waves')

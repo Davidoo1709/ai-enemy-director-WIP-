@@ -46,6 +46,7 @@ local kept={}
 for _,list in ipairs(dated) do kept[list[1]]=list[2] end
 local directions = {{x=1,y=0},{x=0,y=1},{x=-1,y=0},{x=0,y=-1}}
 local weapons=require('compat.weapons')
+local defences=require('compat.defences')
 local industry=weapons.facility_roles
 local purpose=require('field.target_purpose')
 local arrival=require('field.arrival')
@@ -149,7 +150,7 @@ local function away(outside_home,e) return not outside_home or dist(outside_home
 
 -- The turret scan from the scout's own position: every offensive turret in
 -- view becomes a dated defense sighting with the reach a walking unit meets
--- (none for vanilla artillery) and the name of its quality, which its health
+-- (none for vanilla artillery, nor for a turret that is no weapon) and the name of its quality, which its health
 -- depends on. Given a home, the scan leaves out the turrets within 36 tiles of
 -- it. A full scan marks the sightings blind. Standing names every turret the
 -- scan found, also those near home.
@@ -161,7 +162,7 @@ local function turret_scan(unit,tick,outside_home)
     local p=in_view(unit,e) and away(outside_home,e) and weapons.of(e)
     if p and p.offensive then
       defenses[#defenses+1]={id=e.unit_number,name=e.name,type=e.type,position=point(e.position),
-        reach=weapons.walker_reach(p,e.quality and e.quality.range_multiplier),quality=e.quality and e.quality.name,
+        reach=defences.reach(p,e.name,e.quality and e.quality.range_multiplier),quality=e.quality and e.quality.name,
         arc=weapons.edges(p,e.direction),seen=tick}
     end
   end

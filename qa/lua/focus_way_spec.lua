@@ -15,17 +15,15 @@ f.map.peaceful_mode=false
 f.enemy.get_evolution_factor=function() return 0 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
-prototypes.mod_data={}
+prototypes.mod_data={['fed-turret-priors']=f.priors}
 
 local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
-  get_ammo_type=function() return {action=damage(5,'physical'),range_modifier=1} end}}
-prototypes.get_item_filtered=function() return prototypes.item end
 for name,health in pairs{['gun-turret']=400,['tough-turret']=4000} do
   prototypes.entity[name]={name=name,type='ammo-turret',get_max_health=function() return health end,
     attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
+  f.loads(name,6)
 end
 -- A turret whose fire nobody knows: a beam without a prior.
 prototypes.entity['odd-turret']={name='odd-turret',type='electric-turret',get_max_health=function() return 400 end,
@@ -200,8 +198,8 @@ do
   local old=row(1,5,5)
   old.estimate.trapped=nil
   assert(order.ahead(old,row(1,5,5))==nil,'a plan of an old save cannot be compared')
-  -- An unknown turret beside the way leaves the chance at 0.
+  -- An unknown turret beside the way leaves the chance at medium.
   local e=estimate{gun(1,150,0,'odd-turret')}
-  assert(not e.prior_known and e.win==0 and e.trapped==0)
+  assert(not e.prior_known and e.win==.59 and e.band=='medium' and e.trapped==0,e.win)
 end
 print('PASS a wave takes the way that costs it less, not the one with less time under fire')

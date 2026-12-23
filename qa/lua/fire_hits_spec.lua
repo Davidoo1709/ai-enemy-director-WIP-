@@ -15,14 +15,11 @@ f.map.peaceful_mode=false
 f.enemy.get_evolution_factor=function() return 0 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
-prototypes.mod_data={}
+prototypes.mod_data={['fed-turret-priors']=f.priors}
 
 local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
-  get_ammo_type=function() return {action=damage(5,'physical'),range_modifier=1} end}}
-prototypes.get_item_filtered=function() return prototypes.item end
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 
@@ -80,8 +77,8 @@ end
 do
   local proto=prototypes.entity['gun-turret']
   prototypes.entity['twin-turret']={name='twin-turret',type='ammo-turret',get_max_health=proto.get_max_health,
-    attack_parameters={cooldown=6,damage_modifier=1,range=18,ammo_type={action={{type='direct',action_delivery={{type='instant',
-      target_effects={{type='damage',damage={amount=6,type='physical'}},{type='damage',damage={amount=2,type='fire'}}}}}}}}}}
+    attack_parameters={cooldown=6,damage_modifier=1,range=18}}
+  f.priors.data.turrets['twin-turret']={hits={{amount=6,type='physical'},{amount=2,type='fire'}},cooldown=6}
   local class=require('compat.weapons').profile(prototypes.entity['twin-turret'],'twin-turret','ammo-turret').class
   local twin=gun(200,150,0)
   twin.name='twin-turret'

@@ -85,30 +85,6 @@ local function attack_for(p,kind)
   end
 end
 local profiles={}
-local ammunition
-local function ammo_index()
-  if ammunition then return ammunition end
-  local catalog={}
-  if not prototypes or not prototypes.get_item_filtered then return catalog end
-  for name,item in pairs(prototypes.get_item_filtered{{filter='type',type='ammo'}}) do
-    local category=item.ammo_category
-    local typ=item.get_ammo_type('turret')
-    if category and typ then
-      local profile={name=name,visited={},range_modifier=typ.range_modifier or 1}
-      inspect(typ.action,profile,0)
-      profile.visited=nil
-      local row=catalog[category.name] or {}
-      catalog[category.name]=row
-      row[#row+1]=profile
-    end
-  end
-  for _,row in pairs(catalog) do table.sort(row,function(a,b)return a.name<b.name end) end
-  ammunition=catalog
-  return catalog
-end
--- The turret ammunition of the category, sorted by name; empty when the
--- category has none.
-function weapons.ammo(category) return ammo_index()[category] or {} end
 local function describe(p,name,kind)
   local class,known=identify(name,kind)
   local a=attack_for(p,kind)
@@ -194,7 +170,12 @@ function weapons.summary()
       for _ in pairs(p.guns or {}) do result.mobile_weapons=result.mobile_weapons+1 end
     end
     for _ in pairs(prototypes.get_entity_filtered{{filter='type',type='land-mine'}}) do result.mines=result.mines+1 end
-    for category,row in pairs(ammo_index()) do result.ammunition_categories[category]=#row end
+    for _,item in pairs(prototypes.get_item_filtered and prototypes.get_item_filtered{{filter='type',type='ammo'}} or {}) do
+      local category=item.ammo_category
+      if category and item.get_ammo_type('turret') then
+        result.ammunition_categories[category.name]=(result.ammunition_categories[category.name] or 0)+1
+      end
+    end
     if prototypes.get_equipment_filtered then
       for _,equipment in pairs(prototypes.get_equipment_filtered{{filter='type',type='active-defense-equipment'}}) do
         if equipment.attack_parameters then result.active_defense_equipment=result.active_defense_equipment+1 end

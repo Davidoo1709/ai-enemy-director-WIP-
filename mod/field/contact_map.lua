@@ -1,5 +1,6 @@
 local observations = {}
 local weapons=require('compat.weapons')
+local defences=require('compat.defences')
 local units=require('campaign.brood_units')
 local origin_sight = 36
 local families=require("compat.enemy_families")
@@ -114,15 +115,15 @@ local function visible_entities(observer,radius,types,limit,forces)
 end
 
 local industries=weapons.facilities
-local defenses=weapons.defenses
+local line_types=weapons.defenses
 local weapon_class={["ammo-turret"]="G",["electric-turret"]="L",["fluid-turret"]="F"}
 local cover_code={G=1,L=2,F=3,W=4}
 
--- What the front key needs of a building.
+-- What the front key needs of a building. fires: it is a turret that has to do with units.
 local function row_of(e)
   local p=weapons.of(e)
   return {id=e.unit_number or e,type=e.type,position=e.position,profile=p,wall=e.type=='wall' or e.type=='gate',
-    facing=e.direction,quality=e.quality and e.quality.range_multiplier}
+    fires=p.offensive and defences.reaches_units(e.name),facing=e.direction,quality=e.quality and e.quality.range_multiplier}
 end
 
 -- The hostile buildings of the list within the sight of the observer.
@@ -149,7 +150,7 @@ function observations.front_key(observer,target,visible)
   local rows=visible and visible.rows
   if not rows then
     local shared=visible
-    visible=visible or visible_entities(observer,sight,defenses,48)
+    visible=visible or visible_entities(observer,sight,line_types,48)
     rows=rows_of(observer,visible,sight)
     if shared then shared.rows=rows end
   end
@@ -178,7 +179,7 @@ function observations.front_key(observer,target,visible)
         if math.floor(detail.mask/bit)%2==0 then detail.mask=detail.mask+bit end
       end
     end
-    local goal_covered=p.offensive and weapons.arc(p,row.position,row.facing,goal.position,row.quality)
+    local goal_covered=row.fires and weapons.arc(p,row.position,row.facing,goal.position,row.quality)
     local class
     if wall and distance2(row.position,goal.position)<=8^2 then class='W'
     elseif goal_covered then
@@ -187,7 +188,7 @@ function observations.front_key(observer,target,visible)
       else class=weapon_class[row.type] end
     end
     local covers_route=false
-    if p.offensive and not goal_covered then
+    if row.fires and not goal_covered then
       for _,sample in ipairs(approach) do
         if weapons.arc(p,row.position,row.facing,sample,row.quality) then
           approach_guns=approach_guns+1
@@ -235,7 +236,7 @@ function observations.front_key(observer,target,visible)
     counts.G+counts.L+counts.F+counts.W+extra+wet+math.min(3,approach_guns)+(partial and 1 or 0),guns,approach_guns
 end
 local objectives={radar=true}
-for _,types in ipairs{industries,defenses} do
+for _,types in ipairs{industries,line_types} do
   for _,kind in ipairs(types) do objectives[kind]=true end
 end
 
@@ -276,11 +277,30 @@ function observations.infrastructure(observer,radius)
   return visible_entities(observer,radius,types,12,forces)
 end
 
+-- Whether the force defends itself: one with players, away or not, the player force, or one whose
+-- turret hit a unit once (storage.fed_combat.fought). Mods keep turrets that are only part of a machine in
+-- forces of their own.
+local function defends(force)
+  local fought=storage.fed_combat and storage.fed_combat.fought
+  return force==game.forces.player or fought and fought[force.index] or #force.players>0
+end
+
+-- A turret hit a unit: from now on its force counts as one that defends itself.
+function observations.fired(s,turret)
+  if s and turret and turret.valid and observations.player_defense(turret) and not defends(turret.force) then
+    s.fought=s.fought or {}
+    s.fought[turret.force.index]=true
+  end
+end
+
 -- Turrets are read by their own query of hostile turrets, so a view crowded
 -- with walls, poles and machines cannot hide them. A query that fills its
 -- limit is blind: it cannot show that no other turret stands in view.
 function observations.turrets(observer,radius,limit)
-  local forces=hostile_forces(observer)
+  local forces={}
+  for _,force in ipairs(hostile_forces(observer)) do
+    if defends(force) then forces[#forces+1]=force end
+  end
   if #forces==0 then return {} end
   local found=observer.surface.find_entities_filtered{position=observer.position,radius=radius,
     type=weapons.turrets,force=forces,limit=limit}

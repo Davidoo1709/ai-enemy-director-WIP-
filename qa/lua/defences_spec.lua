@@ -1,0 +1,202 @@
+-- What a turret of any mod is to a unit (0.40, compat/defences, campaign/turret_priors,
+-- campaign/turret_fire): the shots are read in the data stage, and what they do says what
+-- the turret is. The game's own turrets stay what they were. The numbers of the mods are copied
+-- from their code, each with the version it was read in; none of them was played.
+package.path='mod/?.lua;'..package.path
+local raw=dofile('qa/lua/turret_raw.lua')()
+-- What the turrets shoot at: the units of the nests, whose target types both engines give by type.
+raw['unit-spawner']={['biter-spawner']={result_units={{'small-biter',{{0,1}}}}}}
+raw.unit={['small-biter']={type='unit',name='small-biter'}}
+raw['utility-constants']={default={default_trigger_target_mask_by_type={unit={'common','ground-unit'}}}}
+
+local function damage(amount,kind) return {type='damage',damage={amount=amount,type=kind}} end
+local function instant(...) return {type='instant',target_effects={...}} end
+local function shot(delivery,count) return {type='direct',repeat_count=count,action_delivery=delivery} end
+-- A turret of a mod: its type and its attack.
+local function turret(kind,name,attack,fields)
+  local p={type=kind,name=name,attack_parameters=attack}
+  for k,v in pairs(fields or {}) do p[k]=v end
+  raw[kind][name]=p
+end
+local function magazine(name,category,action,made_of,reach)
+  raw.ammo[name]={type='ammo',ammo_category=category,ammo_type={range_modifier=reach,action=action}}
+  raw.recipe[name]={ingredients={{type='item',name=made_of or 'iron-plate',amount=1}},results={{type='item',name=name,amount=1}}}
+end
+
+-- Rampant Arsenal fork 1.0.4: a shotgun turret with 12 pellets a shell.
+turret('ammo-turret','ra-shotgun',{cooldown=45,range=17,turn_range=.4,damage_modifier=1.5,ammo_category='shotgun-shell'})
+-- The shell of 2.1.28 sends its pellets at random places around the target; a bomb does so far around.
+local function around(radius,count)
+  return shot(instant{type='nested-result',action={type='area',target_entities=false,radius=radius,repeat_count=count,
+    action_delivery={type='projectile',projectile='shotgun-pellet'}}})
+end
+magazine('shell-21','shell-21',around(2.5,12))
+magazine('bomb-21','bomb-21',around(26,1000))
+turret('ammo-turret','shotgun-21',{cooldown=60,range=17,ammo_category='shell-21'})
+turret('ammo-turret','bomber-21',{cooldown=60,range=17,ammo_category='bomb-21'})
+-- The same mod: a turret that sets down a cloud which heals, 40 health a second within 20 tiles.
+raw['smoke-with-trigger']={
+  ['ra-repair-cloud']={action={type='area',radius=20,action_delivery=instant(damage(-40,'healing'))},action_cooldown=60,duration=1200},
+  -- The poison cloud of the base game.
+  ['poison-cloud']={action={type='area',radius=11,action_delivery=instant(damage(8,'poison'))},action_cooldown=30,duration=1200}}
+magazine('ra-repair-capsule','ra-capsule',shot{type='instant',source_effects={{type='create-entity',entity_name='ra-repair-cloud'}}})
+turret('ammo-turret','ra-medic',{cooldown=1340,range=22,ammo_category='ra-capsule'})
+magazine('poison-shell','poison-shell',shot(instant{type='create-entity',entity_name='poison-cloud'}))
+turret('ammo-turret','poison-turret',{cooldown=60,range=30,ammo_category='poison-shell'})
+-- Factorio+ 2.9.6: a beam draws the trail of a bullet, the damage beside it is instant.
+raw.beam['fp-trail']={type='beam',name='fp-trail'}
+magazine('fp-trail-magazine','fp-bullet',{type='direct',action_delivery={{type='beam',beam='fp-trail',duration=10},instant(damage(8,'physical'))}})
+turret('ammo-turret','fp-minigun',{cooldown=4,range=42,min_range=4,ammo_category='fp-bullet'})
+-- Bob's Warfare 2.1.0: the magazines of a category whose first by name is not the weakest.
+magazine('bob-acid-bullet-magazine','bullet',{type='direct',action_delivery=instant(damage(8,'physical'),
+  {type='nested-result',action={type='area',radius=2,action_delivery=instant(damage(6,'acid'))}})},'firearm-magazine')
+turret('ammo-turret','bob-gun-turret-2',{cooldown=6,range=19,damage_modifier=1.25,ammo_category='bullet'})
+-- Angel's Exploration 1.1.0: a turret that aims only at what carries loot.
+turret('electric-turret','angels-gathering-turret',{cooldown=60,range=60,ammo_type={action=shot(instant(damage(2,'angels-gathering')))}},
+  {attack_target_mask={'angels_gathering_turret_start_collecting_trigger'}})
+-- Turrets that shoot only at what flies, and one that leaves out what walks.
+turret('electric-turret','flak',{cooldown=60,range=60,ammo_type={action=shot(instant(damage(50,'physical')))}},{attack_target_mask={'air-unit'}})
+turret('electric-turret','no-ground',{cooldown=60,range=60,ammo_type={action=shot(instant(damage(50,'physical')))}},{ignore_target_mask={'ground-unit'}})
+turret('electric-turret','ground',{cooldown=60,range=60,ammo_type={action=shot(instant(damage(50,'physical')))}},{attack_target_mask={'common'}})
+-- Krastorio 2 2.1.5: a turret whose shot is a script.
+turret('turret','kr-tesla-coil-turret',{cooldown=60,range=20,ammo_type={action=shot(instant{type='script',effect_id='kr-tesla'})}})
+-- One that only slows down, one that sends out a robot, one that heals its own side and hurts nobody.
+raw.sticker.glue={type='sticker',name='glue',duration_in_ticks=60,target_movement_modifier=.5}
+raw['combat-robot']={defender={type='combat-robot',name='defender'}}
+turret('electric-turret','glue-turret',{cooldown=60,range=25,ammo_type={action=shot(instant{type='create-sticker',sticker='glue'})}})
+turret('electric-turret','robot-turret',{cooldown=60,range=25,ammo_type={action=shot(instant{type='create-entity',entity_name='defender'})}})
+turret('electric-turret','own-side',{cooldown=60,range=25,ammo_type={action={type='area',radius=5,force='same',action_delivery=instant(damage(5,'physical'),damage(-5,'physical'))}}})
+magazine('lost-shell','lost-shell',shot(instant(damage(1,'physical'),{type='nested-result',action=shot{type='projectile',projectile='gone'}})))
+turret('ammo-turret','lost-turret',{cooldown=60,range=25,ammo_category='lost-shell'})
+turret('ammo-turret','empty-turret',{cooldown=60,range=25,ammo_category='nothing'})
+
+local priors=require('campaign.turret_priors').build(raw)
+prototypes={entity={},quality={},mod_data={['fed-turret-priors']={data=priors}}}
+script.active_mods['space-age']='2.1.28'
+for _,kind in ipairs{'ammo-turret','electric-turret','fluid-turret','turret'} do
+  for name,p in pairs(raw[kind]) do
+    local a=p.attack_parameters
+    prototypes.entity[name]={name=name,type=kind,attack_parameters={range=a.range or 0,min_range=a.min_range or 0,turn_range=a.turn_range or 1,
+      cooldown=a.cooldown,damage_modifier=a.damage_modifier or 1}}
+  end
+end
+local enemy={get_friend=function() return false end,get_cease_fire=function() return false end}
+local bonus={}
+local function force(open)
+  local recipes={}
+  for name in pairs(raw.recipe) do recipes[name]={enabled=open[name] or false} end
+  return {recipes=recipes,get_ammo_damage_modifier=function(category) return bonus[category] or 0 end,
+    get_turret_attack_modifier=function() return 0 end}
+end
+local player=force{['firearm-magazine']=true}
+game={forces={enemy=enemy,neutral={},player=player}}
+
+local defences=require('compat.defences')
+local weapons=require('compat.weapons')
+local fire=require('campaign.turret_fire')
+local function of(name) return prototypes.entity[name] end
+local function profile(name) return weapons.profile(of(name),name,of(name).type) end
+local function rate(name) return fire.rate({},name,0) end
+
+-- The turrets of the base game and of Space Age against what 0.35 made of them: class, reach, weight in gun
+-- turrets and damage a second without research. Only the rocket turret changed: 0.35 took the
+-- atomic bomb, the first magazine by its name (450 a second, weight 4).
+do
+  for name,old in pairs{['gun-turret']={'gun',18,1,50},['laser-turret']={'laser',24,.625,30},['flamethrower-turret']={'flame',30,4,268},
+      ['tesla-turret']={'tesla',30,1.25,60},['railgun-turret']={'railgun',40,4,10000*60/170},['rocket-turret']={'ammo-emplacement',36,2,100}} do
+    local p=profile(name)
+    assert(p.class==old[1] and defences.reach(p,name)==old[2] and defences.reach(p,name,1.5)==old[2]*1.5 and not defences.kind(name),name..' is another turret')
+    assert(fire.weight({},name,0)==old[3] and math.abs(rate(name)-old[4])<1e-6,name..' fires '..rate(name)..', weight '..fire.weight({},name,0))
+    assert(fire.of({},name,p.class,0).known,name..' is not known')
+  end
+end
+print('PASS the turrets of the game keep their class, reach and fire, and a rocket turret fires rockets')
+
+-- The magazine: the weakest a hostile force can make, a plain one before a better one, and none
+-- that only a recycler gives.
+do
+  player.recipes['explosive-rocket'].enabled=true
+  assert(rate('rocket-turret')==75,'without a rocket the turret does not take what the player can make: '..rate('rocket-turret'))
+  player.recipes.rocket.enabled,player.recipes['atomic-bomb'].enabled=true,true
+  assert(rate('rocket-turret')==100,'an improved rocket is taken for the plain one')
+  assert(#priors.made['firearm-magazine']==1,'a recycler makes magazines')
+  -- A force with better ammunition alone.
+  game.forces.player=force{['uranium-rounds-magazine']=true}
+  assert(rate('bob-gun-turret-2')==24*1.25*10,'the turret is loaded with what nobody can make: '..rate('bob-gun-turret-2'))
+  assert(rate('gun-turret')==50,'the gun turret of the game lost its first magazine')
+  game.forces.player=player
+  assert(rate('bob-gun-turret-2')==62.5,'the magazine is still the first by the alphabet: '..rate('bob-gun-turret-2'))
+end
+print('PASS a turret counts as loaded with the weakest magazine a player can make')
+
+-- Pellets, clouds, light trails.
+do
+  assert(math.abs(rate('ra-shotgun')-12*5*1.5*60/45)<1e-9,'the pellets of a shell count '..rate('ra-shotgun'))
+  assert(rate('shotgun-21')==60 and rate('bomber-21')==5,'the pellets of 2.1 count '..rate('shotgun-21')..', the shots of a bomb '..rate('bomber-21'))
+  assert(rate('poison-turret')==16,'a poison cloud deals '..rate('poison-turret'))
+  assert(rate('fp-minigun')==120 and fire.of({},'fp-minigun','ammo-emplacement',0).known,'a light trail hides the damage')
+  bonus['shotgun-shell']=1
+  assert(math.abs(rate('ra-shotgun')-240)<1e-9,'research does not count')
+  bonus={}
+end
+print('PASS pellets count each, a cloud deals its damage and a light trail hides none')
+
+-- What the turrets of the mods are.
+do
+  local function is(kind,reach,...)
+    for _,name in ipairs{...} do
+      assert(defences.kind(name)==kind,name..' is '..tostring(defences.kind(name)))
+      assert(defences.reach(profile(name),name)==reach,name..' reaches '..defences.reach(profile(name),name))
+      local seen=fire.of({},name,profile(name).class,0)
+      if kind=='unread' then assert(not seen.known and seen.per_second==100 and fire.weight({},name,0)==2,name..' does not count as two gun turrets')
+      elseif kind then assert(seen.known and seen.per_second==0,name..' fires') end
+    end
+  end
+  is('support',0,'ra-medic','own-side')
+  is('none',0,'angels-gathering-turret','flak','no-ground','empty-turret')
+  is('hinder',25,'glue-turret')
+  is('unread',25,'robot-turret','lost-turret')
+  is('unread',20,'kr-tesla-coil-turret')
+  is(nil,60,'ground')
+  -- What was seen firing is known.
+  local seen=fire.of({fire={['emplacement']={rate=70,tick=0}}},'kr-tesla-coil-turret','emplacement',0)
+  assert(seen.known and seen.per_second==70)
+end
+print('PASS healers, collectors and turrets against aircraft are no guns, and a script counts as two')
+
+-- What a unit sees of them: a healer stands over a building and guards nothing, and the turrets a
+-- mod keeps in a force of its own are part of a machine until one of them hits a unit.
+do
+  local contacts=require('field.contact_map')
+  local standing={}
+  local surface={name='nauvis',find_entities_filtered=function(q)
+    local list={}
+    for _,e in ipairs(standing) do
+      for _,owner in ipairs(q.force or {e.force}) do if owner==e.force then list[#list+1]=e end end
+    end
+    return list
+  end}
+  local function put(name,kind,x,owner)
+    local e={unit_number=100+#standing,name=name,type=kind,prototype=of(name) or {name=name,type=kind},position={x=x,y=0},force=owner,
+      surface=surface,valid=true,destructible=true,health=100}
+    standing[#standing+1]=e
+    return e
+  end
+  local scout={type='unit',name='small-biter',force=enemy,surface=surface,position={x=0,y=0},valid=true,prototype={vision_distance=30}}
+  enemy.index,player.index,player.players=1,2,{}
+  local inner,settlers={index=3,players={}},{index=4,players={{}}}
+  storage={fed_combat={}}
+  game.forces.inner,game.forces.settlers=inner,settlers
+  local panel=put('solar-panel','solar-panel',10,player)
+  put('ra-medic','ammo-turret',12,player)
+  assert(select(3,contacts.front_key(scout,panel))==0,'a healer guards the building beside it')
+  put('gun-turret','ammo-turret',12,player)
+  assert(select(3,contacts.front_key(scout,panel))==1,'the gun beside it guards nothing')
+  local hidden=put('kr-tesla-coil-turret','turret',14,inner)
+  put('gun-turret','ammo-turret',14,settlers)
+  local function scanned() return #contacts.turrets(scout,30,64) end
+  assert(scanned()==4,'the scan shows '..scanned()..' of the player and of another force with players')
+  contacts.fired(storage.fed_combat,hidden)
+  assert(scanned()==5 and storage.fed_combat.fought[3] and not storage.fed_combat.fought[2],'a turret that hit a unit is still hidden')
+end
+print('PASS a healer guards nothing, and the turrets of a machine count once they hit a unit')

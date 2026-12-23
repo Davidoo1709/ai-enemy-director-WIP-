@@ -19,6 +19,7 @@ local engagements = require("field.engagements")
 local session = require("inference.map_session")
 local intelligence = require("field.intelligence")
 local bases = require("field.bases")
+local contacts = require("field.contact_map")
 local missions = require("field.missions")
 local funnel = require("field.funnel")
 local colonies = require("campaign.colonies")
@@ -235,6 +236,7 @@ on_event(defines.events.on_entity_damaged, function(event)
     elseif not o.reference and budget.defends(o.difficulty) then intelligence.shelled(engagements.state(),event) end
   else
     if event.entity.type=='unit' then
+      contacts.fired(s,event.cause)
       missions.wounded(s,event.entity)
       wave_notes.hit(event)
     else wave_watch.hit(event) end

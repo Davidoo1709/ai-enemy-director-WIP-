@@ -1,5 +1,6 @@
 -- Compile final prototype relations into a portable positive supply graph.
 -- Unknown scripted effects and production loops without a source grant no reach.
+local priors=require('campaign.turret_priors')
 local catalog={}
 local function product(p) return (p.type=='fluid' and 'fluid:' or 'item:')..p.name end
 local function yields(o)
@@ -32,10 +33,6 @@ local function keys(t)
 end
 -- A counter must have a positive damage path to ground units. In particular,
 -- negative healing, decorative entities and unknown script triggers do not qualify.
-local function hits(mask,ground)
-  for _,name in ipairs(mask or {}) do if ground[name] then return true end end
-  return false
-end
 local function damage_reach(raw,node,resist,depth,ground)
   if type(node)~='table' or depth>15 then return 0 end
   local best=0
@@ -44,7 +41,7 @@ local function damage_reach(raw,node,resist,depth,ground)
     return best
   end
   if node.force=='same' or node.force=='ally' or node.force=='friend' or (node.probability or 1)<=0 then return 0 end
-  if node.trigger_target_mask and not hits(node.trigger_target_mask,ground) then return 0 end
+  if node.trigger_target_mask and not priors.aims(node.trigger_target_mask,ground) then return 0 end
   if node.type=='damage' then
     local d=node.damage
     return d and d.amount>0 and (resist[d.type] or 0)<100 and 1000000 or 0
@@ -105,13 +102,7 @@ local function compile_counters(raw,target,prototype,graph,add,building)
   local rounds={}
   for _,name in ipairs(keys(raw.ammo)) do
     local ammo=raw.ammo[name]
-    local modes=ammo.ammo_type and (ammo.ammo_type[1] and ammo.ammo_type or {ammo.ammo_type}) or {}
-    local selected
-    for _,mode in ipairs(modes) do
-      if mode.source_type=='turret' then selected=mode;break end
-      if not mode.source_type or mode.source_type=='default' then selected=mode end
-    end
-    local round=usable_round(raw,selected,resist,ground,target)
+    local round=usable_round(raw,priors.turret_mode(ammo),resist,ground,target)
     local cat=ammo.ammo_category
     if round and cat then
       round.requirement='round:'..target..':'..cat..':'..round.factor..':'..round.limit
@@ -124,7 +115,7 @@ local function compile_counters(raw,target,prototype,graph,add,building)
     for _,name in ipairs(keys(raw[kind])) do
       local p=raw[kind][name];local a=p.attack_parameters
       if a and a.range and a.range>(a.min_range or 0) and (a.turn_range or 1)>0 and
-          (not p.attack_target_mask or hits(p.attack_target_mask,ground)) and not hits(p.ignore_target_mask,ground) then
+          (not p.attack_target_mask or priors.aims(p.attack_target_mask,ground)) and not priors.aims(p.ignore_target_mask,ground) then
         local function register(round,input)
           local range=math.min(a.range*round.factor,round.limit)
           if range<=(a.min_range or 0) then return end

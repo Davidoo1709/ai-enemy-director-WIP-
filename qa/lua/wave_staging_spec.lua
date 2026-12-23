@@ -18,7 +18,7 @@ f.map.peaceful_mode=false
 f.map.get_pollution=function() return 1 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
-prototypes.mod_data={['fed-roles']={data={units={['fed-tank-biter-3']={slots=10},['fed-swarm-biter-1']={slots=0.5}}}}}
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={['fed-tank-biter-3']={slots=10},['fed-swarm-biter-1']={slots=0.5}}}}}
 
 local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 -- Water where the case says; the standable search finds land within 8

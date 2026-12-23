@@ -1,15 +1,15 @@
 -- Turret damage priors (spec 5.2.14 point 4, ruling T19-priors), built at
--- data-final-fixes into the fed-turret-priors mod-data. The runtime exposes
--- the damage of an ammo turret's magazines, but not reliably the damage a
--- turret deals through its own ammunition by beam, stream or chain: the
+-- data-final-fixes into the fed-turret-priors mod-data. The runtime does not
+-- expose reliably what a shot deals by beam, stream or chain: the
 -- laser turret's beam, the flamethrower turret's fire stream, the Tesla
--- turret's lightning. This table reads it from data.raw once, after every
--- other mod's data stage, so every machine builds the same table from the
--- same prototypes.
+-- turret's lightning, the light trail a mod gives a bullet. This table reads
+-- it from data.raw once, after every other mod's data stage, so every machine
+-- builds the same table from the same prototypes.
 --
 -- * Which turrets: every turret, electric-turret and fluid-turret whose
---   attack parameters carry their own ammunition (ammo_type). Ammo turrets
---   take their damage from magazines and are not listed.
+--   attack parameters carry their own ammunition (ammo_type) has a row in
+--   turrets. An ammo turret has one in magazines for every magazine of its
+--   categories whose damage the walk reads to the end.
 -- * One shot: the damage effects its ammunition's action reaches, through
 --   nested results and the carriers its deliveries name (projectile and
 --   artillery projectile action and final action, a stream's initial action
@@ -19,14 +19,20 @@
 --   multiplied, and a chain only jumps on to others. A beam whose action the
 --   engine triggers automatically hits once per damage interval of its
 --   duration, a stream once per particle it spawns before the next shot;
---   otherwise once per shot.
+--   otherwise once per shot. A direct action hits as often as it repeats, by
+--   its probability: a shotgun shell counts all its pellets. So does an action that sends its shots at
+--   random places within 3 tiles of the target, as the shells of 2.1 do. The shots of a wider area
+--   or a cluster spread, and count once.
+-- * What is no damage: a negative one heals, and one for the turret's own
+--   side, or for a target that no unit of the nests is, hurts none of them.
 -- * Burning: a sticker the shot leaves on its target deals its damage at its
 --   interval, and a fire on the ground under it every tick, until the next
 --   shot or their own end. While the turret keeps firing, the fire burns at
 --   its full multiplier when its fuel grows faster than it decays.
 --   Measured in both engines (qa/scenarios/engine-calls): a flamethrower
 --   turret deals 265 damage a second to one target that stands, 90 by the
---   stream, 100 by the sticker and the rest by the fire.
+--   stream, 100 by the sticker and the rest by the fire. A cloud the shot
+--   leaves acts at its interval in the same way.
 -- * Uncertain: a walk that misses a part (a delivery type it does not
 --   follow, a carrier data.raw does not hold, results nested deeper than 6
 --   levels) marks the row, and the runtime takes its prior as unknown.
@@ -34,12 +40,29 @@
 --   fluid's damage_modifier. Quality is ignored: the prior is the normal
 --   quality's.
 --
+-- * Kinds: a turret that deals no damage the walk finds is none that shoots.
+--   It is 'none' (it does nothing to a unit, or does not aim at units),
+--   'support' (it heals), 'hinder' (it slows them down) or 'unread' (a script,
+--   a robot or a mine it sets down may hurt them, or the walk missed a part).
+-- * Better ammunition: a magazine that is only made out of another one of the same turret
+--   improves on it, as an explosive rocket on a rocket. The plain one is what a turret is judged by.
+--
 -- Shape: {turrets={[name]={hits={{amount, type}}, cooldown, category,
--- uncertain=true|nil}}}; category is the attack's ammo category (nil without
+-- uncertain=true|nil}}, magazines={[name]={{item, hits, cooldown, category, improved=true|nil}}}, by item,
+-- kinds={[name]=kind}, made={[item]={recipe}} for the items of the magazines};
+-- category is the attack's ammo category (nil without
 -- one), which the runtime uses for the hostile force's ammo damage modifier.
+local families=require('compat.enemy_families')
 local priors={depth=6}
 
 local TYPES={'turret','electric-turret','fluid-turret'}
+-- What a shot may set down that hurts by itself, and how much nobody can read here.
+local HELPERS={'combat-robot','land-mine','unit','turret','ammo-turret','electric-turret','fluid-turret'}
+-- How far shots at random places may spread and still count as pellets for one target.
+local NARROW=3
+local SETS_DOWN={['create-entity']=true,['create-smoke']=true}
+-- The forces an action may name whose side the turret is on.
+local OWN={same=true,friend=true,ally=true}
 local CARRIERS={projectile={'projectile',{'action','final_action'}},artillery={'artillery-projectile',{'action','final_action'}},
   stream={'stream',{'initial_action','action'}},beam={'beam',{'action'}},
   delayed={'delayed-active-trigger',{'action'}}}
@@ -50,6 +73,39 @@ local function list(x)
   if x==nil then return {} end
   if x[1]==nil then return {x} end
   return x
+end
+
+-- The target types of what the turrets shoot at: the units that the nests of Nauvis hatch.
+local function prey(raw)
+  local constants=raw['utility-constants'] and raw['utility-constants'].default
+  local usual=constants and constants.default_trigger_target_mask_by_type
+  usual=usual and usual.unit or {'common','ground-unit'}
+  local mask={}
+  for name,nest in pairs(raw['unit-spawner'] or {}) do
+    for _,row in ipairs(families.is_nest(name) and nest.result_units or {}) do
+      local unit=(raw.unit or {})[row.unit or row[1]]
+      for _,flag in ipairs(unit and unit.trigger_target_mask or usual) do mask[flag]=true end
+    end
+  end
+  return mask
+end
+
+-- Whether a list of target types names one of the set.
+function priors.aims(list,targets)
+  for _,flag in ipairs(list or {}) do
+    if targets[flag] then return true end
+  end
+  return false
+end
+
+-- How an ammunition item is fired by a turret: its mode for turrets, else its usual one.
+function priors.turret_mode(ammo)
+  local usual
+  for _,mode in ipairs(list(ammo.ammo_type)) do
+    if mode.source_type=='turret' then return mode end
+    if not mode.source_type or mode.source_type=='default' then usual=mode end
+  end
+  return usual
 end
 
 -- The shots a beam delivery deals: one per damage interval of its duration
@@ -67,6 +123,16 @@ local function particles(stream,cooldown)
   return math.max(1,math.min(cooldown,stream.particle_spawn_timeout or cooldown)/interval)
 end
 
+-- What the walk finds of a shot: its hits, and whether it heals, slows, hurts in a way nobody
+-- can read (unread), or was not read to the end (uncertain).
+local function new_shot(cooldown,targets) return {hits={},visited={},cooldown=cooldown,prey=targets} end
+
+-- One damage of the shot, so many times.
+local function hit(shot,damage,times)
+  if damage.amount<0 then shot.heals=true
+  elseif damage.amount>0 and times>0 then shot.hits[#shot.hits+1]={amount=damage.amount*times,type=damage.type} end
+end
+
 -- The damage a prototype of the kind deals over its time per shot, once for
 -- each; one data.raw does not hold makes the shot uncertain.
 local function burn(raw,kind,name,shot,times)
@@ -76,9 +142,10 @@ local function burn(raw,kind,name,shot,times)
     return
   end
   local key=kind..'/'..name
+  if (proto.target_movement_modifier or proto.target_movement_modifier_from or 1)<1 then shot.slows=true end
   if not proto.damage_per_tick or shot.visited[key] then return end
   shot.visited[key]=true
-  shot.hits[#shot.hits+1]={amount=proto.damage_per_tick.amount*times(proto),type=proto.damage_per_tick.type}
+  hit(shot,proto.damage_per_tick,times(proto))
 end
 
 -- The damages of a sticker and of a ground fire per shot of the cooldown.
@@ -93,13 +160,25 @@ local function fire_times(cooldown)
 end
 
 local walk
+-- What the shot sets down at its end: a cloud acts from there at its interval, until the next
+-- shot or its own end; a helper hurts by itself.
+local function sets_down(raw,name,shot,depth,times)
+  local cloud=raw['smoke-with-trigger'] and raw['smoke-with-trigger'][name]
+  for _,kind in ipairs(HELPERS) do shot.unread=shot.unread or raw[kind]~=nil and raw[kind][name]~=nil end
+  if not (cloud and cloud.action) or shot.visited['cloud/'..name] then return end
+  shot.visited['cloud/'..name]=true
+  local lasts=math.min(shot.cooldown,cloud.duration or shot.cooldown)
+  walk(raw,cloud.action,shot,depth+1,times*math.max(1,lasts/math.max(1,cloud.action_cooldown or 0)))
+end
+
 local function effects(raw,items,shot,depth,times)
   for _,effect in ipairs(list(items)) do
-    if effect.type=='damage' and effect.damage then
-      shot.hits[#shot.hits+1]={amount=effect.damage.amount*times,type=effect.damage.type}
+    if effect.type=='damage' and effect.damage then hit(shot,effect.damage,times)
     elseif effect.type=='create-sticker' then burn(raw,'sticker',effect.sticker,shot,sticker_times(shot.cooldown))
     elseif effect.type=='create-fire' then burn(raw,'fire',effect.entity_name,shot,fire_times(shot.cooldown))
-    elseif effect.type=='nested-result' then walk(raw,effect.action,shot,depth+1,times) end
+    elseif effect.type=='nested-result' then walk(raw,effect.action,shot,depth+1,times)
+    elseif effect.type=='script' then shot.unread=true
+    elseif SETS_DOWN[effect.type] and effect.entity_name then sets_down(raw,effect.entity_name,shot,depth,times) end
   end
 end
 
@@ -113,8 +192,17 @@ walk=function(raw,trigger,shot,depth,times)
     return
   end
   for _,item in ipairs(list(trigger)) do
+    local own,times=shot,times
+    -- An action for the turret's own side, or for targets no unit is, does nothing to a unit.
+    if OWN[item.force] or item.trigger_target_mask and not priors.aims(item.trigger_target_mask,shot.prey) then
+      shot=new_shot(shot.cooldown,shot.prey)
+    end
+    if item.type=='direct' or item.target_entities==false and (item.radius or 0)<=NARROW then times=times*(item.repeat_count or 1)*(item.probability or 1) end
     for _,delivery in ipairs(list(item.action_delivery)) do
       effects(raw,delivery.target_effects,shot,depth,times)
+      for _,effect in ipairs(list(delivery.source_effects)) do
+        if SETS_DOWN[effect.type] and effect.entity_name then sets_down(raw,effect.entity_name,shot,depth,times) end
+      end
       local carrier=CARRIERS[delivery.type]
       local name=carrier and delivery[NAMES[delivery.type]]
       local proto=name and raw[carrier[1]] and raw[carrier[1]][name]
@@ -129,32 +217,129 @@ walk=function(raw,trigger,shot,depth,times)
         end
       elseif delivery.type~='instant' and delivery.type~='chain' then shot.uncertain=true end
     end
+    own.heals=own.heals or shot.heals
+    shot=own
   end
 end
 
+-- The shot of the ammunition as the turret fires it, its hits times the factor.
+local function shot_of(raw,ammo_type,cooldown,targets,factor)
+  local shot=new_shot(cooldown,targets)
+  walk(raw,ammo_type.action,shot,0,1)
+  for _,row in ipairs(shot.hits) do row.amount=row.amount*factor end
+  return shot
+end
+
 -- The prior of one turret prototype, or nil when its own ammunition deals
--- no damage the walk finds.
-local function prior(raw,turret)
+-- no damage the walk finds; and the shot.
+local function prior(raw,turret,targets)
   local a=turret.attack_parameters
   if not (a and a.ammo_type and a.cooldown and a.cooldown>0) then return end
-  local shot={hits={},visited={},cooldown=a.cooldown}
-  walk(raw,a.ammo_type.action,shot,0,1)
-  local hits=shot.hits
-  if #hits==0 then return end
   local fluid=turret.type=='fluid-turret' and a.fluids and a.fluids[1]
-  local factor=(a.damage_modifier or 1)*(fluid and fluid.damage_modifier or 1)
-  for _,hit in ipairs(hits) do hit.amount=hit.amount*factor end
-  return {hits=hits,cooldown=a.cooldown,category=a.ammo_category or (a.ammo_categories and a.ammo_categories[1]),
-    uncertain=shot.uncertain}
+  local shot=shot_of(raw,a.ammo_type,a.cooldown,targets,(a.damage_modifier or 1)*(fluid and fluid.damage_modifier or 1))
+  if #shot.hits==0 then return nil,shot end
+  return {hits=shot.hits,cooldown=a.cooldown,category=a.ammo_category or (a.ammo_categories and a.ammo_categories[1]),
+    uncertain=shot.uncertain},shot
+end
+
+-- The ammunition items a turret may fire, by category, each list by name.
+local function ammunition(raw)
+  local names,by_category={},{}
+  for name in pairs(raw.ammo or {}) do names[#names+1]=name end
+  table.sort(names)
+  for _,name in ipairs(names) do
+    local ammo=raw.ammo[name]
+    local mode,category=priors.turret_mode(ammo),ammo.ammo_category
+    if mode and category then
+      by_category[category]=by_category[category] or {}
+      table.insert(by_category[category],{name=name,mode=mode})
+    end
+  end
+  return by_category
+end
+
+-- The rows of the magazines an ammo turret may be loaded with whose damage was read to the
+-- end, and the shot of every one.
+local function magazines(raw,turret,by_category,targets)
+  local a=turret.attack_parameters
+  local rows,shots={},{}
+  for _,category in ipairs(a.ammo_categories or {a.ammo_category}) do
+    for _,ammo in ipairs(by_category[category] or {}) do
+      local shot=shot_of(raw,ammo.mode,a.cooldown,targets,a.damage_modifier or 1)
+      shots[#shots+1]=shot
+      if #shot.hits>0 and not shot.uncertain then
+        rows[#rows+1]={item=ammo.name,hits=shot.hits,cooldown=a.cooldown,category=category}
+      end
+    end
+  end
+  return rows,shots
+end
+
+-- What a turret is that has no row, by its shots: see the head of the module.
+local function kind_of(shots)
+  local found='none'
+  for _,shot in ipairs(shots) do
+    if shot.unread or shot.uncertain then return 'unread' end
+    if shot.heals then found='support' elseif shot.slows and found=='none' then found='hinder' end
+  end
+  return found
+end
+
+-- The recipes a player can choose that make each item of the magazines, by name.
+local function makers(raw,magazines_of)
+  local made,names={},{}
+  for _,rows in pairs(magazines_of) do
+    for _,row in ipairs(rows) do made[row.item]=made[row.item] or {} end
+  end
+  for name,recipe in pairs(raw.recipe or {}) do
+    if not recipe.hidden then names[#names+1]=name end
+  end
+  table.sort(names)
+  for _,name in ipairs(names) do
+    for _,product in ipairs(raw.recipe[name].results or {}) do
+      if made[product.name] then table.insert(made[product.name],name) end
+    end
+  end
+  return made
+end
+
+-- Marks the magazines of a turret whose every recipe takes another one of them.
+local function mark_improved(raw,rows,made)
+  local own={}
+  for _,row in ipairs(rows) do own[row.item]=true end
+  for _,row in ipairs(rows) do
+    local improved=made[row.item][1]~=nil
+    for _,name in ipairs(made[row.item]) do
+      local takes=false
+      for _,part in ipairs(raw.recipe[name].ingredients or {}) do takes=takes or part.name~=row.item and own[part.name]==true end
+      improved=improved and takes
+    end
+    row.improved=improved or nil
+  end
 end
 
 -- The fed-turret-priors data from the final data.raw.
 function priors.build(raw)
-  local turrets={}
-  for _,kind in ipairs(TYPES) do
-    for name,turret in pairs(raw[kind] or {}) do turrets[name]=prior(raw,turret) end
+  local data,targets,by_category={turrets={},magazines={},kinds={}},prey(raw),ammunition(raw)
+  -- A turret that does not aim at units shoots at none.
+  local function aims(turret)
+    return (not turret.attack_target_mask or priors.aims(turret.attack_target_mask,targets)) and not priors.aims(turret.ignore_target_mask,targets)
   end
-  return {turrets=turrets}
+  for _,kind in ipairs(TYPES) do
+    for name,turret in pairs(raw[kind] or {}) do
+      local row,shot=prior(raw,turret,targets)
+      if row and aims(turret) then data.turrets[name]=row
+      else data.kinds[name]=aims(turret) and kind_of{shot} or 'none' end
+    end
+  end
+  for name,turret in pairs(raw['ammo-turret'] or {}) do
+    local rows,shots=magazines(raw,turret,by_category,targets)
+    if rows[1] and aims(turret) then data.magazines[name]=rows
+    else data.kinds[name]=aims(turret) and kind_of(shots) or 'none' end
+  end
+  data.made=makers(raw,data.magazines)
+  for _,rows in pairs(data.magazines) do mark_improved(raw,rows,data.made) end
+  return data
 end
 
 return priors

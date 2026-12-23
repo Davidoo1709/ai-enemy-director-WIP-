@@ -30,7 +30,7 @@ script.register_on_object_destroyed=function(object) return object.unique_id end
 -- bought; each costs 1 credit and, in this fixture, takes 1 slot.
 -- Fairness is stubbed; role_fairness_spec runs it on a built supply graph. What it
 -- does not field now it keeps, as below the evolution of a tier.
-prototypes.mod_data={['fed-roles']={data={units={['small-biter']={role='biter',tier=1,slots=1,price=1,evolution=0},
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={['small-biter']={role='biter',tier=1,slots=1,price=1,evolution=0},
   ['big-biter']={role='biter',tier=3,slots=2,price=3,evolution=.5},
   ['fed-swarm-biter-1']={role='swarm',tier=1,chassis='biter',slots=1,price=1,evolution=0},
   ['fed-runner-biter-1']={role='runner',tier=1,chassis='biter',slots=1,price=1,evolution=0},

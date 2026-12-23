@@ -17,7 +17,7 @@ f.map.peaceful_mode=false
 f.enemy.get_evolution_factor=function() return 0 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
-prototypes.mod_data={}
+prototypes.mod_data={['fed-turret-priors']=f.priors}
 
 local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 local function gap(a,b) return math.abs((a-b+180)%360-180) end

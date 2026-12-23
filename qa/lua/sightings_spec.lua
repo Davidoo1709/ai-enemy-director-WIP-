@@ -9,7 +9,8 @@ local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local enemy={get_friend=function() return false end,get_cease_fire=function() return false end}
 local player={index=1}
 game={forces={enemy=enemy,player=player,neutral={}}}
-prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
+prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},
+  mod_data={['fed-turret-priors']={data={kinds={['electric-turret']='support'}}}}}
 defines={entity_status={working=1,no_power=2},command={attack=1,go_to_location=2}}
 local surface={name="nauvis",index=1,count_tiles_filtered=function() return 0 end,is_chunk_generated=function() return true end,get_pollution=function() return 10 end,
   get_tile=function() return {collides_with=function() return false end} end}
@@ -113,6 +114,15 @@ do
   op.field_notes.stage="home"
   assert(step(s,op,u,130,true).outcome=="success" and funnel.status().cards_delivered==2)
   assert(s.nests[1].witnessed==120,"A delivery without a new card was witnessed")
+end
+-- A turret that heals is noted without a reach: it guards nothing.
+do
+  local s,u,op=fixture()
+  building("solar-panel",48,10)
+  building("electric-turret",48,17,nil,{is_building=true,attack_parameters={range=22}})
+  u.position=point(48)
+  step(s,op,u,60,true)
+  assert(op.field_notes.cards[1].guns==0 and op.field_notes.defenses[1].reach==0,"A healer guards the plant beside it")
 end
 print("PASS observed cover ranks a guarded plant below an open workshop; delivery stores all cards and ranks their searches")
 

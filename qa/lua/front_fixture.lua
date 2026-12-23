@@ -6,7 +6,8 @@ return function()
     get_evolution_factor=function() return 0 end}
   local function unseen() return false end
   -- A force without research and without radars.
-  local player={index=1,is_chunk_visible=unseen,get_ammo_damage_modifier=function() return 0 end,get_turret_attack_modifier=function() return 0 end}
+  local player={index=1,players={},recipes={['firearm-magazine']={enabled=true}},is_chunk_visible=unseen,
+    get_ammo_damage_modifier=function() return 0 end,get_turret_attack_modifier=function() return 0 end}
   local map={name='nauvis',index=1,count_tiles_filtered=function() return 0 end,find_tiles_filtered=function() return {} end,entity_prototype_collides=function() return false end,get_random_chunk=function() end,
     is_chunk_generated=function() return true end,
     get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
@@ -15,7 +16,14 @@ return function()
   game={forces={enemy=enemy,neutral={is_chunk_visible=unseen},player=player},tick=0,surfaces={nauvis=map},connected_players={player},is_multiplayer=function() return false end,
     map_settings={unit_group={min_group_radius=5,max_group_radius=30,min_group_gathering_time=3600,max_group_gathering_time=36000,
       max_unit_group_size=200},path_finder={general_entity_collision_penalty=10}}}
-  prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
+  -- What the data stage reads of the base game's gun turret and its first magazine (turret_priors).
+  local priors={data={turrets={},kinds={},made={['firearm-magazine']={'firearm-magazine'}},magazines={}}}
+  -- A turret that fires the magazine, or one of the damage given.
+  local function loads(name,cooldown,amount)
+    priors.data.magazines[name]={{item='firearm-magazine',hits={{amount=amount or 5,type='physical'}},cooldown=cooldown,category='bullet'}}
+  end
+  loads('gun-turret',6)
+  prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={['fed-turret-priors']=priors}}
   -- The values Factorio 2.0.77 and 2.1.25 report.
   defines={command={attack=1,go_to_location=2,compound=3,group=4,attack_area=5,wander=6,build_base=7,flee=8,stop=9},
     distraction={none=0,by_enemy=1,by_anything=3,by_damage=4},entity_status={working=1}}
@@ -138,6 +146,7 @@ return function()
     services.coming=services.coming or order.coming
     order.coming=slots and function(wave) return wave.slots<slots or services.coming(wave) end or services.coming
   end
+  services.priors,services.loads=priors,loads
   services.entity,services.guard,services.enemy,services.player,services.map,services.group=entity,guard,enemy,player,map,group
   services.packets,services.count=packets,function() return made end
   return services

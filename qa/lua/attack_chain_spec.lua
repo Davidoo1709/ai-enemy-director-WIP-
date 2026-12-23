@@ -21,7 +21,7 @@ f.map.get_pollution=function() return 1 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local registered=0
 script.register_on_object_destroyed=function() registered=registered+1 return registered end
-prototypes.mod_data={['fed-roles']={data={units={
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={
   ['fed-artillery-spitter-1']={role='artillery',tier=1,chassis='spitter',slots=1},
   ['fed-artillery-spitter-3']={role='artillery',tier=3,chassis='spitter',slots=1},
   ['fed-artillery-spitter-4']={role='artillery',tier=4,chassis='spitter',slots=1},
@@ -32,9 +32,6 @@ prototypes.mod_data={['fed-roles']={data={units={
 local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
-  get_ammo_type=function() return {action=damage(5,'physical'),range_modifier=1} end}}
-prototypes.get_item_filtered=function() return prototypes.item end
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 480 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 
