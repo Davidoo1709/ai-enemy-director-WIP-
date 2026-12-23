@@ -10,7 +10,7 @@ local EXPLORING={'off','scouts','scouts-and-attacks'}
 -- The minutes the window offers for the first attack; the Mod settings take any other.
 local FIRST_ATTACK={0,30,60,120}
 local BEHAVIOUR={{setting='fed-dynamic-pauses',field='dynamic_pauses'},{setting='fed-night-attacks',field='night_attacks'},
-  {setting='fed-experience',field='experience'},
+  {setting='fed-outpost-nests',field='outpost_nests'},{setting='fed-experience',field='experience'},
   {setting='fed-native-pathing',field='native_pathing'},{setting='fed-native-map-pacing',field='native_map_pacing'}}
 
 local function choice(setting,value) return {fed_setting=setting,fed_value=value} end

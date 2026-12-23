@@ -849,7 +849,7 @@ do
   local sync=economy.sync
   economy.sync=function() end
   for name,row in pairs{['fed-difficulty']={'difficulty','hard'},['fed-native-map-pacing']={'native_map_pacing',true},
-      ['fed-native-pathing']={'native_pathing',false},['fed-exploring']={'exploring','off'},['fed-first-attack']={'first_attack',30},['fed-night-attacks']={'night_attacks',true},['fed-dynamic-pauses']={'dynamic_pauses',false},
+      ['fed-native-pathing']={'native_pathing',false},['fed-exploring']={'exploring','off'},['fed-first-attack']={'first_attack',30},['fed-night-attacks']={'night_attacks',true},['fed-outpost-nests']={'outpost_nests',false},['fed-dynamic-pauses']={'dynamic_pauses',false},
       ['fed-experience']={'experience',false},['fed-reference-mode']={'reference',true}} do
     local before=raw[name].value
     for _,value in ipairs{row[2],before} do

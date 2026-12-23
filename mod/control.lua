@@ -162,7 +162,7 @@ on_event(defines.events.on_gui_selected_tab_changed, function(event) panel.selec
 local live_settings = {
   ["fed-native-map-pacing"] = true, ["fed-native-pathing"] = true,
   ["fed-difficulty"] = true, ["fed-dynamic-pauses"] = true, ["fed-exploring"] = true,
-  ["fed-first-attack"] = true, ["fed-night-attacks"] = true,
+  ["fed-first-attack"] = true, ["fed-night-attacks"] = true, ["fed-outpost-nests"] = true,
   ["fed-experience"] = true, ["fed-reference-mode"] = true,
   ["fed-host-port"]=true,["fed-game-port"]=true
 }

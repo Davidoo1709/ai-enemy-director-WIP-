@@ -48,6 +48,10 @@ data:extend{
     default_value = false, order = 'b-c-b'
   },
   {
+    type = 'bool-setting', name = 'fed-outpost-nests', setting_type = 'runtime-global',
+    default_value = true, order = 'b-c-c'
+  },
+  {
     type = 'bool-setting', name = 'fed-experience', setting_type = 'runtime-global',
     default_value = true, order = 'b-d'
   },

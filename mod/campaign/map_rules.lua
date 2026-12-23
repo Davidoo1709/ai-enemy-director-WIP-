@@ -81,6 +81,7 @@ function world.get()
     exploring = live('fed-exploring'),
     first_attack = live('fed-first-attack'),
     night_attacks = live('fed-night-attacks'),
+    outpost_nests = live('fed-outpost-nests'),
     economy = read_economy(),
     dynamic_pauses = live('fed-dynamic-pauses'),
     experience = live('fed-experience'),
