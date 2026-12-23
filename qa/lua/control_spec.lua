@@ -613,10 +613,12 @@ do
   assert(not storage.fed_director.lost,'walls and what no wave razed count as a loss')
   assert(not strikes(native,building('radar'),5000),'a radar that a native unit razed started the pause')
   assert(storage.fed_director.lost.count==1 and storage.fed_director.lost.tick==5200,'a radar that a wave razed is no loss, or its hits are')
+  assert(not w.ruins,'a radar is an outpost')
   assert(strikes(units[1],building('wall'),6000),'a bought unit of a wave started no pause')
   local rest=180+budget.rules(map_rules.get()).recovery_ticks
   assert(storage.fed_director.peak_tick==6200 and paused(6200+rest-1) and not paused(6200+rest),'the pause did not end with its rest')
   assert(strikes(units[2],building('mining-drill'),20000),'a bought unit of a support group started no pause')
+  assert(#w.ruins==1 and w.ruins[1].tick==20200 and w.ruins[1].p.x==22,'the wave does not know that it razed a drill')
   -- A defender hits the attacker at its nest it was sent at.
   local s,attacker=storage.fed_combat or require('field.engagements').state(),building('character')
   local guard=units[4]
@@ -1083,11 +1085,23 @@ do
   handlers.on_build_base_arrived(event)
   assert(told==event,'the arrival of settlers reached no job')
   colonies.on_build_arrived=arrived
+  -- A new nest belongs to a base before the colonies hear of it: it is there that a daughter is told of targets, and the
+  -- nest is a new origin all the same.
+  local built,known=colonies.on_built,nil
+  colonies.on_built=function(e) known=require('field.bases').of(storage.fed_combat,e.entity)~=nil end
+  storage.fed_combat.new_origin=nil
+  local young=setmetatable({unit_number=4711,position={x=500,y=0}},{__index=nest})
+  handlers.on_biter_base_built{name=defines.events.on_biter_base_built,tick=game.tick,entity=young}
+  assert(known and storage.fed_combat.new_origin==4711,'a new nest reached the colonies before it had a base')
+  colonies.on_built=built
+  require('field.bases').remove(storage.fed_combat,4711)
   -- A nest that died is out of its base with its event.
   local bases=require('field.bases')
   assert(bases.of(storage.fed_combat,nest))
   assert(passes('on_entity_died',nest),'the death of a nest is filtered out')
-  handlers.on_entity_died{tick=game.tick,entity=nest}
+  local cannon={valid=true,type='artillery-turret',name='artillery-turret'}
+  handlers.on_entity_died{tick=game.tick,entity=nest,cause=cannon}
   assert(not next(storage.fed_combat.bases),'a dead nest still belongs to its base')
+  assert(storage.fed_colonies.fallen[1].tick==game.tick,'the place of a nest that fell to artillery does not rest')
 end
 print('PASS hits, arrivals and deaths on the map reach what keeps the books')

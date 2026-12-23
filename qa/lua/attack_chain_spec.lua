@@ -490,7 +490,7 @@ do
   local wave=gathered(g,10)
   local support=wave.support.group
   assert(support.command.type==C.go_to_location and support.command.radius==1 and at(support.command,130)
-    and support.command.distraction==D.by_damage,'the support group does not go to the first reach')
+    and support.command.distraction==D.none,'the support group does not go to the first reach')
   for _,row in ipairs{{60,60},{128,40},{131.95,15}} do
     move(g,row[1])
     if support.command.type==C.go_to_location then arrive(support,100) else complete(support,200) end
@@ -521,6 +521,8 @@ do
   live[10]=nil
   chain.follow(wave_registry.state(),wave,600)
   move(wave.group,180)
+  -- It has its staging point behind it.
+  wave.step=#wave.steps-1
   chain.follow(wave_registry.state(),wave,700)
   assert(at(wave.support.group.command,189),'a fallen turret ends the way')
 end
@@ -541,7 +543,8 @@ do
     book({},seen)
     breach.state().queue[1]={id=1,position={x=180,y=0},tick=0,type='wall',base=base.id,turrets={seen[2]},near={},waves=0,assigned={},called=0}
     f.map.find_non_colliding_position=function(_,p,radius)
-      assert(radius==8)
+      -- The place before the hole, where the front goes first, is free (radius 4).
+      if radius~=8 then return {x=p.x,y=p.y} end
       return ground(p)
     end
     local wave=gathered(squad(60,0,{{'biter',1,8},{'spitter',1,4}}),10)
@@ -658,7 +661,7 @@ do
   assert(#support.log==before,'a follow step came before 120 ticks')
   field(420)
   local c=support.command
-  assert(#support.log==before+1 and c.type==C.go_to_location and at(c,174) and c.distraction==D.by_damage,
+  assert(#support.log==before+1 and c.type==C.go_to_location and at(c,174) and c.distraction==D.none,
     'the support group does not follow 11 tiles behind the front')
   move(g,198)
   field(480)
@@ -1349,6 +1352,13 @@ do
   field(780)
   -- 11 tiles back along the leg from 166,-20 to 186,0.
   assert(support.command.type==C.attack_area and at(support.command,176-11/math.sqrt(2),-10-11/math.sqrt(2)),'the support group fights off the way through the passage')
+  -- The same on the way to widen the hole, whose legs end at the place before it.
+  wave.steps,wave.step,wave.breach.pushed={wave.steps[1],kept[#kept]},2,nil
+  move(g,180,-6)
+  field(900)
+  assert(at(support.command,180-11/math.sqrt(2),-6-11/math.sqrt(2)),'the support group fights off the way to the gun beside the hole')
+  move(g,176,-10)
+  wave.breach.pushed=true
   wave.steps,wave.step=kept,1
   move(g,186,-20)
   -- Behind the hole the way goes on to the push point, also at an angle.
@@ -1356,10 +1366,10 @@ do
   wave.steps[#wave.steps].destination={x=226,y=30}
   wave.steps[#wave.steps+1]={type='attack',target_id=1,distraction='by_enemy',raze=true}
   move(g,226,30)
-  field(900)
+  field(1020)
   assert(at(support.command,217.2,23.4),'the follow point leaves the way through the hole')
   move(g,190,3)
-  field(1020)
+  field(1140)
   assert(at(support.command,186,-6),'the follow point does not go back through the hole')
   for _,u in ipairs{table.unpack(g.members)} do die(u,550) end
   waves.poll(555,{})
@@ -1558,6 +1568,78 @@ do
   assert(to and to.y==60,'the support group is sent through the reach to '..wave.support.step.destination.x..','..wave.support.step.destination.y)
 end
 print('PASS a support group cuts no corner through the reach its way ends in')
+
+-- The way round the north end of the live game of 2026-12-23: from (128,-70) over the corners to the guns behind the line. The
+-- straight walk of the spitters to their place passed two guns at 0.1 and 1.3 tiles from their reach, and they drew the first
+-- shot; and with the front drawn off its way to the wall, nearest to the last stretch, they were sent there alone.
+do
+  local wave,g,support=marching(true)
+  book({},{turret(10,6,-57,true),turret(11,9,-55,true),turret(12,6,-54,true)})
+  local function guns_way(step)
+    wave.steps={}
+    for i,p in ipairs{{72,-72},{40,-104},{24,-104},{8,-104},{-1,-96}} do
+      wave.steps[i]={type='go_to',destination={x=p[1],y=p[2]},to={x=p[1],y=p[2]},radius=8,distraction='by_damage',through=true}
+    end
+    wave.steps[6]={type='attack',target_id=10,name='gun-turret',position={x=6,y=-57},surface='nauvis',distraction='none'}
+    wave.step=step
+    g.state,support.state,wave.focus,wave.support.passed=G.moving,G.moving,nil,nil
+    wave.support.from,wave.support.step={x=128,y=-70},nil
+    -- Slower than the front, they go ahead of it.
+    for _,u in ipairs(support.members) do u.prototype.speed=.1 end
+    chain.follow(wave_registry.state(),wave,500)
+    return wave.support.step
+  end
+  move(support,60,-62)
+  move(g,120,-70)
+  local step=guns_way(1)
+  assert(step.to and step.to.x==-1 and step.to.y==-96,'the spitters pass the guns beside their place, to '..step.destination.x..','..step.destination.y)
+  -- The front has left its way for the wall: the spitters that wait before the reach stay there.
+  move(support,2.5,-77)
+  move(g,19,-64)
+  step=guns_way(2)
+  local to=step.destination
+  assert((to.x-6)^2+(to.y+57)^2>=18^2,'the spitters go in ahead of a front that left its way, to '..to.x..','..to.y)
+end
+-- In a compound order the front has its staging point before it, and then behind it: only then the spitters go past that.
+do
+  reset()
+  book({{id=50,name='assembling-machine-1',kind='assembling-machine',position={x=200,y=0},seen=0,purpose_rank=3}})
+  local g=mixed(5,0,8,4)
+  local wave=gathered(g,0)
+  while wave.phase=='staging' do arrive(g,game.tick+10) end
+  while wave.steps[wave.step].head do complete(g,game.tick+10) end
+  local staging=wave.corridor.staging.x
+  assert(wave.steps[wave.step].type=='compound' and wave.support,'the wave takes no compound order')
+  move(g,staging+20)
+  move(wave.support.group,staging)
+  chain.follow(wave_registry.state(),wave,2000)
+  assert(near(wave.support.step.aim.x,staging+20),'the spitters stay at the staging point, at '..wave.support.step.aim.x)
+end
+
+-- From (0,0) to a place at (80,10), straight or over the corners (0,40) and (80,40), with one gun. Whether they go straight.
+do
+  local wave,g,support=marching(true)
+  local function straight(x,y)
+    book({},{turret(10,x,y,true)})
+    turret(11,80,0,true)
+    wave.steps={{type='go_to',destination={x=0,y=40},radius=8,through=true},{type='go_to',destination={x=80,y=40},radius=8,through=true},
+      {type='attack',target_id=11,name='gun-turret',position={x=80,y=0},surface='nauvis',distraction='none'}}
+    wave.step=3
+    move(support,0,0)
+    move(g,80,6)
+    g.state,support.state,wave.focus,wave.support.passed=G.attacking_target,G.moving,nil,nil
+    wave.support.from,wave.support.step={x=0,y=0},nil
+    f.map.find_non_colliding_position=function(_,p) return {x=80,y=10} end
+    chain.follow(wave_registry.state(),wave,500)
+    f.map.find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end
+    return wave.support.step.to==nil
+  end
+  assert(not straight(60,-15),'they pass a gun nearer than they will stand')
+  assert(straight(75,-12.45),'they go round a gun that is as near to their place')
+  assert(straight(40,23),'they go round over corners that lie nearer to the gun')
+  assert(not straight(74.5,-1.8),'they walk long through the fire that reaches their place')
+end
+print('PASS the spitters keep the margin on a walk of their own, and count no stretch the front has not begun')
 
 -- The front came in through a hole and died behind the line; the support group never did.
 -- The wave is inside no more, and goes through that hole, in place of the order that leads
@@ -2213,7 +2295,7 @@ do
   for tick=15,75,15 do wave_dig.watch(wave,tick) end
   assert(wave.phase=='dispatched' and not wave.clutch,'a clutch waits before the wall')
   -- The window tells a wave under fire by the last hit on a member.
-  notes.hit{entity=wave.group.members[1],cause={valid=true,type='ammo-turret',force=f.player,position={x=500,y=0}},tick=77}
+  notes.hit{entity=wave.group.members[1],cause={valid=true,type='ammo-turret',name='gun-turret',force=f.player,position={x=500,y=0}},tick=77}
   assert(wave.hurt==77,'the wave does not know that it is shot at')
   -- A wave whose march found a line, or that starts in the reach of a turret, stages nowhere.
   raise_walls()

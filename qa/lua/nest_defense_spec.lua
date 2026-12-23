@@ -729,6 +729,10 @@ do
   first.position={x=210,y=0}
   w.shell(first,1200)
   assert(#w.book.cards==1 and w.book.cards[1].seen==1200 and w.book.cards[1].position.x==210,'the gun did not renew its card')
+  -- The card holds the longest shot of the gun at a nest.
+  equal(w.book.cards[1].shot_range,210,'how far the gun shot')
+  w.shell(first,1800,w.nests[2])
+  assert(w.book.cards[1].seen==1800 and w.book.cards[1].shot_range==210,'a shorter shot shortens the range')
 
   -- A wagon is one too. A gun within sight is an alarm, and no card; one that is gone or stands
   -- with the enemy is nothing.

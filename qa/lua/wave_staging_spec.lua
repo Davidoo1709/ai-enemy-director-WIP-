@@ -207,7 +207,7 @@ print('PASS staging outside reach + 12; flanks only on standable ground and less
 -- A wave walks to its staging point, holds there while another is on its way to it with a
 -- stop of 600 ticks renewed in every completion until its deadline, then
 -- goes with its default plan (5.2.14): the seen turret covers the goal, so
--- the wave walks to the staging point (by_damage, 8), kills the turret
+-- the wave walks to the staging point (deaf, 8), kills the turret
 -- (attack, distraction none), then attacks the goal (attack_area, 16,
 -- by_enemy).
 do
@@ -229,7 +229,7 @@ do
   local walk=g.command
   assert(wave.phase=='dispatched' and wave.dispatch_slots==3,'the wave did not go at its deadline with what it has')
   assert(walk.type==defines.command.go_to_location and walk.destination.x==150 and walk.radius==8
-    and walk.distraction==defines.distraction.by_damage)
+    and walk.distraction==defines.distraction.none)
   local kill,strike=wave.steps[wave.step+1],wave.steps[wave.step+2]
   assert(kill.type=='attack' and kill.target_id==1 and kill.distraction=='none','the covering turret is not attacked first')
   -- It comes head-on: the reach beside the goal does not hold it back.
@@ -1416,7 +1416,7 @@ do
   assert(legs>=1,'no leg to a corner')
   for i=wave.step,#wave.steps-1 do
     local step,corner=wave.steps[i],wave.corridor.path[#wave.corridor.path-1-(#wave.steps-1-i)]
-    assert(step.type=='go_to' and step.through and step.plan and step.distraction=='by_damage' and dist(step.to,corner)<1e-9,
+    assert(step.type=='go_to' and step.through and step.plan and step.distraction=='none' and dist(step.to,corner)<1e-9,
       'step '..i..' is no leg to a corner of the way')
     assert(dist(step.destination,step.to)>=8+spread-1e-6,'the centre of the group stops short of the corner')
     track[#track+1]=step.to

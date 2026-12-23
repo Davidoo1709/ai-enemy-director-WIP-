@@ -45,6 +45,8 @@ wave_steps.lull_ticks=200
 -- A wave whose turn to look around has come holds up the others for at most 5 ticks: its
 -- stop ends late while it fights.
 local TURN_TICKS=5
+-- Two failures within 4 tiles of each other are failures at one place.
+local SAME_PLACE=4
 
 -- The point or target that names an order for command_retry: a compound
 -- order is named by its last step.
@@ -122,12 +124,28 @@ end
 -- ends it without a verdict.
 local DISSOLVED={small='destroyed',home_unreachable='done'}
 
+-- The wave stands within 4 tiles of the place it last could not reach a target from.
+function wave_steps.caught(wave)
+  local p,place=wave.group.position,wave.blocked
+  return place~=nil and (p.x-place.x)^2+(p.y-place.y)^2<=SAME_PLACE^2
+end
+
+-- A wave that cannot walk home from the place where it could not reach several targets either, as a group whose bodies
+-- find no room on a shore, is caught there: the place is at fault and not the targets, and what its base was told of
+-- them from there is taken back. One that gets away from there was right about them, as before an island, and with one
+-- target alone its way there may end for good.
+local function blameless(wave)
+  local base=wave.group.valid and wave_steps.caught(wave) and wave.blocked.several and bases.get(storage.fed_combat,wave.base)
+  for sector,tick in pairs(base and wave.blocked.notes or {}) do bases.forget_unreachable(base.book,sector,tick) end
+end
+
 -- Dissolve in place: the wave's groups are unlinked where they stand. A called
 -- clutch whose group cannot get home stays the clutch of its base; its units go
 -- there singly.
 function wave_steps.dissolve(wave,reason)
   count(reason)
   chain.finish(wave_registry.state(),wave,'dissolved')
+  if reason=='home_unreachable' then blameless(wave) end
   if DISSOLVED[reason] then notes.file_loss(storage.fed_combat,wave,game.tick) end
   local returning=wave.clutch and reason=='home_unreachable' and roster.units(wave)
   if not returning then cycle.on_outcome(storage.fed_combat,wave,DISSOLVED[reason] or 'dissolved',game.tick) end
@@ -175,10 +193,11 @@ end
 
 -- A breach order (5.2.6): a widen is attack_area at the seen turret (radius 12,
 -- by_damage), a push attack_area at its point (16, by_enemy), each at the end of the
--- walk there, which leads a push its way through the hole first where the order has one.
+-- walk there, which leads over the order's way first where it has one.
 function wave_steps.breach_steps(wave,order)
   if order.kind=='push' then return orders.strike(wave,orders.strike_at(wave,order.position),order.way) end
-  return orders.strike(wave,{type='attack_area',destination=order.position,radius=breach.widen_radius,distraction='by_damage'})
+  return orders.strike(wave,{type='attack_area',destination=order.position,radius=breach.widen_radius,distraction='by_damage',
+    gun=order.gun},order.way)
 end
 
 -- A wave counts as dispatched once, at the first order that sends it out: a
@@ -262,12 +281,12 @@ function wave_steps.leave(wave,tick)
 end
 
 -- Gives the wave its current step; an attack on a turret that no longer
--- stands is skipped, and for a wave that is inside the walk through its hole. Once its
+-- stands, or at one the wave knows to be dead, is skipped, and for a wave that is inside the walk through its hole. Once its
 -- steps are done a wave at a breach takes its next breach order, and after that a wave
 -- that was sent goes on to its next target; any other wave walks home.
 function wave_steps.advance(wave,tick)
   local step=wave.steps[wave.step]
-  while step and (orders.gone(step) or step.through and wave_steps.inside(wave,tick)) do
+  while step and (orders.gone(step,wave) or step.through and wave_steps.inside(wave,tick)) do
     wave.step=wave.step+1
     step=wave.steps[wave.step]
   end
