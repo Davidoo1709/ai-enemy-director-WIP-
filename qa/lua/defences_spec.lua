@@ -219,6 +219,10 @@ do
   line_notes.close_ends(book)
   line_notes.open_traps(book,function() return 3 end)
   assert(#book.weak_points==1 and #book.line_ends==1 and #book.traps==0,'a gun that covers the country closes a gap or guards a trap')
+  local looked={}
+  require('field.intelligence').note_open_traps(looked,{defenses={},traps={{position={x=0,y=0},seen=1,lost=5}}},
+    {type='unit',name='small-biter',position={x=0,y=0},prototype={vision_distance=36}},9,book.defenses)
+  assert(looked.open_traps,'a gun that covers the country guards a trap that a unit looks at')
   local scout={type='unit',name='fed-scout-biter-1',position={x=0,y=0},prototype={vision_distance=40}}
   local rows={}
   for i,t in ipairs(list) do rows[i]={id=t.id,name=t.name,position={x=300,y=0},reach=t.reach,seen=0} end

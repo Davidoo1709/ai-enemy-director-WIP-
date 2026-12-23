@@ -24,6 +24,8 @@ raw['simple-entity-with-force']={
   ['point-beam']=thing('point-beam',{collision_box={{x=-0.4,y=-0.4},{x=0.4,y=0.4}}}),
   ['named-crystal']=thing('named-crystal',{collision_box={left_top={-0.4,-1.4},right_bottom={0.4,1.4}}}),
   ['native-thorn']=thing('native-thorn',{flags={'placeable-neutral'}})}
+-- A post that uses power is a machine.
+raw['simple-entity-with-force']['powered-post']=thing('powered-post',{energy_source={type='electric'}})
 raw.container={['spiked-chest']=thing('spiked-chest',{type='container',inventory_size=10})}
 raw.wall={['spiked-wall']=thing('spiked-wall',{type='wall'})}
 local priors=require('campaign.turret_priors').build(raw)
@@ -114,5 +116,25 @@ do
   local op={field_notes={},scout=unit}
   intel.defense_died(op,unit,line[1],50)
   assert(op.field_notes.breaches[1].type=='wall' and not op.field_notes.gone,'a scout took a beam for a turret')
+end
+
+-- A wave tears at a fence as at a wall: its hits are no headway behind the line, and it knows that it tore one. A beam that
+-- falls does not end its way in.
+do
+  local wave_watch=require('campaign.wave_watch')
+  local biter=f.entity('unit','small-biter',98,10,f.enemy)
+  local g=f.map.create_unit_group{position={x=98,y=10},force=f.enemy}
+  biter.commandable={parent_group=g}
+  g.members[1]=biter
+  local wave=wave_registry.register(g,bases.of(s,home).id,0)
+  wave.siege,wave.breakin={lows={},from=0,beyond=7},{}
+  local function hit(target,health)
+    wave_watch.hit{entity=target,cause=biter,tick=300,final_health=health,final_damage_amount=5}
+  end
+  hit(line[30],50)
+  assert(wave.siege.from==300 and wave.siege.beyond==7,'a hit on a fence is headway behind it')
+  assert(wave.torn==300 and wave.torn_wall==300,'the wave does not know that it tears at a fence')
+  hit(line[30],0)
+  assert(wave.breakin,'a beam that fell ends the way in')
 end
 print('PASS a fence of a mod is a line of walls')

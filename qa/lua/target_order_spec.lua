@@ -747,12 +747,27 @@ do
     and under.estimate.win<plain.estimate.win,'the estimate does not count its fire')
   assert(#order.known(s,wave)==#order.seen(s,wave)+1,'the wave forgot the artillery')
   -- Where it covers all targets, one that nothing else guards is still open.
+  laser.position.x=100
   reset({panel(1,0,0),panel(2,-100,60)},{laser,gun(1,0,0)})
   local strike=order.peripheral(s,wave_of(units(20),{kind='sector',card=book.cards[1],goal={x=0,y=0}}),0)
   assert(strike.target.card.id==2 and #strike.corridor.set==0)
+  -- With both chances low under its fire, the guarded one that comes first would do as well.
   local open=order.further(s,wave_of(units(20)),{{target={kind='further',card=book.cards[1],goal={x=0,y=0}}},
     {target={kind='further',card=book.cards[2],goal={x=-100,y=60}}}},0)
   assert(open.target.card.id==2,'no target is open under the artillery')
+  -- Nor is there a way round a line, or a line that the base knows in part, because of it.
+  book.defenses=wall(-408,200)
+  local far=wave_of(units(20,'small-biter',-10,0),{kind='sector',card=card,goal={x=400,y=0}})
+  local function round() return require('field.deadlines').length(order.way_round(s,far,0,2000).path) end
+  local length=round()
+  book.defenses[#book.defenses+1]=laser
+  assert(round()==length,'the way round goes round the artillery as well')
+  local orders=require('campaign.wave_orders')
+  far.step,far.steps,far.notes=1,{{destination={x=-10,y=-150}}},{defenses={gun(7000,-10,-100)}}
+  book.defenses={laser}
+  assert(not orders.met(s,far),'a turret in the reach of the artillery belongs to its line')
+  book.defenses[2]=gun(7001,-10,-130)
+  assert(orders.met(s,far))
 end
 print('PASS a wave plans past a gun that nobody can keep out of, and counts its fire')
 

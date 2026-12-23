@@ -712,6 +712,21 @@ do
   assert(brood_units.standby(u,u.commandable.command),"the released scout does not wait at its nest")
   equal(brood.take_scout(w.nest),u,"the released scout is not stocked again")
 end
+-- In the reach of a gun nobody can keep out of, as the laser artillery of Krastorio 2 (2.1.5), it leaves all the same, and
+-- takes along how far its base felt guns to fire.
+do
+  local w=world('hard')
+  w.scout(w.nest,3)
+  local LASER='kr-laser-artillery-turret'
+  local proto={is_building=true,attack_parameters={range=224}}
+  prototypes.entity[LASER]=proto
+  w.f.entity('electric-turret',LASER,20,20,w.f.player).prototype=proto
+  require('field.bases').book(w.s,w.nest).reaches={['gun-turret']={factor=1.25,tick=100}}
+  local id=missions.launch(w.s,trails(w,w.nest,200)[1],w.rules,200)
+  local t=id and w.s.missions[id].field_notes.trail
+  assert(t and near(w.s.missions[id].destination,point(35)) and #t.turrets==0,"the scout keeps out of a gun that covers the country")
+  assert(t.reaches['gun-turret'].factor==1.25,"the scout was not told how far guns fire")
+end
 print("PASS a trail takes a stocked scout, plans its budget and releases the scout")
 
 -- A drafted trail whose scout finds no ground to walk out over, as on the
