@@ -35,7 +35,10 @@ The aliens on Nauvis attack together. Scouts follow your pollution and search yo
 ## What is new in 0.35
 
 - **Waves tear down their own way in.** A wave that stands before a closed line picks the fastest way through, tears it down and goes in. Before, it could stand under your guns for a long time. A row of solar panels or machines in the line is torn down like a wall.
-- **Attacks have an end.** A wave whose second way in fails as well attacks what it can reach around its target. If that brings nothing, it takes another target or goes home.
+- **Attacks have an end.** A wave whose second way in fails as well attacks what it can reach around its target. If that brings nothing, it takes another target or goes home. One that finds no way in and only stands under fire leaves after about three seconds.
+- **Waves do not wait under your guns.** A front that waits for its support stays out of fire and goes at once when it is hit. Where a turret holds a wave, the wave attacks it before it takes an open way.
+- **Bases ask each other.** On Hard and Nightmare, a base that finds guns on every way to its targets asks the nests around for an open one that their units saw.
+- **Flamethrower turrets have a back.** The aliens see which way one faces, and waves choose their way and gather by the ground it can hit.
 - **Scouts stay out of reach.** The game could walk a scout round a wood and under your turrets. The scout now breaks such a walk off. Messengers between bases and parties that found new nests go round the turrets their base knows, too.
 - **Waves get through woods.** From Medium on, the mod had made a tree as dear as a wall for the game's path search, and whole waves stood before a wood. Now they cross it. They prefer glades and the side with fewer trees.
 - **A colony no longer sits idle on its savings.** Smoke can lead every scout to the same empty spot. The base then knew no target and, on Hard and Nightmare, bought nothing. Now it remembers such trails and sends the next scout another way.
