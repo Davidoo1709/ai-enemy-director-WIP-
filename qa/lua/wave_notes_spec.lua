@@ -638,6 +638,41 @@ do
 end
 print('PASS a silent gun that fires or is loaded again counts at once')
 
+-- A wave that felled what carries power sees guns fall silent within 600 ticks: the nearest is the place that went dark.
+do
+  local cases={
+    ['the nearest of two']={at=815},
+    ['one that its base alone knew']={book=true,at=815},
+    ['at the last tick']={cut=400,at=815},
+    ['too late']={cut=399},
+    ['no power cut']={cut=false},
+    ['silent before']={silent=true},
+    ['never seen before']={unknown=true},
+    ['still loaded']={status=1},
+  }
+  for what,case in pairs(cases) do
+    local wave,g,list=wave_at(41,800)
+    local far,near=gun(818),gun(815)
+    for _,e in ipairs{far,near} do
+      e.status=case.status or 2
+      local row={id=e.unit_number,name=e.name,type=e.type,position={x=e.position.x,y=e.position.y},reach=9,seen=900,silent=case.silent and 900}
+      if not case.unknown then table.insert(case.book and base.book.defenses or notes.of(wave).defenses,row) end
+    end
+    if case.cut~=false then wave.cut=case.cut or 900 end
+    observer=list[1]
+    notes.observe(s,wave,1000)
+    assert((wave.dark and wave.dark.position.x)==case.at,what..': the dark place is '..tostring(wave.dark and wave.dark.position.x))
+    if case.at then
+      assert(wave.dark.type==near.type and not wave.cut,what)
+      wave.dark=nil
+      notes.observe(s,wave,1010)
+      assert(not wave.dark,'one cut darkens the place twice')
+    end
+    observer,far.valid,near.valid,base.book.defenses=nil,false,false,{}
+  end
+end
+print('PASS a wave notes the place that went dark when it cut the power')
+
 -- The observed fire rate (T19 c1): the damage per second, before the victims'
 -- resistances, that a seen turret of a class deals the wave while it fires.
 -- target_order (lane D) reads it as book.fire[class].rate.

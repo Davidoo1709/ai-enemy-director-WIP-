@@ -4,7 +4,7 @@ local funnel=require("field.funnel")
 -- Every attack is a commanded wave (spec 5.2.12): the lead counts became wave
 -- counts and the assault counts left with the assaults.
 local keys={"recon_launched","recon_returned","recon_lost","recon_timeout","recon_failed","recon_unlaunched","cards_delivered",
-  "waves_adopted","waves_dispatched","waves_merged","waves_released","clutches_bought","clutch_waves","away_strikes","fourth_targets","waves_asked","waves_turned",
+  "waves_adopted","waves_dispatched","waves_merged","waves_released","clutches_bought","clutch_waves","away_strikes","fourth_targets","waves_asked","waves_turned","dark_calls",
   "raids_launched","raids_ended","paid_objective_hits",
   "help_calls","help_donors","helpers_sent","help_waves","help_refused",
   "command_failures","command_reissues","lost_routes","escorts_offered","escorts_launched",

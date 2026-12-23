@@ -1441,7 +1441,7 @@ do
   for key,value in pairs(h.breach) do
     assert(type(value)=='table' or second.breach[key]==value,'the split half lost the breach field '..key)
   end
-  local held={entry=3,point={x=1,y=2},from={x=3,y=4},done={[7]=true},pushed=true,own=true}
+  local held={entry=3,point={x=1,y=2},from={x=3,y=4},done={[7]=true},pushed=true,own=true,dark=true}
   local copied=breach.copy(held)
   for key,value in pairs(held) do
     if type(value)=='table' then
@@ -1551,3 +1551,69 @@ do
   reset()
 end
 print('PASS a place that beat a called wave calls nobody until a wave gets inside')
+
+-- Darkness (0.40): the place where guns fell silent after a wave cut their power calls like a torn wall, also when it
+-- beat a wave before.
+do
+  local beaten=require('field.beaten_places')
+  -- Whose doing it is: a wave remembers what gives or carries power, felled by a member of its own.
+  reset()
+  local w=wave_at(0,0,5,base.id)
+  local function fell(kind,cause) return kill(f.entity(kind,kind,5,0,f.player),50,cause) end
+  assert(not fell('electric-pole',nil) and not w.cut and not fell('furnace',w.group.members[1]) and not w.cut,'the wave takes it for its doing')
+  assert(not fell('electric-pole',w.group.members[1]) and w.cut==50,'the wave does not know that it felled a pole')
+  w.cut=nil
+  fell('solar-panel',w.group.members[1])
+  assert(w.cut==50,'a solar panel gives no power')
+
+  -- The laser at (40,0) went dark, the one beside it too; o.loud: a gun at the spot that fires on.
+  local function dark(o)
+    o=o or {}
+    reset()
+    base.book.beaten,base.book.traps,base.book.lost_ways={{position={x=40,y=40},tick=0}},nil,nil
+    local cutter=wave_at(0,60,5,base.id,{target=o.target})
+    notes.of(cutter).missing=o.missing
+    local called=wave_at(-60,0,4,base.id)
+    local rows={{id=9001,name='laser-turret',type='electric-turret',position={x=40,y=0},reach=24,seen=100,silent=100},
+      {id=9002,name='laser-turret',type='electric-turret',position={x=40,y=6},reach=24,seen=100,silent=100}}
+    if o.loud then rows[3]={id=9003,name='gun-turret',type='ammo-turret',position={x=41,y=1},reach=18,seen=100} end
+    notes.of(cutter).defenses=rows
+    cutter.dark={type='electric-turret',position={x=40,y=0}}
+    if o.before then o.before() end
+    game.tick=120
+    storage.fed_funnel=nil
+    waves.field(120,rules())
+    return cutter,called,breach.state().queue[1]
+  end
+  local cutter,called,entry=dark()
+  assert(entry.dark and entry.position.x==40 and entry.called==120 and not cutter.dark and storage.fed_funnel.dark_calls==1,'the dark place calls nobody')
+  assert(#base.book.beaten==0,'the darkness does not open the place that beat a wave')
+  assert(called.phase=='breach' and called.breach.pushed and pushes(called,called.group,40,0,72,0),'the called wave does not go in past the dark guns')
+  assert(cutter.phase=='breach' and not cutter.breach.own and cutter.breach.pushed,'the wave that cut the power does not go in')
+  assert(#notes.of(cutter).breaches==0,'the dark place is filed as a hole')
+  local told=notes.of(called).defenses
+  assert(#told==2 and told[1].silent==100 and told[2].silent==100,'the called wave takes the dark guns for loaded')
+  -- What the wave came for is no goal any more once it saw that gone, else it is, behind the line.
+  local lamp={kind='sector',goal={x=60,y=0},card={id=55,position={x=60,y=0}}}
+  local function aim(w) return w.steps[#w.steps].destination.x end
+  assert(aim((dark{target=lamp}))==60 and aim((dark{target=lamp,missing={[55]=110}}))~=60,'the wave goes back to what it felled')
+  -- A gun that fires on is widened at, and does not close the place.
+  cutter,called,entry=dark{loud=true}
+  assert(entry.near[9003] and not entry.near[9001] and not cutter.breach.pushed and cutter.steps[#cutter.steps].gun==9003,'the gun that still fires is overlooked')
+  -- Open for 1,800 ticks, or until the base knows a gun there that fires again.
+  local function free(tick) return breach.open_near(s,base.id,{x=0,y=0},tick,rules())==entry end
+  _,_,entry=dark()
+  assert(free(1919) and not free(1920),'the place is dark for another time than 1,800 ticks')
+  base.book.defenses={{id=9001,name='laser-turret',type='electric-turret',position={x=40,y=0},reach=24,seen=500,silent=500}}
+  assert(free(600),'a gun seen dark closes the place')
+  base.book.defenses[1].silent=nil
+  assert(not free(600),'a gun that fires again does not close the place')
+  waves.field(1920,rules())
+  assert(#breach.state().queue==0,'the entry stays in the queue')
+  -- One call in 600 ticks for each base, as for a hole. The place that beat a wave is open all the same.
+  _,called=dark{before=function() breach.state().called[base.id]=100 end}
+  assert(called.phase=='dispatched' and #base.book.beaten==0 and not storage.fed_funnel,'a base called twice within 600 ticks')
+  reset()
+  base.book.beaten=nil
+end
+print('PASS the place that went dark calls the waves around like a torn wall')

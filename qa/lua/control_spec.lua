@@ -676,7 +676,7 @@ do
   setup()
   local types={}
   for _,row in ipairs(filters.on_entity_died) do types[row.type or row.name]=true end
-  for _,kind in ipairs{'unit','unit-spawner','turret','ammo-turret','electric-turret','fluid-turret','wall','gate'} do
+  for _,kind in ipairs{'unit','unit-spawner','turret','ammo-turret','electric-turret','fluid-turret','wall','gate','electric-pole','generator','solar-panel'} do
     assert(types[kind],'the death event does not take '..kind)
   end
   local g={unique_id=904,valid=true,members={units[1]},position={x=2,y=0},surface=surface,force=enemy,state=1}
@@ -687,6 +687,8 @@ do
   w.phase,w.sent,w.dispatch_slots='dispatched',true,1
   w.steps={{type='attack_area',destination={x=20,y=0},radius=16,distraction='by_enemy'}}
   wave_steps.advance(w,0)
+  handlers.on_entity_died{tick=game.tick,entity={unit_number=989,valid=true,type='electric-pole',name='big-electric-pole',position={x=20,y=0},surface=surface,force=player.force},cause=units[1]}
+  assert(w.cut==game.tick,'the wave does not learn that it felled a pole')
   local gun={unit_number=990,valid=true,type='ammo-turret',name='gun-turret',position={x=20,y=0},surface=surface,force=player.force}
   handlers.on_entity_died{tick=game.tick,entity=gun,cause=units[1]}
   step(44)

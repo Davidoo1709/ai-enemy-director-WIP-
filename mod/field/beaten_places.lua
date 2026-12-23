@@ -6,7 +6,7 @@
 --   and of every base whose anchor lies within the call radius of the place: as far as the hole calls.
 -- * For 36,000 ticks no breach within 48 tiles of it calls a wave of these bases, nor goes before their own targets
 --   (field/breach). What a base chooses by itself stays free, and so does the move of the wave that tore the hole.
--- * It ends for all of them once a wave gets inside there (breach.passed). While one is inside none is filed: an open
+-- * It ends for all of them once a wave gets inside there (breach.passed), or the place goes dark (breach.update). While one is inside none is filed: an open
 --   hole with animals inside always calls.
 local bases=require('field.bases')
 local beaten={radius=48,limit=16,ticks=36000}

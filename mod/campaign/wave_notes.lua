@@ -99,6 +99,9 @@ local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
 -- kind has a rate from 300 ticks of fire on, all its turrets together. The
 -- notes follow at most 64 turrets at once.
 local FIRE_PAUSE,FIRE_TICKS,FIRING=60,300,64
+-- So long after it felled what gives or carries power a wave takes guns that fall silent for its doing: a laser fires on
+-- from its store.
+local DARKENS=600
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
@@ -290,18 +293,19 @@ end
 -- One scan per poll visit from the member hit by an unknown turret, else from the observing one, within its own sight.
 -- A turret the notes hold inside that sight which a full scan no longer shows
 -- is marked destroyed, one only the book holds is gone. A turret that hits the wave is not silent, whatever sign it
--- shows. Returns the defense sightings new to the notes, and those of turrets that were silent and are no more.
+-- shows. When turrets fell silent since the wave cut their power (wave.cut, its tick), the nearest of them is the place that
+-- went dark (wave.dark), which calls the others (field/breach).
+-- Returns the defense sightings new to the notes, and those of turrets that were silent and are no more.
 function notes.observe(s,wave,tick)
   local unit=hit_by_unknown(wave) or notes.observer(wave)
   if not unit then return {} end
   local own=notes.of(wave)
   own.scanned=tick
-  local base,known=bases.get(s,wave.base),{}
-  for _,d in ipairs(own.defenses) do known[d.id]=d end
+  local base,known,last=bases.get(s,wave.base),{},{}
+  for _,d in ipairs(own.defenses) do known[d.id],last[d.id]=true,d end
   -- Of two sightings the wave goes by the newer (wave_cards.turrets).
   for _,held in ipairs(base and base.book.defenses or {}) do
-    local mine=known[held.id]
-    if mine and held.seen>mine.seen then known[held.id]=held end
+    if not last[held.id] or held.seen>last[held.id].seen then last[held.id]=held end
   end
   -- From staging on, the wave walks the approach to its target sector.
   local goal=wave.phase=='dispatched' and wave.target and wave.target.sector
@@ -311,12 +315,21 @@ function notes.observe(s,wave,tick)
   intel.note_closed(own,base and base.book,unit,tick)
   intel.note_open_traps(own,base and base.book,unit,tick,defenses)
   judge(wave,own,unit,cards,defenses,tick)
-  local seen,fresh={},{}
+  local seen,fresh,dark={},{},{}
   for _,d in ipairs(defenses) do
     seen[d.id]=true
     local bout=own.firing and own.firing[d.id]
     if bout and bout.till>=tick then d.silent=nil end
-    if not known[d.id] or known[d.id].silent and not d.silent then fresh[#fresh+1]=d end
+    if not known[d.id] or last[d.id].silent and not d.silent then fresh[#fresh+1]=d end
+    if d.silent and last[d.id] and not last[d.id].silent then dark[#dark+1]=d end
+  end
+  if dark[1] and wave.cut and tick-wave.cut<=DARKENS then
+    local p=unit.position
+    table.sort(dark,function(a,b)
+      local da,db=distance(a.position,p),distance(b.position,p)
+      return da<db or da==db and a.id<b.id
+    end)
+    wave.cut,wave.dark=nil,{type=dark[1].type,position={x=dark[1].position.x,y=dark[1].position.y}}
   end
   if #defenses>0 then own.sightings_changed=true end
   if not defenses.blind then
