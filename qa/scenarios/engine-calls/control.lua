@@ -4,6 +4,7 @@
 --
 --   reads   lookups and prototype reads that need no time to pass
 --   priors  the damage of each turret's prior against the damage it deals
+--   arcs    which way a unit sees a flamethrower turret face, against where it fires
 --   groups  a vanilla attack group and its units: orders, members, spawner
 --   fight   a commanded wave with its support group against walls and turrets
 --   repair  waves that stop attacking a turret repaired as fast as they hit it, and go on
@@ -46,6 +47,7 @@ local NAME='engine-calls'
 local engagements=require('field.engagements')
 local bases=require('field.bases')
 local seen_turret=require('field.seen_turret')
+local turret_cover=require('field.turret_cover')
 local contacts=require('field.contact_map')
 local breach=require('field.breach')
 local weapons=require('compat.weapons')
@@ -432,6 +434,51 @@ function priors.update(q,tick)
     expect(q,row.prior.known,'the prior of '..row.name..' is unknown')
     expect(q,math.abs(row.prior.dps-dps)<=0.25*dps,
       row.name..' deals '..round(dps)..' damage per second, its prior says '..round(row.prior.dps))
+  end
+  finish(q)
+end
+
+-- arcs ----------------------------------------------------------------------
+
+-- A flamethrower turret for each side and each angle from the way it faces, with one target there.
+-- What a unit sees of the turret tells whether it fires at the target.
+local arcs={limit=900}
+variants.arcs=arcs
+local ANGLES,AWAY={0,50,70,180},20
+
+function arcs.setup(q)
+  local o={x=2000,y=2000}
+  local s=prepare(o,-48,-48,432,432)
+  q.rows={}
+  for i,side in ipairs{'north','east','south','west'} do
+    for k,angle in ipairs(ANGLES) do
+      local p=at(o,(i-1)*112,(k-1)*112)
+      local turret=assert(s.create_entity{name='flamethrower-turret',position=p,direction=defines.direction[side],force='player'},'no turret')
+      local wave=lone_wave(s,at(turret.position,0,-16))
+      notes.observe(engagements.state(),wave,game.tick)
+      for _,u in ipairs(wave.group.members) do u.destroy() end
+      local seen=wave.notes.defenses[1]
+      assert(seen and seen.id==turret.unit_number,'nobody saw the turret that faces '..side)
+      local way=math.rad((i-1)*90+angle)
+      local target=build(s,'qa-dummy',at(turret.position,AWAY*math.sin(way),-AWAY*math.cos(way)),'enemy')
+      target.commandable.set_command{type=defines.command.stop,ticks_to_wait=arcs.limit,distraction=defines.distraction.none}
+      q.rows[target.unit_number]={turret=turret,name=side..' '..angle,seen=turret_cover.fires_at(seen,target.position),edges=#(seen.arc or {})}
+    end
+  end
+end
+
+function arcs.damaged(q,event)
+  local row=q.rows[event.entity.unit_number]
+  if row then row.hit=true end
+end
+
+function arcs.update(q,tick)
+  for _,row in pairs(q.rows) do row.turret.insert_fluid{name='crude-oil',amount=100} end
+  if tick-q.start<600 then return end
+  for _,row in pairs(q.rows) do
+    q.m[row.name]={hit=row.hit or false,seen=row.seen}
+    expect(q,row.edges==2,row.name..': the sighting has no arc')
+    expect(q,(row.hit or false)==row.seen,row.name..': fired at '..tostring(row.hit or false)..', seen '..tostring(row.seen))
   end
   finish(q)
 end
