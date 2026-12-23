@@ -1487,6 +1487,7 @@ end
 -- * A base that takes a way for open asks too: it cannot know that it does not.
 -- * It takes in only what its book has room for beside the turrets that it keeps (kept_guns): it forgets none on its ways for
 --   those that it is told of, and a book full of them ends the question.
+-- * What one of those asked saw fall or found gone nobody tells of by an older sighting.
 -- * Nobody tells of one last seen more than memory_ticks ago: as a card, that may be long gone.
 -- * It stops once it found 64 that it did not know. The work is bounded by 8 books of 256 turrets, and what the base
 --   knows already costs one look.
@@ -1495,8 +1496,13 @@ function intel.ask_guns(s,base_id,walks,radius,tick)
   if not (base and radius) then return false end
   local book,links=base.book,bases.links(s,base,radius,tick)
   local asked,held,known={},{},{}
-  for i=1,math.min(asked_bases,#links) do asked[i]=bases.get(s,links[i].base).book end
   for _,d in ipairs(book.defenses) do held[d.id]=math.max(d.seen,d.destroyed or 0,d.unconfirmed or 0) end
+  for i=1,math.min(asked_bases,#links) do
+    asked[i]=bases.get(s,links[i].base).book
+    for _,d in ipairs(asked[i].defenses) do
+      if not bases.standing(d) then held[d.id]=math.max(held[d.id] or 0,d.destroyed or 0,d.unconfirmed or 0) end
+    end
+  end
   local full=#book.defenses+trip_defenses>kept.defenses
   local keeps,room=full and kept_guns(book,base.anchor,walks),kept.defenses
   for _,d in ipairs(book.defenses) do

@@ -519,6 +519,16 @@ do
   books[2].defenses,books[3].defenses={gun(620,point(190))},{gun(620,point(190))}
   books[3].defenses[1].seen=19900
   assert(first(s).seen_turrets==1 and books[1].defenses[1].seen==19900 and #books[1].defenses==1,'the older sighting counts')
+  -- One of them saw it fall, whoever is asked first; one that was seen since stands.
+  for gone=2,3 do
+    for _,mark in ipairs{'destroyed','unconfirmed'} do
+      for _,seen in ipairs{19100,19600} do
+        books[1].defenses,books[2].defenses,books[3].defenses={},{gun(620,point(190))},{gun(620,point(190))}
+        books[gone].defenses[1][mark],books[5-gone].defenses[1].seen=19500,seen
+        assert(first(s).seen_turrets==(seen>19500 and 1 or 0),'a gun '..mark..' by neighbour '..gone..' and seen at '..seen)
+      end
+    end
+  end
   -- A target that comes up in the list once the first is known to be guarded is asked for as well.
   s,books=scene()
   for i=1,4 do books[1].cards[i]=card(500+i,point(200,-120+60*i),nil,3) end
