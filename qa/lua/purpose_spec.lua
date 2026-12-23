@@ -10,8 +10,13 @@ local function machine(x,product)
 end
 prototypes={item={plate={},cartridge={type='ammo'},rifle={type='gun'},sentry={place_result={type='ammo-turret'}}},
   get_entity_filtered=function(q)
-    return q[1].filter=='building' and {{type='pipe',is_building=true},{type='electric-energy-interface',is_building=true},
-      {type='beacon',is_building=true}} or {}
+    if q[1].filter~='building' then return {} end
+    local function interface(name,priority,selectable)
+      return {name=name,type='electric-energy-interface',is_building=true,selectable_in_game=selectable~=false,
+        selection_box={left_top={x=-1,y=-1},right_bottom={x=1,y=1}},electric_energy_source_prototype={usage_priority=priority}}
+    end
+    return {{type='pipe',is_building=true},{type='beacon',is_building=true},interface('wind-turbine','primary-output'),
+      interface('buffer-plant','tertiary'),interface('fence-post','secondary-input'),interface('lamp-post','lamp'),interface('hidden-core','tertiary',false)}
   end,entity={['small-biter']={collision_mask={layers={player=true}}}}}
 local plain=machine(8,'plate')
 local ammo=machine(12,'cartridge')
@@ -87,6 +92,45 @@ do
   assert(#bases.book(s,n).cards==1,'a hit on a beacon is no card')
 end
 print('PASS a plant of a mod is seen among its pipes, and what nobody can select is no target')
+
+-- Interfaces that only use power, or that nobody can select, take no place of a factory: forty of each come before it in
+-- every scan. A plant is one card, and the other buildings keep their twelve places beside it.
+do
+  local contacts=require('field.contact_map')
+  -- The events tell of hits on the types of the other buildings (control).
+  assert(table.concat(require('compat.weapons').other_building_types(),' ')=='beacon electric-energy-interface pipe')
+  local unit=f.entity('unit','small-biter',2000,0,f.enemy)
+  local function row(kind,name,n,x,y)
+    for i=0,n-1 do f.entity(kind,name,x+i%10,y+math.floor(i/10),f.player).prototype.is_building=true end
+  end
+  local function count(name)
+    local seen,n=contacts.scout_contacts(unit,32),0
+    for _,e in ipairs(seen) do n=n+(e.name==name and 1 or 0) end
+    return n,seen.saturated
+  end
+  row('electric-energy-interface','wind-turbine',1,2004,-4)
+  row('electric-energy-interface','buffer-plant',1,2006,-4)
+  row('beacon','beacon',11,2004,-8)
+  assert(count('wind-turbine')==1 and count('buffer-plant')==1,'a plant is seen '..count('wind-turbine')..' and '..count('buffer-plant')..' times')
+  assert(count('beacon')==11 and not select(2,count('beacon')),'the plants take the places of other buildings')
+  for _,name in ipairs{'fence-post','lamp-post','hidden-core'} do row('electric-energy-interface',name,40,2004,name=='fence-post' and 2 or name=='lamp-post' and 6 or 10) end
+  row('assembling-machine','assembling-machine',36,2004,14)
+  assert(count('assembling-machine')==36,'helpers push the factory out of the view: '..count('assembling-machine')..' of 36')
+  -- One that the game names after all of them, and one of nobody.
+  row('electric-energy-interface','wind-turbine',1,2004,-6)
+  f.entity('electric-energy-interface','wind-turbine',2004,-2,game.forces.neutral)
+  assert(count('wind-turbine')==2 and count('buffer-plant')==1,'the plants among helpers: '..count('wind-turbine'))
+  -- A field of them has a bound of its own, and then not every building was shown.
+  unit=f.entity('unit','small-biter',2500,0,f.enemy)
+  row('electric-energy-interface','wind-turbine',30,2504,2)
+  local n,crowded=count('wind-turbine')
+  assert(n>=12 and n<30 and crowded,'of 30 plants it sees '..n)
+  -- Those of a friend are none.
+  f.enemy.get_friend=function() return true end
+  assert(#contacts.scout_contacts(unit,32)==0,'the plants of a friend are seen')
+  f.enemy.get_friend=function() return false end
+end
+print('PASS the plants of mods are looked for by their names, and helpers take no places')
 
 local survey=require('field.industry_survey')
 local book={}

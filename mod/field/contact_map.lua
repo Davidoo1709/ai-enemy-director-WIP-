@@ -266,9 +266,7 @@ function observations.helper(e)
   local known=helpers[e.name]
   if known==nil then
     local p=e.prototype
-    local box=p and p.selection_box
-    known=p~=nil and p.selectable_in_game==false
-      or box~=nil and (box.right_bottom.x<=box.left_top.x or box.right_bottom.y<=box.left_top.y)
+    known=p~=nil and weapons.hidden(p)
     helpers[e.name]=known
   end
   return known
@@ -288,13 +286,14 @@ local function hostile_forces(observer)
 end
 
 observations.hostile_forces=hostile_forces
--- The parts of a fence that a look counts at most.
-local fences_read=48
+-- The parts of a fence that a look counts at most, and the power plants of mods that it finds.
+local fences_read,plants_read=48,12
 
--- The other buildings in view, twelve at most, and the fences there on top of them: they do not take the
--- places of the others.
+-- The other buildings in view, twelve at most, and on top of them the fences there and the power plants of
+-- mods: those do not take the places of the others. The plants are looked for by their names, else a mod's
+-- wind turbine drowns among belts and pipes.
 function observations.infrastructure(observer,radius)
-  local types=weapons.other_building_types()
+  local types,plants=weapons.other_building_types()
   if #types==0 then return {} end
   local forces=hostile_forces(observer)
   if #forces==0 then return {} end
@@ -302,7 +301,15 @@ function observations.infrastructure(observer,radius)
   if fences[1] then
     beside=observer.surface.count_entities_filtered{position=observer.position,radius=radius,name=fences,force=forces,limit=fences_read}
   end
-  return visible_entities(observer,radius,types,12+beside,forces)
+  local found=plants[1] and observer.surface.find_entities_filtered{position=observer.position,radius=radius,name=plants,force=forces,limit=plants_read} or {}
+  local others=visible_entities(observer,radius,types,12+beside+#found,forces)
+  found.saturated=others.saturated
+  local listed={}
+  for _,e in ipairs(found) do listed[e.unit_number]=true end
+  for _,e in ipairs(others) do
+    if not listed[e.unit_number] then found[#found+1]=e end
+  end
+  return found
 end
 
 -- Whether the force defends itself: one with players, away or not, the player force, or one whose

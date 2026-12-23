@@ -209,8 +209,7 @@ end)
 
 local damage_filters={{filter='type',type='unit-spawner'},{filter='type',type='radar'},{filter='vehicle'},
   {filter='turret'},{filter='type',type='character'},{filter='type',type='combat-robot'},
-  {filter='type',type='wall'},{filter='type',type='gate'},{filter='type',type='unit'},{filter='type',type='inserter'},
-  {filter='type',type='electric-energy-interface'}}
+  {filter='type',type='wall'},{filter='type',type='gate'},{filter='type',type='unit'},{filter='type',type='inserter'}}
 for _,kind in ipairs(weapons.facilities) do damage_filters[#damage_filters+1]={filter='type',type=kind} end
 for _,kind in ipairs(weapons.other_building_types()) do damage_filters[#damage_filters+1]={filter='type',type=kind} end
 -- Nothing records a hit on a unit without a group, in no party and no wave, unless another

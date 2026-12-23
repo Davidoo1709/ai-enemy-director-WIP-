@@ -15,25 +15,43 @@ weapons.facility_roles={['mining-drill']='production',['assembling-machine']='pr
 weapons.facilities={}
 for kind in pairs(weapons.facility_roles) do weapons.facilities[#weapons.facilities+1]=kind end
 table.sort(weapons.facilities)
--- An energy interface is a power plant of a mod, a wind turbine for example, or a helper of one: it is looked for
--- with the facilities and has no role by its type. What it produces decides (field.target_purpose).
-weapons.targets={'radar','electric-energy-interface'}
+weapons.targets={'radar'}
 for _,list in ipairs{weapons.facilities,weapons.defenses} do
   for _,kind in ipairs(list) do weapons.targets[#weapons.targets+1]=kind end
 end
-local primary_types,other_buildings={},nil
+-- Nobody can select what is built from the prototype: mods hide such helpers in their machines.
+function weapons.hidden(p)
+  local box=p.selection_box
+  return p.selectable_in_game==false
+    or box~=nil and (box.right_bottom.x<=box.left_top.x or box.right_bottom.y<=box.left_top.y)
+end
+
+-- An energy interface is a power plant of a mod, a wind turbine for example, or a thing that only uses power, or a
+-- helper. Its energy source tells whether it can give power: as one of a plant, an accumulator or a solar panel.
+local function gives_power(p)
+  local source=p.type=='electric-energy-interface' and not weapons.hidden(p) and p.electric_energy_source_prototype
+  local priority=source and source.usage_priority
+  return priority and priority~='lamp' and not priority:find('input',1,true)
+end
+
+local primary_types,other_buildings,plants={},nil,nil
 for _,kind in ipairs(weapons.targets) do primary_types[kind]=true end
+-- The types of the other buildings, and the names of the energy interfaces among them that are plants.
 function weapons.other_building_types()
-  if other_buildings then return other_buildings end
-  if not prototypes or not prototypes.get_entity_filtered then return {} end
+  if other_buildings then return other_buildings,plants end
+  if not prototypes or not prototypes.get_entity_filtered then return {},{} end
   local kinds={}
+  other_buildings,plants={},{}
   for _,p in pairs(prototypes.get_entity_filtered{{filter='building'}}) do
-    if p.is_building and not primary_types[p.type] then kinds[p.type]=true end
+    if p.is_building and not primary_types[p.type] then
+      kinds[p.type]=true
+      if gives_power(p) then plants[#plants+1]=p.name end
+    end
   end
-  other_buildings={}
   for kind in pairs(kinds) do other_buildings[#other_buildings+1]=kind end
   table.sort(other_buildings)
-  return other_buildings
+  table.sort(plants)
+  return other_buildings,plants
 end
 
 local base={['gun-turret']='gun',['laser-turret']='laser',['flamethrower-turret']='flame',
