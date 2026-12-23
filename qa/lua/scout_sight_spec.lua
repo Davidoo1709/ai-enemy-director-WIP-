@@ -133,6 +133,10 @@ local units=require("campaign.brood_units")
 do
   local f=field(100)
   local op=f.trip(0)
+  equal(f.book.trips,1,'the long trips of the base')
+  f.air=function() return 0 end
+  f.trip(0)
+  equal(f.book.trips,1,'the long trips after one that did not leave')
   local u,notes=op.scout,op.field_notes
   u.position=f.point(20)
   local near,far=f.turret('gun',119,0),f.turret('gun',121,0)

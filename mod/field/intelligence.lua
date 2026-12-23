@@ -1253,6 +1253,7 @@ function intel.begin(s,op,tick)
   if start.outcome and book then intel.file_sightings(s,op.nest,{},seen,tick) end
   if first and not start.outcome then first.escorted,second.escorted=true,true end
   if op.spec.kind=='roam' and book and not start.outcome then book.roams=start.next_turn or op.spec.turn+1 end
+  if book and not start.outcome then book.trips=(book.trips or 0)+1 end
   return start
 end
 
@@ -1292,19 +1293,35 @@ local function deliver_relay(s,op,tick,learn)
   return true
 end
 
--- The cards of another base's book that are news to the asking one and stand open: its own
--- units saw them and counted no gun over them (a mere hit counts none), and no turret that
--- either base counts as standing (guns are those of the asking one) reaches them. No decoy, and
--- none the asking base heard is gone.
-local function open_news(book,guns,theirs,tick)
-  local list,lured,others={},contacts.lured(theirs.cards,bases.lures(theirs,tick)),standing(theirs)
-  for _,card in ipairs(theirs.cards) do
-    local own,gone=get(book.cards,card.id),get(book.vanished or {},card.id)
-    if card.hops==0 and not card.shelled and card.guns==0 and not lured[card.id] and tick-card.seen<=memory_ticks
-        and not (own and own.seen>=card.seen or gone and gone.seen>=card.seen)
-        and not turret_cover.in_reach(others,card.position) and not turret_cover.in_reach(guns,card.position) then list[#list+1]=card end
+-- The cards of the book that stand open: no gun was counted over them (a mere hit counts none), and no turret
+-- that the base counts as standing reaches them. No decoy.
+local function open_cards(book,tick)
+  local list,lured,guns={},contacts.lured(book.cards,bases.lures(book,tick)),standing(book)
+  for _,card in ipairs(book.cards) do
+    if not card.shelled and card.guns==0 and not lured[card.id] and tick-card.seen<=memory_ticks
+        and not turret_cover.in_reach(guns,card.position) then list[#list+1]=card end
   end
   return list
+end
+
+-- Those of another base's book that are news to the asking one: its own units saw them, no turret the asking
+-- base counts as standing (guns) reaches them either, and it did not hear they are gone.
+local function open_news(book,guns,theirs,tick)
+  local list={}
+  for _,card in ipairs(open_cards(theirs,tick)) do
+    local own,gone=get(book.cards,card.id),get(book.vanished or {},card.id)
+    if card.hops==0 and not (own and own.seen>=card.seen or gone and gone.seen>=card.seen)
+        and not turret_cover.in_reach(guns,card.position) then list[#list+1]=card end
+  end
+  return list
+end
+
+-- How often the nest's base sent a scout on a long trip, and whether it knows a target that stands open: what
+-- the planner orders those trips by.
+function intel.scouting(s,n,tick)
+  local book=bases.book(s,n)
+  if not book then return 0,false end
+  return book.trips or 0,open_cards(book,tick)[1]~=nil
 end
 
 -- A base whose every known target has guns on the way or cost lives lately (wave_targets.weigh)

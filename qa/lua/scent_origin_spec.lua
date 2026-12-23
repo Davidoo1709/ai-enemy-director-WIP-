@@ -259,6 +259,25 @@ do
 end
 print('PASS one origin place rotates through the polluted nests')
 
+-- The place goes to a nest that offers a long trip now: the scout of the others is out, or nothing calls it. One
+-- whose base sent more of them comes after the others.
+do
+  local bases=require('field.bases')
+  local w=planning{0,0,0,0,0,0,0,0,0,30,20,10}
+  local propose=intel.propose
+  local offers={[11]=true,[12]=true}
+  intel.propose=function(_,n)
+    return offers[n.unit_number] and {{source='intel',nest=n,kind='trail',position=n.position,id='trail:'..n.unit_number,limit=1}} or {}
+  end
+  assert(w.draft(630)=='11,1,2,3','a nest without a trip took the place of one that offers it')
+  local book=bases.book(w.s,w.nests[12])
+  assert(book~=bases.book(w.s,w.nests[11]),'the nests are of one base')
+  book.trips=1
+  assert(w.draft(690)=='11,4,5,6','the base that sent more goes first')
+  intel.propose=propose
+end
+print('PASS the scent place goes to a nest that can send a long trip')
+
 -- A nest already in the list passes the scent place to the next one.
 do
   local w=planning{0,0,0,0,0,0,0,0,0,30,20,10}
