@@ -113,10 +113,11 @@ local function attacks(r)
   return {sent=table_size(sent),hit=table_size(hit),inside=table_size(inside)}
 end
 
--- The mod's own count of its scouts.
+-- The mod's own count of its scouts, and of the trips by their kind.
 local function scouts(d)
   local f=d.funnel
-  return {hatched=f.scouts_hatched_auto,out=d.active_recon,sent=f.recon_launched,home=f.recon_returned,late=f.recon_timeout,lost=f.recon_lost,failed=f.recon_failed}
+  return {hatched=f.scouts_hatched_auto,out=d.active_recon,sent=f.recon_launched,home=f.recon_returned,late=f.recon_timeout,lost=f.recon_lost,failed=f.recon_failed,
+    kinds=f.by_kind.recon_launched or {}}
 end
 
 -- How many bases with a living nest know a target that stands open (aims.lua), and how many of

@@ -226,7 +226,7 @@ do
   local scout={type='unit',name='fed-scout-biter-1',position={x=0,y=0},prototype={vision_distance=40}}
   local rows={}
   for i,t in ipairs(list) do rows[i]={id=t.id,name=t.name,position={x=300,y=0},reach=t.reach,seen=0} end
-  local told=trip_caution.known({defenses=rows},0,scout,8,{true,true,true,true})
+  local told=trip_caution.known({defenses=rows},0,scout,8,{standing={true,true,true,true}})
   assert(#told==3 and told[2].id==3 and told[3].id==4,'the scout keeps out of what it cannot')
   local t={turrets={}}
   rows.sight=40
@@ -383,7 +383,7 @@ do
   local scout={type='unit',name='fed-scout-biter-1',position={x=0,y=0},prototype={vision_distance=80}}
   local sighting={id=1,name='rocket-turret',position={x=70,y=0},reach=36,seen=0}
   local book={defenses={sighting},reaches=felt('rocket-turret',1.5)}
-  local caution=trip_caution.of_party(book,0,scout,{x=0,y=50},{true})
+  local caution=trip_caution.of_party(book,0,scout,{x=0,y=50},{standing={true}})
   assert(caution.turrets[1].reach==54 and caution.reaches~=book.reaches and caution.reaches['rocket-turret'].factor==1.5,'the party was not told of the longer reach')
   for _,case in ipairs{{caution,{}},{{turrets={},margin=8},{reaches=felt('rocket-turret',1.5)}}} do
     local t,party=case[1],case[2]

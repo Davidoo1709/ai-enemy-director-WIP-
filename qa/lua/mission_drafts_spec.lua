@@ -166,6 +166,87 @@ do
 end
 print('PASS a scout that roams leaves behind all other reconnaissance')
 
+-- The one order of the long trips: the base that sent the fewest first, at a tie the one that knows no open target.
+-- A probe takes turns with the first of them; searches and messengers do while a long trip is out, and a survey of
+-- the ground waits.
+do
+  local bases=require('field.bases')
+  local w=scene()
+  prototypes.entity={}
+  local propose,take=intel.propose,brood.take_scout
+  local others={}
+  for i,x in ipairs{2000,4000} do
+    others[i]=w.f.entity('unit-spawner','biter-spawner',x,0,w.f.enemy)
+    combat.on_spawned{spawner=others[i]}
+  end
+  local nests={w.nest,others[1],others[2]}
+  local function book(i) return bases.book(w.s,nests[i]) end
+  local mixed=false
+  intel.propose=function(_,n)
+    local list={{source='intel',nest=n,kind='trail',position={x=32,y=0},id='trail:'..n.unit_number,limit=1}}
+    for _,kind in ipairs(mixed and n==w.nest and {'probe','search','scout'} or {}) do
+      list[#list+1]={source='intel',nest=n,kind=kind,position={x=32,y=0},id=kind..':'..n.unit_number,limit=1,frontier=kind=='scout' or nil}
+    end
+    return list
+  end
+  brood.take_scout=function() return {} end
+  held.colony,held.trail,held.search,held.probe,held.scout=true,true,true,true,true
+  local tick=600
+  local function first()
+    tick=tick+1800
+    w.launch(w.offer(tick,0,2),tick)
+    return tried[1]
+  end
+  local function trail(i) return 'trail:'..nests[i].unit_number end
+  local function trips(count)
+    local list={}
+    for i=1,count do list[i]=tick end
+    return list
+  end
+  book(1).trips,book(2).trips,book(3).trips=trips(3),trips(1),trips(2)
+  assert(first()==trail(2) and first()==trail(2),'the base with the fewest trips does not go first: '..tried[1])
+  book(2).trips=trips(2)
+  local function open(i,guns) book(i).cards={{id=900+i,kind='lab',name='lab',position={x=9000,y=0},seen=tick,hops=0,trail={},guns=guns,risk=0,purpose_rank=3}} end
+  open(2,0)
+  assert(first()==trail(3),'a base with an open target goes before one without at the same count')
+  open(2,1)
+  open(3,0)
+  assert(first()==trail(2),'a guarded target counts as an open one')
+  book(2).defenses,book(2).cards={{id=1,name='gun-turret',position={x=9000,y=5},reach=18,seen=tick}},{}
+  open(2,0)
+  assert(first()==trail(2),'a target under a known turret counts as an open one')
+  book(3).trips=trips(1)
+  assert(first()==trail(3),'an open target weighs more than the count of trips')
+  -- A trail of the same base goes before its round, whichever was offered first.
+  local plain=intel.propose
+  intel.propose=function(_,n)
+    local list=plain(_,n)
+    for _,kind in ipairs{'round','line'} do
+      table.insert(list,1,{source='intel',nest=n,kind=kind,position={x=32,y=0},id=kind..':'..n.unit_number,limit=1})
+    end
+    return list
+  end
+  held.round,held.line=true,true
+  assert(first()==trail(3),'a tour goes before a trail')
+  local three=intel.propose
+  intel.propose=function(_,n)
+    local list=three(_,n)
+    table.remove(list)
+    return list
+  end
+  assert(first()=='round:'..nests[3].unit_number,'a trip along a line goes before a round')
+  intel.propose=plain
+  mixed=true
+  local order={}
+  for i=1,4 do order[i]=first():match('^%a+') end
+  assert(table.concat(order,' ')=='trail probe trail probe','without a long trip out: '..table.concat(order,' '))
+  w.s.missions={[1]={spec={kind='trail',id='x'}}}
+  for i=1,6 do order[i]=first():match('^%a+') end
+  assert(table.concat(order,' ')=='trail search trail probe trail search','with a long trip out: '..table.concat(order,' '))
+  intel.propose,brood.take_scout=propose,take
+end
+print('PASS a scouting credit goes to the base with the fewest long trips')
+
 -- The turn is one for the whole map, not one per nest window: the slot opens once in 30
 -- drafts, and between two slots the windows move on, so on a map of many nests a turn
 -- per window never left the first candidate and the probes, which stand last, never went.

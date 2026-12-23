@@ -10,6 +10,8 @@
 --            only in the log, as AWKWARD-TIME, and that of the data stage in the log of the engine.
 --   rocket   one explosive rocket at a unit that walks off: in how many events it hits, how far away, and that
 --            nobody learns a longer reach from it
+--   scout    a scout before a line with a gun of 45 tiles among guns of 18: it stays out of the reach of both, and
+--            brings home the plant 25 tiles behind the long gun
 --
 -- Every variant logs its measured values as AWKWARD <variant> <json> and passes only when every
 -- expectation held.
@@ -26,6 +28,8 @@ local walker=require('field.walker')
 local route=require('field.route')
 local seen_turret=require('field.seen_turret')
 local tech=require('campaign.brood_technology')
+local bases=require('field.bases')
+local units=require('campaign.brood_units')
 
 local function at(o,x,y) return {x=o.x+x,y=o.y+y} end
 local function round(v) return math.floor(v*1000+0.5)/1000 end
@@ -98,6 +102,88 @@ function rocket.update(q,tick)
     for _,hit in ipairs(q.m.hits) do expect(q,hit.cause=='qa-rocket-launcher','the cause of a hit is '..hit.cause) end
   end
   expect(q,not (q.notes.far or q.notes.reaches),'a rocket that followed a unit taught a longer reach')
+  finish(q)
+end
+
+-- scout ---------------------------------------------------------------------
+
+-- The nest stands in smoke that rises toward the line, and its stocked scout follows it. The Director is on.
+local scout={limit=16000}
+variants.scout=scout
+local LINE=150
+function scout.setup(q)
+  local s=game.surfaces.nauvis
+  s.peaceful_mode=false
+  game.map_settings.enemy_expansion.enabled=false
+  game.map_settings.pollution.enemy_attack_pollution_consumption_modifier=1000
+  for _,e in ipairs(s.find_entities_filtered{force='enemy'}) do e.destroy() end
+  storage.fed_combat=nil
+  local o={x=1008,y=16}
+  clear(s,o,-64,-140,260,140)
+  s.clear_pollution()
+  q.o=o
+  q.nest=assert(s.create_entity{name='biter-spawner',position=o,force='enemy',raise_built=true})
+  q.guns={}
+  for y=-96,96,8 do
+    local gun=build(s,y==0 and 'qa-long-gun' or 'gun-turret',at(o,LINE,y))
+    gun.insert{name='firearm-magazine',count=50}
+    q.guns[#q.guns+1]={entity=gun,reach=y==0 and 45 or 18}
+    if y==0 then q.long=gun end
+  end
+  q.plant=build(s,'solar-panel',at(o,LINE+25,0))
+end
+
+-- The brood keeps its scouts so (campaign/brood): the scene hatches one by hand once the Director runs.
+local function stock(q)
+  local brood,name=storage.fed_brood,units.scout_name(0,false)
+  if not (brood and brood.stock) then return end
+  local u=build(q.nest.surface,name,q.nest.surface.find_non_colliding_position(name,at(q.o,-12,0),4,1),'enemy')
+  brood.stock[u.unit_number]={unit=u,origin=q.nest.unit_number,home=q.nest}
+  brood.stock_size=brood.stock_size+1
+  brood.local_count[q.nest.unit_number]=(brood.local_count[q.nest.unit_number] or 0)+1
+  units.wait_at_nest(u)
+  q.scout=u
+end
+
+function scout.update(q,tick)
+  local s=q.nest.surface
+  if tick%60==0 then
+    for x=0,6 do
+      for y=-2,2 do
+        local p,want=at(q.o,32*x,32*y),(10+25*x)/(1+math.abs(y))
+        local now=s.get_pollution(p)
+        if now<want then s.pollute(p,want-now) end
+      end
+    end
+  end
+  if not q.scout then return stock(q) end
+  local director,trip=storage.fed_director,nil
+  director.credits,director.grace_until=0,0
+  for _,op in pairs(engagements.state().missions or {}) do if op.scout==q.scout then trip=op end end
+  director.recon_credits=(trip or q.trip) and 0 or 1
+  q.trip=trip or q.trip
+  if q.scout.valid then
+    for _,gun in ipairs(q.guns) do
+      local p,g=q.scout.position,gun.entity.position
+      local off=math.sqrt((p.x-g.x)^2+(p.y-g.y)^2)-gun.reach
+      local label=gun.entity==q.long and 'room_to_long' or 'room_to_guns'
+      q.m[label]=math.min(q.m[label] or off,off)
+    end
+  end
+  if not q.trip or trip then return end
+  local notes,book=q.trip.field_notes,bases.book(engagements.state(),q.nest)
+  q.m.ended,q.m.hit=notes.trail and notes.trail.ended,notes.hit or false
+  q.m.ticks=tick-q.start
+  expect(q,q.scout.valid and not notes.hit,'the scout was hit')
+  expect(q,q.m.room_to_long>0 and q.m.room_to_guns>0,'the scout went into a reach')
+  local plant,long
+  for _,card in ipairs(book.cards) do plant=plant or card.id==q.plant.unit_number and card end
+  for _,d in ipairs(book.defenses) do long=long or d.id==q.long.unit_number and d end
+  if expect(q,plant,'nobody knows the plant behind the long gun') then
+    q.m.plant={risk=plant.risk,guns=plant.guns}
+    expect(q,(plant.risk or 0)>0,'the plant behind the line passes for open')
+  end
+  if expect(q,long,'nobody knows the long gun') then expect(q,long.reach==45,'its reach is '..long.reach) end
   finish(q)
 end
 

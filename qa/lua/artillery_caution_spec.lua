@@ -5,6 +5,8 @@ local intel=require("field.intelligence")
 local turret_cover=require("field.turret_cover")
 local contacts=require("field.contact_map")
 local weapons=require("compat.weapons")
+-- The scout sees turrets as far as everything else here.
+require('campaign.brood_units').far_sight={guns=40,buildings=40}
 local observer,units
 local function point(x,y) return {x=x,y=y or 0} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end

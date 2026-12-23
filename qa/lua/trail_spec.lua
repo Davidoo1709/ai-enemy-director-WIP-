@@ -1,6 +1,9 @@
 -- Trail missions: a stocked scout follows rising pollution in 32-tile legs,
 -- keeps reach + 8 tiles from the turrets it has seen, minds its budget and
 -- walks home along its own leg endpoints. Every read lies inside its vision.
+-- The looks here go as far as a scout sees everything, 40 tiles, as in a place too dense for the far ones
+-- (scout_sight_spec has that).
+require("campaign.brood_units").far_sight={guns=40,buildings=40}
 local intel=require("field.intelligence")
 local trail=require("field.trail")
 local trail_legs=require("field.trail_legs")
@@ -600,7 +603,7 @@ do
   observer=u
   local seen=contacts.scout_contacts(u,40)
   observer=nil
-  assert(seen.saturated,"The scene does not saturate the mixed scan")
+  assert(#seen>=48,"The scene does not fill the mixed scan")
   local before={}
   for _,e in ipairs(units) do
     if e.type=="assembling-machine" then
@@ -703,7 +706,7 @@ do
   local shots=require('compat.defences').shots()
   shots.lengths,shots.stray={['long-cannon']={1.5}},{['long-cannon']={}}
   for i,off in ipairs{50,51} do
-    missions.wounded(w.s,{entity=u,tick=200+120*i,damage_type={name='physical'},cause={valid=true,name='long-cannon',type='ammo-turret',force=game.forces.player,
+    missions.wounded(w.s,{entity=u,tick=200+120*i,damage_type={name='physical'},cause={valid=true,unit_number=77,name='long-cannon',type='ammo-turret',force=game.forces.player,
       prototype={attack_parameters={range=36}},position={x=u.position.x+off,y=0}}})
   end
   assert(op.field_notes.reaches['long-cannon'].factor==1.5,"the scout did not feel how far the turret fires")

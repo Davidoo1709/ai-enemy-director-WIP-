@@ -170,7 +170,7 @@ class CompareTests(unittest.TestCase):
         def told(seed, razed, stalled, first=None, **more):
             result = row(seed, 10)
             aims = dict(sent=9, open=1, blind=seed, called=0, busiest=dict(waves=4), **({'first_open': first} if first else {}))
-            result['run'] |= dict(razed=dict(total=razed, places={}), stalled=stalled, **({'aims': aims, 'scouts': dict(hatched=6)} if more else {}), **more)
+            result['run'] |= dict(razed=dict(total=razed, places={}), stalled=stalled, **({'aims': aims, 'scouts': dict(hatched=6, kinds=dict(trail=seed, round=1) if seed == 1 else {})} if more else {}), **more)
             return result
         known = dict(known=dict(tick=20040, bases=4, open=1, told=0), failed=12)
         runs = {('2.1.28', 'base'): {1: told(1, 0, {}), 2: told(2, 1, {}), 3: row(3, 10)},
@@ -178,10 +178,10 @@ class CompareTests(unittest.TestCase):
         went = compare.course(runs)
         self.assertEqual(went['2.1.28 base'], dict(runs=2, razed=.5, stands=0, longest=None))
         self.assertEqual(went['2.1.28 alone'], dict(runs=2, razed=1.5, stands=1, longest=4000, failed=12, first_open=21000, opened=1, blind=1.5,
-                                                    busiest=4, hatched=6, knowing=2, bases=8))
+                                                    busiest=4, hatched=6, launched=dict(trail=.5, round=.5), knowing=2, bases=8))
         shown = compare.course_text(went)
-        self.assertIn('| 2.1.28 base | 2 | 0.50 | 0.00 | - | - | - | - | - | - | - | - |', shown)
-        self.assertIn('| 2.1.28 alone | 2 | 1.50 | 1.00 | 4,000 | 12.0 | 21,000 | 1 | 1.5 | 4.0 | 2 of 8 | 6.0 |', shown)
+        self.assertIn('| 2.1.28 base | 2 | 0.50 | 0.00 | - | - | - | - | - | - | - | - | - |', shown)
+        self.assertIn('| 2.1.28 alone | 2 | 1.50 | 1.00 | 4,000 | 12.0 | 21,000 | 1 | 1.5 | 4.0 | 2 of 8 | 6.0 | trail 0.5, round 0.5 |', shown)
         self.assertEqual(compare.course({('2.1.28', 'base'): {1: row(1, 10)}}), {})
 
     def test_results_without_the_split_by_place_are_refused(self):

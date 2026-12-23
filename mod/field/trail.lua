@@ -2,7 +2,7 @@
 -- in 32-tile legs, keeps clear of every turret it has seen and walks home along
 -- its own leg endpoints. The scout reads pollution only at its own position and
 -- at probe points 32 tiles out, inside its vision, and knows turrets only from
--- its own sightings and from what its base told it as it left. A defended line
+-- its own sightings, up to 100 tiles off (units.far_sight), and from what its base told it as it left. A defended line
 -- it cannot pass is probed for weak points, and where the scout sees that it
 -- ends it goes round the end and looks on from behind it; one turret alone it walks
 -- past. A base remembers the
@@ -30,15 +30,17 @@
 -- * heading, mean, aside: its course, the sum of its headings, and the course it goes back to
 --   past a single turret.
 -- * roam: where a roaming scout left, and how far it goes. leaving: it left from inside a margin.
+-- * tour: the places it has yet to see one after the other, the last one it saw (at), and the centre they lie around or
+--   the heading of the power line it follows (field.power_line), if any.
 -- * revisit, resume, claimed, round, gone: the filed gap it goes to look through, the place an
 --   earlier trip stopped at, whether it took that out of the book, the place behind the end of
 --   a line it goes to, and that end once it goes round it.
 -- * filed, stops: what it knew of the gaps it filed, and the places a later trip goes on from.
 -- * side, shores, water, failed: the side and number of its shore legs, the water that ended
 --   it, and the leg ends it could not walk to.
--- * perimeter, rounded, reopened, extensions, extended: the probe along a line and the one it
---   left round an end, that a turret is gone and it plans anew, and the look extensions with
---   the tick of the last.
+-- * perimeter, rounded, sees, reopened, extensions, extended: the probe along a line and the one it
+--   left round an end, how far its last look for turrets went, that a turret is gone and it plans
+--   anew, and the look extensions with the tick of the last.
 -- * ended, back, home, homing: why it turned home, the trail point it walks to, that place, and
 --   how it gets on (field.way_home).
 local bases=require('field.bases')
@@ -180,7 +182,8 @@ end
 -- the chunk that air comes from (an escort keeps its own heading). Where the
 -- nest's air is clean too there is nothing to follow: the trip ends at once as
 -- no_gain, as it would after two flat legs, instead of leaving on the first heading. A
--- scout that roams (kind roam, spec.turn and spec.tiles) follows pollution that a probe
+-- scout on a tour (spec.tour) leaves toward its first place, whatever the air reads and whatever its base knows of
+-- lines. A scout that roams (kind roam, spec.turn and spec.tiles) follows pollution that a probe
 -- reads, and where none does it leaves in the direction whose turn it is. Where earlier trails came
 -- to nothing (field.dead_ends) a trail leaves on the heading none of them has taken, or the one tried longest
 -- ago, the farthest from the others, and roams as far as its legs lead.
@@ -198,9 +201,10 @@ function trail.begin(op,routes,tick,length,book,seen)
       scent=scent or reading>0
     end
   end
-  local escort=op.spec.kind=='escort'
+  local escort,tour=op.spec.kind=='escort',op.spec.tour
   local best=escort and escort_heading(unit,op.spec.heading,length)
-  local dead=not escort and dead_ends.recent(book,tick) or {}
+    or tour and {heading=bearing(unit.position,tour.places[1]),position=tour.places[1]}
+  local dead=not (escort or tour) and dead_ends.recent(book,tick) or {}
   if not best then
     local least,farthest
     for _,row in ipairs(headings) do
@@ -215,7 +219,7 @@ function trail.begin(op,routes,tick,length,book,seen)
   if not best then return {outcome='failure',reason='No ground around the nest to follow a trail'} end
   local roam=op.spec.kind=='roam' and not scent and roam_heading(unit,op.spec.turn,length,recent)
   if roam then best=roam
-  elseif not scent then
+  elseif not (scent or tour) then
     local source,air
     if op.nest and op.nest.valid then source,air=contacts.air_source(op.nest) end
     if not (air and air>0) then return {outcome='no_gain',reason='No pollution around the nest to follow a trail'} end
@@ -233,27 +237,32 @@ function trail.begin(op,routes,tick,length,book,seen)
     roam=roam and {from=point(here),tiles=op.spec.tiles} or nil}
   local in_view=seen and seen.standing or {}
   trip_caution.told(t,book)
-  t.turrets=trip_caution.known(book,tick,unit,t.margin,in_view)
+  t.turrets=trip_caution.known(book,tick,unit,t.margin,seen)
   local told={}
   for _,turret in ipairs(t.turrets) do told[turret.id]=true end
   for _,d in ipairs(seen and trip_caution.avoidable(t,op.field_notes,seen) or {}) do
-    if not told[d.id] then t.turrets[#t.turrets+1]={id=d.id,position=point(d.position),reach=d.reach} end
+    if not told[d.id] then t.turrets[#t.turrets+1]={id=d.id,position=point(d.position),reach=d.reach,arc=turret_cover.scout_arc(d)} end
   end
   local function allowed(heading) return escort or not (open and lost_routes.avoids(recent,heading)) end
   local retreat=trip_caution.inside(t,here)
   local stop,w,p,heading
-  if not escort then stop,p,heading=take_stop(t,book,unit,tick,length,allowed,retreat) end
-  if not (stop or escort) then w=filed_gap(t,book,here,best.heading,tick,allowed) end
+  if tour then
+    t.tour={places={},centre=tour.centre,line=tour.line}
+    for i,place in ipairs(tour.places) do t.tour.places[i]=place end
+    p,heading=trail_legs.toward_gap(t,unit,{position=tour.places[1]},length,allowed,retreat)
+  end
+  if not (escort or tour) then stop,p,heading=take_stop(t,book,unit,tick,length,allowed,retreat) end
+  if not (stop or escort or tour) then w=filed_gap(t,book,here,best.heading,tick,allowed) end
   if w then p,heading=trail_legs.toward_gap(t,unit,w,length,allowed,retreat) end
   if stop then t.resume=stop
-  elseif p then
+  elseif w and p then
     -- Cards seen beyond the gap are tied to it: beyond is the far side its
     -- scout filed, or, for a gap of an older save, the way the trail comes.
     local d=math.sqrt(dist2(here,w.position))
     local far=w.far or {x=(w.position.x-here.x)/d,y=(w.position.y-here.y)/d}
     t.revisit={id=w.id,position=point(w.position),span=w.span,seen=w.seen,far=point(far)}
     t.filed={[w.id]={ground=true,far=point(far)}}
-  else
+  elseif not p then
     p,heading=trail_legs.turned(t,unit,best.heading,length,allowed,retreat)
     if dead[1] then t.roam=t.roam or {from=point(here),tiles=max_legs*leg} end
   end
@@ -270,7 +279,7 @@ function trail.begin(op,routes,tick,length,book,seen)
     local off=math.sqrt(math.min(dist2(turret.position,home),dist2(turret.position,here)))
     trip_caution.cut_reach(turret,off-t.margin)
   end
-  t.turrets=trip_caution.along(t.turrets,here,toward(here,heading,max_legs*leg))
+  t.turrets=trip_caution.along(t.turrets,here,toward(here,heading,max_legs*leg),unit)
   -- The trip remembers where it was sent: the heading and the first leg's end.
   t.goal,t.sent=p,{heading=heading,position=point(p)}
   t.leaving=retreat or nil

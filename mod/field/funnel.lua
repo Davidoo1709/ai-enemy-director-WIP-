@@ -19,11 +19,11 @@ local KEYS={"recon_launched","recon_returned","recon_lost","recon_timeout","reco
   "command_failures","command_reissues","lost_routes","escorts_offered","escorts_launched",
   "scouts_hatched_auto","bookings_refused","look_extensions",
   "trail_end_budget","trail_end_no_gain","trail_end_blocked","trail_end_perimeter_done","trail_end_unguarded_target","trail_end_hit",
-  "trail_end_water","trail_end_lure_continue","trail_end_lost","trail_end_timeout"}
+  "trail_end_water","trail_end_toured","trail_end_lure_continue","trail_end_lost","trail_end_timeout"}
 -- Defenses and their paid hits count by their kind. A front the ledger
 -- refuses to book after its launch counts by its class. A commanded wave's
 -- failed and re-issued orders count as wave, those of units that help a nest as help.
-local KINDS={"scout","trail","escort","relay","search","probe","roam","defend","help","front","wave"}
+local KINDS={"scout","trail","escort","relay","search","probe","roam","round","line","defend","help","front","wave"}
 local allowed,known={},{}
 for _,key in ipairs(KEYS) do allowed[key]=true end
 for _,kind in ipairs(KINDS) do known[kind]=true end

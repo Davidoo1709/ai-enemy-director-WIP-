@@ -9,9 +9,10 @@
 --   above. The defense costs no credit. What other nests and the waves at home do about the
 --   attack is decided beside it (campaign.nest_help).
 -- * A draft has one place for reconnaissance, then building while room remains. A
---   trail or an escort takes the reconnaissance place while one is available: short
---   scouts never reach a distant factory. A probe takes turns with whichever of them
---   has the place. Competing missions rotate inside each pool on subsequent drafts, so
+--   long trip (a trail, an escort, a round or a trip along a power line) takes the reconnaissance place while one is available: short
+--   scouts never reach a distant factory. Which one is told by one order (trip_order). A probe takes turns
+--   with it, and while a long trip is out so do searches and messengers. A survey of the ground around a nest
+--   waits until nobody offers a long trip. Competing missions rotate inside each pool on subsequent drafts, so
 --   a permanent easy target cannot hide every other opportunity. When none of them
 --   leaves, a nest breeds scouts while they are short.
 -- * What holds missions back: front pacing, the last front, which colony jobs leave to
@@ -84,20 +85,61 @@ local function eligible(s,v,rules,tick,memo)
   return rules.model_missions and intelligence.eligible(s,v,tick,rules,memo)
 end
 
--- Long scouting starts at the polluted nests on Medium and above. Rotate
--- through them so no single nest holds the place; a nest already in the window
+-- The one order of the long trips, or of the nests they leave from (list, each with its nest): a scouting credit
+-- goes to the base that sent the fewest in the last 36,000 ticks, at a tie to one that knows no target that stands open, then to a trail
+-- before a round and to a round before a trip along a power line, and then to the
+-- first of the list. So a base that found something is not left without scouts, and no other one waits for good.
+local later={round=1,line=2}
+local function trip_order(s,tick,list)
+  local known,rows={},{}
+  for i,item in ipairs(list) do
+    local base=bases.of(s,item.nest)
+    local id=base and base.id or 0
+    if not known[id] then
+      local trips,open=intelligence.scouting(s,item.nest,tick)
+      known[id]={trips=trips,open=open}
+    end
+    rows[i]={item=item,base=known[id],later=later[item.kind] or 0,index=i}
+  end
+  table.sort(rows,function(a,b)
+    if a.base.trips~=b.base.trips then return a.base.trips<b.base.trips end
+    if a.base.open~=b.base.open then return b.base.open end
+    if a.later~=b.later then return a.later<b.later end
+    return a.index<b.index
+  end)
+  local ordered={}
+  for i,row in ipairs(rows) do ordered[i]=row.item end
+  return ordered
+end
+
+-- The nest offers a long trip that may leave now.
+local function offers_trip(s,nest,tick,rules,memo)
+  for _,v in ipairs(intelligence.propose(s,nest,tick,rules,memo)) do
+    if kinds.follows_trail(v.kind) and eligible(s,v,rules,tick,memo) then return true end
+  end
+  return false
+end
+
+-- Long scouting starts at the polluted nests on Medium and above: at the first in the order of the trips
+-- that offers one. Nests alike take turns, so that no single one holds the place; a nest already in the window
 -- or without a stocked scout passes it to the next.
-local function scent_origin(account,s,tick,sighting,rules)
+local function scent_origin(account,s,tick,sighting,rules,memo)
   if rules.difficulty=='easy' then return end
-  local scented=budget.scent_origins(account,s,tick)
+  local scented,rows=budget.scent_origins(account,s,tick),{}
   for step=1,#scented do
     local slot=(account.scent_cursor+step-2)%#scented+1
     local e=scented[slot]
-    if e~=sighting and brood.take_scout(e.nest) then
-      account.scent_cursor=slot%#scented+1
-      return e
-    end
+    if e~=sighting and brood.take_scout(e.nest) then rows[#rows+1]={nest=e.nest,entry=e,slot=slot} end
   end
+  local chosen
+  rows=trip_order(s,tick,rows)
+  for _,row in ipairs(rows) do
+    if offers_trip(s,row.nest,tick,rules,memo) then chosen=row break end
+  end
+  chosen=chosen or rows[1]
+  if not chosen then return end
+  account.scent_cursor=chosen.slot%#scented+1
+  return chosen.entry
 end
 
 -- The nest from which scouts roam, where there is no polluted one.
@@ -109,13 +151,13 @@ end
 -- Give a recent industry sighting and the next polluted nest, or the one scouts roam from,
 -- one place each in the normal four-nest window. The other places continue rotating, and an
 -- unvisited origin gives no negative evidence about an otherwise live promise.
-local function origins(s,tick,rules)
+local function origins(s,tick,rules,memo)
   local entries={}
   -- An industry sighting is spent only on a draft with open fronts.
   local sighting
   if not rules.front_gate then sighting=origin_reports.take(s,tick) end
   if sighting then entries[#entries+1]=sighting end
-  local scent=scent_origin(storage.fed_director,s,tick,sighting,rules) or roam_origin(storage.fed_director,s,tick,rules)
+  local scent=scent_origin(storage.fed_director,s,tick,sighting,rules,memo) or roam_origin(storage.fed_director,s,tick,rules)
   if scent and scent~=sighting then entries[#entries+1]=scent end
   for _=1,math.min(4,#s.nests) do
     if #entries==4 then break end
@@ -161,6 +203,21 @@ local function pick(list,of,place)
   if #list>0 then return list[(turn(of,place)-1)%#list+1] end
 end
 
+-- A scout is out on a long trip.
+local function trip_out(s)
+  for _,trip in pairs(s.missions or {}) do if kinds.follows_trail(trip.spec.kind) then return true end end
+  return false
+end
+
+-- What takes turns with the long trips: what follows from a report of the base, while such a trip is out.
+local function beside_trips(s,recon)
+  local list={}
+  for _,v in ipairs(trip_out(s) and recon or {}) do
+    if not v.frontier then list[#list+1]=v end
+  end
+  return list
+end
+
 -- The missions the bases could start now, in the order they are tried: one for
 -- reconnaissance, then up to three places with building. Reconnaissance takes its turns
 -- over the drafts in which it is open and has a candidate: its slot opens once in 30
@@ -200,7 +257,7 @@ local function draft(s,offer,tick)
     end
   end
   if not offer.defense_only or offer.model_missions then
-    local entries,reported=origins(s,tick,offer)
+    local entries,reported=origins(s,tick,offer,memo)
     if reported then count_reason(review,"recent_industry_sighting") end
     for _,e in ipairs(entries) do
       if contacts.is_nest(e.nest) and e.nest.active and not e.nest.surface.peaceful_mode and not e.nest.surface.no_enemies_mode then
@@ -232,12 +289,13 @@ local function draft(s,offer,tick)
     end
   end
   local round=turn(window,'draft_round')
-  local scouting=#trails>0 and trails or searches_first(s,recon)
+  local scouting=#trails>0 and beside_trips(s,recon) or searches_first(s,recon)
   for _,last in ipairs{probes,roams} do
     for _,spec in ipairs(last) do scouting[#scouting+1]=spec end
   end
   local list={}
-  list[1]=pick(scouting,s,'recon_turn')
+  if #trails>0 and (#scouting==0 or turn(s,'trip_turn')%2==1) then list[1]=trip_order(s,tick,trails)[1]
+  else list[1]=pick(scouting,s,'recon_turn') end
   for pass=0,math.min(#building,3-#list)-1 do list[#list+1]=building[(round+pass-1)%#building+1] end
   return list
 end

@@ -149,31 +149,41 @@ end
 
 local let_go
 
--- Scouts roam from one nest after another where no smoke reaches any. Those of the nests
--- before have no work there: the idle ones go, down to the most a colony keeps, or they would
--- fill the stock in a few hours.
-local function dismiss(s,nursery,tick)
-  local count=scout_stock(s)
-  if count<=scout_ceiling or #budget.scent_origins(storage.fed_director,storage.fed_combat,tick)>0 then return end
+-- The scouts that may go to make room, in the order they go: those in no party, first of the nests that are
+-- no nursery any more, then of the nursery above the minimum, when one is given.
+local function spare_scouts(s,nursery,minimum)
+  local list,above={},{}
+  local left=minimum and nursery_stock(s,nursery)-minimum or 0
   for _,id in ipairs(ordered.keys(s.stock)) do
-    if count<=scout_ceiling then return end
     local record=s.stock[id]
     local u=record.unit
-    if u.valid and units.is_scout(u.name) and record.origin~=nursery.unit_number and not u.commandable.parent_group
+    if u.valid and units.is_scout(u.name) and record.home.valid and not u.commandable.parent_group
         and not recruitment.pledged(id) then
-      let_go(s,id,record)
-      count=count-1
+      if record.origin==nursery.unit_number then
+        if #above<left then above[#above+1]=id end
+      else list[#list+1]=id end
     end
   end
+  for _,id in ipairs(above) do list[#list+1]=id end
+  return list
 end
 
--- Starts a scout clutch at the nursery while the stock counted is below the
--- limit. The scouts' tier is chosen when they hatch. Without a nursery none starts.
+-- Scouts of the list go until no more than the count live on the map.
+local function dismiss(s,list,count)
+  for i=1,math.min(#list,scout_stock(s)-count) do let_go(s,list[i],s.stock[list[i]]) end
+end
+
+-- Starts a scout clutch at the nest while the stock counted is below the
+-- limit. The scouts' tier is chosen when they hatch. Without a nest none starts.
 local function start_scouts(tick,rules,nest,limit,stock)
   local s=state(tick)
   if not scout_place(s,nest,rules) or stock(s,nest)>=limit
     or not budget.spend_recon(storage.fed_director,scout_batch*scout_price,tick,rules) then return false end
-  dismiss(s,nest,tick)
+  -- Scouts roam from one nest after another where no smoke reaches any. Those of the nests before have
+  -- no work there: the idle ones go, down to the most a colony keeps, or they would fill the stock in a few hours.
+  if scout_stock(s)>scout_ceiling and #budget.scent_origins(storage.fed_director,storage.fed_combat,tick)==0 then
+    dismiss(s,spare_scouts(s,nest),scout_ceiling)
+  end
   s.scout_jobs[nest.unit_number]={nest=nest,branch="scout",remaining=scout_batch,due=tick+scout_delay,
     expires=tick+scout_delay+1800}
   return true
@@ -382,8 +392,39 @@ function brood.command_completed(event)
   end
 end
 
+-- While smoke reaches nests of several bases a second one scouts too, so that two of them send long trips at
+-- once: at a nest that keeps smelling smoke as long as it has a scout or room to hatch some, first at one that has scouts already. The first base keeps its nursery and its
+-- minimum, and Easy sends no long trips. The clutch is a single one, paid from the same recon credits: another follows
+-- when none of its scouts lives. Where the map holds too many for it, idle scouts go once it is paid (spare_scouts); while
+-- too few are idle it waits, as nobody is called off a trip.
+local function second_nursery(s,tick,rules,nursery)
+  local first=nursery and bases.of(storage.fed_combat,nursery)
+  if not first or rules.difficulty=='easy' then return end
+  local best,most=nil,0
+  for _,e in ipairs(budget.scent_origins(storage.fed_director,storage.fed_combat,tick)) do
+    local stocked=nursery_stock(s,e.nest)>0
+    local rank=e.id==s.second and 3 or stocked and 2 or 1
+    if e.base~=first.id and rank>most and (stocked or scout_place(s,e.nest,rules)) then best,most=e.nest,rank end
+  end
+  return best
+end
+
+-- The second nest when it is its turn to get a clutch, and the scouts that may go for it.
+local function second_due(s,tick,rules,nursery)
+  local nest=second_nursery(s,tick,rules,nursery)
+  if not nest or nursery_stock(s,nursery)<rules.scout_minimum or nursery_stock(s,nest)>0 then return end
+  local spare=spare_scouts(s,nursery,rules.scout_minimum)
+  if scout_stock(s)-#spare+scout_batch<=scout_ceiling then return nest,spare end
+end
+
 function brood.ensure_scouts(tick,rules,nest) return start_scouts(tick,rules,nest,rules.scout_minimum,nursery_stock) end
-function brood.top_up_scouts(tick,rules,nest) return start_scouts(tick,rules,nest,scout_ceiling,scout_stock) end
+-- The top-up leaves the second base the room for its clutch.
+function brood.top_up_scouts(tick,rules,nest)
+  local s=state(tick)
+  local second=second_nursery(s,tick,rules,nest)
+  local kept=second and nursery_stock(s,second)==0 and scout_batch or 0
+  return start_scouts(tick,rules,nest,scout_ceiling-kept,scout_stock)
+end
 
 -- Read-only: an offer never creates the brood state.
 local unborn={scout_jobs={},assault_jobs={},stock={},stock_size=0,local_count={}}
@@ -392,11 +433,13 @@ local unborn={scout_jobs={},assault_jobs={},stock={},stock_size=0,local_count={}
 -- clutch's worth of the nursery's own scouts is stocked or queued, while a
 -- clutch could start there, so reconnaissance cannot starve the clutch where
 -- trails leave (ruling R2). Topping the stock up to the minimum then competes
--- with reconnaissance. Without a nursery, or where no clutch can start, such
+-- with reconnaissance. The one clutch of the second scouting base is held back for in the same
+-- way. Without a nursery, or where no clutch can start, such
 -- as on a peaceful map, nothing is held back.
-function brood.scout_reserve(rules,nursery)
+function brood.scout_reserve(rules,nursery,tick)
   local s=storage.fed_brood or unborn
-  return scout_place(s,nursery,rules) and nursery_stock(s,nursery)<scout_batch and scout_batch*scout_price or 0
+  local short=scout_place(s,nursery,rules) and nursery_stock(s,nursery)<scout_batch or second_due(s,tick,rules,nursery)
+  return short and scout_batch*scout_price or 0
 end
 
 -- Assault clutches (R77) hatch a mix of units split by weight (largest
@@ -869,6 +912,10 @@ function brood.update(tick,rules,nursery)
   hatch_all(s,s.scout_jobs,tick,rules,fair)
   hatch_all(s,s.assault_jobs,tick,rules,fair)
   brood.ensure_scouts(tick,rules,nursery)
+  local second=second_nursery(s,tick,rules,nursery)
+  s.second=second and second.unit_number
+  local due,spare=second_due(s,tick,rules,nursery)
+  if due and start_scouts(tick,rules,due,scout_batch,nursery_stock) then dismiss(s,spare,scout_ceiling) end
 end
 
 -- The brood's state and the composition trials: of one base's target sector

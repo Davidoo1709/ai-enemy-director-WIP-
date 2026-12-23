@@ -523,8 +523,8 @@ function missions.attacker(s,cause)
   return op and owned(op) and op.recruits[cause.unit_number] and op
 end
 
--- The first damage a mission's carrier takes is written into its field notes, and a turret that
--- hit it from beyond the reach its base knows (defences.hit).
+-- The first damage a mission's carrier takes is written into its field notes, and so is the turret that
+-- hit it (intelligence.shot_by), also one that did from beyond the reach its base knows (defences.hit).
 function missions.wounded(s,event)
   local unit,turret=event.entity,event.cause
   local ai=unit.commandable
@@ -536,6 +536,7 @@ function missions.wounded(s,event)
   if not (turret and turret.valid and contacts.player_defense(turret)) then return end
   local base=bases.get(s,op.base)
   defences.hit(notes,base and base.book.reaches,event)
+  intelligence.shot_by(op,turret,event.tick)
 end
 
 -- The party's living member nearest the entity (ties to the lower unit

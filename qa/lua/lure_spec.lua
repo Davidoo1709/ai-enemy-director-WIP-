@@ -251,7 +251,7 @@ do
   scene()
   op,u=leave('scout')
   plant(50,-10)
-  for i=1,64 do gun(40,20+i/16) end
+  for i=1,256 do gun(40,20+i/64) end
   u.position=point(30)
   step(op,u,90,false)
   equal(op.field_notes.stage,'out',"stage of a waypoint scout in a blind scan")
