@@ -9,6 +9,7 @@
 --   every turret for a weak point, and one of up to 40 tiles for a scout on its trip, which keep a margin from
 --   all they saw. Of a longer one a scout keeps out of the arc and the margin beside it (scout_arc): else a rocket
 --   turret of 80 tiles that looks away would close half the map to it.
+--   Settlers go by the arcs of all their base knows, as their way does (trip_caution.of_base).
 -- * Dead zone. Close to it a turret may not fire either. For a flamethrower that is left out, the next one
 --   reaches there. Of one that cannot fire within more than 8 tiles a sighting holds how far that goes
 --   (dead, compat/defences): a wave that stands there is not under its fire. A scout keeps out of

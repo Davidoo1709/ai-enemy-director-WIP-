@@ -918,3 +918,38 @@ do
   assert(steps>=8,'the scout does not follow the line')
 end
 print("PASS a long gun closes only its arc to a scout")
+
+-- Whole trips with the sight that ships, walked 2 tiles an update: round a factory behind a ring of guns, some with
+-- gaps, the scout comes home in time, never stands in a reach and brings home what it saw.
+do
+  local ranges={gun=18,laser=24,flame=30,rocket=36}
+  local kinds={'gun','laser','flame','rocket'}
+  for case=1,6 do
+    local f=field(100,80)
+    local x,y,wide=110+15*case,-40+15*case,20+3*case
+    f.air=function(p) return math.max(0,400-math.sqrt(f.dist2(p,f.point(x,y)))) end
+    local guns={}
+    for i=0,359,8 do
+      if case%2==0 or i%56~=0 then
+        local kind=kinds[(i/8+case)%4+1]
+        guns[#guns+1]={position=f.turret(kind,x+wide*math.cos(math.rad(i)),y+wide*math.sin(math.rad(i))).position,reach=ranges[kind]}
+      end
+    end
+    for i=1,30 do f.building('assembling-machine','assembling-machine',x-10+i%6*4,y-10+math.floor(i/6)*4) end
+    local op=f.trip(0)
+    local u,tick,result=op.scout,0,nil
+    while not (result and result.outcome) do
+      tick=tick+15
+      assert(tick<op.deadline,'trip '..case..' is late')
+      local from,to=u.position,op.destination
+      local left=math.sqrt(f.dist2(from,to))
+      local step=left>0 and math.min(1,2.25/left) or 0
+      u.position=f.point(from.x+(to.x-from.x)*step,from.y+(to.y-from.y)*step)
+      for _,gun in ipairs(guns) do assert(f.dist2(gun.position,u.position)>=gun.reach^2,'trip '..case..' leads under fire') end
+      result=f.step(op,tick,left*(1-step)<1)
+    end
+    equal(result.outcome,'success','trip '..case)
+    assert(f.book.cards[1] and #f.book.defenses>0,'trip '..case..' brought nothing home')
+  end
+end
+print("PASS whole trips with the far sight come home in time and never under fire")
