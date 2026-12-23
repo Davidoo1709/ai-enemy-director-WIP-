@@ -8,10 +8,12 @@ local technology=require('campaign.brood_technology')
 local panel = require("interface.director_panel")
 local player_notice = require("interface.player_notice")
 local budget = require("campaign.wave_budget")
+local first_attack = require("campaign.first_attack")
 local brood = require("campaign.brood")
 local planner = require("campaign.operation_planner")
 local nest_help = require("campaign.nest_help")
 local cycle = require("campaign.wave_cycle")
+local away_strike = require("campaign.away_strike")
 local waves = require("campaign.waves")
 local wave_watch = require("campaign.wave_watch")
 local wave_log = require("campaign.wave_log")
@@ -61,7 +63,10 @@ local function initialize()
   missions.migrate(storage.fed_combat)
   battle.migrate(storage.fed_combat)
   engagements.migrate(storage.fed_combat)
-  if not storage.fed_director then storage.fed_director = budget.new(game.tick,budget.rules(options)) end
+  if not storage.fed_director then
+    storage.fed_director = budget.new(game.tick,budget.rules(options))
+    first_attack.begin(storage.fed_director)
+  end
   budget.migrate(storage.fed_director)
   brood.migrate()
   if not storage.fed_generation then storage.fed_generation = 1 end
@@ -159,6 +164,7 @@ on_event(defines.events.on_gui_selected_tab_changed, function(event) panel.selec
 local live_settings = {
   ["fed-native-map-pacing"] = true, ["fed-native-pathing"] = true,
   ["fed-difficulty"] = true, ["fed-dynamic-pauses"] = true, ["fed-exploring"] = true,
+  ["fed-first-attack"] = true, ["fed-night-attacks"] = true, ["fed-outpost-nests"] = true,
   ["fed-experience"] = true, ["fed-reference-mode"] = true,
   ["fed-host-port"]=true,["fed-game-port"]=true
 }
@@ -233,7 +239,10 @@ on_event(defines.events.on_entity_damaged, function(event)
   end
   if event.entity.type == "unit-spawner" then
     if engagements.on_damage(event) then
-      if not o.reference then intelligence.alarm(engagements.state(),event.entity,event.tick,o) end
+      if not o.reference then
+        intelligence.alarm(engagements.state(),event.entity,event.tick,o)
+        away_strike.note(engagements.state(),event.entity,event.cause,event.tick)
+      end
     elseif not o.reference and budget.defends(o.difficulty) then intelligence.shelled(engagements.state(),event) end
   else
     if event.entity.type=='unit' then
@@ -246,10 +255,14 @@ on_event(defines.events.on_entity_damaged, function(event)
       if not o.reference then engagements.report_contact(event) end
       engagements.hit(event.cause,event.entity,event.final_damage_amount,event.final_health)
     end
-    -- The Director's own attacks bring the rest after a heavy attack.
-    if cycle.strikes(event.cause,event.entity) then
+    -- The Director's own attacks bring the rest after a heavy attack, what any wave razes a longer one.
+    local bought,raids=cycle.strikes(event.cause,event.entity)
+    if bought then
       budget.pressure(storage.fed_director,event.tick,budget.rules(o),
         recovery.impact(event.entity,event.final_damage_amount,event.final_health))
+    end
+    if raids and event.final_health<=0 and recovery.facility(event.entity) then
+      budget.razed(storage.fed_director,event.tick,budget.rules(o))
     end
   end
 end, damage_filters)
@@ -318,7 +331,10 @@ local function update(event)
   local rules = budget.rules(options)
   rules.model_missions=not options.reference
   -- The bank earns whether or not a host is there to ask for an offer.
-  if phase==0 then budget.advance(state,rules,event.tick,storage.fed_combat) end
+  if phase==0 then
+    budget.advance(state,rules,event.tick,storage.fed_combat)
+    first_attack.update(state,storage.fed_combat,event.tick,rules)
+  end
   -- The wave layer decides under the budget's pause (defense_only).
   local wave_rules=commanding and budget.wave_rules(state,rules,event.tick)
   if commanding then
@@ -336,7 +352,10 @@ local function update(event)
     brood.update(event.tick,rules,planner.scout_nursery(event.tick,rules))
   end
   -- Ready Director clutches leave their nests after the brood's work.
-  if commanding and phase==0 then cycle.update(engagements.state(),event.tick,wave_rules) end
+  if commanding and phase==0 then
+    away_strike.update(engagements.state(),event.tick,wave_rules)
+    cycle.update(engagements.state(),event.tick,wave_rules)
+  end
   local live,live_recon = engagements.update(event.tick, rules),{}
   nest_help.tend(event.tick)
   if rules.model_missions then

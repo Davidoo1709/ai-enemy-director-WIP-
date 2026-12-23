@@ -2,6 +2,7 @@
 -- clutch that is called to a wave and follows it, and the merging of two waves into one.
 local deadlines=require('field.deadlines')
 local funnel=require('field.funnel')
+local woods=require('field.woods')
 local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
 local cycle=require('campaign.wave_cycle')
@@ -36,6 +37,15 @@ end
 -- peripheral one.
 function wave_meeting.stages_for(wave) return wave.aim or wave.target end
 
+-- A base gathers its groups for a whole day where waves wait for the dark (wave.by_day). Whether two waves, or a
+-- wave and a party={slots, members, by_day} that would join it, are then more than one wave may have
+-- (orders.split). They stay two. The clutch called to a wave is no part of that.
+function wave_meeting.overfull(wave,party)
+  if not (wave.by_day or party.by_day) or wave.clutch or party.clutch then return false end
+  return wave.slots+party.slots>orders.split_slots
+    or table_size(wave.members)+table_size(party.members)>game.map_settings.unit_group.max_unit_group_size
+end
+
 -- The matching wave with the lowest unique_id, or nil. It asks no more waves than it must and
 -- sorts none: every waiting wave looks for another one each second.
 function wave_meeting.lowest(match)
@@ -48,7 +58,7 @@ end
 
 -- Another wave of the base in one of the phases that stages for the same target
 -- sector (the lowest unique_id); with near, only one whose staging point lies within
--- that many tiles of the wave's. A called clutch has any sector: it looks for a wave
+-- that many tiles of the wave's and that it may merge with. A called clutch has any sector: it looks for a wave
 -- whatever the sector, and a wave meets one near its point. A wave whose group the
 -- engine took apart keeps its record until the next check and is none.
 function wave_meeting.fellow(wave,phases,near)
@@ -56,8 +66,40 @@ function wave_meeting.fellow(wave,phases,near)
     return other~=wave and other.group.valid and other.base==wave.base and other.staging and phases[other.phase]
       and other.target and (wave.clutch or near and other.clutch
         or wave_meeting.stages_for(other).sector==wave_meeting.stages_for(wave).sector) and joins(wave,other)
-      and (not near or (other.staging.x-wave.staging.x)^2+(other.staging.y-wave.staging.y)^2<=near^2)
+      and (not near or (other.staging.x-wave.staging.x)^2+(other.staging.y-wave.staging.y)^2<=near^2
+        and not wave_meeting.overfull(wave,other))
   end)
+end
+
+-- The ticks from the staging point of a holding wave along its plan to the goal. The waves of a joint strike ask
+-- each other every second, so the length of the way, woods counted, is kept beside it (corridor.rest).
+local function rest(wave)
+  local corridor=wave.corridor
+  if not (corridor and corridor.path) then return 0 end
+  corridor.rest=corridor.rest or woods.length({table.unpack(corridor.path,2)})
+  return corridor.rest/deadlines.pace(wave.group.members)
+end
+
+-- A wave of a joint strike leaves its staging point: when it will be at its goal (wave.strikes).
+function wave_meeting.sets_out(wave,tick)
+  if wave.blow then wave.strikes=tick+rest(wave) end
+end
+
+-- The wave struck out together with others (wave_cycle, joint strikes) and waits for them at its
+-- staging point, no longer than the blow allows: while one of them has not left its nests or is on
+-- its way to its own point, and then until its own way takes no less than the longest one of those
+-- still before them. One that was hit lately, by whatever gun, stands there no longer.
+function wave_meeting.awaits(wave,tick)
+  local blow=wave.blow
+  if not blow or tick>=blow.ends or wave.hurt and tick-wave.hurt<=wave_steps.lull_ticks then return false end
+  if cycle.gathers_for(blow.id) then return true end
+  local own=tick+rest(wave)
+  return wave_meeting.lowest(function(other)
+    if other==wave or not other.blow or other.blow.id~=blow.id or not other.group.valid or next(other.members)==nil then return false end
+    if wave_meeting.coming[other.phase] then return true end
+    if other.phase=='holding' then return tick+rest(other)>own end
+    return other.phase=='dispatched' and other.strikes~=nil and other.strikes>own
+  end)~=nil
 end
 
 -- The ticks a group of the units takes from one point to another at its pace.

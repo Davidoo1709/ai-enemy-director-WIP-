@@ -118,6 +118,45 @@ do
 end
 print('PASS the colony rests longer after a blow of several bases')
 
+-- A heavy loss, eight machines or poles razed with no more than 1,800 ticks between two of them, brings
+-- a rest of ten minutes on Easy and six on Medium, from the last one on. Hard and Nightmare know no mercy.
+do
+  -- How long the colony rests after the last of so many losses.
+  local function rests(level,count,gap,o)
+    o=o or {}
+    local r=budget.rules{difficulty=level,dynamic_pauses=o.pauses~=false,economy={}}
+    local bank=budget.new(0,r)
+    local tick=100000
+    for i=1,count do
+      if i>1 then tick=tick+gap end
+      if o.hits then budget.pressure(bank,tick,r,3) end
+      budget.razed(bank,tick,r)
+    end
+    local from=tick
+    while budget.defense_only(bank,r,tick) do tick=tick+60 end
+    return tick-from
+  end
+  local function is(got,want,label) assert(got==want,label..': a rest of '..got..' ticks') end
+  is(rests('easy',8,100),36000,'Easy')
+  is(rests('medium',8,100),21600,'Medium')
+  is(rests('medium',8,1800),21600,'a slow attack')
+  is(rests('medium',12,1800),21600,'more than a heavy loss')
+  is(rests('medium',7,100),0,'seven')
+  is(rests('medium',40,1801),0,'many attacks')
+  is(rests('hard',40,100),0,'Hard')
+  is(rests('nightmare',40,100),0,'Nightmare')
+  is(rests('medium',8,100,{pauses=false}),0,'without rests')
+  -- Who makes it harder in the middle of the rest ends it.
+  local medium,hard=budget.rules{difficulty='medium',dynamic_pauses=true,economy={}},budget.rules{difficulty='hard',dynamic_pauses=true,economy={}}
+  local bank=budget.new(0,medium)
+  for _=1,8 do budget.razed(bank,1000,medium) end
+  assert(budget.defense_only(bank,medium,1060) and not budget.defense_only(bank,hard,1060),'Hard keeps the mercy of Medium')
+  -- After a heavy attack without a heavy loss the rest is as short as ever.
+  is(rests('medium',1,0,{hits=true}),5580,'a heavy attack')
+  is(rests('medium',8,10,{hits=true}),21600,'a heavy attack with a heavy loss')
+end
+print('PASS a heavy loss brings a longer rest on Easy and Medium')
+
 local enemy, pollute={get_evolution_factor=function() return 0 end},100
 storage={}
 game={forces={enemy=enemy},map_settings={unit_group={max_unit_group_size=200}}}
