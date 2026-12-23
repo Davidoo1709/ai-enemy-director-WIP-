@@ -517,12 +517,8 @@ local function carry(notes,cards,defenses,home,wanted,lures)
 end
 
 -- What a building seen from afar is worth is told by the straight way from the scout to it: the turrets of the same
--- look that reach it (guns), and those that fire on the way there. A front key would see neither. Where
--- the look for turrets did not go as far as the building both stay empty, and the card ranks behind the
--- judged ones.
-local function judge_far(card,unit,turrets,radius)
-  card.guns,card.risk=nil,nil
-  if dist(unit.position,card.position)>radius^2 then return end
+-- look that reach it (guns), and those that fire on the way there. A front key would see neither.
+local function judge_far(card,unit,turrets)
   local way,guns=turret_cover.near_walk(turrets,{unit.position,card.position},0),0
   for _,turret in ipairs(way) do
     if turret_cover.fires_at(turret,card.position) then guns=guns+1 end
@@ -532,12 +528,13 @@ end
 
 -- A scout looks for the important buildings of a factory beyond its view, after 16 tiles and once after the end of
 -- each walk of its way out, in an update without a full inspection and right after its look for turrets, the
--- scan given: that shows what covers them. A messenger does not. At most 12 of them are new to its trip in one look,
+-- scan given: that shows what covers them. Where that was too full to go beyond its view it does not look, as nobody
+-- could tell what covers a building there: it would pass for an open one. A messenger does not look either. At most 12 of them are new to its trip in one look,
 -- others the next time. One the trip has seen from near keeps what was seen there; one its base has keeps the front
 -- that was read there. A card of this look says so (far). Returns the cards of the look and all the trip
 -- saw, nil without a look.
 local function look_far(op,book,unit,tick,defenses,lures)
-  local notes,radius=op.field_notes,units.building_sight(unit)
+  local notes,radius=op.field_notes,math.min(units.building_sight(unit),defenses.radius)
   if radius<=units.sight(unit) or op.spec.kind=='relay' or tick%30~=0 or work.phase(tick)==2 then return end
   local last=notes.looked
   if last and (notes.stage~='out' or dist(last,unit.position)<far_step^2) then return end
@@ -560,7 +557,7 @@ local function look_far(op,book,unit,tick,defenses,lures)
       card.far,card.front=true,known and known.front
     else card=nil end
     if card then
-      judge_far(card,unit,turrets,defenses.radius)
+      judge_far(card,unit,turrets)
       cards[#cards+1]=card
     end
   end

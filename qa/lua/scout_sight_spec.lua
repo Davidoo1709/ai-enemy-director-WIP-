@@ -385,23 +385,24 @@ do
 end
 print("PASS a building 71 tiles away is judged by the straight way to it")
 
--- After a full look for turrets a far building is not judged: its card ranks behind every other.
+-- With 256 turrets in view the scout knows only those within 40 tiles: it files no building farther away, as
+-- nobody could tell what covers it. Once a look for turrets has room again it does, at its next one.
 do
   local f=field(100,80)
   local op=f.trip(0)
+  local notes=op.field_notes
   op.scout.position=f.point(40)
   for i=0,255 do f.turret('gun',85+i%16,-40+5*math.floor(i/16)) end
   local lab=f.building('lab','lab',108,1)
   f.step(op,lookout,false)
-  local card=op.field_notes.cards[1]
-  assert(card and card.id==lab.unit_number and card.risk==nil and card.guns==nil,'a building was judged without its turrets')
-  local near=f.building('lab','lab',60,0)
-  f.turret('gun',60,5)
-  op.scout.position=f.point(30)
-  f.step(op,90,false)
-  assert(op.field_notes.cards[1].id==near.unit_number and op.field_notes.cards[1].risk>0,'a building nobody judged ranks before a guarded one')
+  equal(notes.stage,'out','the trip after a full look for turrets')
+  equal(#notes.cards,0,'buildings whose surroundings nobody could read')
+  for i=1,100 do f.units[i].valid=false end
+  f.step(op,120,false)
+  equal(notes.cards[1] and notes.cards[1].id,lab.unit_number,'the building once the look for turrets has room')
+  assert(notes.cards[1].guns>0,'the building stands under no gun')
 end
-print("PASS without the turrets of the same look a far building stays unjudged")
+print("PASS no building is filed beyond the last full read of the turrets")
 
 -- When it looks: right after its look for turrets, in an update without a full inspection, 16 tiles on, and once
 -- after the end of a walk, also on its way home. Twelve new buildings a look, the others the next time.
