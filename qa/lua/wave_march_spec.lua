@@ -584,15 +584,16 @@ do
   assert(wave.answers and #wave.group.log==before,'it gets its order again and again')
   slots(wave,255,255,-1)
   assert(not wave.answers and not orders.worn(wave) and wave.group.command.distraction==D.none and #wave.group.log==before+1,'it stays drawn off')
-  -- A gun fires while it turns on him.
+  -- A gun fires while it turns on him, and nothing was lost since the count began anew.
   slots(wave,270,285,-1)
   lose(wave,5,300)
   shoot(wave,player,300)
   slots(wave,300,300,-1)
   assert(wave.answers)
+  wave.march_loss={tick=300,slots=wave.slots,left=wave.slots}
   shoot(wave,guns[1],310)
   slots(wave,315,315,-1)
-  assert(not wave.answers and wave.group.command.distraction==D.none,'a player draws the wave to the guns')
+  assert(not wave.answers and not wave.broke and wave.group.command.distraction==D.none,'a player draws the wave to the guns')
   -- The walk is over.
   slots(wave,317,317,-1)
   lose(wave,5,320)
@@ -602,11 +603,13 @@ do
   assert(wave.answers)
   wave.step=#wave.steps
   before=#wave.group.log
+  shoot(wave,guns[1],340)
   slots(wave,345,345)
-  assert(not wave.answers and #wave.group.log==before)
-  -- A player beside his guns: what they cost while it turns on him counts on, and it breaks in where it does not get out.
+  assert(not wave.answers and not wave.broke and #wave.group.log==before,'an attack is broken off for a gun')
+  -- A player beside his guns: what they cost while it turns on him counts on, and it breaks in at the first shot of a
+  -- gun once that is a tenth, also where it could get out: he would only draw it in again.
   wave=marching{biters=52}
-  move(wave.group,30,-60)
+  move(wave.group,60,-84)
   local since=0
   for tick=15,1500,15 do
     if wave.answers then
@@ -617,8 +620,7 @@ do
       shoot(wave,player,tick)
       if tick%60==0 then lose(wave,1,tick) end
     end
-    -- It is drawn into the reach of the guns.
-    if not wave.broke then slots(wave,tick,tick,wave.answers and -3 or -.5) end
+    if not wave.broke then slots(wave,tick,tick,-.5) end
   end
   assert(wave.broke and not wave.answers and wave.slots>=42,'a player beside his guns keeps the wave turning: '..wave.slots..' of 52 left')
   -- On its way home it is none of this.

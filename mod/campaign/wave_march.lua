@@ -18,8 +18,8 @@
 --   One that stands under fire breaks in at once (wave_dig), and so nobody stands deaf before a turret.
 -- * Somebody who follows it. A player on foot or in a vehicle holds no place that a way could keep out of. Once such
 --   fire has cost the wave a tenth it turns on him: its walks fight back until nobody hit it for 200 ticks, or a turret did.
---   Then it is deaf again. What both cost counts on meanwhile: beside his guns a player would else turn it to and fro
---   until it is dead.
+--   Then it is deaf again. What both cost counts on meanwhile, and once a turret hits it with a tenth lost it breaks in:
+--   beside his guns a player would else turn it to and fro until it is dead.
 -- * Artillery that covers all the country decides nothing: the wave walks on.
 --
 -- wave.march_loss={tick, slots, left} is what the wave had as the count began, and left what it had as its march
@@ -104,7 +104,7 @@ end
 -- it would only stand, so it looks for the way in at once (wave_dig).
 function wave_march.break_in(wave,tick)
   local turrets=under_fire_of(wave)
-  wave.broke,wave.met,wave.dug=tick,tick,nil
+  wave.broke,wave.answers,wave.met,wave.dug=tick,nil,tick,nil
   wave_log.event(wave,'breaks_in',wave.group.position,#turrets,tick)
   -- The hole its base sent it through is not what it dies at.
   if not wave.breach then wave.way=nil end
@@ -165,6 +165,7 @@ function wave_march.watch(wave,tick)
   end
   if wave.answers then
     if followed and not shot and orders.walks(wave) then return end
+    if orders.walks(wave) and orders.worn(wave) then return wave_march.break_in(wave,tick) end
     return answer(wave,tick)
   end
   if not shot then
