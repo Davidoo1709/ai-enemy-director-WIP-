@@ -44,6 +44,9 @@
 --   It is 'none' (it does nothing to a unit, or does not aim at units),
 --   'support' (it heals), 'hinder' (it slows them down) or 'unread' (a script,
 --   a robot or a mine it sets down may hurt them, or the walk missed a part).
+-- * Stray damage: what a shot does elsewhere than at the place the turret aimed at. A rocket follows
+--   its target, a sticker and a beam stay on it, a blast reaches beyond it, and fires and clouds wait for
+--   whoever comes. Hits of these types of damage say nothing about how far the turret fires.
 -- * Better ammunition: a magazine that is only made out of another one of the same turret
 --   improves on it, as an explosive rocket on a rocket. The plain one is what a turret is judged by.
 --
@@ -51,7 +54,7 @@
 -- uncertain=true|nil}}, magazines={[name]={{item, hits, cooldown, category, improved=true|nil}}}, by item,
 -- kinds={[name]=kind}, made={[item]={recipe}} for the items of the magazines,
 -- lengths={[name]={factor}}, how many times as far as the ammo turret the ammunition that lengthens
--- its reach carries, the least first},
+-- its reach carries, the least first}, stray={[name]={[damage type]=true}} for the same turrets,
 -- fences={name}, the small buildings that hurt who hits them, by name};
 -- category is the attack's ammo category (nil without
 -- one), which the runtime uses for the hostile force's ammo damage modifier.
@@ -64,6 +67,8 @@ local HELPERS={'combat-robot','land-mine','unit','turret','ammo-turret','electri
 -- How far shots at random places may spread and still count as pellets for one target.
 local NARROW=3
 local SETS_DOWN={['create-entity']=true,['create-smoke']=true}
+-- What a shot leaves on its target or on the ground.
+local STAYS={['create-sticker']=true,['create-fire']=true,['create-entity']=true,['create-smoke']=true}
 -- The forces an action may name whose side the turret is on.
 local OWN={same=true,friend=true,ally=true}
 local CARRIERS={projectile={'projectile',{'action','final_action'}},artillery={'artillery-projectile',{'action','final_action'}},
@@ -127,8 +132,13 @@ local function particles(stream,cooldown)
 end
 
 -- What the walk finds of a shot: its hits, and whether it heals, slows, hurts in a way nobody
--- can read (unread), or was not read to the end (uncertain).
-local function new_shot(cooldown,targets) return {hits={},visited={},cooldown=cooldown,prey=targets} end
+-- can read (unread), or was not read to the end (uncertain); and the types of its stray damage.
+local function new_shot(cooldown,targets) return {hits={},visited={},cooldown=cooldown,prey=targets,stray={}} end
+
+-- The hits the walk found since there were so many do not tell where the turret aimed.
+local function strays(shot,since)
+  for i=since+1,#shot.hits do shot.stray[shot.hits[i].type]=true end
+end
 
 -- One damage of the shot, so many times.
 local function hit(shot,damage,times)
@@ -176,13 +186,22 @@ end
 
 local function effects(raw,items,shot,depth,times)
   for _,effect in ipairs(list(items)) do
+    local before=#shot.hits
     if effect.type=='damage' and effect.damage then hit(shot,effect.damage,times)
     elseif effect.type=='create-sticker' then burn(raw,'sticker',effect.sticker,shot,sticker_times(shot.cooldown))
     elseif effect.type=='create-fire' then burn(raw,'fire',effect.entity_name,shot,fire_times(shot.cooldown))
     elseif effect.type=='nested-result' then walk(raw,effect.action,shot,depth+1,times)
     elseif effect.type=='script' then shot.unread=true
     elseif SETS_DOWN[effect.type] and effect.entity_name then sets_down(raw,effect.entity_name,shot,depth,times) end
+    if STAYS[effect.type] then strays(shot,before) end
   end
+end
+
+-- What the delivery sends out goes after its target: a beam and a delayed trigger always, a projectile that can turn,
+-- and one the turret fires at a unit and not in a direction or at a place.
+local function follows(shot,delivery,proto,depth)
+  if delivery.type=='beam' or delivery.type=='delayed' then return true end
+  return delivery.type=='projectile' and ((proto.turn_speed or 0)>0 or depth==0 and shot.at_unit and not proto.direction_only)
 end
 
 -- The damage hits the trigger reaches, times the shot count, into the
@@ -195,7 +214,7 @@ walk=function(raw,trigger,shot,depth,times)
     return
   end
   for _,item in ipairs(list(trigger)) do
-    local own,times=shot,times
+    local own,times,before=shot,times,#shot.hits
     -- An action for the turret's own side, or for targets no unit is, does nothing to a unit.
     if OWN[item.force] or item.trigger_target_mask and not priors.aims(item.trigger_target_mask,shot.prey) then
       shot=new_shot(shot.cooldown,shot.prey)
@@ -213,21 +232,24 @@ walk=function(raw,trigger,shot,depth,times)
         local key=carrier[1]..'/'..name
         if not shot.visited[key] then
           shot.visited[key]=true
-          local n=times
+          local n,since=times,#shot.hits
           if delivery.type=='beam' then n=times*beam_shots(proto,delivery)
           elseif delivery.type=='stream' then n=times*particles(proto,shot.cooldown) end
           for _,field in ipairs(carrier[2]) do walk(raw,proto[field],shot,depth+1,n) end
+          if follows(shot,delivery,proto,depth) then strays(shot,since) end
         end
       elseif delivery.type~='instant' and delivery.type~='chain' then shot.uncertain=true end
     end
     own.heals=own.heals or shot.heals
     shot=own
+    if item.type=='area' and item.target_entities~=false then strays(shot,before) end
   end
 end
 
 -- The shot of the ammunition as the turret fires it, its hits times the factor.
 local function shot_of(raw,ammo_type,cooldown,targets,factor)
   local shot=new_shot(cooldown,targets)
+  shot.at_unit=(ammo_type.target_type or 'entity')=='entity'
   walk(raw,ammo_type.action,shot,0,1)
   for _,row in ipairs(shot.hits) do row.amount=row.amount*factor end
   return shot
@@ -290,6 +312,15 @@ local function lengths_of(turret,by_category)
   end
   table.sort(list)
   return list[1] and list
+end
+
+-- The types of damage that strays, of all the shots.
+local function stray_of(shots)
+  local types={}
+  for _,shot in ipairs(shots) do
+    for kind in pairs(shot.stray) do types[kind]=true end
+  end
+  return types
 end
 
 -- What a turret is that has no row, by its shots: see the head of the module.
@@ -370,7 +401,7 @@ end
 
 -- The fed-turret-priors data from the final data.raw.
 function priors.build(raw)
-  local data,targets,by_category={turrets={},magazines={},kinds={},lengths={}},prey(raw),ammunition(raw)
+  local data,targets,by_category={turrets={},magazines={},kinds={},lengths={},stray={}},prey(raw),ammunition(raw)
   -- A turret that does not aim at units shoots at none.
   local function aims(turret)
     return (not turret.attack_target_mask or priors.aims(turret.attack_target_mask,targets)) and not priors.aims(turret.ignore_target_mask,targets)
@@ -385,6 +416,7 @@ function priors.build(raw)
   for name,turret in pairs(raw['ammo-turret'] or {}) do
     local rows,shots=magazines(raw,turret,by_category,targets)
     data.lengths[name]=lengths_of(turret,by_category)
+    data.stray[name]=data.lengths[name] and stray_of(shots)
     if rows[1] and aims(turret) then data.magazines[name]=rows
     else data.kinds[name]=aims(turret) and kind_of(shots) or 'none' end
   end

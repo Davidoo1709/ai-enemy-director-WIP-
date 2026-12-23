@@ -143,7 +143,7 @@ function turrets.damaged(q,event)
   row.cause=event.cause and event.cause.name or 'none'
   row.first=row.first or event.tick
   if event.tick-row.first<WINDOW then row.total=row.total+event.final_damage_amount end
-  if event.cause==row.turret then defences.hit(row.notes,nil,row.turret,event.entity.position) end
+  if event.cause==row.turret then defences.hit(row.notes,nil,event) end
 end
 
 function turrets.died(q,event)

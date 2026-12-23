@@ -235,50 +235,98 @@ do
 end
 print('PASS a gun nobody can keep out of closes no gap and no way')
 
--- A longer reach by ammunition is learned from hits: the rocket turret of Space Age reaches 36 tiles, and
--- 54 with atomic bombs. A cannon of Rampant Arsenal (fork 1.0.4) has shells that carry 1.25 times
--- as far, and a shell of another mod may carry half as far again.
+-- A longer reach by ammunition is learned from hits: a cannon of Rampant Arsenal (fork 1.0.4) has shells
+-- that carry 1.25 times as far, and a shell of another mod may carry half as far again.
 do
   magazine('cannon-shell','cannon-shell',shot(instant(damage(200,'physical'))),nil,1.25)
   magazine('explosive-cannon-shell','cannon-shell',shot(instant(damage(180,'physical'))))
   magazine('big-shell','cannon-shell',shot(instant(damage(200,'physical'))),nil,1.5)
   turret('ammo-turret','ra-cannon',{cooldown=150,range=28,min_range=10,ammo_category='cannon-shell'})
-  local lengths=require('campaign.turret_priors').build(raw).lengths
+  -- What strays, each by a type of damage of its own: a shell for one target and one in a direction do not, nor do
+  -- pellets that scatter.
+  local function carrier(name,kind,fields)
+    local p={type='projectile',name=name,action=shot(instant(damage(9,kind)))}
+    for k,v in pairs(fields or {}) do p[k]=v end
+    raw.projectile[name]=p
+  end
+  carrier('straight','straight',{direction_only=true})
+  carrier('homing','homing')
+  carrier('turning','turning',{turn_speed=.003})
+  carrier('split','split')
+  raw.sticker.venom={type='sticker',name='venom',duration_in_ticks=60,damage_per_tick={amount=1,type='venom'}}
+  raw.fire.tar={type='fire',name='tar',damage_per_tick={amount=1,type='tar'}}
+  raw['smoke-with-trigger'].spores={action=shot(instant(damage(3,'spores'))),action_cooldown=30,duration=1200}
+  raw.beam.ray={type='beam',name='ray',action=shot(instant(damage(4,'ray')))}
+  raw['delayed-active-trigger']={fuse={type='delayed-active-trigger',name='fuse',action=shot(instant(damage(4,'fuse')))}}
+  local function flies(name) return {type='projectile',projectile=name} end
+  magazine('stray-shell','cannon-shell',{shot(flies('straight')),shot(flies('homing')),shot({type='beam',beam='ray',duration=30}),
+    shot({type='delayed',delayed_trigger='fuse'}),
+    shot(instant(damage(1,'physical'),{type='create-sticker',sticker='venom'},{type='create-fire',entity_name='tar'},
+      {type='create-smoke',entity_name='spores'},{type='nested-result',action=shot(flies('split'))},
+      {type='nested-result',action={type='area',radius=4,action_delivery=instant(damage(5,'blast'))}},
+      {type='nested-result',action={type='area',radius=2,target_entities=false,action_delivery=instant(damage(5,'scatter'))}}))})
+  magazine('guided-shell','cannon-shell',shot(flies('turning')))
+  raw.ammo['guided-shell'].ammo_type.target_type='position'
+  raw.projectile.thrown={type='projectile',name='thrown',action=shot(instant(damage(9,'thrown')))}
+  magazine('thrown-shell','cannon-shell',shot(flies('thrown')))
+  raw.ammo['thrown-shell'].ammo_type.target_type='direction'
+  local built=require('campaign.turret_priors').build(raw)
+  local lengths=built.lengths
   assert(#lengths['ra-cannon']==2 and lengths['ra-cannon'][1]==1.25 and lengths['ra-cannon'][2]==1.5
     and lengths['rocket-turret'][1]==1.5 and not lengths['gun-turret'],'the factors of the ammunition')
-  priors.lengths=lengths
+  local function types(name)
+    local list={}
+    for kind in pairs(built.stray[name]) do list[#list+1]=kind end
+    table.sort(list)
+    return table.concat(list,' ')
+  end
+  assert(types('ra-cannon')=='blast fuse homing ray spores tar turning venom','what strays from a cannon is '..types('ra-cannon'))
+  assert(types('rocket-turret')=='explosion' and not built.stray['gun-turret'],'a rocket does not follow its target: '..types('rocket-turret'))
+  priors.lengths,priors.stray=lengths,built.stray
   prototypes.entity['ra-cannon']={name='ra-cannon',type='ammo-turret',attack_parameters={range=28,min_range=10,turn_range=1}}
   local function gun(name,quality)
     return {name=name,type='ammo-turret',prototype=of(name),position={x=0,y=0},quality=quality and {range_multiplier=quality}}
   end
-  local notes={}
-  local function hit(name,off,known,quality)
-    defences.hit(notes,known,gun(name,quality),{x=off,y=0})
-    return notes.reaches and notes.reaches[name],notes.far and notes.far[name]
+  local notes,tick={},0
+  -- Another shot each time, unless told how long after the last hit.
+  local function hit(name,off,known,quality,after,kind)
+    tick=tick+(after or 120)
+    defences.hit(notes,known,{cause=gun(name,quality),entity={position={x=off,y=0}},tick=tick,damage_type={name=kind or 'physical'}})
+    return notes.reaches and notes.reaches[name],notes.far and notes.far[name] and notes.far[name].factor
   end
-  -- A blast beside its target and a rocket that followed a unit prove nothing, nor does one hit.
+  -- A hit near the reach known, one from beyond every ammunition and one of a gun without longer ammunition prove
+  -- nothing, nor does damage that strays: an explosive rocket follows a unit that walks off to 50 tiles.
   for _=1,2 do
-    assert(not (hit('rocket-turret',44.9)),'a hit near the reach known lengthens it')
-    assert(not (hit('rocket-turret',54.1)),'a hit from beyond every ammunition lengthens the reach')
+    assert(not (hit('ra-cannon',31.4)),'a hit near the reach known lengthens it')
+    assert(not (hit('ra-cannon',42.1)),'a hit from beyond every ammunition lengthens the reach')
     assert(not (hit('gun-turret',40)),'a gun without longer ammunition learned some')
+    assert(not (hit('rocket-turret',50,nil,nil,nil,'explosion')),'a rocket that followed a unit lengthens the reach')
+    assert(not (hit('ra-cannon',35,nil,nil,nil,'blast')),'a blast beside its target lengthens the reach')
   end
   assert(not notes.far,'they count as a first hit')
-  local reach,far=hit('rocket-turret',45.1)
-  assert(not reach and far==1.5,'one hit is enough')
-  reach,far=hit('rocket-turret',54)
-  assert(reach==1.5 and not far,'the second hit does not prove the reach')
+  -- All hits of one shot are one.
+  local reach,far=hit('ra-cannon',31.6)
+  assert(not reach and far==1.25,'one hit is enough')
+  reach,far=hit('ra-cannon',35,nil,nil,0)
+  assert(not reach and far==1.25,'one shot that hits twice proves a reach')
+  reach,far=hit('ra-cannon',35,nil,nil,119)
+  assert(not reach and far==1.25,'a shell that may still have flown proves a reach')
+  reach,far=hit('ra-cannon',35,nil,nil,1)
+  assert(reach==1.25 and not far,'the second shot does not prove the reach')
   -- What the base knows needs no proof, and quality lengthens the reach by itself.
   notes={}
-  hit('rocket-turret',50,{['rocket-turret']=1.5})
-  hit('rocket-turret',50,nil,1.5)
+  hit('ra-cannon',35,{['ra-cannon']=1.25})
+  hit('ra-cannon',35,nil,1.25)
   assert(not notes.far,'a hit within the reach known counts')
   -- Of two hits the lesser one is proven, and the longer one still wants another.
-  notes={}
-  hit('ra-cannon',40)
-  reach,far=hit('ra-cannon',34)
-  assert(reach==1.25 and far==1.5,'two hits proved '..tostring(reach)..' and left '..tostring(far))
-  reach,far=hit('ra-cannon',41)
-  assert(reach==1.5 and not far)
+  for _,offs in ipairs{{40,34},{34,40}} do
+    notes={}
+    hit('ra-cannon',offs[1])
+    reach,far=hit('ra-cannon',offs[2])
+    assert(reach==1.25 and far==1.5,'two hits proved '..tostring(reach)..' and left '..tostring(far))
+    reach,far=hit('ra-cannon',41)
+    assert(reach==1.5 and not far)
+  end
   -- Who reads the sightings multiplies, and leaves them as they are. A list holds 24 kinds.
   local filed={{id=1,name='rocket-turret',reach=36,seen=0},{id=2,name='gun-turret',reach=18,seen=0}}
   assert(defences.felt(filed)==filed,'nothing felt copied the list')
@@ -308,7 +356,7 @@ do
     assert(t.turrets[1].reach==54 and sighting.reach==36,'the party sees the turret with its short reach')
   end
 end
-print('PASS two hits from beyond its reach teach how far a turret fires, a stray one does not')
+print('PASS two shots from beyond its reach teach how far a turret fires, stray damage does not')
 
 -- What a unit sees of them: a healer stands over a building and guards nothing, and the turrets a
 -- mod keeps in a force of its own are part of a machine until one of them hits a unit.
