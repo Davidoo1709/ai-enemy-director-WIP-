@@ -29,6 +29,7 @@ from engines import ENGINES
 
 ARMS = dict(base=['base', war_runs.MOD], mod=['base', PRODUCT, war_runs.MOD])
 PROBE = PRODUCT + '-qa'
+FINISHED = 'PHASES-FINISHED'
 CONTROL = """script.on_init(function()
   remote.call('factorio-enemy-director','profile_phases',true)
   storage.finish=game.tick+%d
@@ -36,7 +37,7 @@ end)
 script.on_event(defines.events.on_tick,function(event)
   if event.tick~=storage.finish then return end
   log('PHASE-STATUS '..helpers.table_to_json(remote.call('factorio-enemy-director','status')))
-  log('PHASES-FINISHED')
+  log('%s')
 end)
 """
 SLOT = re.compile(r'work phase (\d) tick (\d+) Duration: ([\d.]+)ms')
@@ -64,6 +65,8 @@ def updates(log, ticks, mods):
 
 def slots(log, ticks):
     """The times of each phase and those of the event handlers before each slot, from a log that holds every slot of the run."""
+    # The game plays on until the server gets its order to quit.
+    log = log.partition(FINISHED)[0]
     phases = {phase: [] for phase in range(4)}
     for phase, _, time in SLOT.findall(log):
         phases[int(phase)].append(float(time))
@@ -106,11 +109,11 @@ def measure_script(command, mods, save, server, series, ticks, log):
     probe.mkdir()
     write_json(probe / 'info.json', dict(name=PROBE, version='1.0.0', title='Phase times', author='QA',
         factorio_version=series, dependencies=['base', PRODUCT]))
-    (probe / 'control.lua').write_text(CONTROL % ticks)
+    (probe / 'control.lua').write_text(CONTROL % (ticks, FINISHED))
     listing = json.loads((mods / 'mod-list.json').read_bytes())
     listing['mods'].append(dict(name=PROBE, enabled=True))
     write_json(mods / 'mod-list.json', listing)
-    text = native_server(command, save, server, log, 'PHASES-FINISHED', seconds=3600)
+    text = native_server(command, save, server, log, FINISHED, seconds=3600)
     phases, handlers = slots(text, ticks)
     every = [time for times in phases.values() for time in times]
     return dict(regular_ms_per_tick=round(sum(every) / ticks, 4), handlers_ms_per_tick=round(sum(handlers) / ticks, 4),

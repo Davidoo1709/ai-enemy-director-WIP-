@@ -29,6 +29,10 @@ class SlotTests(unittest.TestCase):
         self.assertEqual(phases, {0: [.6, 1.2], 1: [.15, .75], 2: [.3, .9], 3: [.45, 1.05]})
         self.assertEqual(handlers, [.25] * 8)
 
+    def test_what_the_game_plays_after_the_end_does_not_count(self):
+        after = '  12.345 Script @__factorio-enemy-director-qa__/control.lua:8: PHASES-FINISHED\n'
+        self.assertEqual(slots(f'{slot_log(120)}\n{after}{slot_log(90)}', 120), slots(slot_log(120), 120))
+
     def test_a_log_with_gaps_is_refused(self):
         with self.assertRaises(ValueError):
             slots(slot_log(60), 120)

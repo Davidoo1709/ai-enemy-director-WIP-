@@ -1,6 +1,6 @@
 ---------------------------------------------------------------------------------------------------
 Version: 0.35.21
-Date: 2026-12-22
+Date: 2026-12-23
   Features:
     - A wave before a closed line tears down one way in, where that is fastest, and goes on to its
       target. It takes any building in the line, not only walls. It stood under your guns before.
@@ -43,7 +43,7 @@ Date: 2026-12-22
     - Tested with Factorio 2.0.77 and 2.1.28, from now on only with the last 2.0 and the newest 2.1.
 ---------------------------------------------------------------------------------------------------
 Version: 0.35.20
-Date: 2026-12-22
+Date: 2026-12-23
   Features:
     - A wave before a closed line tears down one way in, where that is fastest, and goes on to its
       target. It takes any building in the line, not only walls. It stood under your guns before.

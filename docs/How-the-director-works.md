@@ -190,7 +190,7 @@ The rules of the mod play the whole game. The Windows host adds one model, Liqui
 
 A wave waits five seconds for its answer at most. When an answer is late or no longer fits the situation, the rule decides. How a wave attacks, what it does at a hole, what the colony hatches, where scouts go: all of that is rules. [Reply checks](../mod/inference/map_session.lua)
 
-Why so little? Earlier versions gave models more to decide, and our tests, the last with 0.30, did not show a more dangerous enemy for it. Today's models are not yet good enough to replace very well written scripts. The one that stays is there so that it can be tested further. [What the test shows](publication/Testing.md#the-test-wars)
+Why so little? Earlier versions gave models more to decide, and our tests did not show a more dangerous enemy for it. Nor do the 16 test wars with 0.35, in which it was asked at most four times a war. Today's models are not yet good enough to replace very well written scripts. The one that stays is there so that it can be tested further. [What the test shows](publication/Testing.md#with-the-model)
 
 <details>
 <summary>Where the model runs and what is shared</summary>

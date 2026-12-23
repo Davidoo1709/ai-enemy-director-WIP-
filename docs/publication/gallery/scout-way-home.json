@@ -1,7 +1,7 @@
 {
 "game": "2.1.28",
-"mod": "0.34",
-"mod_sha256": "1cbb87e2fe822ae2feea363adb98b69416eccc3049955c49a885de4ac97f0677",
+"mod": "0.35",
+"mod_sha256": "27fb8eff9ce8a530f2610fec63f2260f28e2e72a8a3468e9f4d579584a574e20",
 "scenario": "scout-loop/trail-home",
 "nest": [0.5,0.5],
 "gun": {

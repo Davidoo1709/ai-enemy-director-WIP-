@@ -2,7 +2,7 @@
 
 No. The mod is complete without it: its own rules gather the waves, choose the targets, find the holes and send the scouts. The tab **Model and help** then says **No model connected**, and nothing is missing.
 
-A host program for Windows adds one small model, Liquid d1-2B. It may answer two questions: where a wave strikes, and what a group that defends a nest does. When we last measured it, with 0.30, the enemy destroyed as much with it as without it. It stays in the mod so that it can be tested further.
+A host program for Windows adds one small model, Liquid d1-2B. It may answer two questions: where a wave strikes, and what a group that defends a nest does. In 16 test wars with 0.35 it was asked at most four times a war, and we could not show that it makes the enemy more dangerous. It stays in the mod so that it can be tested further.
 
 ## What is new in 0.35?
 
@@ -181,10 +181,10 @@ We measured it on our largest test base: more than 30,000 buildings and twelve e
 
 | ms | Factorio 2.0.77 | Factorio 2.1.28 |
 | --- | ---: | ---: |
-| Script of the mod, per tick | @@C20_SCRIPT@@ | @@C21_SCRIPT@@ |
-| Longest step of the script | @@C20_SLOT_MAX@@ | @@C21_SLOT_MAX@@ |
-| Whole update without the mod | @@C20_BASE@@ | @@C21_BASE@@ |
-| Whole update with the mod | @@C20_MOD@@ | @@C21_MOD@@ |
+| Script of the mod, per tick | 0.24 | 0.23 |
+| Longest step of the script | 27 | 21 |
+| Whole update without the mod | 1.7 | 1.6 |
+| Whole update with the mod | 2.2 | 2.1 |
 
 At 60 UPS a tick has 16.7 ms. The script does its regular work in one step every 15 ticks, and the longest step is one of these.
 

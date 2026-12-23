@@ -16,7 +16,7 @@ DOCUMENTS = [path for path in figures.TEXTS if path.suffix == '.md'] + [ROOT / '
 PROJECT = 'https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/'
 # What the gallery still waits for: no war on these difficulties has been played with this version. The release needs them,
 # qa/publication_archives.py asks for every picture.
-AWAITED = {'difficulties.json', 'difficulties.png'}
+AWAITED = set()
 LINK = re.compile(r'\]\(([^)\s]+)\)|\bsrc="([^"]+)"')
 
 # The order of the game, https://lua-api.factorio.com/latest/auxiliary/changelog-format.html

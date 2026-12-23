@@ -6,7 +6,7 @@ Mod portal texts for upload. Two fields, limits checked on 2026-11-30:
   ("Long description of the mod in markdown format"), and https://wiki.factorio.com/Mod_portal_API lists no limit either.
 Paste the text between SUMMARY and DESCRIPTION into the portal's Summary field and everything after DESCRIPTION into the
 Description field. qa/test_publication.py checks the length of the summary.
-Upload ten images in this order: attack, breakthrough, bases, versions, difficulties, round-the-end, scouting-loop, roles,
+Upload ten images in this order: attack, breakthrough, bases, comparison, difficulties, round-the-end, scouting-loop, roles,
 decision-roles, performance. scout-way-home stays in the documents. The captions are in gallery/Captions.md.
 -->
 
@@ -21,7 +21,7 @@ The aliens on Nauvis attack together. Scouts follow your pollution and search yo
 - **Four difficulties**, from Easy to Nightmare, which you can change during play.
 - **Works in a running save.** Keep a backup.
 
-> **The mod is still in development.** One small local model, Liquid d1-2B, can be added on a Windows host. When we last measured it, with 0.30, the model made the enemy no more dangerous than the rules alone. It is there to be tested further. The mod is complete without it.
+> **The mod is still in development.** One small local model, Liquid d1-2B, can be added on a Windows host. In 16 test wars with 0.35 it was asked at most four times a war, and we could not show that it makes the enemy more dangerous. It is there to be tested further. The mod is complete without it.
 
 ## A breakthrough
 
@@ -77,17 +77,17 @@ We built nine test bases, from the first hours to a late fortress, and let the e
 
 | Destroyed per war | Base game | Mod 0.35 |
 | --- | ---: | ---: |
-| Starter | @@STARTER_BASE@@ | @@STARTER_035@@ |
-| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_035@@ |
-| Corner | @@CORNER_BASE@@ | @@CORNER_035@@ |
-| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_035@@ |
-| Woods | @@WOODS_BASE@@ | @@WOODS_035@@ |
-| Cliffs | @@CLIFFS_BASE@@ | @@CLIFFS_035@@ |
-| Lakes | @@LAKES_BASE@@ | @@LAKES_035@@ |
-| Outposts | @@OUTPOSTS_BASE@@ | @@OUTPOSTS_035@@ |
-| Fortress | @@FORTRESS_BASE@@ | @@FORTRESS_035@@ |
+| Starter | 1,776 | 2,322 |
+| Classic | 3,648 | 7,437 |
+| Corner | 620 | 4,513 |
+| Frontier | 603 | 5,975 |
+| Woods | 445 | 3,378 |
+| Cliffs | 1,490 | 5,461 |
+| Lakes | 1,070 | 7,437 |
+| Outposts | 1,802 | 6,820 |
+| Fortress | 472 | 3,327 |
 
-Compare each base with itself, because they differ in what there is to lose. 0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them chance does not explain the gain.
+Compare each base with itself, because they differ in what there is to lose. 0.35 destroys more than the base game on all nine, and on none of them is chance enough to explain it.
 
 We built the bases ourselves, a script is no human player, and single wars on the same base differ by thousands. The wars ran on Factorio 2.1.28 only. The test says nothing about long games or your own defenses. [All figures, also for the other difficulties](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md)
 

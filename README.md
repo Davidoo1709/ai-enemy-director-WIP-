@@ -9,7 +9,7 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, n
 ![A drawn scene in eight steps: a scout walks along a turret line and reports to its nests, the colony saves and hatches a wave, the wave forms up out of reach, strikes at one point, tears a narrow way through the wall, and the hole calls another wave.](docs/publication/gallery/attack.png)
 *How an attack is made: scout, report, bank, clutch, form up, strike, tear in, call.*
 
-> **The mod is still in development.** It is complete without an AI model: its own rules play the enemy. One small local model, Liquid d1-2B, can be added on a Windows host. When we last measured it, with 0.30, the model made the enemy no more dangerous than the rules alone. It is there to be tested further.
+> **The mod is still in development.** It is complete without an AI model: its own rules play the enemy. One small local model, Liquid d1-2B, can be added on a Windows host. In 16 test wars with 0.35 it was asked at most four times a war, and we could not show that it makes the enemy more dangerous. It is there to be tested further.
 
 ## What is new in 0.35
 
@@ -62,14 +62,14 @@ We built nine test bases, from the first hours to a late fortress, and let the e
 ![Bars for the base game and 0.35 on each of nine test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/comparison.png)
 *The mod against the base game on each base, on Nightmare.*
 
-On Nightmare, 0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them chance does not explain the gain.
+On Nightmare, 0.35 destroys more than the base game on all nine bases, and on none of them is chance enough to explain it.
 
 ![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/difficulties.png)
 *The difficulties of the mod against the base game, on two of the bases.*
 
 **What the test cannot tell.** We built the bases ourselves, and a script is no human player. Single wars on the same base differ by thousands. Each war starts with a finished base and lasts 17 minutes, so the test says nothing about long games or your own defenses. The wars ran on Factorio 2.1.28 only. [How we test, with all figures](docs/publication/Testing.md#the-test-wars)
 
-**What it costs.** On our largest test base, with more than 30,000 buildings and on Nightmare, the mod's script takes @@C21_SCRIPT@@ ms a tick on Factorio 2.1.28 and @@C20_SCRIPT@@ ms on 2.0.77. At 60 UPS a tick has 16.7 ms. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
+**What it costs.** On our largest test base, with more than 30,000 buildings and on Nightmare, the mod's script takes 0.23 ms a tick on Factorio 2.1.28 and 0.24 ms on 2.0.77. At 60 UPS a tick has 16.7 ms. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
 
 ![The time of the mod's script on a large test factory, and bars for the time of a whole update without and with the mod on two versions of Factorio.](docs/publication/gallery/performance.png)
 *What the mod costs our largest test base, without the model.*

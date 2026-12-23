@@ -45,17 +45,17 @@ Each number is the mean of 8 wars (seeds 17 to 24) on Nightmare and Factorio 2.1
 
 | Value destroyed | Base game | 0.35 | 0.35 against the base game |
 | --- | ---: | ---: | --- |
-| Starter | @@STARTER_BASE@@ | @@STARTER_035@@ | @@STARTER_GAIN_BASE@@ |
-| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_035@@ | @@CLASSIC_GAIN_BASE@@ |
-| Corner | @@CORNER_BASE@@ | @@CORNER_035@@ | @@CORNER_GAIN_BASE@@ |
-| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_035@@ | @@FRONTIER_GAIN_BASE@@ |
-| Woods | @@WOODS_BASE@@ | @@WOODS_035@@ | @@WOODS_GAIN_BASE@@ |
-| Cliffs | @@CLIFFS_BASE@@ | @@CLIFFS_035@@ | @@CLIFFS_GAIN_BASE@@ |
-| Lakes | @@LAKES_BASE@@ | @@LAKES_035@@ | @@LAKES_GAIN_BASE@@ |
-| Outposts | @@OUTPOSTS_BASE@@ | @@OUTPOSTS_035@@ | @@OUTPOSTS_GAIN_BASE@@ |
-| Fortress | @@FORTRESS_BASE@@ | @@FORTRESS_035@@ | @@FORTRESS_GAIN_BASE@@ |
+| Starter | 1,776 | 2,322 | +31% (+11% to +60%) |
+| Classic | 3,648 | 7,437 | +104% (+50% to +183%) |
+| Corner | 620 | 4,513 | +628% (+450% to +828%) |
+| Frontier | 603 | 5,975 | +891% (+739% to +1108%) |
+| Woods | 445 | 3,378 | +659% (+304% to +1145%) |
+| Cliffs | 1,490 | 5,461 | +267% (+130% to +547%) |
+| Lakes | 1,070 | 7,437 | +595% (+345% to +1048%) |
+| Outposts | 1,802 | 6,820 | +278% (+183% to +429%) |
+| Fortress | 472 | 3,327 | +605% (+169% to +1336%) |
 
-0.35 destroys more than the base game on @@MORE_THAN_BASE@@ of the nine bases, and on @@SURE_BASE@@ of them the interval leaves out zero.
+0.35 destroys more than the base game on all nine bases, and none of the intervals holds zero.
 
 ![Nine test bases from above, from a few machines with lone guns to a fortress behind rows of walls, with their walls and turrets marked.](gallery/bases.png)
 
@@ -67,8 +67,10 @@ The same wars on Easy, Medium and Hard, on two of the bases. The columns for the
 
 | Value destroyed | Base game | Easy | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_EASY@@ | @@CLASSIC_MEDIUM@@ | @@CLASSIC_HARD@@ | @@CLASSIC_035@@ |
-| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_EASY@@ | @@FRONTIER_MEDIUM@@ | @@FRONTIER_HARD@@ | @@FRONTIER_035@@ |
+| Classic | 3,648 | 3,259 | 4,149 | 4,065 | 7,437 |
+| Frontier | 603 | 1,004 | 1,216 | 2,216 | 5,975 |
+
+On Frontier, the mean rises with every step. On Classic, Easy, Medium and Hard lie so near the base game that 8 wars cannot tell them apart, and only Nightmare stands out.
 
 ![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](gallery/difficulties.png)
 
@@ -82,7 +84,20 @@ The same wars on Easy, Medium and Hard, on two of the bases. The columns for the
 - **Single wars swing widely.** On the same base one war can end with almost nothing lost and the next with thousands. Only the mean of many wars says something, and 8 are few: a small difference stays hidden.
 - **One version of the game.** The wars of 0.35 ran on Factorio 2.1.28 only. On 2.0.77 we ran the scenes below and measured the cost, but no wars.
 - **One stage at a time.** Each war starts with a finished base and lasts 17 minutes. The test says nothing about games of many hours, Space Age or very large factories.
-- **No model.** The model did not play in these wars. We last compared it with the rules in 0.30, and the enemy destroyed as much with it as without it.
+- **No model.** The model did not play in these wars. [With the model](#with-the-model) has wars of their own.
+
+### With the model
+
+We played the wars on Classic and Corner once more with Liquid d1-2B on the Windows host, on Nightmare and Factorio 2.1.28, from the same start saves (seeds 17 to 24).
+
+| Value destroyed | Without the model | With the model | Difference |
+| --- | ---: | ---: | --- |
+| Classic | 7,437 | 8,309 | +12% (-6% to +42%) |
+| Corner | 4,513 | 5,567 | +23% (+4% to +61%) |
+
+**We do not count this as a gain.** The host asked the model at most four times in a war, and in 9 of the 16 wars an answer changed what the rules would have done. Five of these nine ended better for the enemy and four worse. In four others the model chose what the rules would have chosen, and still these wars ended up to 2,100 apart, because an answer comes about 17 ticks later than a rule. In the last three it was never asked, and they ended exactly as without it. With so few questions, 16 wars cannot tell its choices from chance.
+
+No answer was late or invalid.
 
 ### A recorded war
 
@@ -121,13 +136,13 @@ We measured 0.35 on our test base Large, on Nightmare and without the model. Lar
 
 | ms | Factorio 2.0.77 | Factorio 2.1.28 |
 | --- | ---: | ---: |
-| Whole update without the mod | @@C20_BASE@@ | @@C21_BASE@@ |
-| Whole update with the mod | @@C20_MOD@@ | @@C21_MOD@@ |
-| Regular work of the script, per tick | @@C20_REGULAR@@ | @@C21_REGULAR@@ |
-| Its event handlers, per tick | @@C20_HANDLERS@@ | @@C21_HANDLERS@@ |
-| One step of the regular work, mean | @@C20_SLOT_MEAN@@ | @@C21_SLOT_MEAN@@ |
-| One step in twenty takes at least | @@C20_SLOT_P95@@ | @@C21_SLOT_P95@@ |
-| Longest step | @@C20_SLOT_MAX@@ | @@C21_SLOT_MAX@@ |
+| Whole update without the mod | 1.7 | 1.6 |
+| Whole update with the mod | 2.2 | 2.1 |
+| Regular work of the script, per tick | 0.22 | 0.21 |
+| Its event handlers, per tick | 0.02 | 0.02 |
+| One step of the regular work, mean | 3.3 | 3.1 |
+| One step in twenty takes at least | 8.9 | 8.2 |
+| Longest step | 27 | 21 |
 
 The script does its regular work in one step every 15 ticks. The first row of the script spreads it over all ticks. The handlers answer the game's events, such as hits, deaths and births. The whole update holds all that the mod brings: its script, the units it leads with their paths, and what they do to the factory. At 60 UPS a tick has 16.7 ms.
 
