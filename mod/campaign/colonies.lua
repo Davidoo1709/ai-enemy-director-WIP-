@@ -11,7 +11,7 @@ local trip_caution=require("field.trip_caution")
 local supports_expansion_minimum=not (script and script.active_mods and script.active_mods.base:match("^2%.0%."))
 local colonies={
   sample=sites.sample,observe=sites.observe,deliver=sites.deliver,on_damage=sites.on_damage,
-  on_built=sites.on_built,on_build_arrived=sites.on_build_arrived,next_origin=sites.next_origin
+  on_built=sites.on_built,on_build_arrived=sites.on_build_arrived,on_nest_died=sites.on_nest_died,next_origin=sites.next_origin
 }
 local HIGH={hard=true,nightmare=true}
 local works={fortify=true,settle=true}
@@ -156,7 +156,8 @@ local function next_clearing(e,tick,previous)
   for _,site in ipairs(e.clearings) do
     local d=sites.distance(e.nest.position,site.p)
     if tick-site.seen<=21600 and d>=minimum^2 and d<=range^2
-        and (not previous or sites.distance(previous,site.p)>12^2) and not closed(e,site.p,tick) then
+        and (not previous or sites.distance(previous,site.p)>12^2) and not closed(e,site.p,tick)
+        and sites.safe(e.nest,site.p,tick) then
       local warning=e.route_warning
       local dx,dy=site.p.x-e.nest.position.x,site.p.y-e.nest.position.y
       if not warning or not warning.p or tick-warning.tick>3600 then return site.p end
@@ -413,7 +414,7 @@ local function place(m,e,at,tick)
   local name=clearing and n.name or worm_of(n)
   if clearing then
     local nearby=surface.find_entities_filtered{type={"mining-drill","unit-spawner"},position=m.p,radius=16,limit=1}
-    if #nearby>0 then return false end
+    if #nearby>0 or not sites.safe(n,m.p,tick) then return false end
   end
   local geom={{0,0},{4,0},{0,4},{-4,0},{0,-4}}
   for _,offset in ipairs(geom) do

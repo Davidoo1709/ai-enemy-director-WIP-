@@ -1,8 +1,18 @@
 -- Knowledge belonging to each nest. Native construction events contain no
 -- parent ID, so a daughter is linked only to a single witnessed migration.
+--
+-- * Artillery. A gun that covers all the country closes no way (compat/defences), but nests die
+--   under it one after another. Settlers keep out of the range of every one their base knows, and a place
+--   where a nest fell to such a gun rests for an hour. st.fallen={{p, tick}}, the 32 newest.
 local contacts=require("field.contact_map")
+local bases=require("field.bases")
+local weapons=require("compat.weapons")
+local defences=require("compat.defences")
 local sites={}
 local observer_limit=512
+-- What lies within so many tiles of each other is one place.
+local place_radius=32
+local rest_ticks,kept_fallen=216000,32
 
 local function index(st,e,protected)
   if protected then
@@ -204,6 +214,50 @@ function sites.on_damage(event)
   if last and event.tick-last.tick<60 then return end
   local repeated=last and last.x==x and last.y==y and event.tick-last.tick<=1800
   e.threat={x=x,y=y,p=sites.copy(source.position),tick=event.tick,count=repeated and math.min(3,last.count+1) or 1}
+end
+
+local function covers_country(profile,name)
+  return profile.kind=="artillery-turret" or profile.kind=="artillery-wagon" or defences.beyond(name,defences.wave_reach)
+end
+
+-- The artillery the book knows of now, each {p=, range=}: what units saw standing, and the guns that shell a
+-- nest of the base (intelligence.shelled) for as long as the book holds their cards.
+function sites.artillery(book)
+  local guns={}
+  local function add(row,kind,reach)
+    local profile=weapons.profile(prototypes.entity[row.name],row.name,kind)
+    if row.shelled or covers_country(profile,row.name) then
+      guns[#guns+1]={p=row.position,range=math.max(profile.range,reach)}
+    end
+  end
+  for _,d in ipairs(book and defences.felt(book.defenses or {},book.reaches) or {}) do
+    if bases.standing(d) then add(d,d.type,d.reach) end
+  end
+  for _,card in ipairs(book and book.cards or {}) do
+    if card.shelled then add(card,card.kind,0) end
+  end
+  return guns
+end
+
+-- A nest died. When a gun did it that covers all the country, its place rests.
+function sites.on_nest_died(event)
+  local n,gun=event.entity,event.cause
+  if not (contacts.is_nest(n) and gun and gun.valid and covers_country(weapons.of(gun),gun.name)) then return end
+  local st=sites.state()
+  st.fallen=st.fallen or {}
+  table.insert(st.fallen,1,{p=sites.copy(n.position),tick=event.tick})
+  st.fallen[kept_fallen+1]=nil
+end
+
+-- No artillery the nest's base knows of reaches the place, and none destroyed a nest there within an hour.
+function sites.safe(n,p,tick)
+  for _,row in ipairs(sites.state().fallen or {}) do
+    if tick-row.tick<rest_ticks and sites.distance(row.p,p)<=place_radius^2 then return false end
+  end
+  for _,gun in ipairs(sites.artillery((bases.book(storage.fed_combat,n)))) do
+    if sites.distance(gun.p,p)<=gun.range^2 then return false end
+  end
+  return true
 end
 
 local function stash(list,item)

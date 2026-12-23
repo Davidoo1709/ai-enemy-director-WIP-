@@ -279,6 +279,7 @@ on_event(defines.events.on_entity_died,function(event)
     local o=map_rules.get()
     if o and o.enabled and o.recruitment=="free-units" and not game.simulation then
       budget.nest_lost(storage.fed_director,storage.fed_combat,event.entity,event.tick,budget.rules(o))
+      colonies.on_nest_died(event)
     end
   else
     -- A unit may be a wave member; a turret, wall or gate may be a breach.

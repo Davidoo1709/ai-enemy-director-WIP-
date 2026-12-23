@@ -1087,7 +1087,9 @@ do
   local bases=require('field.bases')
   assert(bases.of(storage.fed_combat,nest))
   assert(passes('on_entity_died',nest),'the death of a nest is filtered out')
-  handlers.on_entity_died{tick=game.tick,entity=nest}
+  local cannon={valid=true,type='artillery-turret',name='artillery-turret'}
+  handlers.on_entity_died{tick=game.tick,entity=nest,cause=cannon}
   assert(not next(storage.fed_combat.bases),'a dead nest still belongs to its base')
+  assert(storage.fed_colonies.fallen[1].tick==game.tick,'the place of a nest that fell to artillery does not rest')
 end
 print('PASS hits, arrivals and deaths on the map reach what keeps the books')

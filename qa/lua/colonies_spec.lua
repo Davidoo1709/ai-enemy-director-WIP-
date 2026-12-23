@@ -612,5 +612,95 @@ do
   assert(sites[far.unit_number].failed==0 and not job(far,5999,"seek-supply"))
 end
 print("PASS convoys go round the turrets their base knows")
+
+-- A nest with units and a place it may settle, and the book of its base.
+local bases=require("field.bases")
+local function settlers(x,tick)
+  local w=world()
+  game.surfaces={nauvis=w}
+  local n=w.nest(0,0);w.units(n,9)
+  storage.fed_combat={nests={{id=n.unit_number,nest=n}},index={[n.unit_number]=1}}
+  bases.migrate(storage.fed_combat)
+  colonies.sample(n,tick)
+  local e=storage.fed_colonies.sites[n.unit_number]
+  e.clearings={{p={x=x,y=0},seen=tick}}
+  return w,n,e,bases.book(storage.fed_combat,n)
+end
+-- They stand at their place and have worked for long enough.
+local function build(n,tick)
+  assert(colonies.launch(assert(job(n,tick,"settle")),rules,tick))
+  local g=parties()[1]
+  move(g,g.command.destination)
+  g.position=g.command.destination
+  colonies.update(tick+15,rules)
+  return function() colonies.update(tick+615,rules) end
+end
+local function nests(w,x) return #w.find_entities_filtered{type="unit-spawner",position={x=x,y=0},radius=16} end
+
+-- Settlers keep out of the range of artillery their base knows (0.40), whatever a walking unit meets of it.
+do
+  prototypes={entity={}}
+  local function gun(name,kind,range) return {name=name,type=kind,attack_parameters={range=range,min_range=0,turn_range=1}} end
+  local cannon={cannon={attack_parameters={range=224,min_range=32}}}
+  local kinds={["artillery-turret"]={name="artillery-turret",type="artillery-turret",guns=cannon},["artillery-wagon"]={name="artillery-wagon",
+    type="artillery-wagon",guns=cannon},["long-gun"]=gun("long-gun","ammo-turret",50),["far-laser"]=gun("far-laser","electric-turret",150),
+    ["gun-turret"]=gun("gun-turret","ammo-turret",18)}
+  local function seen(name,kind,x,reach) return {id=900,name=name,type=kind,position={x=x,y=0},reach=reach,seen=100} end
+  local function shells(name,kind,x) return {id=900,name=name,kind=kind,position={x=x,y=0},shelled=true,seen=100,hops=0} end
+  local function settles(change)
+    local w,n,e,book=settlers(100,100)
+    prototypes.entity=setmetatable(kinds,{__index={["small-biter"]={collision_mask={layers={player=true}}}}})
+    change(book,w,n)
+    return job(n,200,"settle")~=nil,w,n,book
+  end
+  local function by_sight(name,kind,x,reach) return settles(function(book) book.defenses={seen(name,kind,x,reach)} end) end
+  assert(settles(function() end),"the scene settles nothing")
+  assert(not by_sight("artillery-turret","artillery-turret",320,0) and by_sight("artillery-turret","artillery-turret",325,0),
+    "the range of artillery a unit saw")
+  assert(not by_sight("far-laser","electric-turret",240,150),"the range of a gun that covers all the country")
+  assert(by_sight("gun-turret","ammo-turret",130,18),"a gun turret keeps settlers as far off as artillery")
+  assert(settles(function(book)
+    book.defenses={seen("artillery-turret","artillery-turret",150,0)}
+    book.defenses[1].destroyed=150
+  end),"artillery that is gone keeps the settlers away")
+  for _,kind in ipairs{"artillery-turret","artillery-wagon"} do
+    assert(not settles(function(book) book.cards={shells(kind,kind,-120)} end),kind.." that shells the base")
+    assert(settles(function(book) book.cards={shells(kind,kind,-130)} end),kind.." out of range")
+  end
+  assert(not settles(function(book) book.cards={shells("long-gun","ammo-turret",55)} end),"a turret that shells the base")
+  assert(settles(function(book)
+    book.cards={shells("artillery-turret","artillery-turret",150)}
+    book.cards[1].shelled=nil
+  end),"any card counts as artillery")
+  -- It is heard of only when they are there: they build nothing.
+  local _,w,n,book=settles(function() end)
+  local done=build(n,200)
+  book.defenses={seen("artillery-turret","artillery-turret",150,0)}
+  done()
+  assert(nests(w,100)==0,"a nest was founded under artillery")
+
+  -- A place where a nest fell to artillery rests for an hour, for every nest.
+  local function died(cause,x,tick)
+    return function(_,w)
+      local fallen=w.nest(x,0)
+      local by=cause and w.entity(cause,cause,x+200,0,player)
+      if by then by.prototype=kinds[cause] end
+      colonies.on_nest_died{entity=fallen,cause=by,tick=tick}
+      fallen.destroy()
+    end
+  end
+  assert(not settles(died("artillery-turret",130,150)) and not settles(died("artillery-wagon",100,150)),"the place of a nest that fell is settled at once")
+  assert(settles(died("artillery-turret",133,150)),"a nest that fell elsewhere")
+  assert(settles(died("gun-turret",100,150)) and settles(died(nil,100,150)),"a nest that fell to something else")
+  local _,_,m=settles(died("artillery-turret",100,150))
+  local e=storage.fed_colonies.sites[m.unit_number]
+  e.clearings[1].seen=216100
+  assert(not job(m,216149,"settle") and job(m,216150,"settle"),"the rest of an hour")
+  for i=1,40 do died("artillery-turret",1000+100*i,300+i)(nil,game.surfaces.nauvis) end
+  local fallen=storage.fed_colonies.fallen
+  assert(#fallen==32 and fallen[1].tick==340 and fallen[32].tick==309,"the 32 newest are kept")
+  prototypes={entity={["small-biter"]={collision_mask={layers={player=true}}}}}
+end
+print("PASS settlers keep out of the range of artillery")
 print("PASS colony settlement, live supplies, alternate supplier, map rules, warnings, rail crossings, competition, jobs of old saves, units of a clutch, a spent convoy that turns home and large maps")
 return true
