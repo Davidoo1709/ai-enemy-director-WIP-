@@ -946,6 +946,30 @@ do
   chain.follow(wave_registry.state(),wave,6200)
   complete(new,6210,'fail')
   assert(wave.support.group~=new and wave.support.group.position.x==174,'after an order that succeeded it does not form anew')
+  -- On the march each order replaces the last before that is done. When the next one takes the group out of a fight,
+  -- its new group stands where it was made again, so it has its way out again: one, however many orders fail there.
+  wave,g,support=marching()
+  spread(support,150)
+  chain.follow(wave_registry.state(),wave,400)
+  complete(support,410,'fail')
+  support=wave.support.group
+  complete(support,470)
+  for i=1,3 do
+    move(g,170+i*12)
+    chain.follow(wave_registry.state(),wave,600+i*120)
+  end
+  support.state,wave.support.torn=G.attacking_distraction,960
+  move(g,300)
+  chain.follow(wave_registry.state(),wave,1020)
+  new=wave.support.group
+  assert(new~=support,'the support group does not leave the fight')
+  spread(new,190)
+  before=#made
+  for tick=1080,6000,120 do
+    complete(wave.support.group,tick,'fail')
+    complete(wave.support.group,tick+60)
+  end
+  assert(#made==before+1 and made[#made].position.x==194,'after a fight that it left, orders that all fail made '..#made-before..' groups instead of one')
   -- Where the front went on meanwhile, the next order follows at once, in the new group too.
   wave,g,support=marching()
   spread(support,150)

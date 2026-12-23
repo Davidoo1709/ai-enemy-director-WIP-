@@ -338,13 +338,13 @@ local function transfer(wave,list,group)
 end
 
 -- The support group's units go on in a new group (as in wave_groups.pull_out), made at the place
--- or where the old one stands.
+-- or where the old one stands. There perhaps no unit has room again, so make_room may help once more.
 local function pull_out(s,wave,at)
   local support=wave.support
   local old,id=support.group,support.id
   local list=units_in(wave,old)
   support.group=game.surfaces.nauvis.create_unit_group{position=at or old.position,force=old.force}
-  support.id=support.group.unique_id
+  support.id,support.moved=support.group.unique_id,nil
   s.groups[support.id]=wave.id
   transfer(wave,list,support.group)
   s.groups[id]=nil
@@ -352,8 +352,9 @@ local function pull_out(s,wave,at)
 end
 
 -- An order of the support group failed: it goes on in a new group where its largest have room. Once
--- until an order succeeds: where that did not help, another group would not either, and a group whose
--- orders all fail must not make one after another as long as the front lives. True when it did.
+-- until an order succeeds or the group leaves a fight: where that did not help, another group would not
+-- either, and a group whose orders all fail must not make one after another as long as the front lives.
+-- True when it did.
 local function make_room(s,wave)
   local support=wave.support
   if support.moved then return false end
