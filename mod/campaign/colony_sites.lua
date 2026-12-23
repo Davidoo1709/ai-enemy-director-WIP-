@@ -6,10 +6,12 @@
 --   where a nest fell to such a gun rests for an hour. st.fallen={{p, tick}}, the 32 newest.
 -- * What a daughter knows. Her founders bring the targets along that stand open in the book of her mother's
 --   base, 6 at most with those her base was told before (intelligence.ask), so a new colony need not find them again.
+--   On Hard and Nightmare only, where bases tell each other of targets at all.
 local contacts=require("field.contact_map")
 local bases=require("field.bases")
 local registry=require("field.nest_registry")
 local intelligence=require("field.intelligence")
+local map_rules=require("campaign.map_rules")
 local weapons=require("compat.weapons")
 local defences=require("compat.defences")
 local sites={}
@@ -153,6 +155,8 @@ end
 
 -- A daughter close by belongs to her mother's base, whose book holds nothing new for her.
 local function inherit(parent,child,tick)
+  local options=map_rules.get()
+  if not (options and sites.founding[options.difficulty]) then return end
   local s=storage.fed_combat
   local from=bases.of(s,parent)
   if not (from and registry.remember(s,child,tick)) then return end

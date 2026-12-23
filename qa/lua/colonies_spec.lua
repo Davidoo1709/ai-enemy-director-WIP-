@@ -1103,7 +1103,10 @@ print("PASS a nest at a won outpost, within its bounds")
 do
   local function card(id,x,guns) return {id=id,name="lab",kind="lab",position={x=x,y=60},seen=900,delivered=900,risk=guns or 0,guns=guns or 0,
     purpose_rank=3,hops=0,trail={0}} end
-  local function scene()
+  local options
+  require("campaign.map_rules").get=function() return options end
+  local function scene(difficulty)
+    options={difficulty=difficulty or "hard"}
     local w,n,e,book=settlers(100,0)
     game.tick,game.forces.player=1000,player
     e.clearings={}
@@ -1128,6 +1131,14 @@ do
   local ids,theirs=told(child)
   assert(theirs~=book and ids=="1,2,3,4,5,6","the daughter knows "..ids)
   assert(theirs.cards[1].seen==900 and theirs.defenses[1].id==700 and #book.cards==9,"a target lost its date or the turrets around it")
+  -- On Easy and Medium the bases tell each other nothing.
+  for difficulty,known in pairs{easy="",medium="",nightmare="1,2,3,4,5,6"} do
+    w,n=scene(difficulty)
+    child=w.native(n,60,0,1000)
+    require("field.nest_registry").remember(storage.fed_combat,child,1000)
+    ids=told(child)
+    assert(ids==known,"on "..difficulty.." the daughter knows "..ids)
+  end
   -- One beside her mother shares the book.
   w,n,book=scene()
   child=w.native(n,20,0,1000)
