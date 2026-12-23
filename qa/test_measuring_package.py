@@ -93,6 +93,11 @@ class TraceTests(unittest.TestCase):
                                 'again=true at=2,-3 base=4 guns=0 hops=1 id=7 name=boiler seen=800 tick=900 what=card',
                                 'at=0,0 base=4 id=8 name=gun-turret seen=5 tick=900 what=gun'])
 
+    def test_a_full_trace_says_so(self):
+        rows = self.rows("""
+            for i=1,20003 do trace.asked({id=4},{}) end""")
+        self.assertEqual((len(rows), rows[-2:]), (20001, ['base=4 cards=0 tick=900 what=asked', 'tick=900 what=full']))
+
     def test_a_wave_tells_why_it_digs_and_where_its_members_stand(self):
         rows = self.rows("""
             local wave={id=5,base=4,phase='dispatched',plan='suppress',group={position={x=10,y=0}},target={seen_turrets=0},ordered=700,

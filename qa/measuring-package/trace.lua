@@ -3,7 +3,7 @@
 -- calls these functions at the places the package adds; they write rows and decide nothing.
 local trace={}
 
--- A war of 60,000 ticks fills far less.
+-- A war of 60,000 ticks fills far less. One more row says that the rest is missing.
 local LIMIT=20000
 
 local function tile(p) return p and {x=math.floor(p.x+.5),y=math.floor(p.y+.5)} end
@@ -12,7 +12,8 @@ local function write(row)
   local rows=storage.fed_trace or {}
   storage.fed_trace=rows
   row.tick=game.tick
-  if #rows<LIMIT then rows[#rows+1]=row end
+  if #rows<LIMIT then rows[#rows+1]=row
+  elseif #rows==LIMIT then rows[#rows+1]={what='full',tick=row.tick} end
 end
 
 local function base_of(book)
