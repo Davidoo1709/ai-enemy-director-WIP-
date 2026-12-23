@@ -454,4 +454,88 @@ for _,case in ipairs{{'medium',90,false},{'hard',144,true},{'hard',145,false},{'
 end
 print('PASS bases within the call radius know of the defeats of each other')
 
+-- The turrets on the way (0.40). From a real game: a base sent 52 animals straight at a drill with "0 seen turrets,
+-- chance high" while its neighbour, 100 tiles away, knew three guns there. A base asks also when it takes the way for open.
+do
+  local function scene(difficulty)
+    local s,_,books=world({point(0),point(0,100)},difficulty)
+    storage.fed_waves={records={},groups={},cursor=0,registrations={},marked={},released={}}
+    books[1].cards={card(500,point(200),nil,3)}
+    return s,books
+  end
+  local function first(s) return targets.weigh(s,{id=1,base=1,slots=40},TICK)[1] end
+  local s,books=scene()
+  -- 24 tiles from the reach of a gun to the way are near enough, as a way round could meet it.
+  books[2].defenses={gun(620,point(190)),gun(621,point(100,41)),gun(622,point(100,43)),gun(623,point(300))}
+  assert(first(s).seen_turrets==1 and first(s).score==1,'the base does not count the gun its neighbour knows at the target')
+  assert(get(books[1].defenses,620)~=books[2].defenses[1] and get(books[1].defenses,620).seen==19000,'two books share a sighting, or its date changed')
+  assert(get(books[1].defenses,621) and #books[1].defenses==2,'the base heard of '..#books[1].defenses..' guns')
+  -- What it knows to be gone since stays so, and a newer sighting of the neighbour counts.
+  books[1].defenses[1].destroyed,books[1].defenses[2].destroyed=19050,19050
+  get(books[2].defenses,620).seen=19040
+  assert(not intel.ask_guns(s,1,{{point(0),point(200)}},320,TICK) and first(s).seen_turrets==0,'a turret it saw fall stands again')
+  get(books[2].defenses,620).seen=19100
+  assert(first(s).seen_turrets==1,'a turret its neighbour saw later does not count')
+  assert(not intel.ask_guns(s,1,{{point(0),point(200)}},320,TICK),'what it knows is news at every question')
+  -- Gone by the neighbour's own book, or a gun nobody can keep out of: nothing to tell.
+  for what,change in pairs{fallen=function(d) d.destroyed=19000 end,missing=function(d) d.unconfirmed=19000 end,
+      artillery=function(d) d.name,d.reach='kr-laser-artillery-turret',224 end} do
+    s,books=scene()
+    prototypes.entity['kr-laser-artillery-turret']={attack_parameters={range=224}}
+    books[2].defenses={gun(620,point(190))}
+    change(books[2].defenses[1])
+    assert(first(s).seen_turrets==0 and #books[1].defenses==0,'it was told of one that is '..what)
+  end
+  -- How far such guns were felt to fire comes along, and decides which are near.
+  s,books=scene()
+  books[2].defenses={gun(620,point(100,45))}
+  books[2].reaches={['gun-turret']={factor=1.25,tick=7}}
+  first(s)
+  assert(books[1].reaches['gun-turret'].factor==1.25 and books[1].defenses[1].reach==18,'the reach told')
+  -- The nearest 64 come first, the others with the next question.
+  s,books=scene()
+  books[1].cards[1].position=point(300)
+  for i=1,70 do books[2].defenses[i]=gun(700+i,point(290-2*i)) end
+  local walk={point(0),point(300)}
+  assert(intel.ask_guns(s,1,{walk,walk},320,TICK) and #books[1].defenses==64 and not get(books[1].defenses,701),'the guns told at once')
+  first(s)
+  assert(#books[1].defenses==70,'the others never come: '..#books[1].defenses)
+  -- Where the base goes round a line, the guns on the way round count.
+  s,books=scene()
+  for i=1,5 do books[1].defenses[i]=gun(600+i,point(100,-60+20*i)) end
+  local round=targets.candidates(s,1,TICK,40)[1].way
+  assert(round and math.abs(round[2].y)>60,'the scene has no way round')
+  books[2].defenses={gun(620,point(round[2].x,round[2].y))}
+  first(s)
+  assert(get(books[1].defenses,620),'a gun on the way round was not told')
+  -- Of two neighbours the later sighting counts.
+  s,_,books=world{point(0),point(0,100),point(0,-100)}
+  storage.fed_waves={records={},groups={},cursor=0,registrations={},marked={},released={}}
+  books[1].cards={card(500,point(200),nil,3)}
+  books[2].defenses,books[3].defenses={gun(620,point(190))},{gun(620,point(190))}
+  books[3].defenses[1].seen=19900
+  assert(first(s).seen_turrets==1 and books[1].defenses[1].seen==19900 and #books[1].defenses==1,'the older sighting counts')
+  -- A target that comes up in the list once the first is known to be guarded is asked for as well.
+  s,books=scene()
+  for i=1,4 do books[1].cards[i]=card(500+i,point(200,-120+60*i),nil,3) end
+  books[1].cards[5]=card(510,point(-250),nil,1)
+  for i=1,4 do books[2].defenses[i]=gun(620+i,point(195,-120+60*i)) end
+  books[2].defenses[5]=gun(630,point(-240))
+  local list=targets.weigh(s,{id=1,base=1,slots=40},TICK)
+  for _,t in ipairs(list) do assert(t.seen_turrets>0,'card '..t.card.id..' passes for open') end
+  -- Also on the way to a target it was told of.
+  s,_,books=world{point(0),point(0,100),point(0,-100)}
+  storage.fed_waves={records={},groups={},cursor=0,registrations={},marked={},released={}}
+  books[1].cards,books[1].defenses={card(500,point(200),nil,3)},{gun(601,point(190))}
+  books[2].cards={card(510,point(-300))}
+  books[3].defenses={gun(630,point(-150))}
+  first(s)
+  assert(get(books[1].cards,510) and get(books[1].defenses,630),'the gun on the way to a told target was not told')
+  -- Bases on Medium have no messengers and tell nothing.
+  s,books=scene('medium')
+  books[2].defenses={gun(620,point(190))}
+  assert(first(s).seen_turrets==0,'a base on Medium asked')
+end
+print('PASS neighbours tell the turrets on the ways to the targets of a base')
+
 print('PASS a base under fire on every way asks its neighbours for an open target')

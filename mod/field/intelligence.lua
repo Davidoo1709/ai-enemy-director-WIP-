@@ -1454,6 +1454,48 @@ function intel.ask(s,base_id,radius,tick)
   return true
 end
 
+-- The turrets that the nearest 8 bases a messenger would reach know to stand beside one of the walks, as a way round
+-- meets them, and that the base does not know, or saw longer ago. It takes them in dated as they were seen, the 64 nearest
+-- to it first: those of a wide line come with the next question. True when there were any.
+-- * A base that takes a way for open asks too: it cannot know that it does not.
+-- * The work is bounded by 8 books of 256 turrets. What the base knows already costs one look.
+function intel.ask_guns(s,base_id,walks,radius,tick)
+  local base=bases.get(s,base_id)
+  if not (base and radius) then return false end
+  local held,news,links={},{},bases.links(s,base,radius,tick)
+  for _,d in ipairs(base.book.defenses) do held[d.id]=math.max(d.seen,d.destroyed or 0,d.unconfirmed or 0) end
+  for i=1,math.min(asked_bases,#links) do
+    local book,fresh=bases.get(s,links[i].base).book,{}
+    local felt=defences.felt(book.defenses,book.reaches)
+    for k,d in ipairs(book.defenses) do
+      if bases.standing(d) and d.seen>(held[d.id] or -1) and not defences.beyond(d.name,defences.wave_reach) then
+        fresh[#fresh+1]=felt[k]
+      end
+    end
+    for _,walk in ipairs(fresh[1] and walks or {}) do
+      for _,d in ipairs(turret_cover.near_walk(fresh,walk,way_margin)) do
+        if d.seen>(held[d.id] or -1) then
+          news[#news+1]={sighting=clone(get(book.defenses,d.id)),id=d.id,off=dist(d.position,base.anchor),reaches=book.reaches}
+          held[d.id]=d.seen
+        end
+      end
+    end
+  end
+  table.sort(news,function(a,b)
+    if a.off~=b.off then return a.off<b.off end
+    if a.id~=b.id then return a.id<b.id end
+    return a.sighting.seen>b.sighting.seen
+  end)
+  for i=1,math.min(trip_defenses,#news) do
+    local row=news[i]
+    file_defense(base.book,row.sighting)
+    defences.learn(base.book,defences.reaches_of({row.sighting},row.reaches))
+  end
+  if not news[1] then return false end
+  settle_defenses(base.book,base.anchor)
+  return true
+end
+
 -- A base that holds no gun that shells nests hears of one from the nearest of the 8 bases that a messenger of its
 -- difficulty would reach and that is shot at itself, with the turrets around it. True when it did.
 function intel.hear_shelling(s,base_id,radius,tick)

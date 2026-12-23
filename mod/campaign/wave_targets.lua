@@ -84,6 +84,9 @@ local targets={card_ticks=36000,unreachable_ticks=18000,death_weight=0.5,weak_po
 local CARD_TICKS,DEATH_WEIGHT,WEAK_POINT=targets.card_ticks,targets.death_weight,targets.weak_point
 local OUTPOST_GAP,OUTPOST_CHAIN=targets.outpost_gap,targets.outpost_chain
 local NEIGHBOURS=8
+-- A base asks its neighbours for the turrets on the ways to so many of its first targets: the one a wave takes, the
+-- three of a peripheral strike (target_order), and as many that may take their places once it knows more.
+local WARNED=8
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function point(p) return {x=p.x,y=p.y} end
@@ -396,17 +399,27 @@ function targets.candidates(s,base_id,tick,slots)
   return list
 end
 
+-- The candidates once the base heard which turrets its neighbours know on the ways to the first of them
+-- (intelligence.ask_guns). It asks once: to work out the list anew is the dearest part of it.
+local function warned(s,wave,tick,radius,list)
+  local base,walks=bases.get(s,wave.base),{}
+  for i=1,math.min(WARNED,#list) do walks[i]=list[i].way or {base.anchor,list[i].goal} end
+  if not (walks[1] and intel.ask_guns(s,wave.base,walks,radius,tick)) then return list end
+  return targets.candidates(s,wave.base,tick,wave.slots)
+end
+
 -- The candidates of the wave's base for its slots, worked out now. The wave keeps its last
 -- list, for the decisions of the same tick and the support report's row (wave_log), which
 -- drops it: wave.weighed={tick, slots, list}. Where even the best has guns on the way or cost
 -- lives lately the base first asks its neighbours for one that stands open (intel.ask). Of a gun that shells a nest of
--- theirs it hears before (intel.hear_shelling).
+-- theirs it hears before (intel.hear_shelling), and of the turrets they know on its ways, also to the targets that
+-- they tell it of (warned).
 function targets.weigh(s,wave,tick)
   local radius=budget.rules(map_rules.get()).relay_radius
   intel.hear_shelling(s,wave.base,radius,tick)
-  local list=targets.candidates(s,wave.base,tick,wave.slots)
+  local list=warned(s,wave,tick,radius,targets.candidates(s,wave.base,tick,wave.slots))
   if list[1] and list[1].score>0 and intel.ask(s,wave.base,radius,tick) then
-    list=targets.candidates(s,wave.base,tick,wave.slots)
+    list=warned(s,wave,tick,radius,targets.candidates(s,wave.base,tick,wave.slots))
   end
   wave.weighed={tick=tick,slots=wave.slots,list=list}
   return list
