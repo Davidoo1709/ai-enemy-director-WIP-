@@ -37,7 +37,8 @@ function away.note(s,nest,attacker,tick)
   if #s.raids<RAIDS then s.raids[#s.raids+1]={from=tick,last=tick,at={x=p.x,y=p.y},base=base.id} end
 end
 
--- The ids of the bases that hear of the raid, neither help nor are raided themselves and know a target, the nearest first.
+-- The ids of the bases that hear of the raid, neither help nor are raided themselves and know a target,
+-- the nearest first.
 local function hearers(s,raid,tick,rules)
   local base,ids=bases.get(s,raid.base),{}
   if not base then return ids end

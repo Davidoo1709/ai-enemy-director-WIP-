@@ -79,8 +79,9 @@
 --   hold the deposits of both it saves them and they buy together. The clutch that is ready
 --   first waits for the other, then the ready clutches of all bases that know a target leave
 --   together, the one with the longest walk first. The walk is the way its base knows to its first
---   target, round the guns and through the woods; one of them works it out in an update. At its staging point each waits for those that are still
---   on their way, and goes the later the shorter its own way from there is (wave_meeting.awaits).
+--   target, round the guns and through the woods; one of them works it out in an update. At its
+--   staging point each waits for those that are still on their way, and goes the later the shorter its
+--   own way from there is (wave_meeting.awaits).
 --   So they strike at about the same time, each where its own base sends it. The hits of such a blow
 --   start a longer pause (wave_budget.blow).
 -- * While a player is away at a nest (away_strike) the bases that hear of it strike now: their ready
@@ -618,8 +619,8 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
   local host=not hole and services.host(base_id,clutch,list,tick)
   local lone=not (hole or host) and (clutch.goes or departs(s,base_id,clutch,tick,rules,looks,sorted))
   -- One that leaves alone works out its target and its way at once, up to 23 ms of Lua: one in an update, and none
-  -- beside the way of a joint strike (walks_known). The others that
-  -- may go now (clutch.goes) follow in the next ones, also when a pause has begun meanwhile, else the wave is lost.
+  -- beside the way of a joint strike (walks_known). The others that may go now (clutch.goes) follow in the next ones,
+  -- also when a pause has begun meanwhile, else the wave is lost.
   if lone and state().left==tick then
     clutch.goes=true
     return
