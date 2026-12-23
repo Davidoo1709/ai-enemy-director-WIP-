@@ -139,11 +139,8 @@ function wave_march.watch(wave,tick)
     if followed and orders.worn(wave) then answer(wave,tick,true) end
     return
   end
-  local s,unit=storage.fed_combat,fire.unknown
-  if unit and notes.of(wave).scanned~=tick then
-    fire.unknown=nil
-    if unit.valid and #notes.observe(s,wave,tick,unit)>0 and wave.plan then wave.replan=true end
-  end
+  local s=storage.fed_combat
+  if fire.unknown and #notes.observe(s,wave,tick)>0 and wave.plan then wave.replan=true end
   if wave.replan then
     wave_march.replan(wave,tick)
     if not orders.marches(wave) then return end

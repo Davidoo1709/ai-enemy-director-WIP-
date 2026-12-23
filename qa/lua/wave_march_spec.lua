@@ -117,6 +117,14 @@ local function slots(wave,from,to,dx)
     wave_march.watch(wave,tick)
   end
 end
+-- The same with all that a slot does.
+local function polls(wave,from,to,dx)
+  for tick=from,to,15 do
+    game.tick=tick
+    if dx then move(wave.group,wave.group.position.x+dx,wave.group.position.y) end
+    waves.poll(tick,{})
+  end
+end
 local function events(wave)
   local list={}
   for _,row in ipairs(require('campaign.wave_log').rows().waves) do
@@ -327,26 +335,32 @@ do
 end
 print('PASS a wave at a breach breaks in to its push')
 
--- A gun that nobody knew: the member it hits sees it, and the wave bends round it at once.
+-- A gun that nobody knew: the member it hits sees it, far from the middle of the wave, and the wave bends round it at
+-- once. Through the poll, whose full check looks from the middle in every slot of up to four waves.
 do
   local wave=marching()
   wave.replanned=nil
-  local sixth=gun(40,-95)
-  local looked,scan=0,notes.observe
-  notes.observe=function(state,w,tick,u)
-    looked=looked+1
-    local own=notes.of(w)
-    own.scanned=tick
-    assert(u==w.group.members[1],'somebody else looks')
-    own.defenses[#own.defenses+1]=sighting(sixth)
-    return {own.defenses[#own.defenses]}
+  local sixth=gun(18,-95)
+  local member=wave.group.members[1]
+  local looks,scan,intel=0,nil,require('field.intelligence')
+  scan=intel.wave_scan
+  intel.wave_scan=function(own,unit,...)
+    if unit==member then looks=looks+1 end
+    return scan(own,unit,...)
   end
-  move(wave.group,54,-90)
-  shoot(wave,sixth,20)
-  assert(wave.fire.unknown==wave.group.members[1])
+  local function hit(tick)
+    member.position={x=sixth.position.x+16,y=sixth.position.y}
+    shoot(wave,sixth,tick)
+  end
+  move(wave.group,56,-90)
+  polls(wave,15,15)
+  assert(not notes.of(wave).defenses[1],'the middle of the wave sees the gun')
+  hit(20)
+  assert(wave.fire.unknown==member)
+  looks=0
   local before=#wave.group.log
-  slots(wave,30,30,-1)
-  assert(looked==1 and not wave.fire.unknown and #wave.group.log==before+1 and wave.group.command.type==C.go_to_location,'it does not bend round the gun')
+  polls(wave,30,30)
+  assert(looks==1 and not wave.fire.unknown and #wave.group.log==before+1 and wave.group.command.type==C.go_to_location,'it does not bend round the gun')
   local path={wave.group.position}
   for _,step in ipairs(wave.steps) do path[#path+1]=step.to or step.destination end
   assert(not wave.broke and require('field.turret_cover').exposure({sighting(sixth)},{table.unpack(path,3)})==0,'its new way leads past the gun')
@@ -356,17 +370,29 @@ do
   for tick=45,165,15 do
     shoot(wave,sixth,tick)
     assert(not wave.fire.unknown,'it asks for a gun it knows')
-    slots(wave,tick,tick,-1)
+    polls(wave,tick,tick)
   end
   assert(#asked==0,'it plans anew for a gun it knows')
-  sixth=gun(40,-90)
+  sixth=gun(18,-85)
   wave.replanned=100
+  looks=0
+  -- Among more than four waves the march looks itself where the full check is not due.
   for tick=180,240,15 do
-    shoot(wave,sixth,tick)
-    slots(wave,tick,tick,-1)
+    hit(tick)
+    slots(wave,tick,tick)
   end
-  assert(looked==2 and #asked==1 and asked[1]==225,'it asks for a way at '..table.concat(asked,', '))
-  orders.replan=way_round
+  assert(looks==1 and #asked==1 and asked[1]==225,'it asks for a way at '..table.concat(asked,', '))
+  -- Nobody looks for the wave who is dead, or of another by now.
+  local number=member.unit_number
+  for _,left in ipairs{true,false} do
+    wave.fire.unknown=member
+    if left then wave.members[number]=nil else member.valid=false end
+    looks=0
+    notes.observe(s,wave,250)
+    assert(looks==0 and not wave.fire.unknown,'one who left looks for the wave')
+    wave.members[number]=member
+  end
+  member.valid,intel.wave_scan,orders.replan=true,scan,way_round
   -- Once a tenth is lost it looks for no way any more.
   local refresh=order.way_round
   order.way_round=function() error('a worn wave looks for a way round') end
@@ -385,7 +411,7 @@ do
     orders.replan(s,wave,wave.steps[wave.step],400)
     assert(looks==(deaf and 1 or 0),'a wave in the fire looked '..looks..' times for a way round')
   end
-  order.way_round,notes.observe=refresh,scan
+  order.way_round=refresh
 end
 print('PASS a wave learns of an unknown gun from the member that is hit, and bends round it')
 

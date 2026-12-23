@@ -263,12 +263,20 @@ local function note_gone(own,book,unit,defenses,known,tick)
   own.gone=next(gone) and gone
 end
 
--- One scan per poll visit from the observing member, within its own sight.
+-- The member that a turret nobody knew has hit since the last scan, once: it stands where the turret is seen.
+local function hit_by_unknown(wave)
+  local unit=wave.fire and wave.fire.unknown
+  if not unit then return end
+  wave.fire.unknown=nil
+  return unit.valid and wave.members[unit.unit_number] and unit or nil
+end
+
+-- One scan per poll visit from the member hit by an unknown turret, else from the observing one, within its own sight.
 -- A turret the notes hold inside that sight which a full scan no longer shows
--- is marked destroyed, one only the book holds is gone. With a unit that member looks. Returns the defense
+-- is marked destroyed, one only the book holds is gone. Returns the defense
 -- sightings new to the notes.
-function notes.observe(s,wave,tick,unit)
-  unit=unit or notes.observer(wave)
+function notes.observe(s,wave,tick)
+  local unit=hit_by_unknown(wave) or notes.observer(wave)
   if not unit then return {} end
   local own=notes.of(wave)
   own.scanned=tick
