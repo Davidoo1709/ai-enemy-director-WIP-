@@ -109,6 +109,10 @@ do
   end
   list[2].phase='staging'
   assert(awaits(list[1],600),'a wave does not wait for the other on its way')
+  -- Whoever is shot at there waits for nobody.
+  list[1].hurt=400
+  assert(not awaits(list[1],600) and awaits(list[1],601),'a wave waits under fire')
+  list[1].hurt=nil
   assert(not awaits(list[2],600),'the last one waits for those that are there')
   assert(not awaits(list[3],600),'a wave waits for another blow')
   assert(not awaits(list[1],900),'a wave waits for ever')

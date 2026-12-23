@@ -85,10 +85,10 @@ end
 -- The wave struck out together with others (wave_cycle, joint strikes) and waits for them at its
 -- staging point, no longer than the blow allows: while one of them has not left its nests or is on
 -- its way to its own point, and then until its own way takes no less than the longest one of those
--- still before them.
+-- still before them. One that was hit lately, by whatever gun, stands there no longer.
 function wave_meeting.awaits(wave,tick)
   local blow=wave.blow
-  if not blow or tick>=blow.ends then return false end
+  if not blow or tick>=blow.ends or wave.hurt and tick-wave.hurt<=wave_steps.lull_ticks then return false end
   if cycle.gathers_for(blow.id) then return true end
   local own=tick+rest(wave)
   return wave_meeting.lowest(function(other)
