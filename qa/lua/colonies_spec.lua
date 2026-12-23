@@ -831,13 +831,20 @@ do
     end
     bases.migrate(storage.fed_combat)
     for i=2,3 do assert(storage.fed_combat.nests[i].base==wave.base,"the scene has two bases") end
-    raze(w,n,100,1000);report(n,1000)
+    if change then change() else raze(w,n,100,1000) end
+    report(n,1000)
     return goes(list[1],1100)==100,goes(list[2],1100)==100
   end
   local first,second=members(80,110)
   assert(not first and second,"the place went to a member too near to it")
   first,second=members(95,96)
   assert(not first and second,"the least distance of the map")
+  -- What falls beside a place that is won already: it is asked from that place, where the founders go.
+  first,second=members(80,110,function()
+    storage.fed_colonies.won={{p={x=100,y=0},seen=900}}
+    raze(w,n,120,1000)
+  end)
+  assert(not first and second and #storage.fed_colonies.won==1,"the distance is asked from what fell last")
   first,second=members(96,110)
   assert(first and not second,"the place went to a member farther away than need be")
   first,second=members(80,90)

@@ -98,23 +98,25 @@ local function nearest(s,base,p)
   return best
 end
 
--- The place is won: the nest holds it as a clearing. Not where such a nest stands, or was founded since. A place stays
--- where it was first won: would it move on with what falls beside it, its old clearings were free of the bounds.
-local function take(n,ruin,tick)
-  local st,rows=sites.state(),{}
+-- The won place that what fell at the point belongs to, the nearest one, or nil. A place stays where it was first won:
+-- would it move on with what falls beside it, its old clearings were free of the bounds.
+local function place_of(p,tick)
   local place,least
-  for _,row in ipairs(st.won or {}) do
-    if lasts(row,tick) then
-      rows[#rows+1]=row
-      local d=sites.distance(row.p,ruin.p)
-      if d<=PLACE^2 then
-        if stands(row) or row.founded and ruin.tick<=row.founded then return end
-        if not place or d<least then place,least=row,d end
-      end
-    end
+  for _,row in ipairs(sites.state().won or {}) do
+    local d=sites.distance(row.p,p)
+    if d<=PLACE^2 and lasts(row,tick) and (not place or d<least) then place,least=row,d end
   end
-  st.won=rows
+  return place
+end
+
+-- The place is won, a known one or a new one: the nest holds it as a clearing. Not where such a nest stands, or was
+-- founded since.
+local function take(n,ruin,place,tick)
+  if place and (stands(place) or place.founded and ruin.tick<=place.founded) then return end
   if not place then
+    local st,rows=sites.state(),{}
+    for _,row in ipairs(st.won or {}) do if lasts(row,tick) then rows[#rows+1]=row end end
+    st.won=rows
     if #rows==KEPT then return end
     place={p=ruin.p,seen=ruin.tick}
     rows[#rows+1]=place
@@ -129,9 +131,10 @@ function won.report(s,wave,hears,tick)
   if not (base and permitted() and hears()) then return end
   local kept={}
   for _,ruin in ipairs(wave.ruins) do
-    local n=nearest(s,base,ruin.p)
+    local place=place_of(ruin.p,tick)
+    local n=nearest(s,base,place and place.p or ruin.p)
     if not n or left_standing(base.book,wave.notes,ruin.p,tick) then kept[#kept+1]=ruin
-    else take(n,ruin,tick) end
+    else take(n,ruin,place,tick) end
   end
   wave.ruins=kept[1] and kept
 end
