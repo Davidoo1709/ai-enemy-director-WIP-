@@ -37,12 +37,18 @@ return function()
   surface.entity_prototype_collides=function(_,p) watched(p) return f.blocked(p) or f.wet(point(math.floor(p.x),math.floor(p.y))) end
   surface.find_entities_filtered=function(q)
     rules.search(q)
-    watched(q.position,q.radius)
+    -- An area is a quarter of the view (contact_map).
+    if not q.area then watched(q.position,q.radius) end
     local kinds,result={},{}
     for _,k in ipairs(type(q.type)=="table" and q.type or {q.type}) do kinds[k]=true end
+    local function within(p)
+      local a=q.area
+      if a then return p.x>=a[1][1] and p.x<=a[2][1] and p.y>=a[1][2] and p.y<=a[2][2] end
+      return dist2(p,q.position)<=q.radius^2
+    end
     for _,e in ipairs(f.units) do
       if q.limit and #result>=q.limit then break end
-      if e.valid and kinds[e.type] and dist2(e.position,q.position)<=q.radius^2 then result[#result+1]=e end
+      if e.valid and kinds[e.type] and within(e.position) then result[#result+1]=e end
     end
     return result
   end

@@ -289,12 +289,27 @@ observations.hostile_forces=hostile_forces
 -- The parts of a fence that a look counts at most, and the power plants of mods that it finds.
 local fences_read,plants_read=48,12
 
--- The other buildings in view, twelve at most, and on top of them the fences there and the power plants of
--- mods: those do not take the places of the others. The plants are looked for by their names, else a mod's
--- wind turbine drowns among belts and pipes.
-function observations.infrastructure(observer,radius)
+-- The types that come last among them: a factory has more belts than anything else, and they hide the rest.
+local belts={['transport-belt']=true,['underground-belt']=true,splitter=true,['lane-splitter']=true,loader=true,
+  ['loader-1x1']=true,['linked-belt']=true}
+local belt_types,sparse_types
+
+-- The other building types without the belts, and the belts. Prototypes never change while a map runs.
+local function other_types()
   local types,plants=weapons.other_building_types()
-  if #types==0 then return {} end
+  if not sparse_types and #types>0 then
+    belt_types,sparse_types={},{}
+    for _,kind in ipairs(types) do table.insert(belts[kind] and belt_types or sparse_types,kind) end
+  end
+  return sparse_types,belt_types,plants
+end
+
+-- The other buildings in view, twelve at most, the belts last, and on top of them the fences there and the
+-- power plants of mods: those do not take the places of the others. The plants are looked for by their names,
+-- else a mod's wind turbine drowns among belts and pipes.
+function observations.infrastructure(observer,radius)
+  local types,last,plants=other_types()
+  if not types then return {} end
   local forces=hostile_forces(observer)
   if #forces==0 then return {} end
   local fences,beside=defences.fences(),0
@@ -302,12 +317,17 @@ function observations.infrastructure(observer,radius)
     beside=observer.surface.count_entities_filtered{position=observer.position,radius=radius,name=fences,force=forces,limit=fences_read}
   end
   local found=plants[1] and observer.surface.find_entities_filtered{position=observer.position,radius=radius,name=plants,force=forces,limit=plants_read} or {}
-  local others=visible_entities(observer,radius,types,12+beside+#found,forces)
-  found.saturated=others.saturated
-  local listed={}
+  local listed,left={},12+beside+#found
   for _,e in ipairs(found) do listed[e.unit_number]=true end
-  for _,e in ipairs(others) do
-    if not listed[e.unit_number] then found[#found+1]=e end
+  for _,kinds in ipairs{types,last} do
+    if left>0 and kinds[1] then
+      local others=visible_entities(observer,radius,kinds,left,forces)
+      left=left-#others
+      found.saturated=others.saturated
+      for _,e in ipairs(others) do
+        if not listed[e.unit_number] then found[#found+1]=e end
+      end
+    end
   end
   return found
 end
@@ -343,11 +363,20 @@ function observations.turrets(observer,radius,limit)
   return found
 end
 
+local wall_types,standing_types={'wall','gate'},{}
+for _,kind in ipairs(weapons.targets) do
+  if kind~='wall' and kind~='gate' then standing_types[#standing_types+1]=kind end
+end
+
+-- What a look shows: machines, poles, guns and radar, 48 at most, as many walls and gates, and the other
+-- buildings. The walls have a search of their own, else a double wall takes all places and hides the drills
+-- behind it from everyone who stands there. It is saturated once one of the searches may not show everything.
 function observations.scout_contacts(unit,sight)
-  local seen=visible_entities(unit,sight,weapons.targets,48)
-  local infrastructure=observations.infrastructure(unit,sight)
-  for _,e in ipairs(infrastructure) do seen[#seen+1]=e end
-  seen.saturated=seen.saturated or infrastructure.saturated
+  local seen=visible_entities(unit,sight,standing_types,48)
+  for _,list in ipairs{visible_entities(unit,sight,wall_types,48),observations.infrastructure(unit,sight)} do
+    for _,e in ipairs(list) do seen[#seen+1]=e end
+    seen.saturated=seen.saturated or list.saturated
+  end
   return seen
 end
 

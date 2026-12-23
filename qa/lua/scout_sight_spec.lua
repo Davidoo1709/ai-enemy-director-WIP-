@@ -82,3 +82,45 @@ do
   equal(#op.field_notes.trail.turrets,1,'the guns its trip knows')
 end
 print("PASS a shot files the gun it came from and turns the party aside or home")
+
+-- A double wall hides nothing: with 150 pieces of it in view a scout and a wave still see the three drills
+-- beside them, and the chest among forty belts. What a front key says stays: such a look is not
+-- complete, and one that shows less than 48 walls and machines together is.
+do
+  local intel=require("field.intelligence")
+  local function look(walls,machines,belts,sight)
+    local f=field()
+    prototypes.get_entity_filtered=function() return {{type='container',is_building=true},{type='transport-belt',is_building=true},{type='splitter',is_building=true}} end
+    local u=f.trip(0).scout
+    u.position=f.point(100)
+    if sight then u.name,u.prototype='small-biter',{vision_distance=sight} end
+    for i=0,walls-1 do f.building('wall','stone-wall',110+i%2,-math.floor(i/2)/3) end
+    local wanted={}
+    for i=1,machines do wanted[#wanted+1]=f.building('mining-drill','electric-mining-drill',112+i%3,i/8) end
+    for i=1,belts do f.building(i%2==0 and 'transport-belt' or 'splitter','belt',90,-20+i) end
+    wanted[#wanted+1]=f.building('container','steel-chest',95)
+    local notes={cards={},defenses={}}
+    local scan,cards=intel.wave_scan(notes,u,1,f.nest.position)
+    local shown={}
+    for _,card in ipairs(cards) do shown[card.id]=card end
+    for _,e in ipairs(wanted) do assert(shown[e.unit_number],'a look past '..walls..' walls does not show the '..e.name) end
+    local front=shown[wanted[1].unit_number].front
+    assert(walls==0 or front:find('W1',1,true),'the look lost the wall beside a drill: '..front)
+    return scan.crowded,front:sub(-1)=='+'
+  end
+  local function complete(v,...)
+    local crowded,partial=look(...)
+    assert((crowded or false)==not v and partial==not v,'the look with '..table.concat({...},', ')..' is not judged as it was')
+  end
+  complete(false,150,3,40)
+  complete(false,150,3,40,30)
+  complete(false,44,4,0)
+  complete(true,44,2,0)
+  complete(false,0,2,12)
+  local f=field()
+  local u=f.trip(0).scout
+  for i=1,5 do f.building('transport-belt','belt',10,i) end
+  for i=1,12 do f.building('container','steel-chest',12,i) end
+  for _,e in ipairs(require("field.contact_map").infrastructure(u,40)) do assert(e.type=='container','a belt took a place') end
+end
+print("PASS walls and belts do not hide the machines beside them")
