@@ -51,6 +51,7 @@ local function weigh(s,id) return targets.weigh(s,{id=1,base=id or 1,slots=40},T
 do
   local s,nests,books=pair()
   books[2].defenses={gun(620,point(-120,240))}
+  books[2].defenses[1].arc={{x=0,y=1},{x=1,y=0}}
   books[1].weak_points={{id='-120,235',position=point(-120,235),span=30,seen=18000}}
   assert(targets.candidates(s,1,TICK,40)[1].score>0,'the scene has an open target')
   local list=weigh(s)
@@ -59,7 +60,9 @@ do
   local told,source=get(books[1].cards,510),books[2].cards[1]
   assert(told~=source and told.trail~=source.trail,'two books share a report')
   assert(told.seen==19000 and told.delivered==TICK and told.hops==1,'the report has another date or way')
-  assert(get(books[1].defenses,620) and get(books[1].defenses,620)~=books[2].defenses[1],'the turrets around it did not come along')
+  local told_gun=get(books[1].defenses,620)
+  assert(told_gun and told_gun~=books[2].defenses[1],'the turrets around it did not come along')
+  assert(told_gun.arc and told_gun.arc[1].y==1 and told_gun.arc[2].x==1,'a turret lost the arc it fires into on the way')
   assert(#books[1].weak_points==0,'a reported turret left the gap it covers open')
   -- A messenger does not bring it again, and asking anew leaves no more marks.
   local marks=#source.trail
@@ -100,6 +103,7 @@ local cases={
   ['what the neighbour was told']=function(c) c.hops=1 end,
   ['a gun that shells a nest']=function(c) c.shelled=true end,
   ['a building seen with guns over it']=function(c) c.guns=1 end,
+  ['a building that was only hit, so that nobody counted its guns']=function(c) c.guns=nil end,
   ['a sighting too old for a target']=function(c) c.seen=TICK-36001 end,
   ['a building in reach of a turret the neighbour knows']=function(_,_,there) there.defenses={gun(620,point(-120,215))} end,
   ['a building in reach of a turret the base knows']=function(_,own) own.defenses[3]=gun(620,point(-120,215)) end,
@@ -171,6 +175,17 @@ do
   for i=1,12 do books[1].cards[i]=card(700+i,point(100,i),19000,5) end
   books[2].cards={card(511,point(-120,190),nil,2),card(510,point(-120,200)),card(512,point(-120,210))}
   assert(weigh(s)[1].card.id==511 and #books[1].cards==12,'a full book did not keep the best open target')
+  -- What came at one question does not push itself out, so the next one brings nothing.
+  for _,c in ipairs(books[2].cards) do assert(get(books[1].cards,c.id),'an open target pushed out another') end
+  assert(not intel.ask(s,1,320,TICK),'a full book hears the same at every question')
+  -- Nor does one that comes with a gap.
+  books[1].cards={}
+  for i=1,12 do books[1].cards[i]=card(700+i,point(100,i),19000,5) end
+  books[2].weak_points={{id='-120,170',position=point(-120,170),span=30,seen=19000}}
+  for _,c in ipairs(books[2].cards) do c.weak_point={id='-120,170',position=point(-120,170),seen=19000} end
+  weigh(s)
+  assert(#books[1].weak_points==1)
+  for _,c in ipairs(books[2].cards) do assert(get(books[1].cards,c.id),'a target with a gap pushed out another') end
 end
 
 -- The nearest 8 bases are asked, and the best 12 targets come.

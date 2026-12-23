@@ -41,10 +41,13 @@ end
 
 -- A weak point is covered once a seen turret's reach comes within 8 tiles.
 function turret_cover.covered(defenses,p) return turret_cover.covers(defenses,p,weak_margin) end
--- A point lies within a seen turret's reach.
+-- A point lies within a seen turret's reach and arc (turret_cover.fires_at), the distance worked
+-- out in place as above.
 function turret_cover.in_reach(turrets,p)
   for _,turret in ipairs(turrets) do
-    if turret_cover.fires_at(turret,p) then return true end
+    local at,reach=turret.position,turret.reach
+    local dx,dy=at.x-p.x,at.y-p.y
+    if reach>0 and dx*dx+dy*dy<reach*reach-slack and turret_cover.aims(turret,p) then return true end
   end
   return false
 end

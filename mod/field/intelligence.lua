@@ -1112,9 +1112,9 @@ function intel.begin(s,op,tick)
   return start
 end
 
--- The base of the nest takes in a report of another base with its parcel. A wanted report stays
--- in a full book, as one tied to a gap does: the limit drops others first. The caller settles
--- the turrets of the book then (settle_defenses).
+-- The base of the nest takes in a report of another base with its parcel. The reports of the set
+-- wanted, by id, stay in a full book, as one tied to a gap does: the limit drops others first.
+-- The caller settles the turrets of the book then (settle_defenses).
 local function take_in(s,to,source,guns,gap,tick,learn,wanted)
   local book,base=bases.book(s,to)
   -- The report itself names the receiver too: a base that does not take it in is told
@@ -1128,9 +1128,9 @@ local function take_in(s,to,source,guns,gap,tick,learn,wanted)
   local held=wanted
   if gap and not traps.at(book,gap.position) then
     book.weak_points=book.weak_points or {}
-    held=line_notes.file_weak_point(book.weak_points,gap_copy(gap),kept.weak_points) or held
+    if line_notes.file_weak_point(book.weak_points,gap_copy(gap),kept.weak_points) then held=held or {[copy.id]=true} end
   end
-  if accept(book,copy,learn,base.anchor,tick,held and {[copy.id]=true}) then registry.witness(s,to.unit_number,tick) end
+  if accept(book,copy,learn,base.anchor,tick,held) then registry.witness(s,to.unit_number,tick) end
   -- Without the turrets around it the building would look unguarded there.
   for _,sighting in ipairs(guns) do file_defense(book,sighting) end
 end
@@ -1148,13 +1148,13 @@ local function deliver_relay(s,op,tick,learn)
 end
 
 -- The cards of another base's book that are news to the asking one and stand open: its own
--- units saw them, without a gun over them, and no turret that either base counts as standing
+-- units saw them and counted no gun over them (a mere hit counts none), and no turret that either base counts as standing
 -- (guns are those of the asking one) reaches them. No decoy, and none the asking base heard is gone.
 local function open_news(book,guns,theirs,tick)
   local list,lured,others={},contacts.lured(theirs.cards,bases.lures(theirs,tick)),standing(theirs)
   for _,card in ipairs(theirs.cards) do
     local own,gone=get(book.cards,card.id),get(book.vanished or {},card.id)
-    if card.hops==0 and not card.shelled and (card.guns or 0)==0 and not lured[card.id] and tick-card.seen<=memory_ticks
+    if card.hops==0 and not card.shelled and card.guns==0 and not lured[card.id] and tick-card.seen<=memory_ticks
         and not (own and own.seen>=card.seen or gone and gone.seen>=card.seen)
         and not turret_cover.in_reach(others,card.position) and not turret_cover.in_reach(guns,card.position) then list[#list+1]=card end
   end
@@ -1183,13 +1183,15 @@ function intel.ask(s,base_id,radius,tick)
     end
   end
   for _,id in ipairs(ordered.keys(from)) do cards[#cards+1]=from[id].card end
-  -- The best goes in last: a full book drops the worst first.
-  local best=ranked(cards,base.anchor)
+  local best,wanted=ranked(cards,base.anchor),{}
   if not best[1] then return false end
-  for i=math.min(book_cards,#best),1,-1 do
-    local row=from[best[i].id]
+  -- They stay side by side, or the next question would bring those again that made room.
+  for i=#best,book_cards+1,-1 do best[i]=nil end
+  for _,card in ipairs(best) do wanted[card.id]=true end
+  for _,card in ipairs(best) do
+    local row=from[card.id]
     local guns,gap=parcel(row.book,row.card)
-    take_in(s,row.nest,row.card,guns,gap,tick,learning(),true)
+    take_in(s,row.nest,row.card,guns,gap,tick,learning(),wanted)
   end
   settle_defenses(base.book,base.anchor)
   return true
