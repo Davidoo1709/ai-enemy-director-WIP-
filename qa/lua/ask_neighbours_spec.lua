@@ -378,7 +378,7 @@ do
   assert(intel.ask(s,3,320,TICK),'the gun it heard of takes the place of a told target')
   -- A gun that shells it itself takes the place of the one it heard of.
   local other=artillery(901,-300,400)
-  shell(3,19900,other)
+  shell(3,18500,other)
   assert(s.bases[3].shelled.id==other.unit_number and not get(books[3].cards,id) and get(books[3].cards,other.unit_number).hops==0,
     'a base holds on to a gun it heard of while another shells it')
   -- The gun of its own stays, whatever the neighbours have.

@@ -784,14 +784,15 @@ end
 -- * A base holds one such card, however many guns fire and however often one is set down
 --   again: the factory stays in the book, and guns that fire in turns do not turn a wave
 --   round on its way. The same gun renews its card, where it stands now, once in 600 ticks.
---   Another gun takes its place when that card is gone.
+--   Another gun takes its place when that card is gone, or when the noted one has not fired for
+--   3,600 ticks: it may have been taken away.
 -- * It goes when a unit saw nothing at its spot, as every card, and 36,000 ticks after the last
 --   shot (intel.forget_shooters): a gun without a nest in its range is silent, and still there.
 -- * The base that is shot at answers. No relay carries the card, but the bases that a messenger reaches hear of it
 --   (intel.hear_shelling), as a report with its hops. Who goes for it, one base at a time, is settled in wave_targets.
 -- * It holds how far the gun was from the nest it shot at, the longest such shot (shot_range).
 -- base.shelled={id=,tick=} names the gun and its last noted shot.
-local shelled_ticks,shelled_rank,shelled_life=600,5,36000
+local shelled_ticks,shelled_quiet,shelled_rank,shelled_life=600,3600,5,36000
 local shooters={['artillery-wagon']=true}
 for _,kind in ipairs(weapons.turrets) do shooters[kind]=true end
 
@@ -806,14 +807,14 @@ function intel.shelled(s,event)
     or contacts.at_nest(n,gun) or not registry.remember(s,n,tick) then return end
   local book,base=bases.book(s,n)
   if not book then return end
-  -- What shells the base itself counts for more than what it heard of.
-  local told=base.shelled and shooter_card(base)
-  if told and told.hops>0 and told.id~=gun.unit_number then
-    intel.drop_cards(book.cards,{[told.id]=told.seen})
+  local noted=base.shelled and shooter_card(base)
+  if noted and noted.id~=gun.unit_number then
+    -- What shells the base itself counts for more than what it heard of.
+    if noted.hops==0 and tick-base.shelled.tick<shelled_quiet then return end
+    intel.drop_cards(book.cards,{[noted.id]=noted.seen})
     base.shelled=nil
   end
-  local last=base.shelled
-  if last and (tick-last.tick<shelled_ticks or last.id~=gun.unit_number and shooter_card(base)) then return end
+  if base.shelled and tick-base.shelled.tick<shelled_ticks then return end
   local known=get(book.cards,gun.unit_number)
   local shot_range=math.max(math.sqrt(dist(gun.position,n.position)),known and known.shot_range or 0)
   base.shelled={id=gun.unit_number,tick=tick}

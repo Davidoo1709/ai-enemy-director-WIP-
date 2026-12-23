@@ -784,6 +784,17 @@ do
   w.shell(next_gun,3600)
   equal(w.known()[1].id,next_gun.unit_number,'the next gun is no card')
 end
+-- The gun that fires takes the place of one that has been quiet for 3,600 ticks: that may have been taken away.
+do
+  local w=shelling()
+  local gone,fires=w.gun('artillery-turret',-200),w.gun('artillery-turret',-300)
+  w.shell(gone,1000)
+  w.shell(fires,4599)
+  equal(w.known()[1].id,gone.unit_number,'the gun the base goes for changed after 3,599 ticks')
+  w.shell(fires,4600)
+  local guns=w.known()
+  assert(#guns==1 and guns[1].id==fires.unit_number and w.base.shelled.id==fires.unit_number,'the base stays with the gun that is gone')
+end
 print('PASS a base holds one gun, whatever fires')
 
 -- 36,000 ticks after its last shot the card goes; what a unit saw of the same building stays.
