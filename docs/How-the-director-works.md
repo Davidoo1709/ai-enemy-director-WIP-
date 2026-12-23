@@ -129,6 +129,8 @@ The map setting **Walk round rocks and walls** (on by default, Medium and above)
 
 **In woods.** To the pathfinder a tree is an obstacle like a wall, and at the higher price it hardly finds a way through a wood. So the map has its own price back while a party of the Director looks for its way through trees: for 20 seconds at a time at most, and never for more than half of the time. Meanwhile other units chew through walls as in the base game.
 
+**No way but through walls.** Where the only ways to a place lead through walls or buildings, the pathfinder can search for a minute at the higher price and find nothing. So a party of the Director that still waits for its way after 10 seconds gets the map's own price as well, out of the same 20 seconds. If it has found no way by then, it waits on at the higher price until the Director gives up its order.
+
 The price is a value of the map, and it applies to every enemy unit, those of other mods too. The Director never goes below the value that the map had, and it yields to another mod or an admin who changes it. Switching the setting off or playing on Easy gives the saved value back. If you remove the Director while the setting is on, the price stays in the map; switch it off first. [Native economy](../mod/campaign/native_economy.lua)
 
 ## Role units

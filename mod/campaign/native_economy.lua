@@ -43,7 +43,14 @@ local prices = {
 -- the engine's time. Units that fall behind look for ways of their own later on, so the price stays low for 300 ticks more.
 -- Each tick of it is paid back by one without it. Once 1,200 are open it rests until all are paid: many parties one
 -- after the other get it for no more than half of the time.
-local beyond, longest = 300, 1200
+--
+-- Where the only ways lead through walls and buildings, to a place among the player's machines, the search at the
+-- prices above has no end: it goes over all ground that is cheaper to walk than one wall. 48 units stood for 4,000
+-- ticks before a walk of 180 tiles that they began after 105 at the price of the game, and the engine took 110 ms in
+-- one tick to drop such a search (2.0.77; on 2.1.28 as well). A search goes on at the price of the moment. So a
+-- party that still waits 600 ticks after its order has the map's own price too, from the same 1,200 ticks. When they
+-- are used up or the price rests, it waits on at the higher price, until its order ends or goes stale.
+local beyond, longest, patience = 300, 1200, 600
 
 local function scaled(key, base, factor)
   if key == penalty then return math.max(base, factor) end
@@ -130,23 +137,25 @@ local function pace(options)
   storage.fed_native_map_pacing = options.native_map_pacing and next(state) and state or nil
 end
 
--- storage.fed_native_walks = {parties=, waited=, low=, used=, looked=, rests=}: the parties under way through woods by
--- the id of their group, when one of them last waited for its way, whether the map has its own price now, how many ticks of it are
--- not paid back, when they were last counted, and whether it rests until they are. A party holds its group, for
--- each part of its order whether that leads through woods, how many parts are left with the one it is on, and since
--- when and from where it waits for its way.
+-- storage.fed_native_walks = {parties=, waited=, low=, used=, looked=, rests=}: the parties that have not set out on the last
+-- part of their order by the id of their group, when one of them last waited for its way, whether the map has its own price
+-- now, how many ticks of it are not paid back, when they were last counted (nil while there is nothing to count), and whether
+-- it rests until they are. A party holds its group, for each part of its order whether that leads through woods, how many
+-- parts are left with the one it is on, since when and from where it waits for its way, and when it was last seen to
+-- fight there.
 
 local function fights(group)
   local states = defines.group_state
   return group.state == states.attacking_target or group.state == states.attacking_distraction
 end
 
--- Whether a party waits for its way through woods. One that gathers first waits as well, one that
--- fights where it stands does not. One that has no woods before it any more is forgotten.
+-- Whether a party waits for its way through woods, or has waited 600 ticks for any other, and whether one has woods
+-- before it. One that gathers first waits as well, one that fights where it stands does not. One that set out on
+-- the last part of its order, or never did, is forgotten.
 local function waits(walks, tick)
-  local any = false
+  local any, wooded = false, false
   for id, party in pairs(walks.parties) do
-    local group, ahead = party.group, false
+    local group, stays = party.group, false
     local command = group.valid and group.command
     -- The engine takes each part it has done out of a compound order.
     local left = command and (command.commands and #command.commands or 1) or 0
@@ -157,13 +166,17 @@ local function waits(walks, tick)
     if left > 0 then
       local place, part = group.position, #party.woods - party.left + 1
       if party.from and math.max(math.abs(place.x - party.from.x), math.abs(place.y - party.from.y)) > 1 then party.from = nil end
-      ahead = party.woods[part] and party.from ~= nil and tick - party.since < 2 * longest
-      any = any or ahead and not fights(group)
-      for i = part + 1, #party.woods do ahead = ahead or party.woods[i] end
+      stays = party.from ~= nil and tick - party.since < 2 * longest
+      if stays then
+        if fights(group) then party.fought = tick
+        elseif party.woods[part] or tick - math.max(party.since, party.fought or 0) >= patience then any = true end
+        wooded = wooded or party.woods[part]
+      end
+      for i = part + 1, #party.woods do stays, wooded = true, wooded or party.woods[i] end
     end
-    if not ahead then walks.parties[id] = nil end
+    if not stays then walks.parties[id] = nil end
   end
-  return any
+  return any, wooded
 end
 
 -- Counts the ticks since the last look: with the map's own price, or paid back.
@@ -188,10 +201,12 @@ local function route(options)
   end
   local state, walks = storage.fed_native_pathing, storage.fed_native_walks
   if walks and price and not (state and state.path_finder == false) then
-    count(walks, game.tick)
-    if waits(walks, game.tick) then walks.waited = game.tick end
+    if walks.looked then count(walks, game.tick) end
+    local any, wooded = waits(walks, game.tick)
+    if any then walks.waited, walks.looked = game.tick, game.tick end
     if lowers(walks, game.tick) then price = 0
-    elseif not next(walks.parties) and walks.used == 0 then storage.fed_native_walks = nil end
+    elseif not next(walks.parties) and walks.used == 0 then storage.fed_native_walks = nil
+    elseif not wooded and walks.used == 0 then walks.looked = nil end
   else storage.fed_native_walks = nil end
   if not price and not state then return end
   state = state or {}
@@ -200,7 +215,8 @@ local function route(options)
 end
 
 -- A group gets the order to walk from the first of the points over the others now, one part of the order
--- to each: where a part leads through woods the map has its own price as the party sets out on it.
+-- to each: where a part leads through woods the map has its own price as the party sets out on it, elsewhere
+-- once it has waited too long.
 function native.walk(group, points)
   local state, walks, tick = storage.fed_native_pathing, storage.fed_native_walks, game.tick
   if not (state and state.path_finder) then return end
@@ -210,8 +226,9 @@ function native.walk(group, points)
     any = any or parts[i-1]
   end
   if walks then walks.parties[group.unique_id] = nil end
-  if not any then return end
-  walks = walks or {parties={}, used=0, looked=tick}
+  if #parts == 0 then return end
+  walks = walks or {parties={}, used=0}
+  if any then walks.looked = walks.looked or tick end
   storage.fed_native_walks = walks
   walks.parties[group.unique_id] = {group=group, woods=parts, left=#parts, since=tick, from={x=points[1].x, y=points[1].y}}
   if not parts[1] then return end
