@@ -1,4 +1,4 @@
-"""Check that both editions declare the enemy-AI mods incompatible and say so."""
+"""Check that both editions declare the enemy-AI mods and those that replace the nests incompatible and say so."""
 
 from importlib.util import module_from_spec, spec_from_file_location
 import json
@@ -24,10 +24,10 @@ def manifest(path):
 
 
 class IncompatibilityTests(unittest.TestCase):
-    def test_the_list_names_51_distinct_enemy_ai_mods(self):
-        self.assertEqual(len(archives.INCOMPATIBLE), 51)
-        self.assertEqual(len(set(archives.INCOMPATIBLE)), 51)
-        self.assertEqual(archives.INCOMPATIBLE[-1], "advanced-biters")
+    def test_the_list_names_51_distinct_enemy_ai_mods_and_2_that_replace_the_nests(self):
+        self.assertEqual(len(archives.INCOMPATIBLE), 53)
+        self.assertEqual(len(set(archives.INCOMPATIBLE)), 53)
+        self.assertEqual(archives.INCOMPATIBLE[-3:], ("advanced-biters", "bobenemies", "factorioplus"))
         self.assertFalse(set(NOT_BLOCKED) & set(archives.INCOMPATIBLE))
 
     def test_each_edition_declares_exactly_the_list(self):
