@@ -179,6 +179,13 @@ do
   local back=staging.point(s,base.id,{x=200,y=0},'small-biter',seen)
   assert(back and back.x==70 and back.y==0,'a staging point in an ungenerated chunk')
   f.map.is_chunk_generated=function() return true end
+  -- One that faces the goal fires on the walk behind it: the wave stages in its back, 12 tiles from its fire.
+  local function faced(direction)
+    local t=gun(3,100,0,30)
+    t.arc=require('compat.weapons').edges({turn_range=1/3},direction)
+    return staging.point(s,base.id,{x=200,y=0},'small-biter',{seen[1],t})
+  end
+  assert(faced(12).x==58 and faced(4).x==86,'it stages at '..faced(12).x..' and '..faced(4).x)
   -- Without the turret on the direct line the flanks are no less exposed.
   local plain=staging.corridors(s,base.id,{x=200,y=0},'small-biter',{seen[1]})
   assert(plain.direct and not plain.left and not plain.right,'a flank as exposed as direct was kept')

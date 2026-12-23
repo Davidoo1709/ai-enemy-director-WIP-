@@ -161,7 +161,8 @@ local function turret_scan(unit,tick,outside_home)
     local p=in_view(unit,e) and away(outside_home,e) and weapons.of(e)
     if p and p.offensive then
       defenses[#defenses+1]={id=e.unit_number,name=e.name,type=e.type,position=point(e.position),
-        reach=weapons.walker_reach(p,e.quality and e.quality.range_multiplier),quality=e.quality and e.quality.name,seen=tick}
+        reach=weapons.walker_reach(p,e.quality and e.quality.range_multiplier),quality=e.quality and e.quality.name,
+        arc=weapons.edges(p,e.direction),seen=tick}
     end
   end
   return defenses,turrets

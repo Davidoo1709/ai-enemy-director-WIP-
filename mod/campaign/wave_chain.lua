@@ -12,7 +12,8 @@
 --   The front's faster pace would bring it there alone, so the wave leaves
 --   with a head start of its support group: the front first waits in stops
 --   of at most 600 ticks, 2,400 in all, worked out from both paces and the
---   way. A front in the reach of a turret it knows does not wait. The support group walks the way to its stand-off before that first
+--   way. A front in the reach of a turret it knows does not wait, and one that is hit waits no
+--   longer (wave_dig). It does not run at what it only sees. The support group walks the way to its stand-off before that first
 --   target, and 2 tiles before the reach of a seen turret, or the hole of a
 --   push, it waits until the front has entered it. One that is not slower
 --   than the front walks no farther than the front stands. Where that ground
@@ -228,7 +229,7 @@ local function ground_ahead(wave,name,ahead)
   end
   local function open(q)
     for _,t in ipairs(closed) do
-      if dist(q,t.position)<t.reach then return false end
+      if dist(q,t.position)<t.reach and turret_cover.aims(t,q) then return false end
     end
     return true
   end
@@ -397,7 +398,7 @@ local function head_start(wave)
   for _,entry in ipairs(entries(wave,points,hole)) do ticks=math.max(ticks,longer(entry-SLACK,entry)) end
   ticks=math.min(math.ceil(ticks-stops),HEAD_TICKS*HEAD_STOPS)
   while ticks>0 do
-    table.insert(wave.steps,wave.step,{type='stop',ticks=math.min(ticks,HEAD_TICKS),distraction='by_enemy',head=true})
+    table.insert(wave.steps,wave.step,{type='stop',ticks=math.min(ticks,HEAD_TICKS),distraction='by_damage',head=true})
     ticks=ticks-HEAD_TICKS
   end
 end

@@ -4,7 +4,7 @@
 -- plan options, of which it takes the default. Seen turrets are the base book's defense sightings that
 -- count as standing (targets.seen), less those the wave's own notes saw
 -- destroyed or gone, plus those its notes alone hold standing (order.seen); a
--- sighting covers a point inside its reach, which holds the quality's range.
+-- sighting covers a point inside its reach, which holds the quality's range, and its arc.
 -- Every estimate is plain arithmetic over ordered lists, so every peer computes
 -- the same numbers. The module gives no command: wave_orders turns the option
 -- into steps.
@@ -167,7 +167,7 @@ function order.coming(wave) return wave_services().coming(wave) end
 -- least 1).
 function order.through_radius(p,seen)
   local radius=ATTACK_RADIUS
-  for _,t in ipairs(seen) do radius=math.min(radius,math.sqrt(dist2(t.position,p))-t.reach) end
+  for _,t in ipairs(seen) do radius=math.min(radius,turret_cover.off(t,p)) end
   return math.max(1,math.floor(radius))
 end
 
@@ -225,7 +225,7 @@ end
 local function covered(t,points)
   local x,y,limit,n=t.position.x,t.position.y,turret_cover.reach2(t),0
   for _,p in ipairs(points) do
-    if (p.x-x)^2+(p.y-y)^2<limit then n=n+1 end
+    if (p.x-x)^2+(p.y-y)^2<limit and turret_cover.aims(t,p) then n=n+1 end
   end
   return n
 end
@@ -450,17 +450,19 @@ end
 -- spot they saw empty since, and the turrets only its notes hold, standing. A
 -- turret the book knows is added from the notes only when the wave saw it
 -- standing after another unit found its spot empty; a destroyed one never is:
--- a unit number does not come back.
+-- a unit number does not come back. Of a turret both know the newer sighting counts.
 function order.seen(s,wave)
   local base=bases.get(s,wave.base)
   local own,empty=wave.notes and wave.notes.defenses or {},wave.notes and wave.notes.gone or {}
-  local gone,known={},{}
+  local gone,known,latest={},{},{}
   for _,d in ipairs(own) do
-    if d.destroyed then gone[d.id]=true end
+    if d.destroyed then gone[d.id]=true else latest[d.id]=d end
   end
   for _,d in ipairs(base and base.book.defenses or {}) do known[d.id]=d end
   local list={}
-  for _,d in ipairs(targets.seen(s,wave.base)) do
+  for _,held in ipairs(targets.seen(s,wave.base)) do
+    local mine=latest[held.id]
+    local d=mine and mine.seen>held.seen and mine or held
     if not gone[d.id] and not (empty[d.id] and d.seen<=empty[d.id]) then list[#list+1]=d end
   end
   for _,d in ipairs(own) do

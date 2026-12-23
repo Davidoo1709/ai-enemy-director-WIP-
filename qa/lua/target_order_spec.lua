@@ -596,6 +596,25 @@ do
 end
 print('PASS a member that cannot move leaves no infinite number in the estimate')
 
+-- A walk that stays in the back of a turret with an arc: within its circle, but no time under fire and no
+-- damage, and every number is one.
+do
+  local corridor={path={{x=-100,y=5},{x=-50,y=5},{x=0,y=5}}}
+  local t=gun(996,12,5,60)
+  t.arc=require('compat.weapons').edges({turn_range=1/3},4)
+  reset(nil,{t})
+  local wave=wave_of(units(10))
+  local set=order.suppression_set({t},corridor)
+  local e=order.estimate(s,wave,corridor,set,0)
+  finite(e,'estimate')
+  assert(#set==0 and e.time_under_fire==0 and e.damage_taken==0 and e.win==1 and e.prior_known,'behind a turret the wave is under fire')
+  t.arc=nil
+  e=order.estimate(s,wave,corridor,order.suppression_set({t},corridor),0)
+  finite(e,'estimate')
+  assert(e.time_under_fire>0 and e.damage_taken>0,'its whole circle holds no fire')
+end
+print('PASS behind a turret an estimate is zeros, not undefined numbers')
+
 -- Point 6, witness rule: the turrets a wave counts are its base book's,
 -- less those its own notes saw destroyed, plus those only its notes hold;
 -- a turret the book knows, even destroyed, never comes back from the
@@ -619,6 +638,16 @@ do
   assert(ids(order.seen(s,wave))=='1004,1001','a turret the wave saw after a scout missed it does not stand')
   a.destroyed=32
   assert(ids(order.seen(s,wave))=='1004','a turret the base knows destroyed came back from the notes')
+  -- Of a turret both know the newer sighting counts: it may tell of an arc the older one does not hold.
+  local older,newer=gun(1005,40,0),gun(1005,40,0)
+  reset(nil,{older})
+  wave=wave_of(units(1))
+  wave.notes={defenses={newer}}
+  for _,row in ipairs{{5,6,newer},{6,5,older},{5,5,older}} do
+    older.seen,newer.seen=row[1],row[2]
+    local seen=order.seen(s,wave)
+    assert(#seen==1 and seen[1]==row[3],'of a sighting from '..row[1]..' and the wave\'s own from '..row[2]..' the older counts')
+  end
 end
 print('PASS a wave counts the book\'s turrets with what its own notes saw')
 
