@@ -103,6 +103,7 @@
 -- is {kind="widen"|"push", position, way=the points it walks through the passage first}.
 local notes=require('campaign.wave_notes')
 local exposure=require('field.walk_exposure')
+local turret_cover=require('field.turret_cover')
 local crossing=require('field.line_crossing')
 local units=require('campaign.brood_units')
 local roster=require('campaign.wave_roster')
@@ -187,7 +188,8 @@ local function filed(own,p)
   return false
 end
 
-local function copy(d) return {id=d.id,name=d.name,type=d.type,position=point(d.position),reach=d.reach,quality=d.quality,seen=d.seen} end
+local function copy(d) return {id=d.id,name=d.name,type=d.type,position=point(d.position),reach=d.reach,quality=d.quality,
+  arc=d.arc,seen=d.seen} end
 
 -- Nearest the point first, ties to the lower id.
 local function by_distance(list,p)
@@ -367,11 +369,11 @@ local function off_line(p,a,b)
   return math.abs((b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x))/math.sqrt(dist2(a,b))
 end
 
--- How far the point lies outside the reach of the turrets: the least distance to a reach,
--- negative inside one, math.huge without turrets.
+-- How far the point lies outside the fire of the turrets: the least distance to the ground one fires on,
+-- negative on it, math.huge without turrets.
 local function clearance(p,turrets)
   local c=math.huge
-  for _,t in ipairs(turrets) do c=math.min(c,math.sqrt(dist2(p,t.position))-t.reach) end
+  for _,t in ipairs(turrets) do c=math.min(c,turret_cover.off(t,p)) end
   return c
 end
 
@@ -437,7 +439,7 @@ function breach.move(wave,entry)
   local at=passage(entry.position,wave.staging or wave.origin,entry.type,turrets)
   local covering=0
   for _,t in ipairs(turrets) do
-    if dist2(at,t.position)<=t.reach^2 then covering=covering+1 end
+    if turret_cover.off(t,at)<=0 then covering=covering+1 end
   end
   if 2*wave.slots>=(wave.dispatch_slots or wave.slots) and wave.slots>=breach.push_slots*(left+right) and covering<=1 then
     return 'push'

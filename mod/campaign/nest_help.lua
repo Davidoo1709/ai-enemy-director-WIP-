@@ -180,7 +180,7 @@ local function ways(around,at)
     if not turrets then
       turrets=standing(around)
       for _,t in ipairs(turrets) do
-        if distance(t.position,at)<turret_cover.reach2(t) then holding[#holding+1]=t end
+        if turret_cover.fires_at(t,at) then holding[#holding+1]=t end
       end
     end
     for _,t in ipairs(turret_cover.near_walk(turrets,{from,at},0)) do

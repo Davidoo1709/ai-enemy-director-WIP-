@@ -228,7 +228,7 @@ local function ground_ahead(wave,name,ahead)
   end
   local function open(q)
     for _,t in ipairs(closed) do
-      if dist(q,t.position)<t.reach then return false end
+      if dist(q,t.position)<t.reach and turret_cover.aims(t,q) then return false end
     end
     return true
   end

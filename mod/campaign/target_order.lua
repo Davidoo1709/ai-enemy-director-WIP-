@@ -4,7 +4,7 @@
 -- plan options, of which it takes the default. Seen turrets are the base book's defense sightings that
 -- count as standing (targets.seen), less those the wave's own notes saw
 -- destroyed or gone, plus those its notes alone hold standing (order.seen); a
--- sighting covers a point inside its reach, which holds the quality's range.
+-- sighting covers a point inside its reach, which holds the quality's range, and its arc.
 -- Every estimate is plain arithmetic over ordered lists, so every peer computes
 -- the same numbers. The module gives no command: wave_orders turns the option
 -- into steps.
@@ -167,7 +167,7 @@ function order.coming(wave) return wave_services().coming(wave) end
 -- least 1).
 function order.through_radius(p,seen)
   local radius=ATTACK_RADIUS
-  for _,t in ipairs(seen) do radius=math.min(radius,math.sqrt(dist2(t.position,p))-t.reach) end
+  for _,t in ipairs(seen) do radius=math.min(radius,turret_cover.off(t,p)) end
   return math.max(1,math.floor(radius))
 end
 
@@ -225,7 +225,7 @@ end
 local function covered(t,points)
   local x,y,limit,n=t.position.x,t.position.y,turret_cover.reach2(t),0
   for _,p in ipairs(points) do
-    if (p.x-x)^2+(p.y-y)^2<limit then n=n+1 end
+    if (p.x-x)^2+(p.y-y)^2<limit and turret_cover.aims(t,p) then n=n+1 end
   end
   return n
 end
