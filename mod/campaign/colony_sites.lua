@@ -11,7 +11,9 @@ local defences=require("compat.defences")
 local sites={}
 local observer_limit=512
 -- What lies within so many tiles of each other is one place.
-local place_radius=32
+sites.place_radius=32
+-- The difficulties on which the colonies found nests.
+sites.founding={hard=true,nightmare=true}
 local rest_ticks,kept_fallen=216000,32
 
 local function index(st,e,protected)
@@ -252,7 +254,7 @@ end
 -- No artillery the nest's base knows of reaches the place, and none destroyed a nest there within an hour.
 function sites.safe(n,p,tick)
   for _,row in ipairs(sites.state().fallen or {}) do
-    if tick-row.tick<rest_ticks and sites.distance(row.p,p)<=place_radius^2 then return false end
+    if tick-row.tick<rest_ticks and sites.distance(row.p,p)<=sites.place_radius^2 then return false end
   end
   for _,gun in ipairs(sites.artillery((bases.book(storage.fed_combat,n)))) do
     if sites.distance(gun.p,p)<=gun.range^2 then return false end
@@ -269,6 +271,17 @@ local function stash(list,item)
   end
   table.insert(list,1,item)
   if #list>4 then table.remove(list) end
+end
+
+-- The nest holds the place as a clearing. won: a wave of its base destroyed an outpost there (won_places).
+function sites.clear(n,p,tick,won) stash(sites.get(n).clearings,{p=p,seen=tick,won=won}) end
+
+-- The nest gives up its clearings at the place.
+function sites.forget_clearings(n,p)
+  local list=sites.get(n).clearings
+  for i=#list,1,-1 do
+    if sites.distance(list[i].p,p)<=sites.place_radius^2 then table.remove(list,i) end
+  end
 end
 
 -- Sight travels as a plain snapshot with the traveller. Reading this function

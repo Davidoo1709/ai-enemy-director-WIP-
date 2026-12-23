@@ -26,6 +26,7 @@ local contacts = require("field.contact_map")
 local missions = require("field.missions")
 local funnel = require("field.funnel")
 local colonies = require("campaign.colonies")
+local won_places = require("campaign.won_places")
 local recovery = require("campaign.local_recovery")
 local watch = require("interface.front_watch")
 local battle = require("field.battle")
@@ -263,6 +264,7 @@ on_event(defines.events.on_entity_damaged, function(event)
     end
     if raids and event.final_health<=0 and recovery.facility(event.entity) then
       budget.razed(storage.fed_director,event.tick,budget.rules(o))
+      won_places.razed(event)
     end
   end
 end, damage_filters)

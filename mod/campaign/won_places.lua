@@ -1,0 +1,162 @@
+-- Nests at won outposts (setting fed-outpost-nests): where a wave destroyed an outpost, a nest of its base may
+-- send founders, as it does to a mine it saw gone (colonies). An outpost that was lost must be won back.
+--
+-- * Won. A wave razed a machine there: a building that produces, researches, launches, gives power or serves
+--   robots. A pole, a belt, a radar or a wall is none, so a gap in a power line is no outpost. And neither the
+--   book of its base nor its own notes hold another machine within 64 tiles that nobody saw gone since: with
+--   one there the place is a part of a factory that stands, not an outpost that fell. That is the distance by
+--   which wave_targets tells an outpost from its neighbours.
+-- * Who hears of it. The wave keeps what it razed (wave.ruins={{p, tick}}, one for each place, 8 at most) until it
+--   is in call of a living nest of its base and the place is won. The member nearest to the place then holds it as a
+--   clearing. A wave that dies tells nobody.
+-- * Bounds. Only while the map lets the enemy expand, on Hard and Nightmare, with the setting on; at most 3 such
+--   nests stand on the map at a time, and 20 minutes lie between two; never beyond the distances of the map's own
+--   expansion, in the range of artillery or in the reach of any turret the base knows; and founders who find a building
+--   of a player or a nest within 32 tiles go home, and nobody comes again.
+-- * One nest a place. A nest counts among the 3 as long as it stands, whatever else grows beside it. Once it is
+--   dead it counts no more, but its place is free only after a wave razed an outpost there again.
+--   What a scout saw gone there is no way round these bounds; anywhere else they do not hold for it.
+--
+-- fed_colonies.won={{p, seen=the tick of the razing, nest=, founded=tick|nil}}, 16 at most, for 20 minutes or as long as
+-- the nest stands. won_ready is the tick from which the next nest may be founded.
+local bases=require('field.bases')
+local contacts=require('field.contact_map')
+local turret_cover=require('field.turret_cover')
+local weapons=require('compat.weapons')
+local defences=require('compat.defences')
+local map_rules=require('campaign.map_rules')
+local roster=require('campaign.wave_roster')
+local sites=require('campaign.colony_sites')
+local won={memory=72000}
+
+local PAUSE,STANDING,KEPT,RUINS=72000,3,16,8
+local PLACE,APART=sites.place_radius,64
+
+local function within(a,b,radius) return sites.distance(a,b)<=radius^2 end
+
+local function machine(kind) return weapons.facility_roles[kind]~=nil and kind~='electric-pole' end
+
+-- The map and its settings let founders go to a won place.
+local function permitted()
+  local options=map_rules.get()
+  return options and options.outpost_nests and sites.founding[options.difficulty] and sites.expanding()
+end
+
+-- A member of a wave razed a building of a player.
+function won.razed(event)
+  local wave,p=roster.of(event.cause),event.entity.position
+  if not wave or not machine(event.entity.type) then return end
+  wave.ruins=wave.ruins or {}
+  for _,ruin in ipairs(wave.ruins) do
+    if within(ruin.p,p,PLACE) then
+      ruin.tick=event.tick
+      return
+    end
+  end
+  if #wave.ruins<RUINS then wave.ruins[#wave.ruins+1]={p=sites.copy(p),tick=event.tick} end
+end
+
+-- The base or the wave knows another machine near the place that nobody saw gone.
+local function left_standing(book,notes,p,tick)
+  local missing=notes.missing or {}
+  for _,cards in ipairs{book.cards,notes.cards} do
+    for _,card in ipairs(cards) do
+      if machine(card.kind) and tick-card.seen<=bases.memory_ticks and within(card.position,p,APART)
+          and not (missing[card.id] and card.seen<=missing[card.id]) then return true end
+    end
+  end
+  return false
+end
+
+local function stands(row) return row.nest~=nil and row.nest.valid end
+
+-- The living member nest of the base nearest to the place, ties to the lower unit number.
+local function nearest(s,base,p)
+  local best,least
+  for _,entry in ipairs(bases.members(s,base)) do
+    local n=entry.nest
+    if sites.usable(n) then
+      local d=sites.distance(n.position,p)
+      if not best or d<least then best,least=n,d end
+    end
+  end
+  return best
+end
+
+-- The place is won: the nest holds it as a clearing. Not where such a nest stands, or was founded since.
+local function take(n,ruin,tick)
+  local st,rows=sites.state(),{}
+  for _,row in ipairs(st.won or {}) do
+    if within(row.p,ruin.p,PLACE) then
+      if stands(row) or row.founded and ruin.tick<=row.founded then return end
+    elseif stands(row) or tick-row.seen<=won.memory then rows[#rows+1]=row end
+  end
+  st.won=rows
+  if #rows==KEPT then return end
+  rows[#rows+1]={p=ruin.p,seen=ruin.tick}
+  sites.clear(n,ruin.p,ruin.tick,true)
+end
+
+-- The wave tells its base of the places it won, once a member nest hears it (hears() is that nest or nil).
+function won.report(s,wave,hears,tick)
+  local base=wave.ruins and bases.get(s,wave.base)
+  if not (base and permitted() and hears()) then return end
+  local kept={}
+  for _,ruin in ipairs(wave.ruins) do
+    local n=nearest(s,base,ruin.p)
+    if not n or left_standing(base.book,wave.notes,ruin.p,tick) then kept[#kept+1]=ruin
+    else take(n,ruin,tick) end
+  end
+  wave.ruins=kept[1] and kept
+end
+
+-- The won places the point belongs to.
+local function rows_at(p)
+  local rows={}
+  for _,row in ipairs(sites.state().won or {}) do
+    if within(row.p,p,PLACE) then rows[#rows+1]=row end
+  end
+  return rows
+end
+
+-- A turret that the nest's base knows to stand reaches the place, wherever it faces.
+local function in_reach(n,p)
+  local book,turrets=bases.book(storage.fed_combat,n),{}
+  for _,d in ipairs(book and defences.felt(book.defenses,book.reaches) or {}) do
+    if bases.standing(d) then turrets[#turrets+1]=d end
+  end
+  return turret_cover.covers(turrets,p,0)
+end
+
+-- Whether founders of the nest may go to the place, or build there now. Any place that is not a won one is free.
+function won.allows(n,p,tick)
+  local here=rows_at(p)
+  if not here[1] then return true end
+  for _,row in ipairs(here) do if row.founded then return false end end
+  local st,standing=sites.state(),0
+  for _,row in ipairs(st.won) do if stands(row) then standing=standing+1 end end
+  return permitted() and standing<STANDING and tick>=(st.won_ready or 0) and not in_reach(n,p)
+end
+
+-- What the founders of the nest see at a won place: a building of a player or a nest. They do not come again.
+function won.occupied(n,p)
+  if not rows_at(p)[1] then return false end
+  local surface,forces=n.surface,contacts.hostile_forces(n)
+  local found=surface.find_entities_filtered{type='unit-spawner',position=p,radius=PLACE,limit=1}[1]~=nil
+  for _,e in ipairs(forces[1] and surface.find_entities_filtered{force=forces,position=p,radius=PLACE} or {}) do
+    found=found or e.prototype.is_building
+  end
+  if found then sites.forget_clearings(n,p) end
+  return found
+end
+
+-- The nest founded another one there.
+function won.settled(n,p,built,tick)
+  local here=rows_at(p)
+  if not here[1] then return end
+  for _,row in ipairs(here) do row.nest,row.founded=built,tick end
+  sites.state().won_ready=tick+PAUSE
+  sites.forget_clearings(n,p)
+end
+
+return won

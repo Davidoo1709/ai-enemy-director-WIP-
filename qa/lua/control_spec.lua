@@ -613,10 +613,12 @@ do
   assert(not storage.fed_director.lost,'walls and what no wave razed count as a loss')
   assert(not strikes(native,building('radar'),5000),'a radar that a native unit razed started the pause')
   assert(storage.fed_director.lost.count==1 and storage.fed_director.lost.tick==5200,'a radar that a wave razed is no loss, or its hits are')
+  assert(not w.ruins,'a radar is an outpost')
   assert(strikes(units[1],building('wall'),6000),'a bought unit of a wave started no pause')
   local rest=180+budget.rules(map_rules.get()).recovery_ticks
   assert(storage.fed_director.peak_tick==6200 and paused(6200+rest-1) and not paused(6200+rest),'the pause did not end with its rest')
   assert(strikes(units[2],building('mining-drill'),20000),'a bought unit of a support group started no pause')
+  assert(#w.ruins==1 and w.ruins[1].tick==20200 and w.ruins[1].p.x==22,'the wave does not know that it razed a drill')
   -- A defender hits the attacker at its nest it was sent at.
   local s,attacker=storage.fed_combat or require('field.engagements').state(),building('character')
   local guard=units[4]

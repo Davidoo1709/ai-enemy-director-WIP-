@@ -47,7 +47,9 @@ local function world()
       local typ=query.type==nil or query.type==e.type
       if type(query.type)=="table" then for _,t in ipairs(query.type) do if t==e.type then typ=true end end end
       local p=query.position
-      if e.valid and typ and (not query.force or query.force==e.force) and (not query.name or query.name==e.name)
+      local owned=query.force==nil or query.force==e.force
+      for _,f in ipairs(query.force or {}) do owned=owned or f==e.force end
+      if e.valid and typ and owned and (not query.name or query.name==e.name)
           and (not p or (e.position.x-p.x)^2+(e.position.y-p.y)^2 <= query.radius^2) then found[#found+1]=e end
     end
     return found
@@ -633,7 +635,10 @@ local function build(n,tick)
   move(g,g.command.destination)
   g.position=g.command.destination
   colonies.update(tick+15,rules)
-  return function() colonies.update(tick+615,rules) end
+  return function()
+    colonies.update(tick+615,rules)
+    colonies.suspend()
+  end
 end
 local function nests(w,x) return #w.find_entities_filtered{type="unit-spawner",position={x=x,y=0},radius=16} end
 
@@ -702,5 +707,227 @@ do
   prototypes={entity={["small-biter"]={collision_mask={layers={player=true}}}}}
 end
 print("PASS settlers keep out of the range of artillery")
+
+-- A nest at a won outpost (0.40): the wave that razed it tells its base, whose founders go there within bounds.
+do
+  local won=require("campaign.won_places")
+  local options
+  require("campaign.map_rules").get=function() return options end
+  local wave,member,hears
+  -- A wave of the base razes what stands at x, and is in call of its base.
+  local function raze(w,n,x,tick,kind,y)
+    won.razed{cause=member,tick=tick,entity={type=kind or "mining-drill",position={x=x,y=y or 0}}}
+  end
+  local function report(n,tick) won.report(storage.fed_combat,wave,function() return hears and n end,tick) end
+  local function scene()
+    options={outpost_nests=true,difficulty="hard"}
+    local w,n,e,book=settlers(100,0)
+    game.tick,game.forces.player=1000,player
+    e.clearings={}
+    local group={valid=true,unique_id=7}
+    member={valid=true,type="unit",unit_number=9000,commandable={parent_group=group}}
+    wave={base=storage.fed_combat.nests[1].base,notes={cards={}},members={[9000]=member},group=group}
+    storage.fed_waves={records={[7]=wave},groups={}}
+    hears=true
+    return w,n,e,book
+  end
+  local function conquer(x,tick)
+    local w,n,e,book=scene()
+    raze(w,n,x or 100,tick or 1000)
+    report(n,tick or 1000)
+    return w,n,e,book
+  end
+  local function goes(n,tick) local v=job(n,tick,"settle") return v and v.destination.x end
+
+  -- What a won place is, and who hears of it.
+  local w,n,e,book=conquer()
+  assert(goes(n,1100)==100 and #e.clearings==1 and not wave.ruins,"nobody goes to a won outpost")
+  report(n,1100)
+  assert(#e.clearings==1,"the wave tells of it twice")
+  local st=storage.fed_colonies
+  assert(st.won[1].p~=nil and st.won[1].seen==1000 and st.won[1].p.x==100,"the won place")
+  for _,kind in ipairs{"electric-pole","transport-belt","radar","stone-wall"} do
+    w,n=scene()
+    raze(w,n,100,1000,kind);report(n,1000)
+    assert(not goes(n,1100),"a razed "..kind.." is an outpost")
+  end
+  w,n=scene()
+  won.razed{cause={valid=true,type="unit",unit_number=1,commandable={}},tick=1000,entity={type="lab",position={x=100,y=0}}}
+  hears=false
+  raze(w,n,100,1000);report(n,1000)
+  assert(not goes(n,1100) and wave.ruins[1].p.x==100,"a wave out of call told its base, or forgot the place")
+  hears=true
+  report(n,1100)
+  assert(goes(n,1110)==100,"the wave does not tell it once it is back")
+  -- Another machine within 64 tiles that nobody saw gone: a part of a factory.
+  local function lab(id,x,seen,kind) return {id=id,kind=kind or "lab",name="lab",position={x=x,y=0},seen=seen or 900,hops=0} end
+  local function beside(change)
+    w,n,e,book=scene()
+    raze(w,n,100,1000)
+    change(book.cards,wave.notes)
+    report(n,1000)
+    return goes(n,1100)==nil and wave.ruins~=nil
+  end
+  assert(beside(function(cards) cards[1]=lab(1,164) end) and not beside(function(cards) cards[1]=lab(1,165) end),"a machine of the book")
+  assert(beside(function(_,notes) notes.cards[1]=lab(1,40) end),"a machine the wave itself saw")
+  assert(not beside(function(cards) cards[1]=lab(1,120,900,"electric-pole") end),"a pole makes it a factory")
+  assert(not beside(function(cards,notes) cards[1],notes.missing=lab(1,120),{[1]=950} end),"a machine the wave saw gone still stands")
+  assert(beside(function(cards,notes) cards[1],notes.missing=lab(1,120,960),{[1]=950} end),"a machine seen since is gone")
+  w,n,e,book=scene()
+  book.cards[1]=lab(1,120,900)
+  raze(w,n,100,36901);report(n,36901)
+  assert(goes(n,37000)==100,"what was seen 36,001 ticks ago counts")
+  book.cards[1]=nil
+  -- One place for all that lies within 32 tiles of the first building, 8 places at most.
+  w,n=scene()
+  for i=0,20 do raze(w,n,100+8*i,1000+i) end
+  assert(#wave.ruins==5 and wave.ruins[1].tick==1004 and wave.ruins[2].p.x==140,"the places of a wave")
+  for i=1,9 do raze(w,n,1000*i,1100) end
+  assert(#wave.ruins==8,"a wave notes places without end")
+
+  -- It goes to the member nearest to the place.
+  w,n=scene()
+  local near=w.nest(20,0)
+  storage.fed_combat.nests[2]={id=near.unit_number,nest=near};storage.fed_combat.index[near.unit_number]=2
+  bases.migrate(storage.fed_combat)
+  w.units(near,9)
+  raze(w,n,100,1000);report(n,1000)
+  assert(goes(near,1100)==100 and not goes(n,1100),"the place went to a member farther away")
+  w,n=scene()
+  n.active=false
+  raze(w,n,100,1000)
+  report(n,1000)
+  assert(wave.ruins and not storage.fed_colonies.won,"a base without a living nest took a place")
+
+  -- The bounds: the setting, the difficulty and the expansion of the map, also of the founders on their way.
+  for name,change in pairs{setting=function() options.outpost_nests=false end,difficulty=function() options.difficulty="medium" end,
+      expansion=function() game.map_settings.enemy_expansion.enabled=false end} do
+    w,n=scene()
+    raze(w,n,100,1000)
+    change();report(n,1000)
+    assert(wave.ruins and not storage.fed_colonies.won,"a place was won against the "..name)
+    w,n=conquer()
+    change()
+    assert(not goes(n,1100),"founders are offered against the "..name)
+    w,n=conquer()
+    local done=build(n,1100)
+    change();done()
+    assert(nests(w,100)==0,"a nest was founded against the "..name)
+  end
+  options={outpost_nests=true,difficulty="nightmare"}
+  w,n=scene()
+  options.difficulty="nightmare"
+  raze(w,n,100,1000);report(n,1000)
+  assert(goes(n,1100)==100,"nobody founds a nest on Nightmare")
+  -- The distance of the map's expansion: 7 chunks at most.
+  w,n=conquer(224)
+  assert(goes(n,1100)==224,"the place at the end of the distance")
+  w,n=conquer(225)
+  assert(not goes(n,1100),"founders go beyond the map's own distance")
+  game.map_settings.enemy_expansion.max_expansion_distance=8
+  assert(goes(n,1100)==225,"the distance is not that of the map")
+
+  -- Every reach the base knows, as it was felt and all around the turret.
+  local function guarded(x,reach,change)
+    return function(book)
+      book.defenses={{id=900,name="gun-turret",type="ammo-turret",position={x=x,y=0},reach=reach,seen=900,arc={{x=1,y=0},{x=1,y=0}}}}
+      if change then change(book) end
+    end
+  end
+  local function offered(change)
+    w,n,e,book=conquer()
+    change(book)
+    return goes(n,1100)==100
+  end
+  assert(not offered(guarded(117,18)) and offered(guarded(119,18)),"the reach of a turret")
+  assert(not offered(guarded(121,18,function(book) book.reaches={["gun-turret"]={factor=1.25,tick=1000}} end)),"the reach felt")
+  assert(offered(guarded(110,18,function(book) book.defenses[1].destroyed=950 end)),"a turret that is gone")
+  w,n,e,book=conquer()
+  local done=build(n,1100)
+  guarded(117,18)(book);done()
+  assert(nests(w,100)==0,"a nest was founded in a reach heard of meanwhile")
+
+  -- Founders find a building of a player or a nest within 32 tiles: they go home and nobody comes again.
+  local function finds(x,building,owner,kind)
+    w,n,e=conquer()
+    local done=build(n,1100)
+    local other=w.entity(kind or "transport-belt",kind or "transport-belt",x,0,owner or player)
+    other.prototype={is_building=building}
+    done()
+    local built=nests(w,100)
+    w.units(n,9)
+    storage.fed_colonies.settle_ready=nil
+    return built==0,goes(n,3000)
+  end
+  local empty,again=finds(131,true)
+  assert(empty and not again,"a nest beside a belt of a player, or its founders come again")
+  assert(not finds(133,true),"a belt 33 tiles away")
+  assert(not finds(110,false,nil,"character"),"a player who stands there")
+  empty,again=finds(131,false,force,"unit-spawner")
+  assert(empty and not again,"a second nest at the place")
+
+  -- 20 minutes between two, and at most 3 that stand.
+  w,n,e=conquer(100,1000)
+  build(n,1100)()
+  assert(nests(w,100)==1 and #e.clearings==0,"no nest was founded")
+  st=storage.fed_colonies
+  assert(st.won[1].founded==1715 and st.won[1].nest.valid and st.won_ready==73715,"the founding")
+  w.units(n,9)
+  raze(w,n,-100,3000);report(n,3000)
+  assert(not goes(n,20000) and not goes(n,73714) and goes(n,73715)==-100,"20 minutes between two nests")
+  for i,x in ipairs{200,-200} do
+    st.won[#st.won+1]={p={x=x,y=0},seen=0,founded=0,nest=w.nest(x,0)}
+  end
+  assert(not goes(n,73715),"a fourth nest")
+  st.won[4].nest.destroy()
+  assert(goes(n,73715)==-100,"a nest that is dead counts")
+  -- It is remembered for 20 minutes, a clearing a scout saw for 6.
+  assert(goes(n,75000)==-100 and not goes(n,75001),"how long a won place is remembered")
+  -- Two parties at once: the second builds nothing.
+  w,n,e=conquer(100,1000)
+  raze(w,n,-100,1000);report(n,1000)
+  done=build(n,1100)
+  storage.fed_colonies.won_ready=5000
+  done()
+  assert(nests(w,100)==0,"two nests at once")
+
+  -- One nest a place. Once it is dead the place is free only after a wave razed something there again.
+  w,n,e=conquer(100,1000)
+  build(n,1100)()
+  w.units(n,9)
+  st=storage.fed_colonies
+  st.settle_ready,st.won_ready=nil,nil
+  raze(w,n,110,2000);report(n,2000)
+  assert(#st.won==1 and #e.clearings==0,"a place with its nest was won again")
+  st.won[1].nest.destroy()
+  e.clearings={{p={x=110,y=0},seen=2500}}
+  assert(not goes(n,2600),"a clearing a scout saw brings the nest back")
+  raze(w,n,110,1700);report(n,2700)
+  assert(not goes(n,2800) and st.won[1].founded,"what was razed before the nest was founded wins the place again")
+  raze(w,n,110,2900);report(n,2900)
+  assert(#st.won==1 and goes(n,3000)==110,"a place that was won again stays closed")
+  -- What a scout saw gone at a won place is bound like it, and elsewhere as before.
+  st.won_ready=9000
+  e.clearings={{p={x=105,y=0},seen=2950}}
+  assert(not goes(n,3000),"a clearing goes round the bounds")
+  e.clearings={{p={x=150,y=0},seen=2950}}
+  assert(goes(n,3000)==150,"the bounds hold for a clearing elsewhere")
+  options.outpost_nests=false
+  assert(goes(n,3000)==150,"the setting closes a clearing elsewhere")
+  assert(not goes(n,2950+21601),"such a clearing is remembered longer than before")
+
+  -- 16 places at most, and those that are over go.
+  w,n=scene()
+  for i=1,20 do
+    raze(w,n,100*i,1000+i)
+    report(n,1000+i)
+  end
+  st=storage.fed_colonies
+  assert(#st.won==16 and st.won[16].p.x==1600,"the places have no limit")
+  st.won[2].nest=w.nest(200,0)
+  raze(w,n,5000,73017);report(n,73017)
+  assert(#st.won==2 and st.won[1].p.x==200 and st.won[2].p.x==5000,"the places that are over stay, or one with its nest went")
+end
+print("PASS a nest at a won outpost, within its bounds")
 print("PASS colony settlement, live supplies, alternate supplier, map rules, warnings, rail crossings, competition, jobs of old saves, units of a clutch, a spent convoy that turns home and large maps")
 return true

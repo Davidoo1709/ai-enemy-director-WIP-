@@ -1,4 +1,5 @@
 local sites=require("campaign.colony_sites")
+local won_places=require("campaign.won_places")
 local worms=require("campaign.brood_units").fortifications
 local groups=require("field.recruitment")
 local bridge=require("inference.map_session")
@@ -13,7 +14,7 @@ local colonies={
   sample=sites.sample,observe=sites.observe,deliver=sites.deliver,on_damage=sites.on_damage,
   on_built=sites.on_built,on_build_arrived=sites.on_build_arrived,on_nest_died=sites.on_nest_died,next_origin=sites.next_origin
 }
-local HIGH={hard=true,nightmare=true}
+local HIGH=sites.founding
 local works={fortify=true,settle=true}
 -- The jobs a colony has. A save of 0.33 may still run a guard or a nest role, which end.
 local jobs={supply=true,["seek-supply"]=true,evacuate=true,fortify=true,settle=true}
@@ -155,9 +156,9 @@ local function next_clearing(e,tick,previous)
   local fallback
   for _,site in ipairs(e.clearings) do
     local d=sites.distance(e.nest.position,site.p)
-    if tick-site.seen<=21600 and d>=minimum^2 and d<=range^2
+    if tick-site.seen<=(site.won and won_places.memory or 21600) and d>=minimum^2 and d<=range^2
         and (not previous or sites.distance(previous,site.p)>12^2) and not closed(e,site.p,tick)
-        and sites.safe(e.nest,site.p,tick) then
+        and sites.safe(e.nest,site.p,tick) and won_places.allows(e.nest,site.p,tick) then
       local warning=e.route_warning
       local dx,dy=site.p.x-e.nest.position.x,site.p.y-e.nest.position.y
       if not warning or not warning.p or tick-warning.tick>3600 then return site.p end
@@ -414,7 +415,7 @@ local function place(m,e,at,tick)
   local name=clearing and n.name or worm_of(n)
   if clearing then
     local nearby=surface.find_entities_filtered{type={"mining-drill","unit-spawner"},position=m.p,radius=16,limit=1}
-    if #nearby>0 or not sites.safe(n,m.p,tick) then return false end
+    if #nearby>0 or not sites.safe(n,m.p,tick) or not won_places.allows(n,m.p,tick) or won_places.occupied(n,m.p) then return false end
   end
   local geom={{0,0},{4,0},{0,4},{-4,0},{0,-4}}
   for _,offset in ipairs(geom) do
@@ -429,6 +430,7 @@ local function place(m,e,at,tick)
         end
         for i=1,m.spec.min_count do at[i].destroy() end
         if clearing then
+          won_places.settled(n,m.p,built,tick)
           st.settle_ready=tick+math.max(3600,game.map_settings.enemy_expansion.min_expansion_cooldown or 14400)
         else e.worm=built;e.build_ready=tick+14400 end
         st.counts.built=st.counts.built+1
