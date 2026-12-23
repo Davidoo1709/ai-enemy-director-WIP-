@@ -45,7 +45,8 @@
 --   group leaves one in a new group for the attack on what the front attacks now, and for any
 --   order once it tears at walls (support.torn, the tick it last hit one on an order that is no
 --   attack on one thing). At a wall of the way in (wave_dig) it helps, and shoots at the
---   turrets in its range first.
+--   turrets in its range first. A way of three tiles leads through pieces that stand side by side, and only some of the
+--   front finds room at one: so it takes the next piece meanwhile, unless that stands behind the front's, and stays at it.
 -- * Completions (5.2.2): each gives the next order in the same event: the one
 --   that follows the front now, or, when that is the order just done or
 --   failed, a stop of 60 ticks, before a reach only until the front enters
@@ -85,6 +86,8 @@ local chain={limit=64,follow_ticks=120,slack=2,head_ticks=600,head_stops=4,lead_
 local SLACK,WALK_RADIUS,WAIT=chain.slack,orders.walk_radius,limits.spacing
 local HEAD_TICKS,HEAD_STOPS,LEAD_RADIUS,GATE_TICKS=chain.head_ticks,chain.head_stops,chain.lead_radius,chain.gate_ticks
 local BACK_STEP,BACK_STEPS=chain.back_step,chain.back_steps
+-- What stands beside a piece of a wall is hardly farther from who stands before it, what stands behind it a tile.
+local BESIDE=.5
 
 local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 
@@ -300,6 +303,22 @@ local function corner_before(wave,ranged,to)
   end
 end
 
+-- The piece of the way in that the support group tears down (wave.focus is the front's): the one it is at, else the next that stands,
+-- if that is no farther from the front than its own by half a tile, and so beside it.
+local function piece(wave)
+  local front,focus,running=place(wave.group),wave.focus,wave.support.step
+  local beside
+  for i=wave.step,#wave.steps do
+    local step=wave.steps[i]
+    if not step.dig then break end
+    if seen_turret.find(step.target_id,step) then
+      if running and running.target_id==step.target_id then return step end
+      if i>wave.step and beside==nil then beside=dist(front,step.position)<=dist(front,focus.position)+BESIDE and step end
+    end
+  end
+  return beside or focus
+end
+
 -- The order that follows the front as it stands now; nil when either group
 -- is gone. The point is ground the wave's largest unit can stand on, else
 -- the front's own position. Also returns the ticks until the front opens the
@@ -310,8 +329,10 @@ local function follow_up(wave,ranged)
   local ahead,opens=lead(wave,ranged)
   local focus=wave.focus
   if focus then
-    local running=support.step and support.step.target_id==focus.id
-    local attack={type='attack',target_id=focus.id,name=focus.name,position=focus.position,surface=focus.surface,
+    local at=focus.dig and piece(wave) or focus
+    local id=at.target_id or at.id
+    local running=support.step and support.step.target_id==id
+    local attack={type='attack',target_id=id,name=at.name,position=at.position,surface=at.surface,
       distraction=focus.distraction or 'none',dig=focus.dig}
     if (running or (fights and not opens)) and not orders.gone(attack) then return attack end
   end
