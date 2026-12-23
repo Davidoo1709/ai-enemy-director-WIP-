@@ -249,7 +249,8 @@ local function covers_country(profile,name)
 end
 
 -- The artillery the book knows of now, each {p=, range=}: what units saw standing, and the guns that shell a
--- nest of the base (intelligence.shelled) for as long as the book holds their cards.
+-- nest of the base (intelligence.shelled) for as long as the book holds their cards. Nobody reads the research that
+-- lengthens the range: a gun that shelled a nest reaches as far as it stood from there, at least.
 function sites.artillery(book)
   local guns={}
   local function add(row,kind,reach)
@@ -262,7 +263,7 @@ function sites.artillery(book)
     if bases.standing(d) then add(d,d.type,d.reach) end
   end
   for _,card in ipairs(book and book.cards or {}) do
-    if card.shelled then add(card,card.kind,0) end
+    if card.shelled then add(card,card.kind,card.shot_range or 0) end
   end
   return guns
 end

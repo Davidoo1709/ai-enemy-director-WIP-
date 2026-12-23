@@ -682,6 +682,11 @@ do
   for _,kind in ipairs{"artillery-turret","artillery-wagon"} do
     assert(not settles(function(book) book.cards={shells(kind,kind,-120)} end),kind.." that shells the base")
     assert(settles(function(book) book.cards={shells(kind,kind,-130)} end),kind.." out of range")
+    -- Research lengthens the range: such a gun reaches as far as the nest it shelled, at least.
+    assert(not settles(function(book)
+      book.cards={shells(kind,kind,-180)}
+      book.cards[1].shot_range=280
+    end),kind.." that was seen to reach farther")
   end
   assert(not settles(function(book) book.cards={shells("long-gun","ammo-turret",55)} end),"a turret that shells the base")
   assert(settles(function(book)

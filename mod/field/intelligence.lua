@@ -588,6 +588,7 @@ end
 --   Another gun takes its place when that card is gone.
 -- * It goes when a unit saw nothing at its spot, as every card, and 3,600 ticks after the last
 --   shot (intel.forget_shooters). A relay does not carry it: the base that is shot at answers.
+-- * It holds how far the gun was from the nest it shot at, the longest such shot (shot_range).
 -- base.shelled={id=,tick=} names the gun and its last noted shot.
 local shelled_ticks,shelled_rank,shelled_life=600,5,3600
 local shooters={['artillery-wagon']=true}
@@ -606,10 +607,12 @@ function intel.shelled(s,event)
   if not book then return end
   local last=base.shelled
   if last and (tick-last.tick<shelled_ticks or last.id~=gun.unit_number and shooter_card(base)) then return end
+  local known=get(book.cards,gun.unit_number)
+  local shot_range=math.max(math.sqrt(dist(gun.position,n.position)),known and known.shot_range or 0)
   base.shelled={id=gun.unit_number,tick=tick}
   file_card(book,{id=gun.unit_number,name=gun.name,kind=gun.type,impact=true,position=point(gun.position),health=gun.health,
     max_health=gun.max_health,force_index=gun.force.index,purpose_rank=shelled_rank,purpose='fire on a nest',risk=1,
-    shelled=true,seen=tick,delivered=tick,origin=n.unit_number,hops=0,trail={n.unit_number}},base.anchor,tick)
+    shelled=true,shot_range=shot_range,seen=tick,delivered=tick,origin=n.unit_number,hops=0,trail={n.unit_number}},base.anchor,tick)
   registry.witness(s,n.unit_number,tick)
 end
 
