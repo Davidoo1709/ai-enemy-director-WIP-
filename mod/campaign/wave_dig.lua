@@ -14,7 +14,7 @@
 --   group that does takes no new order (wave_groups.pull_out). So a wave whose front hits a wall, or a
 --   building that is not what it came for, in such an attack leaves it: it goes in the same way, and attacks
 --   what stands at its goal one by one (wave_orders.instead). A front that waits for its support
---   group waits no more. So does one that razes a building and hits only others instead (wave_watch).
+--   group waits no more, there or once it is hit. So does one that razes a building and hits only others instead (wave_watch).
 --   Where the way is open only a wall counts: other buildings beside it are the factory the wave has come for, and
 --   in one attack on an area it razes far more of that than building by building.
 -- * Headway decides, not hits. An order gets on while what it attacks falls to a new lowest health, the
@@ -53,6 +53,7 @@ local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_dispatch=require('campaign.wave_dispatch')
 local wave_completion=require('campaign.wave_completion')
+local chain=require('campaign.wave_chain')
 local wave_groups=require('campaign.wave_groups')
 local ordered=require('field.ordered')
 local seen_turret=require('field.seen_turret')
@@ -297,9 +298,15 @@ function wave_dig.watch(wave,tick)
     return
   end
   local torn=since(wave.torn,wave)
-  -- A front that waits does not wait at a line.
+  -- A front that waits does not wait at a line, and not for its support group under fire. The engine ends no stop
+  -- while something distracts the units.
   if step.type=='stop' then
-    if torn then wave_groups.pull_out(wave,function() wave_steps.next_step(wave,tick) end) end
+    if torn or step.head and since(wave.hurt,wave) then
+      wave_groups.pull_out(wave,function()
+        if not chain.skip_head(wave) then wave.step=wave.step+1 end
+        wave_steps.advance(wave,tick)
+      end)
+    end
     return
   end
   if wave_dig.barred(wave) then

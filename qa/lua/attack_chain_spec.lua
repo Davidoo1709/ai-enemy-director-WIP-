@@ -379,7 +379,7 @@ do
     local list={}
     for _,step in ipairs(wave.steps) do
       if not step.head then break end
-      assert(step.type=='stop' and step.distraction=='by_enemy')
+      assert(step.type=='stop' and step.distraction=='by_damage','a front that waits runs at what it sees')
       list[#list+1]=step.ticks
     end
     return list
@@ -1824,13 +1824,26 @@ do
   -- A front that waits for its support group does not wait at a wall.
   raise_walls()
   wave,g=striking(180)
-  wave.steps,wave.step={{type='stop',ticks=600,distraction='by_enemy',head=true},orders.strike_at(wave,{x=200,y=0})},1
+  wave.steps,wave.step={{type='stop',ticks=600,distraction='by_damage',head=true},orders.strike_at(wave,{x=200,y=0})},1
   wave_steps.advance(wave,900)
   fights(wave,915,1200)
   assert(wave.group==g and wave.step==1,'a front that waits in the open leaves')
   hit(wave.group.members[1],77,'wall',1210)
   fights(wave,1215,1215)
   assert(wave.group~=g and wave.step==2 and wave.group.command.type==C.attack_area,'it waits at a wall')
+  -- Nor under fire: hit since its order it leaves at once, whatever is left of its head start. A hit from before does
+  -- not count, and neither does one while it waits for something else.
+  for _,row in ipairs{{true,899,1},{true,1210,3},{false,1210,1}} do
+    wave,g=striking(180)
+    wave.hurt=nil
+    wave.steps,wave.step={{type='stop',ticks=600,distraction='by_damage',head=row[1]},{type='stop',ticks=600,distraction='by_damage',head=true},
+      orders.strike_at(wave,{x=200,y=0})},1
+    wave_steps.advance(wave,900)
+    wave.hurt=row[2]
+    for tick=1215,1245,15 do wave_dig.watch(wave,tick) end
+    assert(wave.step==row[3],'a head start under fire: step '..wave.step..' instead of '..row[3])
+    assert((wave.group.command.type==C.attack_area)==(row[3]==3),'its order under fire')
+  end
   -- And one in the reach of a turret does not begin to wait.
   for _,x in ipairs{120,176} do
     wave,g=sent(true)
