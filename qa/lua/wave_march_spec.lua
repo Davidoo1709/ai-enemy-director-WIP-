@@ -492,14 +492,36 @@ do
   local wave=stand()
   assert(wave.broke==75 and wave.group.command.type==C.attack,'a deaf wave stands under fire')
 
-  -- A closed line across its way: a gap first, and no break-in.
-  local line={}
-  for x=-40,60 do
-    local e=f.entity('wall','stone-wall',x+.5,-29.5,f.player)
-    prototypes.entity['stone-wall']=prototypes.entity['stone-wall'] or {name='stone-wall'}
-    e.prototype.is_building=true
-    line[#line+1]=e
+  local function closed(y)
+    local line={}
+    for x=-40,60 do
+      local e=f.entity('wall','stone-wall',x+.5,y,f.player)
+      prototypes.entity['stone-wall']=prototypes.entity['stone-wall'] or {name='stone-wall'}
+      e.prototype.is_building=true
+      line[#line+1]=e
+    end
+    return line
   end
+  -- The gun it breaks in at stands behind a wall: units do not move toward it, so the next slot sends them at the wall.
+  local line=closed(-45.5)
+  wave=marching()
+  wave_registry.state().dug=nil
+  move(wave.group,8,-38)
+  wave.steps[wave.step].to,wave.steps[wave.step].destination=nil,{x=8,y=-20}
+  wave_steps.advance(wave,0)
+  -- It has seen the guns before: no new sight of them changes its plan.
+  for i,e in ipairs(guns) do notes.of(wave).defenses[i]=sighting(e) end
+  local tears
+  for tick=15,300,15 do
+    shoot(wave,guns[1],tick)
+    polls(wave,tick,tick)
+    if wave.steps[wave.step].dig then tears=tears or tick end
+  end
+  assert(wave.broke==75 and tears==90,'it stands before the wall of the gun until '..tostring(tears))
+  for _,e in ipairs(line) do e.valid=false end
+
+  -- A closed line across its way: a gap first, and no break-in.
+  line=closed(-29.5)
   wave=stand()
   assert(not wave.broke and wave.steps[wave.step].dig and wave.group.command.target.type=='wall','a deaf wave does not tear a gap into the line on its way')
   assert(wave.dug==75,'a way in counts as a repeated order')

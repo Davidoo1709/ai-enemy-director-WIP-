@@ -94,10 +94,11 @@ local function under_fire_of(wave)
   return list
 end
 
--- The wave leaves its way and breaks in where it stands, its support group with it.
+-- The wave leaves its way and breaks in where it stands, its support group with it. Before a turret behind a wall
+-- it would only stand, so it looks for the way in at once (wave_dig).
 function wave_march.break_in(wave,tick)
   local turrets=under_fire_of(wave)
-  wave.broke=tick
+  wave.broke,wave.met,wave.dug=tick,tick,nil
   wave_log.event(wave,'breaks_in',wave.group.position,#turrets,tick)
   -- The hole its base sent it through is not what it dies at.
   if not wave.breach then wave.way=nil end
