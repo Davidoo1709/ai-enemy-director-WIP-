@@ -38,8 +38,8 @@
 --   stands: nobody waits at an open hole (ruling WS-1). A turret it widens at that it knows
 --   to be dead ends that order at once. The push is an attack_area
 --   at its own goal (a called wave only if that lies behind the line, and never a turret),
---   else at the best building it or its base knows behind it, at most 64 tiles from it, in
---   the order of the razing, else 32 tiles inward along its approach. The approach runs from where the wave came from (a called wave: where
+--   else at the best building it or its base knows to stand open behind it, at most 64 tiles from it, in
+--   the order of the razing, or at the nearest where none does, else 32 tiles inward along its approach. The approach runs from where the wave came from (a called wave: where
 --   the call found it; the witness: its staging point, else where it gathered) through
 --   the breach. After the push it goes on with the targets around it like any wave
 --   (wave_orders.further). Any wave that finds none and stands at an open hole goes 32
@@ -566,21 +566,31 @@ local function behind(b,g)
   return u~=nil and (g.x-b.point.x)*u.x+(g.y-b.point.y)*u.y>0
 end
 
+-- Whether the building stands open to a wave that comes in through the breach: whoever saw it saw no gun over it, which
+-- a card that nobody could read does not say, and none of the turrets fires at it or on the straight way there.
+local function stands_open(card,b,turrets)
+  return card.guns==0 and turret_cover.exposure(turrets,{b.point,card.position})==0
+end
+
 -- Where the wave pushes: its goal, which for a called wave must lie behind the
--- line, else the first in the order of the razing among the buildings it or its base knows
--- within 64 tiles behind it, else inward. The second value is true for its own goal.
+-- line, else a building it or its base knows within 64 tiles behind it: the first in the order of the razing among
+-- those that stand open, or without one the nearest. Else inward. A scout sees far, and the most valuable of what it
+-- saw may lie behind many guns. The second value is true for its own goal.
 local function push_point(wave,b,tick)
   local goal=goal_of(wave)
   if goal and b.own then return point(goal),true end
   if goal and behind(b,goal) then return point(goal),true end
-  local rows={}
-  for _,card in ipairs((wave_cards.known(storage.fed_combat,wave))) do
+  local s,cards,open=storage.fed_combat,{},{}
+  local turrets=defences.avoidable(wave_cards.turrets(s,wave),defences.wave_reach)
+  for _,card in ipairs((wave_cards.known(s,wave))) do
     local d=dist2(card.position,b.point)
-    if d<=KNOWN^2 and tick-card.seen<=bases.memory_ticks and behind(b,card.position) then rows[#rows+1]={card=card,d=d} end
+    if d<=KNOWN^2 and tick-card.seen<=bases.memory_ticks and behind(b,card.position) then
+      cards[#cards+1]=card
+      if stands_open(card,b,turrets) then open[#open+1]={card=card,d=d} end
+    end
   end
-  local best=wave_cards.raze_order(rows)[1]
-  if best then return point(best.card.position) end
-  return inward(b)
+  local best=open[1] and wave_cards.raze_order(open)[1].card or by_distance(cards,b.point)[1]
+  return best and point(best.position) or inward(b)
 end
 
 -- The spot within 4 tiles of the point, on generated ground, where the unit can stand; nil

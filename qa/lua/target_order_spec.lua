@@ -745,7 +745,7 @@ do
   assert(under.staging.x==plain.staging.x and under.staging.y==plain.staging.y and #under.set==#plain.set,'the wave stages elsewhere, or goes for the artillery first')
   assert(under.estimate.damage_taken>plain.estimate.damage_taken and under.estimate.time_under_fire>plain.estimate.time_under_fire
     and under.estimate.win<plain.estimate.win,'the estimate does not count its fire')
-  assert(#order.known(s,wave)==#order.seen(s,wave)+1,'the wave forgot the artillery')
+  assert(#require('campaign.wave_cards').turrets(s,wave)==#order.seen(s,wave)+1,'the wave forgot the artillery')
   -- Where it covers all targets, one that nothing else guards is still open.
   laser.position.x=100
   reset({panel(1,0,0),panel(2,-100,60)},{laser,gun(1,0,0)})

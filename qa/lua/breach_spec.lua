@@ -699,8 +699,9 @@ print('PASS a wave that widens a hole goes there deaf')
 -- The push goes at what the wave or its base knows behind the hole, best first (0.40): the notes of a wave are
 -- emptied with every delivery. Red on 0.35: 32 tiles inward.
 do
-  local function card(id,x,rank,seen) return {id=id,position={x=x,y=2},seen=seen or 0,purpose_rank=rank} end
-  local function goal(own,book,o)
+  local function card(id,x,rank,seen,guns) return {id=id,position={x=x,y=2},seen=seen or 0,purpose_rank=rank,guns=guns or 0} end
+  -- Reached or not, the base knows these guns, and the wave those.
+  local function goal(own,book,o,guns,seen)
     reset()
     local w=wave_at(0,0,5,base.id)
     local t=turret(10,0)
@@ -709,13 +710,42 @@ do
     local a=wave_at(-30,0,3,base.id)
     notes.of(a).cards,base.book.cards=own,book
     a.aside=o
-    return breach.join(a,entry,40000).position.x
+    for i,g in ipairs(guns or {}) do base.book.defenses[i]={id=9000+i,name=g.name or 'gun-turret',type='ammo-turret',position={x=g[1],y=g[2]},reach=g.reach or 18,seen=30000,destroyed=g.dead} end
+    for i,g in ipairs(seen or {}) do notes.of(a).defenses[i]={id=9100+i,name='gun-turret',type='ammo-turret',position={x=g[1],y=g[2]},reach=18,seen=30000} end
+    -- Each wave pushes at once: no gun beside the hole is left to widen at.
+    local order=breach.join(a,entry,40000)
+    assert(order.kind=='push')
+    return order.position.x
   end
   assert(goal({},{card(1,30,1,30000),card(2,50,2,30000)})==50,'the push does not go for the best its base knows')
   assert(goal({card(1,60,2,30000)},{card(2,50,2,30000)})==50,'the push does not take the nearer of two alike')
   assert(goal({card(1,60,3,30000)},{card(2,50,2,30000)})==60,'the push forgets what the wave knows itself')
   assert(goal({},{card(1,75,2,30000),card(2,-5,2,30000),card(3,30,2,3999)})==42,'the push goes too far, back or for old news')
   assert(goal({},{card(1,50,2,30000)},{{id=1}})==42,'the push goes at what the wave gave up')
+  -- What stands behind guns is no aim for the hole, however much it is worth: a scout may have seen it from afar.
+  local drill,plant=card(1,30,1,30000),card(2,70,3,30000)
+  assert(goal({},{drill,plant})==70)
+  for _,by in ipairs{'book','notes'} do
+    local function open(...)
+      if by=='book' then return goal({},{drill,plant},nil,{...}) end
+      return goal({},{drill,plant},nil,nil,{...})
+    end
+    assert(open({76,10})==30,'the push goes at a plant under a gun of the '..by)
+    assert(open({50,15})==30,'the push goes past a gun of the '..by..' to a plant in the open')
+    assert(open({50,40})==70,'a gun of the '..by..' that reaches neither shuts the plant')
+  end
+  -- Artillery that covers all the country shuts nothing.
+  local old=prototypes.entity['artillery-turret']
+  prototypes.entity['artillery-turret']={name='artillery-turret',type='artillery-turret',attack_parameters={cooldown=200,range=224}}
+  assert(goal({},{drill,plant},nil,{{200,0,name='artillery-turret',reach=224}})==70,'artillery shuts the plant')
+  prototypes.entity['artillery-turret']=old
+  assert(goal({},{drill,plant},nil,{{76,10,dead=35000}})==70,'a gun that fell shuts the plant')
+  assert(goal({},{drill,card(2,70,3,30000,2)})==30,'the push goes at a plant that was seen under two guns')
+  local unread=card(2,70,3,30000)
+  unread.guns=nil
+  assert(goal({},{drill,unread})==30,'a building nobody could read counts as open')
+  -- Nothing stands open: the nearest, whatever it is worth.
+  assert(goal({},{card(1,40,1,30000,1),card(2,70,3,30000,2)})==40,'without an open building the push does not take the nearest')
 end
 print('PASS a push goes at the best that is known behind the hole')
 

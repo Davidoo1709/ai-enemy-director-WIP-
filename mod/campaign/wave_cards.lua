@@ -1,7 +1,9 @@
--- The buildings a wave may go for: the cards it holds itself and those its base holds, less what it saw
+-- What a wave knows of the other side, from its own notes and the book of its base: the turrets that stand, and the
+-- buildings it may go for: the cards it holds itself and those its base holds, less what it saw
 -- missing and what it does not go for again, and the order in which it razes them. What it does with
 -- them is the work of the modules that ask (wave_orders, field/breach).
 local bases=require('field.bases')
+local defences=require('compat.defences')
 local wave_cards={aside_limit=64,together=16}
 
 local ASIDE,TOGETHER=wave_cards.aside_limit,wave_cards.together
@@ -62,6 +64,36 @@ function wave_cards.known(s,wave,tick)
     end
   end
   return list,again
+end
+
+-- The turrets the wave counts as standing: its base book's seen turrets,
+-- less those its own notes (5.7.1, not delivered yet) saw destroyed or whose
+-- spot they saw empty since, and the turrets only its notes hold, standing. A
+-- turret the book knows is added from the notes only when the wave saw it
+-- standing after another unit found its spot empty; a destroyed one never is:
+-- a unit number does not come back. Of a turret both know the newer sighting counts. Each has the
+-- reach that the wave or its base felt guns of its kind to have (defences.felt).
+function wave_cards.turrets(s,wave)
+  local base=bases.get(s,wave.base)
+  local own,empty=wave.notes and wave.notes.defenses or {},wave.notes and wave.notes.gone or {}
+  local gone,known,latest={},{},{}
+  for _,d in ipairs(own) do
+    if d.destroyed then gone[d.id]=true else latest[d.id]=d end
+  end
+  for _,d in ipairs(base and base.book.defenses or {}) do known[d.id]=d end
+  local list={}
+  for _,held in ipairs(base and base.book.defenses or {}) do
+    local mine=latest[held.id]
+    local d=mine and mine.seen>held.seen and mine or held
+    if bases.standing(held) and not gone[d.id] and not (empty[d.id] and d.seen<=empty[d.id]) then list[#list+1]=d end
+  end
+  for _,d in ipairs(own) do
+    local held=known[d.id]
+    if not d.destroyed and (not held or not held.destroyed and held.unconfirmed and d.seen>held.unconfirmed) then
+      list[#list+1]=d
+    end
+  end
+  return defences.felt(list,base and base.book.reaches,wave.notes and wave.notes.reaches)
 end
 
 -- The order in which a wave razes: the rows {card=, d=} at its goal first, then by
