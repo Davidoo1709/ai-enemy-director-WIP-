@@ -16,6 +16,7 @@ local trip_caution=require('field.trip_caution')
 local trail_legs=require('field.trail_legs')
 local perimeter=require('field.perimeter')
 local rounds=require('field.rounds')
+local power_line=require('field.power_line')
 local way_home=require('field.way_home')
 local brood=require('campaign.brood')
 local budget=require('campaign.wave_budget')
@@ -1121,6 +1122,12 @@ local function round(s,n,book,base,tick)
   return tour(n,'round',turn,plan)
 end
 
+-- A trip to the end of a power line its base knows, and on along it (field.power_line).
+local function along_line(s,n,book,base,tick)
+  local plan=not pursued(s,base,'line') and power_line.plan(book,n.position,tick)
+  return tour(n,'line',plan and key(plan.places[1]),plan)
+end
+
 -- Every member offers what its base knows from the same origin and under the
 -- same identity, so a draft holds each base mission once. A goal the base
 -- already pursues is not offered again.
@@ -1198,6 +1205,7 @@ function intel.propose(s,n,tick,rules,memo)
     end
     result[#result+1]=v
     result[#result+1]=round(s,n,book,base,tick)
+    result[#result+1]=along_line(s,n,book,base,tick)
   end
   local roaming=roam(s,n,book,tick,rules)
   if roaming then result[#result+1]=roaming end
@@ -1274,6 +1282,7 @@ function intel.begin(s,op,tick)
     book.rounds=book.rounds or {}
     book.rounds[op.spec.turn]=tick
   end
+  if op.spec.kind=='line' and book and not start.outcome then power_line.walked(book,op.spec.position,tick) end
   if book and not start.outcome then book.trips=(book.trips or 0)+1 end
   return start
 end
@@ -1505,6 +1514,7 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
       if trail_legs.meets_water(route,anchor,card.position) then bases.note_water(book,contacts.sector(card.position),water.seen) end
     end
   end
+  if route and op.spec.kind=='line' and route.tour.at then power_line.walked(book,route.tour.at,tick) end
   if route then
     line_notes.file_stops(book,notes)
     dead_ends.file(book,notes,tick)

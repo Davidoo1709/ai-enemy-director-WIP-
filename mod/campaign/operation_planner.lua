@@ -9,7 +9,7 @@
 --   above. The defense costs no credit. What other nests and the waves at home do about the
 --   attack is decided beside it (campaign.nest_help).
 -- * A draft has one place for reconnaissance, then building while room remains. A
---   long trip (a trail, an escort or a round) takes the reconnaissance place while one is available: short
+--   long trip (a trail, an escort, a round or a trip along a power line) takes the reconnaissance place while one is available: short
 --   scouts never reach a distant factory. Which one is told by one order (trip_order). A probe takes turns
 --   with it, and while a long trip is out so do searches and messengers. A survey of the ground around a nest
 --   waits until nobody offers a long trip. Competing missions rotate inside each pool on subsequent drafts, so
@@ -87,9 +87,9 @@ end
 
 -- The one order of the long trips, or of the nests they leave from (list, each with its nest): a scouting credit
 -- goes to the base that sent the fewest, at a tie to one that knows no target that stands open, then to a trail
--- before a round, and then to the
+-- before a round and to a round before a trip along a power line, and then to the
 -- first of the list. So a base that found something is not left without scouts, and no other one waits for good.
-local later={round=1}
+local later={round=1,line=2}
 local function trip_order(s,tick,list)
   local known,rows={},{}
   for i,item in ipairs(list) do

@@ -30,7 +30,8 @@
 -- * heading, mean, aside: its course, the sum of its headings, and the course it goes back to
 --   past a single turret.
 -- * roam: where a roaming scout left, and how far it goes. leaving: it left from inside a margin.
--- * tour: the places it has yet to see one after the other, and the centre they lie around, if any.
+-- * tour: the places it has yet to see one after the other, the last one it saw (at), and the centre they lie around or
+--   the heading of the power line it follows (field.power_line), if any.
 -- * revisit, resume, claimed, round, gone: the filed gap it goes to look through, the place an
 --   earlier trip stopped at, whether it took that out of the book, the place behind the end of
 --   a line it goes to, and that end once it goes round it.
@@ -246,7 +247,7 @@ function trail.begin(op,routes,tick,length,book,seen)
   local retreat=trip_caution.inside(t,here)
   local stop,w,p,heading
   if tour then
-    t.tour={places={},centre=tour.centre}
+    t.tour={places={},centre=tour.centre,line=tour.line}
     for i,place in ipairs(tour.places) do t.tour.places[i]=place end
     p,heading=trail_legs.toward_gap(t,unit,{position=tour.places[1]},length,allowed,retreat)
   end
