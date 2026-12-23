@@ -490,7 +490,7 @@ do
   local wave=gathered(g,10)
   local support=wave.support.group
   assert(support.command.type==C.go_to_location and support.command.radius==1 and at(support.command,130)
-    and support.command.distraction==D.by_damage,'the support group does not go to the first reach')
+    and support.command.distraction==D.none,'the support group does not go to the first reach')
   for _,row in ipairs{{60,60},{128,40},{131.95,15}} do
     move(g,row[1])
     if support.command.type==C.go_to_location then arrive(support,100) else complete(support,200) end
@@ -660,7 +660,7 @@ do
   assert(#support.log==before,'a follow step came before 120 ticks')
   field(420)
   local c=support.command
-  assert(#support.log==before+1 and c.type==C.go_to_location and at(c,174) and c.distraction==D.by_damage,
+  assert(#support.log==before+1 and c.type==C.go_to_location and at(c,174) and c.distraction==D.none,
     'the support group does not follow 11 tiles behind the front')
   move(g,198)
   field(480)
@@ -2287,7 +2287,7 @@ do
   for tick=15,75,15 do wave_dig.watch(wave,tick) end
   assert(wave.phase=='dispatched' and not wave.clutch,'a clutch waits before the wall')
   -- The window tells a wave under fire by the last hit on a member.
-  notes.hit{entity=wave.group.members[1],cause={valid=true,type='ammo-turret',force=f.player,position={x=500,y=0}},tick=77}
+  notes.hit{entity=wave.group.members[1],cause={valid=true,type='ammo-turret',name='gun-turret',force=f.player,position={x=500,y=0}},tick=77}
   assert(wave.hurt==77,'the wave does not know that it is shot at')
   -- A wave whose march found a line, or that starts in the reach of a turret, stages nowhere.
   raise_walls()

@@ -1,0 +1,544 @@
+-- A wave on its way is deaf, and the Director answers for it (0.40, campaign/wave_march): the first bullet no longer
+-- ends the plan of every animal by itself. The way and the guns are those of the live game of 2026-12-23: from the base
+-- in the east round the north end of a wall, with guns behind it.
+package.path='mod/?.lua;'..package.path
+local f=dofile('qa/lua/front_fixture.lua')()
+settings={global={},startup={['fed-role-units']={value='off'}}}
+data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
+dofile('mod/settings.lua')
+storage.enemy_director={enabled=true,recruitment='free-units',surface_scope='nauvis',initialized_tick=0}
+storage.fed_host_options={}
+defines.behavior_result={fail=1,success=2,deleted=3}
+defines.group_state={gathering=0,moving=1,attacking_distraction=2,attacking_target=3,finished=4}
+defines.compound_command={return_last=2}
+f.enemy.name,f.player.name='enemy','player'
+f.map.peaceful_mode=false
+local registered=0
+script.register_on_object_destroyed=function() registered=registered+1 return registered end
+prototypes.mod_data={['fed-turret-priors']=f.priors}
+prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
+  attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
+prototypes.entity['artillery-turret']={name='artillery-turret',type='ammo-turret',get_max_health=function() return 400 end,
+  attack_parameters={cooldown=200,damage_modifier=1,ammo_categories={'bullet'},range=224,min_range=0,turn_range=1}}
+
+local waves=require('campaign.waves')
+local wave_registry=require('campaign.wave_registry')
+local wave_steps=require('campaign.wave_steps')
+local wave_march=require('campaign.wave_march')
+local wave_dig=require('campaign.wave_dig')
+local orders=require('campaign.wave_orders')
+local order=require('campaign.target_order')
+local chain=require('campaign.wave_chain')
+local notes=require('campaign.wave_notes')
+local engagements=require('field.engagements')
+local bases=require('field.bases')
+local s=engagements.state()
+local G,C,D=defines.group_state,defines.command,defines.distraction
+
+local home=f.entity('unit-spawner','biter-spawner',128,-70,f.enemy)
+s.nests[1]={id=home.unit_number,nest=home}
+s.index[home.unit_number]=1
+bases.migrate(s)
+local base=bases.of(s,home)
+
+local function unit(name,x,y)
+  local u=f.entity('unit',name,x,y,f.enemy)
+  u.commandable={}
+  u.prototype.attack_parameters=name=='small-spitter' and {cooldown=100,damage_modifier=12,range=13}
+    or {cooldown=35,damage_modifier=1,range=1,ammo_type={action={{type='direct',action_delivery={{type='instant',
+      target_effects={{type='damage',damage={amount=7,type='physical'}}}}}}}}}
+  return u
+end
+local function move(g,x,y)
+  g.position={x=x,y=y}
+  for _,u in ipairs(g.members) do u.position={x=x,y=y} end
+end
+local function gun(x,y,name)
+  local e=f.entity('ammo-turret',name or 'gun-turret',x,y,f.player)
+  e.prototype=prototypes.entity[e.name]
+  return e
+end
+local function sighting(e) return {id=e.unit_number,name=e.name,type=e.type,position={x=e.position.x,y=e.position.y},reach=18,seen=0} end
+local pole=f.entity('electric-pole','small-electric-pole',-18.5,-31.5,f.player)
+local card={id=pole.unit_number,name=pole.name,kind=pole.type,position={x=-18.5,y=-31.5},seen=0,purpose_rank=2}
+local guns={gun(9,-55),gun(6,-57),gun(6,-54)}
+local STEPS={{72,-72},{40,-104},{24,-104},{8,-104},{-1,-96}}
+
+-- A wave that was sent, on the leg to the second corner of its way, with a support group when it has spitters.
+local function marching(o)
+  o=o or {}
+  wave_steps.dissolve_all('disabled')
+  storage.fed_wave_log,storage.fed_breaches=nil,nil
+  for _,e in ipairs(guns) do e.valid=true end
+  local known={}
+  for i,e in ipairs(guns) do known[i]=sighting(e) end
+  base.book.cards,base.book.defenses,base.book.traps={card},known,nil
+  local g=f.map.create_unit_group{position={x=72,y=-72},force=f.enemy}
+  for _=1,o.biters or 30 do g.add_member(unit('small-biter',72,-72)) end
+  for _=1,o.spitters or 0 do g.add_member(unit('small-spitter',72,-72)) end
+  local wave=wave_registry.register(g,base.id,0)
+  g.state=G.moving
+  wave.staging={x=100,y=-70}
+  wave.target={kind='sector',card=card,sector='s',goal={x=card.position.x,y=card.position.y}}
+  local path={{x=128,y=-70},{x=100,y=-70}}
+  for _,p in ipairs(STEPS) do path[#path+1]={x=p[1],y=p[2]} end
+  path[#path+1]=wave.target.goal
+  wave.corridor=require('campaign.wave_staging').corridor(base,path,order.seen(s,wave),7)
+  wave.corridor.kind,wave.corridor.limit='around',600
+  wave.corridor.set,wave.corridor.estimate={},{focus={}}
+  wave.plan='direct'
+  wave.steps,wave.step=orders.plan_steps(wave,{kind='direct',corridor=wave.corridor}),1
+  while (wave.steps[wave.step].to or {}).x~=40 do wave.step=wave.step+1 end
+  wave.phase,wave.dispatch_slots,wave.way='dispatched',wave.slots,{position={x=-1,y=-96},slots=wave.slots}
+  wave_steps.leave(wave,0)
+  move(wave.group,60,-84)
+  return wave
+end
+-- A member of the group is hit by the building or by somebody.
+local function shoot(wave,cause,tick,group)
+  local u=(group or wave.group).members[1]
+  notes.hit{entity=u,cause=cause,tick=tick,original_damage_amount=5,final_damage_amount=5,damage_type={name='physical'}}
+end
+local function lose(wave,n,tick)
+  for _=1,n do
+    local g=wave.group
+    local u=g.members[#g.members]
+    waves.entity_died{entity=u,damage_type={name='physical'},tick=tick}
+    table.remove(g.members)
+    u.valid=false
+  end
+end
+-- The slots of the wave alone, from tick to tick: it moves that far in each.
+local function slots(wave,from,to,dx)
+  for tick=from,to,15 do
+    game.tick=tick
+    if dx then move(wave.group,wave.group.position.x+dx,wave.group.position.y) end
+    wave_dig.watch(wave,tick)
+    wave_march.watch(wave,tick)
+  end
+end
+local function events(wave)
+  local list={}
+  for _,row in ipairs(require('campaign.wave_log').rows().waves) do
+    if row.id==wave.id then for _,e in ipairs(row.events or {}) do list[#list+1]=e.what end end
+  end
+  return table.concat(list,' ')
+end
+local function log_it(wave) require('campaign.wave_log').sent(wave,nil,{},nil,nil,0) end
+
+-- Which walks are deaf: those of a sent wave, to its staging point, over its corners and to a push, of the front and the
+-- support group. Not the walk to a staging point before it was sent, a hold or a march on a trail (ruling N-8).
+do
+  local wave=marching{spitters=10}
+  for _,step in ipairs(wave.steps) do
+    if step.type=='go_to' then assert(step.distraction=='none','a leg of the plan listens to every bullet') end
+  end
+  assert(wave.group.command.distraction==D.none and orders.marches(wave))
+  local support=wave.support.group.command
+  assert(support.type==C.go_to_location and support.distraction==D.none,'the support group listens on its walk')
+  assert(orders.walk(wave,{x=100,y=0},'by_damage')[1].distraction=='by_damage')
+  orders.hold(wave,{})
+  assert(wave.steps[1].distraction=='by_damage','a hold is deaf')
+  local direct=order.approaches(s,wave,{},0).direct
+  local steps=orders.plan_steps(wave,{kind='direct',corridor=direct})
+  assert(steps[#steps].type=='compound' and steps[#steps].commands[1].distraction=='none' and steps[#steps].commands[2].distraction=='by_enemy',
+    'the walk in a compound order listens, or its strike is deaf')
+  -- It is on its march in the first part of such an order, and not in the attack.
+  wave.phase,wave.steps,wave.step,wave.corridor='dispatched',steps,#steps,direct
+  wave.staging={x=128,y=-70}
+  move(wave.group,128,-70)
+  assert(orders.marches(wave),'the walk of a compound order is no march')
+  move(wave.group,direct.staging.x-10,direct.staging.y+10)
+  assert(not orders.marches(wave),'the attack of a compound order is a march')
+  -- A widening has no walk of its own before it, a push the legs through the hole.
+  local push=wave_steps.breach_steps(wave,{kind='push',position={x=0,y=0},way={{x=20,y=-40}}})
+  assert(push[1].distraction=='none' and push[#push].distraction=='by_enemy')
+  local far=orders.strike(wave,{type='attack_area',destination={x=2000,y=0},radius=16})
+  assert(#far>1 and far[1].distraction=='none','a leg before a strike listens')
+  local strike={kind='peripheral',set={},estimate={focus={}},path={{x=60,y=0},{x=60,y=0},{x=2000,y=0}}}
+  far=orders.plan_steps(wave,{kind='peripheral',corridor=strike})
+  assert(#far>1 and far[1].distraction=='none','a leg to a target beside listens')
+  -- The way home and the walk away from a staging point are no march, though they are deaf.
+  wave=marching()
+  wave.phase='home'
+  assert(not orders.marches(wave),'the way home is a march')
+  -- The support group gets the same walk again when it is to listen.
+  wave=marching{spitters=10}
+  chain.follow(wave_registry.state(),wave,0)
+  local group=wave.support.group
+  local before=#group.log
+  chain.follow(wave_registry.state(),wave,15)
+  assert(#group.log==before)
+  wave.answers=true
+  chain.follow(wave_registry.state(),wave,30)
+  assert(#group.log==before+1 and group.command.distraction==D.by_damage,'the support group stays deaf')
+end
+print('PASS the walks of a wave that was sent are deaf, for the front and its support group')
+
+-- One bullet, or many that cost little: it walks on, whatever it knows, with the order it has.
+do
+  local wave=marching{spitters=10}
+  local front=#wave.group.log
+  for tick=15,600,15 do
+    shoot(wave,guns[1],tick)
+    slots(wave,tick,tick,-.5)
+  end
+  assert(#wave.group.log==front and not wave.broke,'a bullet changes the order of the front')
+  chain.follow(wave_registry.state(),wave,600)
+  assert(wave.support.group.command.distraction==D.none,'a bullet opens the ears of the support group')
+  lose(wave,3,600)
+  slots(wave,615,615,-.5)
+  assert(not wave.broke,'less than a tenth ends the way')
+
+  -- What it lost long after the last shot, and a tenth of what is left of a wave that was twice as large.
+  wave=marching()
+  move(wave.group,8,-38)
+  shoot(wave,guns[1],15)
+  slots(wave,15,15)
+  lose(wave,4,300)
+  slots(wave,300,300,1)
+  assert(not wave.broke,'a shot of long ago counts')
+  wave=marching()
+  wave.dispatch_slots=60
+  move(wave.group,8,-38)
+  slots(wave,15,15)
+  lose(wave,4,20)
+  shoot(wave,guns[1],20)
+  slots(wave,30,30,1)
+  assert(not wave.broke,'the tenth is not one of what it left with')
+end
+print('PASS a wave under fire keeps its way')
+
+-- A tenth of it is lost. While it gets on and its walk leads out of the fire within 24 tiles it walks on; where it does
+-- not, or stands, it breaks in: one order for all, the guns that have it under fire first, once.
+do
+  local function worn(x,y,o)
+    local wave=marching(o)
+    log_it(wave)
+    move(wave.group,x,y)
+    slots(wave,15,15)
+    shoot(wave,guns[1],20)
+    lose(wave,4,20)
+    return wave
+  end
+  -- 24 tiles north of the guns in the west, on its way out to (40,-104).
+  local wave=worn(20,-66)
+  slots(wave,30,30,1)
+  assert(not wave.broke,'a wave that is nearly out of the fire turns on the guns')
+  -- The same place, but nobody has moved for 60 ticks.
+  slots(wave,45,75)
+  shoot(wave,guns[1],80)
+  slots(wave,90,90)
+  assert(wave.broke==90,'a wave that stands in the fire waits for its end')
+
+  -- Nor does it wait while it only bites at a wall there.
+  wave=worn(20,-66)
+  for tick=30,75,15 do
+    wave.struck=tick
+    slots(wave,tick,tick)
+  end
+  assert(wave.broke==75,'a wave that bites at a wall in the fire waits for its end')
+
+  -- Out of the fire means all of it, not its centre; and a walk that ends within the tiles leads to its attack.
+  wave=marching()
+  local function out(from,to)
+    move(wave.group,from[1],from[2])
+    wave.steps,wave.step={{type='go_to',destination={x=to[1],y=to[2]},distraction='none'},{type='attack_area'}},1
+    return orders.leaves(s,wave,24)
+  end
+  assert(not out({30,-65},{30,20}),'a walk three tiles beside the reach is clear of it')
+  assert(out({9,-50},{9,-38}),'a walk that ends in the fire within the tiles goes on')
+  wave.steps={{type='compound',commands={{type='go_to',destination={x=9,y=-38}},{type='attack_area'}}}}
+  assert(orders.leaves(s,wave,24),'nor does the walk of a compound order')
+  assert(not out({9,-70},{9,0}),'a walk through the fire goes on for ever')
+
+  -- Deep in the fire, with its spitters.
+  wave=worn(8,-38,{spitters=10})
+  local old,support=wave.group,wave.support
+  wave.group.state=G.attacking_distraction
+  move(support.group,9,-37)
+  slots(wave,30,30,1)
+  assert(wave.broke==30 and not wave.way,'a wave that lost a tenth walks on through the fire')
+  assert(wave.group~=old and wave.group.command.type==C.attack and wave.group.command.distraction==D.none and wave.group.command.target==guns[3],
+    'it does not break in at the gun that holds it')
+  assert(wave.support.from.x==wave.group.position.x and wave.support.followed==30,'the support group follows the old way')
+  local rows={}
+  for i,step in ipairs(wave.steps) do rows[i]=step.type..(step.target_id and '' or ' '..step.destination.x) end
+  local once={}
+  for _,step in ipairs(wave.steps) do
+    assert(not (step.target_id and once[step.target_id]),'it goes at a gun twice')
+    once[step.target_id or 0]=true
+  end
+  assert(rows[#rows]=='attack_area -18.5' and rows[#rows-1]=='attack','it breaks in for nothing: '..table.concat(rows,', '))
+  assert(events(wave)=='breaks_in','the wave log does not know that it broke in: '..events(wave))
+  -- After that it is an attack like any other: no second time, and its walks listen.
+  assert(orders.strike(wave,{type='attack_area',destination={x=-18.5,y=-31.5},radius=16},{{x=100,y=-100}})[1].distraction=='by_damage')
+  local before=#wave.group.log
+  lose(wave,8,40)
+  shoot(wave,guns[1],40)
+  slots(wave,45,45,1)
+  assert(#wave.group.log==before and wave.broke==30,'it breaks in twice')
+
+  -- Only its spitters are under fire: the gun that has them is the first all the same.
+  wave=worn(60,-84,{spitters=10})
+  move(wave.support.group,-10,-70)
+  local far=base.book.defenses
+  far[#far+1]=sighting(gun(-14,-72))
+  wave.steps[wave.step].to,wave.steps[wave.step].destination=nil,{x=9,y=-54}
+  wave.group.position={x=20,y=-50}
+  slots(wave,30,30,-1)
+  local seen={}
+  for _,step in ipairs(wave.steps) do seen[step.target_id or 0]=true end
+  assert(wave.broke and seen[far[#far].id],'the gun that fires at the spitters is left out')
+
+  -- The tenth counts within 900 ticks.
+  wave=marching()
+  move(wave.group,8,-38)
+  slots(wave,15,15)
+  lose(wave,2,20)
+  slots(wave,915,915,1)
+  lose(wave,2,920)
+  shoot(wave,guns[1],920)
+  slots(wave,930,930,1)
+  assert(not wave.broke,'losses of long ago count')
+  lose(wave,1,940)
+  shoot(wave,guns[1],940)
+  slots(wave,945,945,1)
+  assert(wave.broke==945,'a tenth in 900 ticks does not count')
+end
+print('PASS a wave that lost a tenth under fire breaks in once, with one order, unless it is nearly out')
+
+-- A wave at a breach goes on with what it was to attack there.
+do
+  local wave=marching()
+  wave.phase,wave.plan='breach',nil
+  wave.breach={entry=1,point={x=0,y=-20},from={x=60,y=-60},type='wall',near={},done={},pushed=true}
+  wave.steps,wave.step=wave_steps.breach_steps(wave,{kind='push',position={x=-10,y=0},way={{x=30,y=-40},{x=5,y=-22}}}),1
+  wave_steps.advance(wave,0)
+  move(wave.group,8,-38)
+  slots(wave,15,15)
+  lose(wave,4,20)
+  shoot(wave,guns[1],20)
+  slots(wave,30,30,-.5)
+  if not wave.broke then slots(wave,45,105) shoot(wave,guns[1],110) slots(wave,120,120) end
+  local last=wave.steps[#wave.steps]
+  assert(wave.broke and wave.phase=='breach' and last.type=='attack_area' and last.destination.x==-10 and wave.steps[1].target_id==guns[3].unit_number
+    and not wave.steps[1].plan and wave.way,'a wave at a breach forgets its push')
+end
+print('PASS a wave at a breach breaks in to its push')
+
+-- A gun that nobody knew: the member it hits sees it, and the wave bends round it at once.
+do
+  local wave=marching()
+  wave.replanned=nil
+  local sixth=gun(40,-95)
+  local looked,scan=0,notes.observe
+  notes.observe=function(state,w,tick,u)
+    looked=looked+1
+    local own=notes.of(w)
+    own.scanned=tick
+    assert(u==w.group.members[1],'somebody else looks')
+    own.defenses[#own.defenses+1]=sighting(sixth)
+    return {own.defenses[#own.defenses]}
+  end
+  move(wave.group,54,-90)
+  shoot(wave,sixth,20)
+  assert(wave.fire.unknown==wave.group.members[1])
+  local before=#wave.group.log
+  slots(wave,30,30,-1)
+  assert(looked==1 and not wave.fire.unknown and #wave.group.log==before+1 and wave.group.command.type==C.go_to_location,'it does not bend round the gun')
+  local path={wave.group.position}
+  for _,step in ipairs(wave.steps) do path[#path+1]=step.to or step.destination end
+  assert(not wave.broke and require('field.turret_cover').exposure({sighting(sixth)},{table.unpack(path,3)})==0,'its new way leads past the gun')
+  -- What it knows it does not ask for again, and two ways lie 120 ticks apart.
+  local asked,way_round={},orders.replan
+  orders.replan=function(_,w,_,tick) asked[#asked+1]=tick end
+  for tick=45,165,15 do
+    shoot(wave,sixth,tick)
+    assert(not wave.fire.unknown,'it asks for a gun it knows')
+    slots(wave,tick,tick,-1)
+  end
+  assert(#asked==0,'it plans anew for a gun it knows')
+  sixth=gun(40,-90)
+  wave.replanned=100
+  for tick=180,240,15 do
+    shoot(wave,sixth,tick)
+    slots(wave,tick,tick,-1)
+  end
+  assert(looked==2 and #asked==1 and asked[1]==225,'it asks for a way at '..table.concat(asked,', '))
+  orders.replan=way_round
+  -- Once a tenth is lost it looks for no way any more.
+  local refresh=order.way_round
+  order.way_round=function() error('a worn wave looks for a way round') end
+  wave.corridor.near,wave.replanned,wave.replan={},nil,true
+  lose(wave,4,340)
+  shoot(wave,sixth,340)
+  slots(wave,345,345,-1)
+  -- On another corridor it looks for one in the reach as well, as long as it marches.
+  for _,deaf in ipairs{true,false} do
+    wave=marching()
+    move(wave.group,8,-38)
+    wave.corridor.kind,wave.corridor.near='left',{}
+    wave.steps[wave.step].distraction=deaf and 'none' or 'by_damage'
+    local looks=0
+    order.way_round=function() looks=looks+1 end
+    orders.replan(s,wave,wave.steps[wave.step],400)
+    assert(looks==(deaf and 1 or 0),'a wave in the fire looked '..looks..' times for a way round')
+  end
+  order.way_round,notes.observe=refresh,scan
+end
+print('PASS a wave learns of an unknown gun from the member that is hit, and bends round it')
+
+-- Somebody who follows it: once he has cost a tenth the wave turns on him, until he is gone or a gun fires. Artillery that covers the
+-- country, and a shot of its own side, decide nothing.
+do
+  local player=f.entity('character','character',60,-70,f.player)
+  local wave=marching{spitters=10}
+  log_it(wave)
+  slots(wave,15,15)
+  shoot(wave,player,20)
+  slots(wave,30,30,-1)
+  assert(not wave.answers,'one shot of a player turns the wave')
+  local steps=wave.steps
+  lose(wave,4,40)
+  shoot(wave,player,40)
+  slots(wave,45,45,-1)
+  assert(wave.answers and not wave.broke and wave.group.command.type==C.go_to_location and wave.group.command.distraction==D.by_damage,
+    'the wave lets a player shoot it down')
+  assert(wave.support.group.command.distraction==D.by_damage and events(wave)=='answers')
+  for i=wave.step,#wave.steps-1 do assert(wave.steps[i].distraction=='by_damage') end
+  local before=#wave.group.log
+  slots(wave,60,240,-1)
+  assert(wave.answers and #wave.group.log==before,'it gets its order again and again')
+  slots(wave,255,255,-1)
+  assert(not wave.answers and not wave.march_loss and wave.group.command.distraction==D.none and #wave.group.log==before+1,'it stays drawn off')
+  -- A gun fires while it turns on him.
+  slots(wave,270,285,-1)
+  lose(wave,5,300)
+  shoot(wave,player,300)
+  slots(wave,300,300,-1)
+  assert(wave.answers)
+  shoot(wave,guns[1],310)
+  slots(wave,315,315,-1)
+  assert(not wave.answers and wave.group.command.distraction==D.none,'a player draws the wave to the guns')
+  -- The walk is over.
+  slots(wave,317,317,-1)
+  lose(wave,5,320)
+  wave.fire.gun=nil
+  shoot(wave,player,320)
+  slots(wave,330,330,-1)
+  assert(wave.answers)
+  wave.step=#wave.steps
+  before=#wave.group.log
+  slots(wave,345,345)
+  assert(not wave.answers and #wave.group.log==before)
+  -- On its way home it is none of this.
+  wave.answers,wave.phase=true,'home'
+  slots(wave,360,360)
+  assert(not wave.answers and #wave.group.log==before)
+
+  for _,cause in ipairs{gun(100,100,'artillery-turret'),unit('small-spitter',60,-80)} do
+    wave=marching()
+    move(wave.group,8,-38)
+    slots(wave,15,15)
+    before=#wave.group.log
+    lose(wave,10,20)
+    shoot(wave,cause,20)
+    slots(wave,30,30,-1)
+    assert(#wave.group.log==before and not wave.broke and not wave.answers,cause.name..' turns the wave')
+  end
+end
+print('PASS a wave turns on a player who follows it, and on no artillery')
+
+-- Before a line (wave_dig). A deaf wave that stands under fire breaks in at once, where a wall lies across its way it tears a gap into
+-- it, and as long as it bites and gets on its order is not given again.
+do
+  local function stand()
+    local wave=marching()
+    wave_registry.state().dug=nil
+    move(wave.group,8,-38)
+    wave.steps[wave.step].to,wave.steps[wave.step].destination=nil,{x=8,y=-10}
+    wave_steps.advance(wave,0)
+    shoot(wave,guns[1],50)
+    slots(wave,15,75)
+    return wave
+  end
+  local wave=stand()
+  assert(wave.broke==75 and wave.group.command.type==C.attack,'a deaf wave stands under fire')
+
+  -- A closed line across its way: a gap first, and no break-in.
+  local line={}
+  for x=-40,60 do
+    local e=f.entity('wall','stone-wall',x+.5,-29.5,f.player)
+    prototypes.entity['stone-wall']=prototypes.entity['stone-wall'] or {name='stone-wall'}
+    e.prototype.is_building=true
+    line[#line+1]=e
+  end
+  wave=stand()
+  assert(not wave.broke and wave.steps[wave.step].dig and wave.group.command.target.type=='wall','a deaf wave does not tear a gap into the line on its way')
+  assert(wave.dug==75,'a way in counts as a repeated order')
+  for _,e in ipairs(line) do e.valid=false end
+
+  -- It bit at a wall beside its open way, and gets on.
+  local function bites(o)
+    local w=marching()
+    wave_registry.state().dug=nil
+    move(w.group,8,-38)
+    w.steps[w.step].to,w.steps[w.step].destination,w.steps[w.step].distraction=nil,{x=8,y=-10},o.distraction or 'none'
+    if not o.hole then w.steps[w.step].through,w.way=nil,nil end
+    wave_steps.advance(w,0)
+    if o.fire then shoot(w,o.fire,10) end
+    w.torn,w.torn_wall,w.struck=10,not o.other and 10 or nil,10
+    local before=#w.group.log
+    game.tick=15
+    wave_dig.watch(w,15)
+    return w,#w.group.log-before
+  end
+  local w,given=bites{fire=guns[1]}
+  assert(given==0 and not w.broke,'the same leg is given again under fire')
+  w,given=bites{}
+  assert(given==1 and w.dug==15,'without fire it does not get its walk again')
+  -- An attack that is not deaf: it turns on the gun, though it still bites (repair 4).
+  w,given=bites{fire=guns[1],distraction='by_damage'}
+  assert(given==1 and w.group.command.type==C.attack and w.group.command.target.type=='ammo-turret','it gets the same order again under fire')
+  w,given=bites{fire=guns[1],distraction='by_damage',other=true}
+  assert(given==0,'a building beside an open way sends it at the gun')
+  w,given=bites{fire=guns[1],distraction='by_damage',hole=true}
+  assert(given==1 and w.group.command.type==C.go_to_location,'a gun draws the wave from its hole')
+  -- No gun that it knows: the order again, and its next look comes after 60 ticks, not 300.
+  for _,e in ipairs(guns) do e.valid=false end
+  local known=base.book.defenses
+  w=marching()
+  base.book.defenses={}
+  wave_registry.state().dug=nil
+  w.steps[w.step].distraction='by_damage'
+  wave_steps.advance(w,0)
+  shoot(w,guns[1],10)
+  w.torn,w.torn_wall=10,10
+  wave_dig.watch(w,15)
+  assert(w.dug==15-wave_dig.again_ticks+wave_dig.stand_ticks,'under fire it waits after a repeated order: '..tostring(w.dug))
+  base.book.defenses=known
+end
+print('PASS a deaf wave stands before nothing under fire')
+
+-- A save from the middle of a march: the steps it holds were given to listen, and stay so. The poll serves the march.
+do
+  local wave=marching()
+  for i,step in ipairs(wave.steps) do if step.type=='go_to' then step.distraction='by_damage' end end
+  move(wave.group,8,-38)
+  slots(wave,15,15)
+  lose(wave,10,20)
+  shoot(wave,guns[1],20)
+  local before=#wave.group.log
+  slots(wave,30,30,1)
+  assert(#wave.group.log==before and not wave.broke,'a wave of an older save gets another order')
+
+  wave=marching()
+  local watched
+  local watch=wave_march.watch
+  wave_march.watch=function(w,tick) watched=w==wave and tick end
+  waves.poll(15,{})
+  wave_march.watch=watch
+  assert(watched==15,'the poll leaves out the march')
+end
+print('PASS a wave of an older save goes on as it was')

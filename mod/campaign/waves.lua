@@ -7,6 +7,7 @@
 -- * wave_meeting: waves of a base that join; wave_dispatch: staging and leaving.
 -- * wave_home: the wait for mass and the defence of a nest.
 -- * wave_completion: what follows an order that ended; wave_groups: a group the engine took.
+-- * wave_march: what a wave on its way does about what it meets there.
 -- * wave_dig: the way in through a closed line.
 -- * wave_watch: a fight that brings nothing.
 --
@@ -44,17 +45,16 @@ local wave_dispatch=require('campaign.wave_dispatch')
 local wave_home=require('campaign.wave_home')
 local wave_completion=require('campaign.wave_completion')
 local wave_groups=require('campaign.wave_groups')
+local wave_march=require('campaign.wave_march')
 local wave_dig=require('campaign.wave_dig')
 local wave_watch=require('campaign.wave_watch')
 local engagements=require('field.engagements')
 local waves={poll_budget=4}
 
-local BUDGET,STALE,RESTAGES=waves.poll_budget,wave_steps.stale_ticks,wave_dispatch.restages
+local BUDGET,STALE=waves.poll_budget,wave_steps.stale_ticks
 local STAYING,COMING,MERGE_NEAR=wave_meeting.staying,wave_meeting.coming,wave_meeting.merge_near
 -- No completed order for 18,000 ticks makes a wave stale even while it fights.
 local STALE_CEILING=18000
--- Re-plan (5.2.14 point 6) at most once per 120 ticks.
-local REPLAN_TICKS=order.replan_ticks
 
 -- The corridors a wave weighed go: the version before may have chosen them by other rules.
 -- The one it walks stays its plan; that of 0.32 does not say which turrets it comes near.
@@ -204,46 +204,6 @@ function waves.unit_added(event)
   wave.slots=wave.slots+wave_registry.slots(event.unit)
 end
 
--- A wave on its walk to a staging point saw that a line its base knows goes on across that
--- walk (orders.met): it stages again (restage). A called clutch, which goes where its wave
--- goes, and a wave that moves no more for its target walk on to the same point round what
--- they know.
-local function walk_anew(wave,tick)
-  if not orders.met(storage.fed_combat,wave) then return end
-  if not wave.clutch and (wave.restaged or 0)<RESTAGES and wave_dispatch.restage(wave,tick) then return end
-  wave.steps,wave.step=orders.walk(wave,wave.staging,'by_damage'),1
-  wave_steps.advance(wave,tick)
-end
-
--- Re-plan (5.2.14 point 6): a wave on an attack plan whose members saw a new
--- turret works out its corridor again, at most once per 120 ticks; the
--- focus steps replace its plan from the first plan step not yet done. A
--- running step is replaced by a new order only when the first focus step is
--- another one: an attack on the same turret runs on, its repair watch
--- included, and a leg to the same place does as well. One on its walk to a staging point
--- looks at that walk again as often.
-local function replan(wave,tick)
-  if not wave.replan or (wave.replanned and tick-wave.replanned<REPLAN_TICKS) then return end
-  wave.replan,wave.replanned=nil,tick
-  if wave.phase=='staging' then return walk_anew(wave,tick) end
-  local first
-  for i=wave.step,#wave.steps do
-    if wave.steps[i].plan then
-      first=i
-      break
-    end
-  end
-  local steps=first and orders.replan(storage.fed_combat,wave,wave.steps[first],tick)
-  if not steps then return end
-  local old,new=wave.steps[first],steps[1]
-  local from,to=old.to or old.destination,new.to or new.destination
-  local elsewhere=old.type=='go_to' and new.type=='go_to' and (from.x~=to.x or from.y~=to.y)
-  for i=#wave.steps,first,-1 do wave.steps[i]=nil end
-  for _,step in ipairs(steps) do wave.steps[#wave.steps+1]=step end
-  wave_log.event(wave,'replan',wave.group.position,#steps,tick)
-  if first==wave.step and (old.type~=new.type or old.target_id~=new.target_id or elsewhere) then wave_steps.advance(wave,tick) end
-end
-
 -- A budgeted visit: the members are settled, the wave observes and delivers
 -- (a new turret seen asks a wave on an attack plan or on its way to a staging point to
 -- re-plan), and a stale
@@ -262,7 +222,7 @@ local function check(wave,tick)
     return
   end
   notes.deliver(s,wave,tick)
-  if wave.replan then replan(wave,tick) end
+  if wave.replan then wave_march.replan(wave,tick) end
   -- Stale: finished without a command, or 3,600 ticks (more on a long way, patience) with
   -- neither a completed order nor a slot that saw the group fight (state
   -- attacking_target or attacking_distraction, the engine's state of the wave
@@ -305,7 +265,8 @@ end
 -- Safety net, every 15-tick slot: every wave a member event marked, or whose group
 -- is gone, has its members settled, then at most 4 records
 -- round-robin by unique_id get the full check (with the scan and the
--- delivery), then every wave that stands before walls goes in (wave_dig), every wave that
+-- delivery), then every wave that stands before walls goes in (wave_dig), every one that is shot at on
+-- its way decides about it (wave_march), every wave that
 -- fights is noted (a fight reads otherwise for 2 ticks of every 30, which every visit of a
 -- wave may meet), its fight without headway is given up, also one in which it only stands
 -- under fire, and every focused wave's turret is watched. A marked wave stays
@@ -354,6 +315,10 @@ function waves.poll(tick,rules)
   for _,id in ipairs(wave_dig.turns(s.records)) do
     local wave=s.records[id]
     if wave and wave.group.valid then wave_dig.watch(wave,tick) end
+  end
+  for _,id in ipairs(ids) do
+    local wave=s.records[id]
+    if wave and wave.group.valid then wave_march.watch(wave,tick) end
   end
   local followed=0
   for _,id in ipairs(ids) do

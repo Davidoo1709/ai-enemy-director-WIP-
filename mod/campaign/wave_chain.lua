@@ -34,7 +34,7 @@
 --   way of the wave does, its order is a leg to
 --   the farthest corner of that way it can walk straight to, and the next one follows
 --   there: the engine would lead it through the line by the shortest way, and alone it
---   would draw the first shot. In a focus step
+--   would draw the first shot. On its walks it is as deaf as its front (wave_orders.walk_distraction). In a focus step
 --   (5.2.14) it makes the same attack
 --   once the front attacks the turret inside its reach, so the front still
 --   arrives first, and keeps to it while the turret stands.
@@ -325,7 +325,8 @@ local function follow_up(wave,ranged)
   q=q or front.position
   local destination={x=q.x,y=q.y}
   if fights then return {type='attack_area',destination=destination,aim=p,radius=d,distraction='by_enemy'} end
-  return {type='go_to',destination=destination,aim=p,radius=ahead and LEAD_RADIUS or WALK_RADIUS,distraction='by_damage'},opens
+  return {type='go_to',destination=destination,aim=p,radius=ahead and LEAD_RADIUS or WALK_RADIUS,
+    distraction=orders.walk_distraction(wave)},opens
 end
 
 -- The same order, or first the leg to the corner of the way before it.
@@ -336,14 +337,14 @@ local function following(wave)
   local step,opens=follow_up(wave,ranged)
   local corner=corner_before(wave,ranged,step.destination or step.position)
   if not corner then return step,opens end
-  local leg=orders.leg({group=support.group,members=wave.members},corner,'by_damage')
+  local leg=orders.leg({group=support.group,members=wave.members},corner,orders.walk_distraction(wave))
   leg.aim=leg.to
   return leg
 end
 
 -- True when the second step would change nothing about the first.
 local function same(a,b)
-  if not a or a.type~=b.type or a.target_id~=b.target_id or a.radius~=b.radius then return false end
+  if not a or a.type~=b.type or a.target_id~=b.target_id or a.radius~=b.radius or a.distraction~=b.distraction then return false end
   return not a.aim or dist(a.aim,b.aim)<=(a.type=='go_to' and a.radius or SLACK)
 end
 
@@ -441,15 +442,18 @@ local function head_start(wave)
   end
 end
 
+-- The wave goes another way from where it stands: its support group follows on that.
+function chain.turn(s,wave,tick)
+  wave.support.from,wave.support.passed=place(wave.group),nil
+  chain.follow(s,wave,tick)
+end
+
 -- The wave leaves for an attack on its current step: as a chain when it can,
 -- and a chain with its head start. True when it split.
 function chain.depart(s,wave,tick)
   local formed=chain.split(s,wave,tick)
   if not wave.support then return false end
-  if not formed then
-    wave.support.from,wave.support.passed=place(wave.group),nil
-    chain.follow(s,wave,tick)
-  end
+  if not formed then chain.turn(s,wave,tick) end
   head_start(wave)
   return formed~=nil
 end
