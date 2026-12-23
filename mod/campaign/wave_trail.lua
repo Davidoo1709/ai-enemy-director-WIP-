@@ -56,11 +56,11 @@ local function ending(s,wave,tick,reason)
   return {home=true}
 end
 
--- What the march knows of the base's book: its turrets, gaps and traps. The places where a
--- scout stopped on its way along a line are the next scout's.
+-- What the march knows of the base's book: its turrets, gaps and traps (of the turrets it takes along only those with
+-- a reach within its sight, trip_caution.known). The places where a scout stopped on its way along a line are the next scout's.
 local function told(base)
   local book=base and base.book
-  return book and {defenses=defences.avoidable(book.defenses,defences.wave_reach),reaches=book.reaches,weak_points=book.weak_points,traps=book.traps,dead_ends=book.dead_ends}
+  return book and {defenses=book.defenses,reaches=book.reaches,weak_points=book.weak_points,traps=book.traps,dead_ends=book.dead_ends}
 end
 
 -- Starts the march and returns its first step: {position=} for the first leg,
