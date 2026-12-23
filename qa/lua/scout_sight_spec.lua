@@ -133,10 +133,11 @@ local units=require("campaign.brood_units")
 do
   local f=field(100)
   local op=f.trip(0)
-  equal(f.book.trips,1,'the long trips of the base')
+  local function trips(tick) return (intel.scouting(f.s,f.nest,tick)) end
+  equal(trips(0),1,'the long trips of the base')
   f.air=function() return 0 end
   f.trip(0)
-  equal(f.book.trips,1,'the long trips after one that did not leave')
+  equal(trips(0),1,'the long trips after one that did not leave')
   local u,notes=op.scout,op.field_notes
   u.position=f.point(20)
   local near,far=f.turret('gun',119,0),f.turret('gun',121,0)
@@ -156,6 +157,20 @@ do
   assert(far.valid)
 end
 print("PASS a scout sees turrets 100 tiles away, once in 30 ticks and at the end of a walk")
+
+-- Which base sends the next scout goes by the long trips of the last 36,000 ticks: a base that began late does not
+-- take the turns of the others until it has sent as many as they ever did.
+do
+  local f=field()
+  for i=1,4 do f.trip(100*i) end
+  local function trips(tick) return (intel.scouting(f.s,f.nest,tick)) end
+  equal(trips(36100),4,'the trips while the first counts')
+  equal(trips(36101),3,'the trips once the first is old')
+  f.trip(36250)
+  equal(trips(36250),3,'the trips with a new one')
+  equal(#f.book.trips,3,'the ticks the book keeps')
+end
+print("PASS the long trips of the last 36,000 ticks count")
 
 -- A dense place. 200 turrets in view: the trip keeps and brings home 128, those with the least room to the
 -- scout, and goes on. 256: the far look is full, so the scout reads the 40 tiles in view every 15 ticks, and

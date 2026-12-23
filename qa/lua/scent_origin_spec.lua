@@ -281,7 +281,7 @@ do
   assert(w.draft(630)=='11,1,2,3','a nest without a trip took the place of one that offers it')
   local book=bases.book(w.s,w.nests[12])
   assert(book~=bases.book(w.s,w.nests[11]),'the nests are of one base')
-  book.trips=1
+  book.trips={690}
   assert(w.draft(690)=='11,4,5,6','the base that sent more goes first')
   intel.propose=propose
 end

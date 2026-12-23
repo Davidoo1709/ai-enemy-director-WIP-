@@ -86,7 +86,7 @@ local function eligible(s,v,rules,tick,memo)
 end
 
 -- The one order of the long trips, or of the nests they leave from (list, each with its nest): a scouting credit
--- goes to the base that sent the fewest, at a tie to one that knows no target that stands open, then to a trail
+-- goes to the base that sent the fewest in the last 36,000 ticks, at a tie to one that knows no target that stands open, then to a trail
 -- before a round and to a round before a trip along a power line, and then to the
 -- first of the list. So a base that found something is not left without scouts, and no other one waits for good.
 local later={round=1,line=2}

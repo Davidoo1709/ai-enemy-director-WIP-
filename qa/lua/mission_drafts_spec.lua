@@ -198,9 +198,14 @@ do
     return tried[1]
   end
   local function trail(i) return 'trail:'..nests[i].unit_number end
-  book(1).trips,book(2).trips,book(3).trips=3,1,2
+  local function trips(count)
+    local list={}
+    for i=1,count do list[i]=tick end
+    return list
+  end
+  book(1).trips,book(2).trips,book(3).trips=trips(3),trips(1),trips(2)
   assert(first()==trail(2) and first()==trail(2),'the base with the fewest trips does not go first: '..tried[1])
-  book(2).trips=2
+  book(2).trips=trips(2)
   local function open(i,guns) book(i).cards={{id=900+i,kind='lab',name='lab',position={x=9000,y=0},seen=tick,hops=0,trail={},guns=guns,risk=0,purpose_rank=3}} end
   open(2,0)
   assert(first()==trail(3),'a base with an open target goes before one without at the same count')
@@ -210,7 +215,7 @@ do
   book(2).defenses,book(2).cards={{id=1,name='gun-turret',position={x=9000,y=5},reach=18,seen=tick}},{}
   open(2,0)
   assert(first()==trail(2),'a target under a known turret counts as an open one')
-  book(3).trips=1
+  book(3).trips=trips(1)
   assert(first()==trail(3),'an open target weighs more than the count of trips')
   -- A trail of the same base goes before its round, whichever was offered first.
   local plain=intel.propose

@@ -1241,6 +1241,15 @@ local function look_around(notes,book,unit,tick)
   return defenses
 end
 
+-- When scouts of the base left on long trips in the last 36,000 ticks (book.trips), the newest first.
+local function recent_trips(book,tick)
+  local list={}
+  for _,left in ipairs(book.trips or {}) do
+    if tick-left<=memory_ticks then list[#list+1]=left end
+  end
+  return list
+end
+
 function intel.begin(s,op,tick)
   local book=bases.book(s,op.nest)
   local own=readings(s,op.nest)
@@ -1282,7 +1291,10 @@ function intel.begin(s,op,tick)
     book.rounds[op.spec.turn]=tick
   end
   if op.spec.kind=='line' and book and not start.outcome then power_line.walked(book,op.spec.position,tick) end
-  if book and not start.outcome then book.trips=(book.trips or 0)+1 end
+  if book and not start.outcome then
+    book.trips=recent_trips(book,tick)
+    table.insert(book.trips,1,tick)
+  end
   return start
 end
 
@@ -1345,12 +1357,12 @@ local function open_news(book,guns,theirs,tick)
   return list
 end
 
--- How often the nest's base sent a scout on a long trip, and whether it knows a target that stands open: what
+-- How often the nest's base sent a scout on a long trip in the last 36,000 ticks, and whether it knows a target that stands open: what
 -- the planner orders those trips by.
 function intel.scouting(s,n,tick)
   local book=bases.book(s,n)
   if not book then return 0,false end
-  return book.trips or 0,open_cards(book,tick)[1]~=nil
+  return #recent_trips(book,tick),open_cards(book,tick)[1]~=nil
 end
 
 -- A base whose every known target has guns on the way or cost lives lately (wave_targets.weigh)
