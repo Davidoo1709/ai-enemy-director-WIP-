@@ -82,13 +82,13 @@ local function some_of(wave)
   return list
 end
 
--- The front went on: its centre moved a tile, and under fire so did half of the members noted then. A few that walk
+-- The front went on: its centre moved a tile, and so did half of the members noted then, under fire. A few that walk
 -- or die draw the centre along while the others stand.
-local function went_on(wave,last,fire)
+local function went_on(wave,last)
   local p=wave.group.position
   if (p.x-last.x)^2+(p.y-last.y)^2<1 then return false end
   local gone,there=0,0
-  for _,noted in ipairs(fire and last.some or {}) do
+  for _,noted in ipairs(last.some or {}) do
     if noted.unit.valid then
       local q=noted.unit.position
       if (q.x-noted.x)^2+(q.y-noted.y)^2>=1 then gone=gone+1 else there=there+1 end
@@ -101,7 +101,7 @@ end
 local function stands(wave,tick)
   local p,last=wave.group.position,wave.stands
   local fire=wave.hurt~=nil and tick-wave.hurt<=LULL
-  if not last or went_on(wave,last,fire) then
+  if not last or went_on(wave,last) then
     last={x=p.x,y=p.y,tick=tick,some=fire and some_of(wave) or nil}
     wave.stands=last
   end
@@ -260,23 +260,31 @@ end
 -- True for a tick that lies in the wave's current order.
 local function since(tick,wave) return tick~=nil and tick>=(wave.ordered or 0) end
 
+-- The way of the wave leads through a hole its base knows, and it is not in yet.
+local function through_hole(wave,step)
+  return not wave.inside and (step.through or wave.way~=nil or wave.breach~=nil)
+end
+
 -- What the wave does in the place of its step: the way in, then what it came for;
 -- where the way is open and it stands in the reach of a turret it has not given up, the attack on that, to which it
 -- looks for the way in the next slot, and its step again. False where it is barred, nil where the step stands.
 -- gained is the tick of its last headway. A wave that hits buildings beside an open way, and does not stand,
--- keeps its step.
+-- keeps its step. One that tore at a wall beside it gets its order again, unless it stands under fire: each hit turns the
+-- units from their walk to the turret behind the wall, however often the order is given. On its way through a hole it
+-- lets no such turret draw it away.
 local function instead(wave,step,unit,still,gained,tick)
   local goal=orders.goal(step)
   -- An attack of an older save does not say where.
   if not goal then return end
   local rest=orders.instead(storage.fed_combat,wave,step)
   local way=way_in(wave,unit,goal,not (rest[1] and rest[1].type=='attack'))
-  if way and (way[1] or since(wave.torn_wall,wave)) then
+  local turret,given=shooter(wave,unit)
+  local held=still and turret and not given and turret.id~=step.target_id and not through_hole(wave,step)
+  if way and (way[1] or since(wave.torn_wall,wave) and not held) then
     local steps=orders.through(way,rest[1] or step)
     for _,after in ipairs(rest) do steps[#steps+1]=after end
     return steps,way
   end
-  local turret,given=shooter(wave,unit)
   if way and not (turret and still) then return end
   local steps=turret and not given and turret.id~=step.target_id and orders.against(wave,turret) or {}
   if steps[1] then

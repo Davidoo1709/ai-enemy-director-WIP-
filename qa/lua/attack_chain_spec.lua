@@ -2516,6 +2516,27 @@ do
   end
   assert(given and given>=2400 and given<=2460,'it stands under fire until '..tostring(given))
   gun.valid=false
+  -- It tore at the wall before the turret, and its way leads elsewhere: under fire it goes at the turret and does not get
+  -- the same order again. While it still bites, on its way through a hole its base knows, or before a turret it gave
+  -- up or attacks already, the order stands.
+  for _,case in ipairs{{},{bites=true},{hole=true},{hole=true,inside=true},{breach=true},{through=true},{gave=true},{mine=true}} do
+    wave,g,gun=under_fire(case.gave and function(gun) return {id=gun.unit_number,gave=true} end or nil,
+      case.mine and at_gun or strike(150),case.mine and 170 or 180)
+    wave.steps[1].through=case.through
+    wave.way,wave.breach,wave.inside=case.hole and {position={x=180,y=30}} or nil,case.breach and {done={}} or nil,case.inside and {} or nil
+    wave.torn,wave.torn_wall,wave.dug,g.state=905,905,900,G.attacking_distraction
+    for tick=915,1200,15 do
+      if case.bites then wave.struck=tick end
+      if wave.group==g then wave_dig.watch(wave,tick) end
+    end
+    local name=next(case) or 'under fire'
+    assert(wave.group~=g,name..': no order')
+    local turned=wave.group.command.target==gun and #wave.steps==2
+    assert(turned==(next(case)==nil or case.inside==true),name..': '..wave.group.command.type..', '..#wave.steps..' steps')
+    assert(turned or #wave.steps==1,name..': its order is gone')
+    gun.valid=false
+  end
+  raise_walls()
   print('PASS a wave under fire has something it can do, or goes')
 
   -- What failed belongs to the goal: behind another line it tries again, but not where it failed.
