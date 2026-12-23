@@ -178,7 +178,8 @@ end
 -- walk there, which leads a push its way through the hole first where the order has one.
 function wave_steps.breach_steps(wave,order)
   if order.kind=='push' then return orders.strike(wave,orders.strike_at(wave,order.position),order.way) end
-  return orders.strike(wave,{type='attack_area',destination=order.position,radius=breach.widen_radius,distraction='by_damage'})
+  return orders.strike(wave,{type='attack_area',destination=order.position,radius=breach.widen_radius,distraction='by_damage',
+    gun=order.gun})
 end
 
 -- A wave counts as dispatched once, at the first order that sends it out: a
@@ -262,12 +263,12 @@ function wave_steps.leave(wave,tick)
 end
 
 -- Gives the wave its current step; an attack on a turret that no longer
--- stands is skipped, and for a wave that is inside the walk through its hole. Once its
+-- stands, or at one the wave knows to be dead, is skipped, and for a wave that is inside the walk through its hole. Once its
 -- steps are done a wave at a breach takes its next breach order, and after that a wave
 -- that was sent goes on to its next target; any other wave walks home.
 function wave_steps.advance(wave,tick)
   local step=wave.steps[wave.step]
-  while step and (orders.gone(step) or step.through and wave_steps.inside(wave,tick)) do
+  while step and (orders.gone(step,wave) or step.through and wave_steps.inside(wave,tick)) do
     wave.step=wave.step+1
     step=wave.steps[wave.step]
   end

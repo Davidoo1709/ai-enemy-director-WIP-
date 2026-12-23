@@ -23,7 +23,9 @@
 --   a step ahead that attacks a turret still standing. Nor is a wave that was
 --   sent and stands before an open hole of its own, more than 24 tiles from the
 --   new one: it goes on through that. A called wave learns only the breach
---   point and the seen turrets the witness held within 24 tiles of it.
+--   point and the seen turrets the witness held within 24 tiles of it, less those that
+--   fell since: a turret that a wave saw fall leaves every entry, and one its base knows
+--   to be gone is not told.
 -- * Widen and push. One called wave per neighbouring seen turret attacks
 --   the area at that turret (radius 12, by_damage); the waves beyond the
 --   assigned turrets go through. A wave widens in its own order: first the turret
@@ -32,10 +34,11 @@
 --   nearest the breach, then the lower id. After each order a wave attacks
 --   the next turret in that order it still sees standing within 24 tiles
 --   and has not attacked yet. After the last of them it pushes, whatever still
---   stands: nobody waits at an open hole (ruling WS-1). The push is an attack_area
+--   stands: nobody waits at an open hole (ruling WS-1). A turret it widens at that it knows
+--   to be dead ends that order at once. The push is an attack_area
 --   at its own goal (a called wave only if that lies behind the line, and never a turret),
---   else at the nearest card of its notes behind it, else 32 tiles inward along its
---   approach. The approach runs from where the wave came from (a called wave: where
+--   else at the best building it or its base knows behind it, at most 64 tiles from it, in
+--   the order of the razing, else 32 tiles inward along its approach. The approach runs from where the wave came from (a called wave: where
 --   the call found it; the witness: its staging point, else where it gathered) through
 --   the breach. After the push it goes on with the targets around it like any wave
 --   (wave_orders.further). Any wave that finds none and stands at an open hole goes 32
@@ -102,13 +105,15 @@
 -- tick, type, near}; wave.breach = {entry=id, point, from, type, near, done={[turret
 -- id]=true}, pushed, own=true for the witness}; wave.breach_sector is the sector of the
 -- breach it was called to, none once it pushes at its own goal (wave_notes); an order
--- is {kind="widen"|"push", position, way=the points it walks through the passage first}.
+-- is {kind="widen"|"push", position, gun=the id of the turret it widens at, way=the points it
+-- walks through the passage first}.
 local defences=require('compat.defences')
 local notes=require('campaign.wave_notes')
 local exposure=require('field.walk_exposure')
 local turret_cover=require('field.turret_cover')
 local crossing=require('field.line_crossing')
 local units=require('campaign.brood_units')
+local wave_cards=require('campaign.wave_cards')
 local roster=require('campaign.wave_roster')
 local contacts=require('field.contact_map')
 local intel=require('field.intelligence')
@@ -117,11 +122,11 @@ local bases=require('field.bases')
 local traps=require('field.traps')
 local ordered=require('field.ordered')
 local breach={queue_limit=16,process_ticks=60,calls_limit=4,base_cooldown=600,wave_cooldown=1800,
-  widen_radius=12,near=24,inward=32,open_ticks=3600,spot=contacts.breach_spot,push_slots=2,front_near=8,front_far=48,margin=8}
+  widen_radius=12,near=24,inward=32,known_near=64,open_ticks=3600,spot=contacts.breach_spot,push_slots=2,front_near=8,front_far=48,margin=8}
 
 local QUEUE,PROCESS,BASE_COOLDOWN,WAVE_COOLDOWN=breach.queue_limit,breach.process_ticks,breach.base_cooldown,breach.wave_cooldown
 local CALLS=breach.calls_limit
-local NEAR,INWARD,OPEN,SPOT=breach.near,breach.inward,breach.open_ticks,breach.spot
+local NEAR,INWARD,KNOWN,OPEN,SPOT=breach.near,breach.inward,breach.known_near,breach.open_ticks,breach.spot
 local FRONT_NEAR,FRONT_FAR,MARGIN=breach.front_near,breach.front_far,breach.margin
 -- How far from a place the ground a wave forms up on is looked for, and how far from it a
 -- leg may end where the ground is (wave_orders.leg).
@@ -237,6 +242,16 @@ local function room(st)
   return false
 end
 
+-- A turret that a wave saw fall is told to nobody any more, and nobody goes to widen at it.
+local function strike_out(st,id)
+  for _,entry in ipairs(st.queue) do
+    entry.assigned[id]=nil
+    for i=#entry.turrets,1,-1 do
+      if entry.turrets[i].id==id then table.remove(entry.turrets,i) end
+    end
+  end
+end
+
 -- A player defense died (on_entity_died): the breach entry when a wave
 -- witnessed it, else nil. The entry is queued unless the witness's base
 -- called within 600 ticks or 16 entries wait for their call.
@@ -260,6 +275,7 @@ function breach.record(event)
   end
   local st=breach.state()
   prune(st,tick)
+  strike_out(st,e.unit_number)
   local entry={position=p,tick=tick,type=kind,dead=e.unit_number,wave=wave.id,base=wave.base,turrets=seen_near(wave,p),near=near,
     assigned={}}
   entry.reaches=defences.reaches_of(entry.turrets,own.reaches)
@@ -453,6 +469,16 @@ function breach.move(wave,entry)
   return left>0 and (right==0 or left<=right) and 'left' or 'right'
 end
 
+-- The turrets of the list, in its order, that the base does not know to be gone since they were seen.
+local function not_gone(turrets,book)
+  local gone,list={},{}
+  for _,d in ipairs(book and book.defenses or {}) do gone[d.id]=d.destroyed or d.unconfirmed end
+  for _,d in ipairs(turrets) do
+    if not (gone[d.id] and gone[d.id]>=d.seen) then list[#list+1]=d end
+  end
+  return list
+end
+
 -- The wave learns the told turrets and how far they were felt to fire: the newer sighting per turret, and a
 -- destroyed mark of its own stands unless the kept sighting is newer.
 local function learn(wave,turrets,reaches)
@@ -483,6 +509,8 @@ local function begin(wave,entry,from,tick)
   wave.breach={entry=entry.id,point=point(entry.position),from=point(from),type=entry.type,near=entry.near,done={}}
   wave.redirected=tick
   learn(wave,entry.turrets,entry.reaches)
+  local own=notes.of(wave)
+  own.defenses=not_gone(own.defenses,book_of(storage.fed_combat,wave.base))
 end
 
 -- The turrets the wave widens at, in its order: those it sees standing
@@ -538,18 +566,19 @@ local function behind(b,g)
 end
 
 -- Where the wave pushes: its goal, which for a called wave must lie behind the
--- line, else the nearest card of its notes behind it (ties to the lower id), else
--- inward. The second value is true for its own goal.
-local function push_point(wave,b)
+-- line, else the first in the order of the razing among the buildings it or its base knows
+-- within 64 tiles behind it, else inward. The second value is true for its own goal.
+local function push_point(wave,b,tick)
   local goal=goal_of(wave)
   if goal and b.own then return point(goal),true end
   if goal and behind(b,goal) then return point(goal),true end
-  local cards={}
-  for _,card in ipairs(notes.of(wave).cards) do
-    if behind(b,card.position) then cards[#cards+1]=card end
+  local rows={}
+  for _,card in ipairs((wave_cards.known(storage.fed_combat,wave))) do
+    local d=dist2(card.position,b.point)
+    if d<=KNOWN^2 and tick-card.seen<=bases.memory_ticks and behind(b,card.position) then rows[#rows+1]={card=card,d=d} end
   end
-  local best=by_distance(cards,b.point)[1]
-  if best then return point(best.position) end
+  local best=wave_cards.raze_order(rows)[1]
+  if best then return point(best.card.position) end
   return inward(b)
 end
 
@@ -602,10 +631,10 @@ end
 -- going out from the line first where its way along it runs through their reach. The engine
 -- paths a group its own way: sent straight at the point, it goes through the wall where that
 -- is shorter, or round the wall by a way it took before, and not to the hole.
-local function push(wave)
+local function push(wave,tick)
   local b=wave.breach
   b.pushed=true
-  local p,own=push_point(wave,b)
+  local p,own=push_point(wave,b,tick)
   if own then wave.breach_sector=nil end
   if wave.inside or not behind(b,p) then return {kind='push',position=p} end
   local turrets=standing_near(wave,b.point)
@@ -624,15 +653,15 @@ end
 
 -- The wave's first breach order: the first free turret (on the side, when
 -- one is named), else the push.
-local function aim(wave,entry,which)
+local function aim(wave,entry,tick,which)
   local b=wave.breach
   local t=free(wave,entry,which)
   if t then
     b.done[t.id]=true
     entry.assigned[t.id]=true
-    return {kind='widen',position=point(t.position)}
+    return {kind='widen',position=point(t.position),gun=t.id}
   end
-  return push(wave)
+  return push(wave,tick)
 end
 
 -- The witness's order for its move.
@@ -640,8 +669,8 @@ function breach.order(wave,entry,tick)
   begin(wave,entry,wave.staging or wave.origin,tick)
   wave.breach.own=true
   local move=breach.move(wave,entry)
-  if move=='push' then return push(wave) end
-  return aim(wave,entry,move)
+  if move=='push' then return push(wave,tick) end
+  return aim(wave,entry,tick,move)
 end
 
 -- A wave goes to the open entry, called or by its default order (5.2.3): the way its
@@ -650,7 +679,7 @@ function breach.join(wave,entry,tick)
   begin(wave,entry,wave.group.position,tick)
   wave.way={position=point(entry.position),slots=wave.slots}
   wave.breach_sector=contacts.sector(entry.position)
-  return aim(wave,entry)
+  return aim(wave,entry,tick)
 end
 
 -- The place of the wave's last strike. The attacks on what it left standing (ruling
@@ -667,14 +696,14 @@ end
 function breach.next(s,wave,tick)
   local b=wave.breach
   if b.pushed then return end
-  if wave.inside then return push(wave) end
+  if wave.inside then return push(wave,tick) end
   if notes.of(wave).scanned~=tick then notes.observe(s,wave,tick) end
   local t=widen_order(wave,b)[1]
   if t then
     b.done[t.id]=true
-    return {kind='widen',position=point(t.position)}
+    return {kind='widen',position=point(t.position),gun=t.id}
   end
-  return push(wave)
+  return push(wave,tick)
 end
 
 -- The wave tears down its own way in, or goes on through it to what it came for (wave_dig).
@@ -842,7 +871,7 @@ function breach.regroup(s,wave,track,tick)
     wave.breach={point=point(old.position),type=hole and hole.type,near=hole and hole.near or {},done={}}
   end
   wave.breach.from=point(wave.group.position)
-  return push(wave)
+  return push(wave,tick)
 end
 
 -- The open hole nearest the wave within 24 tiles, among those in its notes and those its

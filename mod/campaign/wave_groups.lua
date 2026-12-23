@@ -56,7 +56,7 @@ end
 -- half of a wave that was split, or a support group that took over.
 function wave_groups.failed(wave,command)
   local step=wave.steps[wave.step]
-  local units=not wave.retry and not (step and orders.gone(step)) and roster.among(wave,{wave.group}) or {}
+  local units=not wave.retry and not (step and orders.gone(step,wave)) and roster.among(wave,{wave.group}) or {}
   local place=roster.room(units)
   if place then return anew(wave,units,place,command) end
   command()

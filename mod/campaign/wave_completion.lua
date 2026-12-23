@@ -114,7 +114,7 @@ end
 function wave_completion.recover(wave,tick)
   local outcome=retry.update(wave,tick,function()
     local step=wave.steps[wave.step]
-    if not step or orders.gone(step) then return false end
+    if not step or orders.gone(step,wave) then return false end
     wave_steps.give(wave,step,tick)
     return true
   end)
@@ -129,7 +129,7 @@ end
 function wave_completion.failed(wave,tick)
   if wave.release_due then return wave_steps.release(wave,wave.release_due) end
   local step=wave.steps[wave.step]
-  if step and orders.gone(step) then return wave_steps.next_step(wave,tick) end
+  if step and orders.gone(step,wave) then return wave_steps.next_step(wave,tick) end
   retry.failed(wave,'wave',tick)
   if wave.phase=='home' and not digs(wave) and wave.retry.reissues>=HOME_REISSUES then return wave_steps.home_blocked(wave,tick) end
   wave_completion.recover(wave,tick)

@@ -253,6 +253,13 @@ local function check(wave,tick)
   local s=storage.fed_combat
   wave_steps.inside(wave,tick)
   if #notes.observe(s,wave,tick)>0 and (wave.plan or wave.phase=='staging') then wave.replan=true end
+  -- What it was on its way to has fallen meanwhile: it goes on at once.
+  local fallen=orders.fallen(wave)
+  if fallen then
+    wave.step=fallen
+    wave_groups.pull_out(wave,function() wave_steps.advance(wave,tick) end)
+    return
+  end
   notes.deliver(s,wave,tick)
   if wave.replan then replan(wave,tick) end
   -- Stale: finished without a command, or 3,600 ticks (more on a long way, patience) with
