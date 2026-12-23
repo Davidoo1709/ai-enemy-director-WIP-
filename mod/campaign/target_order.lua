@@ -114,7 +114,8 @@
 -- objective=, from=, set=, estimate=, cost=the time under fire}; limit is how long a way round may be
 -- (wave_staging); weak_point and section
 -- only through a weak point, objective (the card) only for a peripheral
--- strike, whose path runs straight from where the wave stands. avoided marks the way of a
+-- strike, whose path runs straight from where the wave stands, or as one of the kind around round what fires on
+-- that. avoided marks the way of a
 -- wave that went on from a target it reached past a line (order.avoided).
 local bases=require('field.bases')
 local ordered=require('field.ordered')
@@ -128,6 +129,7 @@ local route=require('field.route')
 local traps=require('field.traps')
 local breach=require('field.breach')
 local intel=require('field.intelligence')
+local funnel=require('field.funnel')
 local defences=require('compat.defences')
 local fire=require('campaign.turret_fire')
 local units=require('campaign.brood_units')
@@ -868,15 +870,15 @@ function order.repair(entity,health,ticks)
   return defences.key(entity.name,entity.prototype),health*60/ticks
 end
 
--- The way round from where the wave stands to its target's goal, at most as long as the
+-- The way round from where the wave stands to its target's goal, or to that of the target given, at most as long as the
 -- limit, worked out like a corridor of its plan; nil when there is none. It needs no base.
-function order.way_round(s,wave,tick,limit)
-  local goal=wave.target and wave.target.goal
+function order.way_round(s,wave,tick,limit,target,view)
+  local goal=(target or wave.target or {}).goal
   if not goal then return end
-  local view=view_of(s,wave,tick)
+  view=view or view_of(s,wave,tick)
   local c=staging.way_round(view.base,wave.group.position,goal,roster.largest(wave),view.planned,roster.spread(wave),limit)
   if not c then return end
-  c.kind='around'
+  c.kind,c.objective='around',target and target.card
   return order.refresh(s,wave,c,tick,view)
 end
 
@@ -890,12 +892,18 @@ end
 -- of its plan: that of a wave that is at the line already.
 function order.from_here(s,wave,tick) return order.refresh(s,wave,straight(wave,wave.target),tick) end
 
+-- No seen turret covers the way and its surroundings, and it enters no trap.
+local function open_way(base,wave,corridor) return #corridor.set==0 and trapped(base,wave,corridor.path)==0 end
+
 -- The peripheral strike (point 4): of the base's next candidates for the
 -- wave's slots besides its own target (at most 3), the first whose straight way from
 -- where the wave stands and whose surroundings no seen turret covers and whose way enters
--- no trap, else the first the wave wins on that way with at least a medium chance. A lured
+-- no trap, or to which such a way leads round what fires on the straight one, at most twice as long: a factory often
+-- stands between a wave and an outlying target. A target in the reach of a turret has none, and is not looked at for
+-- one. Else the first the wave wins on the straight way with at least a medium chance. A lured
 -- card, which the candidates hold last, only when it wins nowhere else, and a sector no
--- wave could walk to never. nil when none. Returns {target, corridor}.
+-- wave could walk to never. nil when none. Returns {target, corridor}. How many waves found no open way to the three and
+-- had a fourth candidate is counted (fourth_targets).
 function order.peripheral(s,wave,tick)
   local base=bases.get(s,wave.base)
   if not base then return end
@@ -905,9 +913,17 @@ function order.peripheral(s,wave,tick)
   for _,t in ipairs(targets.weighed(s,wave,tick)) do
     if not (own and t.card.id==own.id) then
       tried=tried+1
-      if tried>PERIPHERAL or t.last=='unreachable' or t.last and beaten then break end
+      if t.last=='unreachable' or t.last and beaten then break end
+      if tried>PERIPHERAL then
+        if not wave.fourth then funnel.count('fourth_targets') end
+        wave.fourth=true
+        break
+      end
       local c=order.refresh(s,wave,straight(wave,t),tick,view)
-      if #c.set==0 and trapped(base,wave,c.path)==0 then return {target=t,corridor=c} end
+      if open_way(base,wave,c) then return {target=t,corridor=c} end
+      local round=not turret_cover.in_reach(view.planned,t.goal)
+        and order.way_round(s,wave,tick,route.detour*dist(wave.group.position,t.goal),t,view)
+      if round and open_way(base,wave,round) then return {target=t,corridor=round} end
       if not beaten and c.estimate.band~='low' then beaten={target=t,corridor=c} end
     end
   end

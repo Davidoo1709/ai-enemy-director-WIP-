@@ -23,6 +23,7 @@
 --   round   a wave that knows a walled line of turrets and the open side beyond its end
 --   half    the losses of the same wave when its base knows half of the line
 --   blind   its losses when the base knows no turret of it
+--   between  a factory that only a neighbour knows stands between a base and its target
 --   corner  a wave at two closed wall lines, and that none of it stands about under fire
 --   corner_blind  the same with more spitters, of a base that knows no turret
 --   corner_stage  the same with biters alone, that meet the line before they are sent
@@ -1647,6 +1648,59 @@ function round_end.update(q,tick)
   expect(q,living==#q.units,(#q.units-living)..' units died on the way')
   expect(q,q.near>18,'a unit came '..round(q.near)..' tiles near a gun')
   expect(q,q.far>LINE.to+18,'the wave passed the line at '..round(q.far)..', not beyond its end')
+  finish(q)
+end
+
+-- between -------------------------------------------------------------------
+
+-- A block of loaded guns stands on the straight way from the nest to a lab far behind it. The base knows the lab and no
+-- gun, the base 100 tiles south knows all of them. The first hears of them as its wave looks for a target, and the wave
+-- goes round: the lab falls, no gun is touched and no unit comes into a reach.
+local between={limit=12000}
+variants.between=between
+
+function between.setup(q)
+  q.o={x=4000,y=4000}
+  q.s=prepare(q.o,-64,-192,420,192)
+  q.base=base_with_card(q,340)
+  q.target=q.s.find_entities_filtered{name='assembling-machine-1'}[1]
+  q.base.book.defenses={}
+  local nest=build(q.s,'biter-spawner',at(q.o,0,100),'enemy')
+  engagements.on_spawned{entity=nest,tick=game.tick}
+  local other=assert(bases.of(storage.fed_combat,nest),'the second nest has no base')
+  expect(q,other~=q.base,'both nests are one base')
+  other.book.defenses,q.guns,q.near={},{},math.huge
+  for x=160,240,20 do
+    for y=-40,40,20 do
+      local gun=build(q.s,'gun-turret',at(q.o,x,y))
+      gun.insert{name='firearm-magazine',count=50}
+      q.guns[#q.guns+1]=gun
+      table.insert(other.book.defenses,{id=gun.unit_number,name=gun.name,type=gun.type,
+        position={x=gun.position.x,y=gun.position.y},reach=18,seen=game.tick})
+    end
+  end
+  q.wave=adopted(q,'medium-biter',24,game.tick)
+  q.units,q.m.told={},#q.base.book.defenses
+  for i,u in ipairs(q.wave.group.members) do q.units[i]=u end
+end
+
+function between.update(q,tick)
+  local wave,m=q.wave,q.m
+  m.corridor=wave.corridor and wave.corridor.kind or m.corridor
+  local living=0
+  for _,u in ipairs(q.units) do
+    if u.valid then
+      living=living+1
+      for _,gun in ipairs(q.guns) do
+        if gun.valid then q.near=math.min(q.near,math.sqrt((u.position.x-gun.position.x)^2+(u.position.y-gun.position.y)^2)) end
+      end
+    end
+  end
+  if q.target.valid and wave_registry.state().records[wave.id] and tick-q.start<between.limit-1 then return end
+  m.ended,m.living,m.nearest=tick-q.start,living,round(q.near)
+  expect(q,m.told==#q.guns,'the base heard of '..m.told..' of '..#q.guns..' guns')
+  expect(q,not q.target.valid,'the target behind the factory stands')
+  expect(q,living==#q.units and q.near>18,(#q.units-living)..' units died on the way, the nearest '..round(q.near)..' tiles from a gun')
   finish(q)
 end
 
