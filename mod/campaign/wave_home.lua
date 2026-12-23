@@ -4,6 +4,7 @@
 --   (phase gathering, since wave.gathers) for the next group or clutch of the base, which
 --   leaves with it, at most three hold windows, fewer on Hard and Nightmare. With fed-night-attacks a
 --   wave of any size waits there for the dark (rules.by_day). An open hole in reach ends either wait.
+--   Meanwhile the groups of a base join up to the size of one wave, and what is more waits as another.
 --   For all that waited by day (wave.by_day) the wait ends at once, and each weighs its targets and works
 --   out its way as it leaves: of those one leaves in a decision.
 -- * At home (update 0.33, topic E): a wave that gathers answers a fight at a nest near it
@@ -45,11 +46,12 @@ end
 
 local function evolution() return game.forces.enemy.get_evolution_factor(game.surfaces.nauvis) end
 
--- The wave that waits at the base (the lowest unique_id), beside the given one. One
--- whose group the engine took apart is none until its check.
-function wave_home.waiting(base,beside)
+-- The wave that waits at the base (the lowest unique_id) and has room for the given one, or for the
+-- party (wave_meeting.overfull). One whose group the engine took apart is none until its check.
+function wave_home.waiting(base,party)
   return wave_meeting.lowest(function(wave)
-    return wave~=beside and wave.phase=='gathering' and wave.base==base and wave.group.valid and not wave.release_due
+    return wave~=party and wave.phase=='gathering' and wave.base==base and wave.group.valid and not wave.release_due
+      and not wave_meeting.overfull(wave,party)
   end)
 end
 

@@ -77,6 +77,25 @@ do
 end
 print('PASS a wave meets the one with the lowest id')
 
+-- Two that waited by day do not merge beyond the size of one wave. The clutch called to one meets it whatever
+-- its size, else it would be called there again and again.
+do
+  local wave_meeting=require('campaign.wave_meeting')
+  local list=gathering(2)
+  for i,wave in ipairs(list) do
+    wave.phase,wave.staging,wave.slots,wave.base='holding',{x=10*i,y=100},80,list[1].base
+    wave.target={kind='sector',sector=1}
+  end
+  assert(wave_meeting.fellow(list[1],{holding=true},16)==list[2],'two waves of a night do not meet')
+  list[1].by_day=true
+  assert(not wave_meeting.fellow(list[1],{holding=true},16) and not wave_meeting.fellow(list[2],{holding=true},16),'160 slots merge')
+  assert(wave_meeting.fellow(list[1],{holding=true})==list[2],'they stage at two points')
+  list[2].clutch={bought=0}
+  assert(wave_meeting.fellow(list[1],{holding=true},16)==list[2] and wave_meeting.fellow(list[2],{holding=true},16)==list[1],
+    'a called clutch does not meet its wave')
+end
+print('PASS waves that waited by day merge up to the size of one wave')
+
 -- A wave of a joint strike waits at its staging point while another one of it is on its way to its
 -- own or has not left its nests, at most until the blow is over.
 do

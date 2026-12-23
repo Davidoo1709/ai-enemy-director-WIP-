@@ -3076,6 +3076,72 @@ do
     for i=#undo,1,-1 do undo[i]() end
   end
 
+  -- By day a base gathers more than one wave may have: 150 slots, or the units of a group of the game. What does
+  -- not fit waits as another wave, also the clutch, and nobody merges beyond that in front of the defence either.
+  for _,case in ipairs{'slots','units'} do
+    local group,most=game.map_settings.unit_group,case=='slots' and 150 or 90
+    if case=='units' then group.max_unit_group_size=90 end
+    reset{difficulty='nightmare',evolution=.5,credits=0}
+    f.awaited()
+    sun{}
+    f.map.daytime=0
+    local all=0
+    local function sizes()
+      local list,sum={},0
+      for i,wave in ipairs(units_out()) do list[i],sum=wave.slots,sum+wave.slots end
+      table.sort(list)
+      assert(list[#list]<=most,case..': a wave of '..list[#list]..' slots')
+      is(sum,all,case..': the slots of all waves')
+      return table.concat(list,' ')
+    end
+    for i=1,5 do
+      all=all+40
+      musters(vanilla(5,0,40),100*i)
+      pass(100*i+20)
+      sizes()
+    end
+    is(sizes(),case=='slots' and '80 120' or '40 80 80',case..': the waves of the day')
+    if case=='slots' then
+      -- A clutch of 40 goes with the wave that has the room.
+      for size,want in pairs{[20]='80 140',[40]='120 120',[80]='80 120'} do
+        reset{difficulty='nightmare',evolution=.5,credits=0}
+        all=0
+        for i=1,5 do
+          all=all+40
+          musters(vanilla(5,0,40),100*i)
+        end
+        storage.fed_cycle={bases={[base.id]={clutch={preset='nests',bought=0}}},bought=0,alone=0,ended={},outcomes={}}
+        storage.fed_brood={scout_jobs={},assault_jobs={},stock={},stock_size=size,local_count={[home.unit_number]=size},born=0,spots={},spent=0,failed=0,lost=0}
+        for _=1,size do
+          local u=f.map.create_entity{name='small-biter',position={x=3,y=0},force=f.enemy}
+          storage.fed_brood.stock[u.unit_number]={unit=u,origin=home.unit_number,home=home,base=base.id,clutch=true}
+          born.wait_at_nest(u)
+        end
+        pass(600)
+        if size<80 then all=all+size end
+        is(sizes(),want,'a clutch of '..size)
+        is(row().clutch~=nil,size==80,'a clutch of '..size..' waits at its nests')
+        -- Nor does the next group take along what is too much for it.
+        if size==80 then
+          all=all+75
+          musters(vanilla(5,0,75),660)
+          is(sizes(),'75 80 120','a group that meets a clutch')
+          assert(row().clutch,'the group took the clutch')
+        end
+      end
+    else
+      -- In front of the defence.
+      for tick=DARK,DARK+300,60 do pass(tick) end
+      for _,wave in ipairs(units_out()) do
+        assert(wave.phase=='staging','a wave is '..wave.phase)
+        arrive(wave.group,DARK+360)
+        sizes()
+      end
+      is(sizes(),'40 80 80','the waves that go')
+      group.max_unit_group_size=200
+    end
+  end
+
   -- Who is away by day has the time until the evening.
   do
     local nest,remove=another_nest(-300,0)

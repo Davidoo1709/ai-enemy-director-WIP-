@@ -140,7 +140,7 @@ local STRIKE_TICKS=1800
 
 local services
 -- The wave services: register(group, base, tick), start(wave, tick, rules),
--- waiting(base), host(base, clutch, units, tick), call(clutch wave, wave, tick),
+-- waiting(base, party), overfull(wave, party), host(base, clutch, units, tick), call(clutch wave, wave, tick),
 -- take(wave, units), target_slots(rules, evolution), hold_deadline(rules, tick),
 -- slots_of(name).
 function cycle.bind(given) services=given end
@@ -182,6 +182,13 @@ local function heaviest(nest,base_id,mix)
   local names={}
   for i,row in ipairs(mix) do names[i]=row.unit end
   return heaviest_of(names)
+end
+
+-- The units as a party that may join a wave (wave_meeting.overfull).
+local function party_of(units,rules)
+  local party={slots=0,members=units,by_day=rules.by_day}
+  for _,unit in ipairs(units) do party.slots=party.slots+wave_services().slots_of(unit.name) end
+  return party
 end
 
 local function evolution() return game.forces.enemy.get_evolution_factor(game.surfaces.nauvis) end
@@ -450,7 +457,7 @@ end
 -- base's first cycle: the clutch it buys serves the base's second wave. A
 -- ready clutch joins the adopted wave, and the wave takes its mix.
 -- The base's inherited fighters join any adopted wave, and so do hatchlings whose
--- clutch is none any more. Called before the wave's first order.
+-- clutch is none any more. By day only those come for whom one wave has room. Called before the wave's first order.
 function cycle.on_adopted(s,wave,tick,rules)
   wave.mix,wave.mix_front=NESTS,nil
   if not wave.base then return end
@@ -462,6 +469,7 @@ function cycle.on_adopted(s,wave,tick,rules)
   row.own=nil
   local joins=ready(row,wave.base,tick)
   local clutch=row.clutch
+  if wave_services().overfull(wave,party_of(brood.free(wave.base,joins or not clutch),rules)) then return end
   local list=brood.take(wave.base,joins or not clutch)
   if #list==0 then return end
   if joins then return join(wave,row,list) end
@@ -586,7 +594,7 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
   local services,clutch=wave_services(),row.clutch
   local list=brood.free(base_id,true,sorted)
   if #list==0 then return end
-  local waiting=services.waiting(base_id)
+  local waiting=services.waiting(base_id,party_of(list,rules))
   if waiting then return join(waiting,row,brood.take(base_id,true,sorted)) end
   local hole=breach.open_near(s,base_id,list[1].position,tick,rules)
   local host=not hole and services.host(base_id,clutch,list,tick)

@@ -486,7 +486,7 @@ end
 -- the wave's for its sector, where they would merge (5.2.14 merge).
 local function coming(wave) return wave_meeting.fellow(wave,COMING,MERGE_NEAR)~=nil end
 
-cycle.bind{register=wave_registry.register,start=wave_dispatch.start,waiting=wave_home.waiting,host=wave_meeting.host,
+cycle.bind{register=wave_registry.register,start=wave_dispatch.start,waiting=wave_home.waiting,overfull=wave_meeting.overfull,host=wave_meeting.host,
   call=wave_meeting.call,take=wave_registry.take,target_slots=budget.target_slots,hold_deadline=wave_dispatch.hold_deadline,
   slots_of=wave_registry.slots_of}
 order.bind{slots_of=wave_registry.slots_of,coming=coming}
