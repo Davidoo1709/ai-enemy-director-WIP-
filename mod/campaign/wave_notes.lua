@@ -85,6 +85,7 @@ local ordered=require('field.ordered')
 local weapons=require('compat.weapons')
 local defences=require('compat.defences')
 local traps=require('field.traps')
+local won_places=require('campaign.won_places')
 local notes={call_radius={easy=96,medium=128,hard=160,nightmare=192}}
 local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
 -- A turret fires on while it hits again within its cooldown and a second. Its
@@ -365,6 +366,7 @@ end
 function notes.deliver(s,wave,tick,ending)
   local own=notes.of(wave)
   local base=bases.get(s,wave.base)
+  won_places.report(s,wave,function() return receiver(s,wave) end,tick)
   local judged,lost=verdict(wave,ending)
   if not (base and (judged or pending(own,base.book))) then return false end
   local nest=receiver(s,wave)

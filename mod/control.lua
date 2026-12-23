@@ -26,6 +26,7 @@ local contacts = require("field.contact_map")
 local missions = require("field.missions")
 local funnel = require("field.funnel")
 local colonies = require("campaign.colonies")
+local won_places = require("campaign.won_places")
 local recovery = require("campaign.local_recovery")
 local watch = require("interface.front_watch")
 local battle = require("field.battle")
@@ -200,8 +201,8 @@ local function registration(event)
   local o=map_rules.get()
   watch.built(event.destination or event.entity)
   if o and o.enabled and o.recruitment=="free-units" and not game.simulation then
-    if event.name==defines.events.on_biter_base_built and not o.reference then colonies.on_built(event) end
     engagements.on_spawned(event)
+    if event.name==defines.events.on_biter_base_built and not o.reference then colonies.on_built(event) end
   end
 end
 on_event({defines.events.on_entity_spawned,defines.events.on_biter_base_built,defines.events.script_raised_built,
@@ -263,6 +264,7 @@ on_event(defines.events.on_entity_damaged, function(event)
     end
     if raids and event.final_health<=0 and recovery.facility(event.entity) then
       budget.razed(storage.fed_director,event.tick,budget.rules(o))
+      won_places.razed(event)
     end
   end
 end, damage_filters)
@@ -279,6 +281,7 @@ on_event(defines.events.on_entity_died,function(event)
     local o=map_rules.get()
     if o and o.enabled and o.recruitment=="free-units" and not game.simulation then
       budget.nest_lost(storage.fed_director,storage.fed_combat,event.entity,event.tick,budget.rules(o))
+      colonies.on_nest_died(event)
     end
   else
     -- A unit may be a wave member; a turret, wall or gate may be a breach.

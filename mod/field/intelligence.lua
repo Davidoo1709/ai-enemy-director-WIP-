@@ -747,6 +747,7 @@ end
 --   Another gun takes its place when that card is gone.
 -- * It goes when a unit saw nothing at its spot, as every card, and 3,600 ticks after the last
 --   shot (intel.forget_shooters). A relay does not carry it: the base that is shot at answers.
+-- * It holds how far the gun was from the nest it shot at, the longest such shot (shot_range).
 -- base.shelled={id=,tick=} names the gun and its last noted shot.
 local shelled_ticks,shelled_rank,shelled_life=600,5,3600
 local shooters={['artillery-wagon']=true}
@@ -765,10 +766,12 @@ function intel.shelled(s,event)
   if not book then return end
   local last=base.shelled
   if last and (tick-last.tick<shelled_ticks or last.id~=gun.unit_number and shooter_card(base)) then return end
+  local known=get(book.cards,gun.unit_number)
+  local shot_range=math.max(math.sqrt(dist(gun.position,n.position)),known and known.shot_range or 0)
   base.shelled={id=gun.unit_number,tick=tick}
   file_card(book,{id=gun.unit_number,name=gun.name,kind=gun.type,impact=true,position=point(gun.position),health=gun.health,
     max_health=gun.max_health,force_index=gun.force.index,purpose_rank=shelled_rank,purpose='fire on a nest',risk=1,
-    shelled=true,seen=tick,delivered=tick,origin=n.unit_number,hops=0,trail={n.unit_number}},base.anchor,tick)
+    shelled=true,shot_range=shot_range,seen=tick,delivered=tick,origin=n.unit_number,hops=0,trail={n.unit_number}},base.anchor,tick)
   registry.witness(s,n.unit_number,tick)
 end
 
@@ -1390,15 +1393,17 @@ end
 --   and a base that waits for one goes on dying at the strongest line meanwhile.
 -- * A base that knows no target at all does not ask: its wave follows the smoke.
 -- * The work is bounded by 8 books of 24 cards, each against 512 turrets.
-function intel.ask(s,base_id,radius,tick)
+-- * With links, as bases.links gives them, it asks those bases and no others: a daughter her mother (colony_sites).
+function intel.ask(s,base_id,radius,tick,links)
   local base=bases.get(s,base_id)
-  if not (base and radius) then return false end
+  if not (base and (radius or links)) then return false end
   local held,room={},told_cards
   for _,card in ipairs(base.book.cards) do
     if card.hops>0 and tick-card.seen<=memory_ticks then held[card.id],room=true,room-1 end
   end
   if room<=0 then return false end
-  local links,guns=bases.links(s,base,radius,tick),standing(base.book)
+  links=links or bases.links(s,base,radius,tick)
+  local guns=standing(base.book)
   local from,cards={},{}
   for i=1,math.min(asked_bases,#links) do
     local link=links[i]

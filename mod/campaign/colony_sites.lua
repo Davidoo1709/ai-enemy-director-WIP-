@@ -1,8 +1,30 @@
 -- Knowledge belonging to each nest. Native construction events contain no
 -- parent ID, so a daughter is linked only to a single witnessed migration.
+--
+-- * Artillery. A gun that covers all the country closes no way (compat/defences), but nests die
+--   under it one after another. Settlers keep out of the range of every one their base knows, and a place
+--   where a nest fell to such a gun rests for an hour. st.fallen={{p, tick}}, the 32 newest.
+-- * What a daughter knows. Her founders bring the targets along that stand open in the book of her mother's
+--   base, 6 at most with those her base was told before (intelligence.ask), so a new colony need not find them again.
+--   On Hard and Nightmare only, where bases tell each other of targets at all.
 local contacts=require("field.contact_map")
+local bases=require("field.bases")
+local registry=require("field.nest_registry")
+local intelligence=require("field.intelligence")
+local map_rules=require("campaign.map_rules")
+local weapons=require("compat.weapons")
+local defences=require("compat.defences")
 local sites={}
+-- A minimum expansion distance is configurable on the 2.1 branch.
+local supports_expansion_minimum=not (script and script.active_mods and script.active_mods.base:match("^2%.0%."))
 local observer_limit=512
+-- What lies within so many tiles of each other is one place.
+sites.place_radius=32
+-- The difficulties on which the colonies found nests.
+sites.founding={hard=true,nightmare=true}
+-- For how long a place rests where a nest fell, and for how long the sight of artillery counts.
+sites.rest_ticks=216000
+local kept_fallen=32
 
 local function index(st,e,protected)
   if protected then
@@ -64,6 +86,15 @@ function sites.expanding()
   return game.map_settings and game.map_settings.enemy_expansion and game.map_settings.enemy_expansion.enabled
 end
 
+-- The place lies within the distances of the map's own expansion from the nest.
+function sites.in_distance(n,p)
+  local expansion=game.map_settings.enemy_expansion
+  local most=(expansion.max_expansion_distance or 7)*32
+  local least=(supports_expansion_minimum and expansion.min_expansion_distance or 1)*32
+  local d=sites.distance(n.position,p)
+  return d>=least^2 and d<=most^2
+end
+
 function sites.get(n)
   if not sites.usable(n) then return end
   local st=sites.state()
@@ -122,6 +153,16 @@ local function collect(tick)
   end
 end
 
+-- A daughter close by belongs to her mother's base, whose book holds nothing new for her.
+local function inherit(parent,child,tick)
+  local options=map_rules.get()
+  if not (options and sites.founding[options.difficulty]) then return end
+  local s=storage.fed_combat
+  local from=bases.of(s,parent)
+  if not (from and registry.remember(s,child,tick)) then return end
+  intelligence.ask(s,bases.of(s,child).id,nil,tick,{{base=from.id,from=child}})
+end
+
 local function link(parent,child,tick)
   if not sites.usable(parent) or not sites.usable(child) or parent==child then return end
   local st=sites.state()
@@ -136,6 +177,7 @@ local function link(parent,child,tick)
   b.next_supply=tick
   a.children[#a.children+1]=b.id
   b.child_slot=#a.children
+  inherit(parent,child,tick)
   return true
 end
 sites.link=link
@@ -206,6 +248,58 @@ function sites.on_damage(event)
   e.threat={x=x,y=y,p=sites.copy(source.position),tick=event.tick,count=repeated and math.min(3,last.count+1) or 1}
 end
 
+local function covers_country(kind,name)
+  return kind=="artillery-turret" or kind=="artillery-wagon" or defences.beyond(name,defences.wave_reach)
+end
+
+-- The turrets of the book that settlers take to stand. The sight of a gun that covers all the country counts for an hour:
+-- it closes too much of it, and one deep in a factory is never seen gone.
+function sites.standing(book,tick)
+  local list={}
+  for _,d in ipairs(book and book.defenses or {}) do
+    if bases.standing(d) and (tick-d.seen<sites.rest_ticks or not covers_country(d.type,d.name)) then list[#list+1]=d end
+  end
+  return defences.felt(list,book and book.reaches)
+end
+
+-- The artillery the book knows of now, each {p=, range=}: what units saw standing, and the guns that shell a
+-- nest of the base (intelligence.shelled) for as long as the book holds their cards. Nobody reads the research that
+-- lengthens the range: a gun that shelled a nest reaches as far as it stood from there, at least.
+function sites.artillery(book,tick)
+  local guns={}
+  local function add(row,kind,reach)
+    guns[#guns+1]={p=row.position,range=math.max(weapons.profile(prototypes.entity[row.name],row.name,kind).range,reach)}
+  end
+  for _,d in ipairs(sites.standing(book,tick)) do
+    if covers_country(d.type,d.name) then add(d,d.type,d.reach) end
+  end
+  for _,card in ipairs(book and book.cards or {}) do
+    if card.shelled then add(card,card.kind,card.shot_range or 0) end
+  end
+  return guns
+end
+
+-- A nest died. When a gun did it that covers all the country, its place rests.
+function sites.on_nest_died(event)
+  local n,gun=event.entity,event.cause
+  if not (contacts.is_nest(n) and gun and gun.valid and covers_country(gun.type,gun.name)) then return end
+  local st=sites.state()
+  st.fallen=st.fallen or {}
+  table.insert(st.fallen,1,{p=sites.copy(n.position),tick=event.tick})
+  st.fallen[kept_fallen+1]=nil
+end
+
+-- No artillery the nest's base knows of reaches the place, and none destroyed a nest there within an hour.
+function sites.safe(n,p,tick)
+  for _,row in ipairs(sites.state().fallen or {}) do
+    if tick-row.tick<sites.rest_ticks and sites.distance(row.p,p)<=sites.place_radius^2 then return false end
+  end
+  for _,gun in ipairs(sites.artillery((bases.book(storage.fed_combat,n)),tick)) do
+    if sites.distance(gun.p,p)<=gun.range^2 then return false end
+  end
+  return true
+end
+
 local function stash(list,item)
   for i=#list,1,-1 do
     if sites.distance(list[i].p,item.p)<=3^2 then
@@ -215,6 +309,17 @@ local function stash(list,item)
   end
   table.insert(list,1,item)
   if #list>4 then table.remove(list) end
+end
+
+-- The nest holds the place as a clearing. won: a wave of its base destroyed an outpost there (won_places).
+function sites.clear(n,p,tick,won) stash(sites.get(n).clearings,{p=p,seen=tick,won=won}) end
+
+-- The nest gives up its clearings at the place.
+function sites.forget_clearings(n,p)
+  local list=sites.get(n).clearings
+  for i=#list,1,-1 do
+    if sites.distance(list[i].p,p)<=sites.place_radius^2 then table.remove(list,i) end
+  end
 end
 
 -- Sight travels as a plain snapshot with the traveller. Reading this function

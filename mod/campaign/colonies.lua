@@ -1,4 +1,5 @@
 local sites=require("campaign.colony_sites")
+local won_places=require("campaign.won_places")
 local worms=require("campaign.brood_units").fortifications
 local groups=require("field.recruitment")
 local bridge=require("inference.map_session")
@@ -7,13 +8,15 @@ local arrival=require("field.arrival")
 local bases=require("field.bases")
 local route=require("field.route")
 local trip_caution=require("field.trip_caution")
--- A minimum expansion distance is configurable on the 2.1 branch.
-local supports_expansion_minimum=not (script and script.active_mods and script.active_mods.base:match("^2%.0%."))
 local colonies={
   sample=sites.sample,observe=sites.observe,deliver=sites.deliver,on_damage=sites.on_damage,
   on_built=sites.on_built,on_build_arrived=sites.on_build_arrived,next_origin=sites.next_origin
 }
-local HIGH={hard=true,nightmare=true}
+function colonies.on_nest_died(event)
+  sites.on_nest_died(event)
+  won_places.on_nest_died(event)
+end
+local HIGH=sites.founding
 local works={fortify=true,settle=true}
 -- The jobs a colony has. A save of 0.33 may still run a guard or a nest role, which end.
 local jobs={supply=true,["seek-supply"]=true,evacuate=true,fortify=true,settle=true}
@@ -150,18 +153,16 @@ local function nearby_supplier(e,tick)
 end
 
 local function next_clearing(e,tick,previous)
-  local range=(game.map_settings.enemy_expansion.max_expansion_distance or 7)*32
-  local minimum=(supports_expansion_minimum and game.map_settings.enemy_expansion.min_expansion_distance or 1)*32
   local fallback
   for _,site in ipairs(e.clearings) do
-    local d=sites.distance(e.nest.position,site.p)
-    if tick-site.seen<=21600 and d>=minimum^2 and d<=range^2
-        and (not previous or sites.distance(previous,site.p)>12^2) and not closed(e,site.p,tick) then
+    if tick-site.seen<=(site.won and won_places.memory or 21600) and sites.in_distance(e.nest,site.p)
+        and (not previous or sites.distance(previous,site.p)>12^2) and not closed(e,site.p,tick)
+        and won_places.allows(e.nest,site.p,tick,site.won) and sites.safe(e.nest,site.p,tick) then
       local warning=e.route_warning
       local dx,dy=site.p.x-e.nest.position.x,site.p.y-e.nest.position.y
       if not warning or not warning.p or tick-warning.tick>3600 then return site.p end
       local origin=e.nest.position
-      local projection=((warning.p.x-origin.x)*dx+(warning.p.y-origin.y)*dy)/d
+      local projection=((warning.p.x-origin.x)*dx+(warning.p.y-origin.y)*dy)/(dx^2+dy^2)
       local along=math.max(0,math.min(1,projection))
       local nearest={x=origin.x+dx*along,y=origin.y+dy*along}
       if sites.distance(nearest,warning.p)>12^2 then return site.p end
@@ -304,7 +305,8 @@ function colonies.launch(spec,rules,tick)
   local e=sites.get(n)
   sites.protect(e)
   local m={id=group.unique_id,group=group,origin=e.id,spec=spec,p=spec.destination,phase="out",started=tick,
-    deadline=tick+7200,members=members,cost=count,sector=contacts.sector(n.position),via=via}
+    deadline=tick+7200,members=members,cost=count,sector=contacts.sector(n.position),via=via,
+    won=spec.job=="settle" and won_places.holds(spec.destination,tick)}
   e.mission=m.id
   local st=sites.state()
   st.missions[m.id]=m
@@ -411,13 +413,17 @@ local function place(m,e,at,tick)
   local surface,n=e.nest.surface,e.nest
   local clearing=m.spec.job=="settle"
   local name=clearing and n.name or worm_of(n)
+  local spots={}
+  for i,offset in ipairs{{0,0},{4,0},{0,4},{-4,0},{0,-4}} do spots[i]={x=m.p.x+offset[1],y=m.p.y+offset[2]} end
   if clearing then
-    local nearby=surface.find_entities_filtered{type={"mining-drill","unit-spawner"},position=m.p,radius=16,limit=1}
-    if #nearby>0 then return false end
+    if not won_places.allows(n,m.p,tick,m.won) then return false end
+    if won_places.holds(m.p,tick) then spots={won_places.spot(n,m.p,tick)}
+    else
+      local nearby=surface.find_entities_filtered{type={"mining-drill","unit-spawner"},position=m.p,radius=16,limit=1}
+      if #nearby>0 or not sites.safe(n,m.p,tick) then return false end
+    end
   end
-  local geom={{0,0},{4,0},{0,4},{-4,0},{0,-4}}
-  for _,offset in ipairs(geom) do
-    local p={x=m.p.x+offset[1],y=m.p.y+offset[2]}
+  for _,p in ipairs(spots) do
     if surface.is_chunk_generated{x=math.floor(p.x/32),y=math.floor(p.y/32)}
         and surface.can_place_entity{name=name,position=p,force=n.force} then
       local built=surface.create_entity{name=name,position=p,force=n.force}
@@ -428,6 +434,7 @@ local function place(m,e,at,tick)
         end
         for i=1,m.spec.min_count do at[i].destroy() end
         if clearing then
+          won_places.settled(n,m.p,built,tick)
           st.settle_ready=tick+math.max(3600,game.map_settings.enemy_expansion.min_expansion_cooldown or 14400)
         else e.worm=built;e.build_ready=tick+14400 end
         st.counts.built=st.counts.built+1
@@ -526,7 +533,7 @@ local function progress(m,e,tick)
         local via,open=nil,false
         if other then via,open=way(e.nest,m.group.position,other) end
         if not open then return travel_home(m,e,tick) end
-        m.redirected,m.p,m.via=true,sites.copy(other),via
+        m.redirected,m.p,m.via,m.won=true,sites.copy(other),via,won_places.holds(other,tick)
         travel(m)
         return
       end

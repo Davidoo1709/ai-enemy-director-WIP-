@@ -174,6 +174,33 @@ do
 end
 print('PASS a lost wave files only its dispatch slots in its target sector')
 
+-- An outpost that a wave razed is a clearing of its base once the wave is in call of it, though it has nothing else to
+-- tell (won_places); a wave that dies tells nobody of it.
+do
+  local map_rules=require('campaign.map_rules')
+  local get=map_rules.get
+  map_rules.get=function() return {outpost_nests=true,difficulty='hard'} end
+  game.map_settings={enemy_expansion={enabled=true}}
+  local lost,far,list=wave_at(3,600)
+  lost.ruins={{p={x=600,y=0},tick=60}}
+  assert(not notes.deliver(s,lost,60))
+  for _,u in ipairs(list) do
+    u.valid=false
+    waves.entity_died{entity=u,tick=65}
+  end
+  far.members={}
+  waves.poll(75,{})
+  assert(lost.phase=='dead' and not storage.fed_colonies,'a wave that died told of the place it razed')
+  local wave=wave_at(4,100)
+  wave.ruins={{p={x=140,y=0},tick=70}}
+  assert(not notes.deliver(s,wave,80),'the wave had something else to tell')
+  local clearing=storage.fed_colonies.sites[nest.unit_number].clearings[1]
+  assert(clearing.p.x==140 and clearing.won and not wave.ruins,'the base did not hear of the place its wave won')
+  storage.fed_waves,storage.fed_colonies,game.map_settings,map_rules.get=nil,nil,nil,get
+  base.book.deaths={}
+end
+print('PASS a wave that comes back tells of the outpost it razed')
+
 -- T37-3: the losses count for the sector the wave was sent to, not where the units
 -- fell; a wave that marches a trail keeps the place. A wave wiped out on its walk
 -- to its staging point or while it holds is a loss too, and what it delivered
