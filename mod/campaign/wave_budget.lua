@@ -494,11 +494,13 @@ end
 
 -- The rules the wave layer decides under: the map's rules with the budget's
 -- pause (defense_only), which pauses Director clutches as it paused the 0.20
--- assaults, and as long as the first attack waits (first_attack). Without a bank nothing pauses.
+-- assaults, and as long as the first attack waits (first_attack). early tells that no attack may leave
+-- yet, whatever happens. Without a bank nothing pauses.
 function director.wave_rules(state,rules,tick)
   local paced={}
   for key,value in pairs(rules) do paced[key]=value end
-  paced.defense_only=state~=nil and (director.defense_only(state,rules,tick) or state.unarmed==true or tick<rules.first_attack)
+  paced.early=state~=nil and (tick<state.grace_until or state.unarmed==true or tick<rules.first_attack)
+  paced.defense_only=state~=nil and (paced.early or director.defense_only(state,rules,tick))
   return paced
 end
 

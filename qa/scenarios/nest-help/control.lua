@@ -9,8 +9,10 @@
 --   siege-waves, siege-gone  waves against that turret, and a turret that is taken away. They wait
 --              for package 4.3 of 0.40 and are not in run.json: see there
 --   away-*     a character or a tank attacks a nest for long, while another base, too far off to help
---              and within reach of a messenger, has a full bank and knows a building of the
---              factory: when its wave leaves. away-quiet is the same without the attack
+--              and within reach of a messenger, knows a building of the factory. The bank holds less
+--              than a whole wave asks for and earns nothing. More than ten seconds into the attack the other base
+--              buys what the bank pays, and that leaves as soon as it has hatched. away-quiet is the same
+--              without the attack: nobody buys and nobody leaves
 -- The shots of car, character and tank are damage by script with them as the cause, and so are those of the
 -- turret at a nest that it leaves alone. Everything the enemy does
 -- is the product's and the engine's.
@@ -20,8 +22,6 @@ local intelligence=require('field.intelligence')
 local recruitment=require('field.recruitment')
 local adoption=require('campaign.wave_adoption')
 local waves=require('campaign.waves')
-local budget=require('campaign.wave_budget')
-local map_rules=require('campaign.map_rules')
 local wave_registry=require('campaign.wave_registry')
 
 local O={x=700,y=0}
@@ -403,7 +403,9 @@ end
 
 -- away ----------------------------------------------------------------------
 -- On Hard helpers come from up to 96 tiles and messengers go up to 144: the other base lies between.
-local LEFT_WITHIN=14400
+-- At evolution 0.5 a wave of Hard has 40 slots: the bank must hold 50 credits for it, and 30 for the least clutch
+-- while a player is away.
+local LEFT_WITHIN,QUIET_FOR,BANK=14400,7200,40
 local function away(attacker)
   local variant={limit=LEFT_WITHIN+1800}
 
@@ -423,7 +425,7 @@ local function away(attacker)
       local state=storage.fed_director
       intelligence.impact(engagements.state(),q.other,q.lab,tick)
       state.maturity=100
-      state.credits=budget.cap(state,budget.rules(map_rules.get()))
+      state.credits=BANK
       q.full=tick
       if attacker then begin_fight(q,tick,attacker) end
     end
@@ -432,14 +434,29 @@ local function away(attacker)
     local other=assert(bases.of(engagements.state(),q.other),'the other base is not registered')
     assert(own~=other,'both nests are one base')
     assert(not next(engagements.state().helpers or {}),'the other base helps, it lies too near')
+    local cycle=storage.fed_cycle or {bases={}}
+    local row=cycle.bases[other.id]
+    if row and row.clutch then
+      q.bought=q.bought or tick
+      if row.clutch.ready then q.ready=q.ready or tick end
+    end
     for _,wave in pairs(wave_registry.state().records) do
       -- One that gathers or waits at the base has a record too.
       if wave.base==other.id and wave.phase~='gathering' then
-        assert(not attacker or q.car.valid,'the attacker is gone')
-        return {attacker=attacker or 'nobody',left=tick-q.full,slots=wave.slots,alarms=engagements.state().alarms}
+        assert(attacker,'a wave left the other base though nobody was away')
+        assert(q.car.valid,'the attacker is gone')
+        assert(cycle.struck and cycle.struck-q.first>600 and cycle.struck-q.first<=900,'the bases were not told to strike in time')
+        assert(q.bought and q.bought-cycle.struck<=300,'the bank did not buy at once')
+        assert(not q.ready or tick-q.ready<=180,'the clutch waited at its nests')
+        return {attacker=attacker,struck=cycle.struck-q.first,bought=q.bought-q.first,left=tick-q.first,slots=wave.slots,
+          credits=storage.fed_director.credits,alarms=engagements.state().alarms}
       end
     end
-    assert(tick-q.full<LEFT_WITHIN,'no wave left the other base')
+    if attacker then assert(tick-q.full<LEFT_WITHIN,'no wave left the other base')
+    elseif tick-q.full>=QUIET_FOR then
+      assert(not q.bought and not cycle.struck and storage.fed_director.credits==BANK,'the other base bought though nobody was away')
+      return {attacker='nobody',credits=BANK,owes=row~=nil and row.owed~=nil}
+    end
   end
 
   return variant

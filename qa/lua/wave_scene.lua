@@ -318,6 +318,8 @@ local function watch()
   end
   if next(storage.fed_breaches.called) then reached.called=true end
   if storage.fed_director.peak_tick then reached.pause=true end
+  local raids=storage.fed_combat.raids
+  if raids then reached[raids[1] and 'raid' or 'raid over']=true end
   for _,trip in pairs(storage.fed_combat.missions or {}) do reached['trip '..trip.spec.kind]=true end
   for _,party in pairs(storage.fed_combat.helpers or {}) do reached['help '..party.phase]=true end
   for _,row in pairs(storage.fed_cycle.bases) do

@@ -992,6 +992,159 @@ do
 end
 print('PASS two bases buy together when the bank holds both deposits')
 
+-- A player who is away at a nest for more than 600 ticks (away_strike): the bases too far off to help and
+-- near enough for a messenger strike now if they know a target. A ready clutch leaves, and the bank buys
+-- the least clutch. Small biters, 26 slots a wave on Hard at evolution 0.2: the bank asks for 33 credits,
+-- and for 20 now. The nests have room for 14.
+do
+  local away_strike=require('campaign.away_strike')
+  -- The minutes go by from the tick after o.from; a raider hits the raided nest once a second from the tick raid[1] to
+  -- raid[2]. each(tick) comes first. Returns the first tick at which an attack is out, and at which eggs were laid.
+  local function plays(o)
+    local left,laid
+    for tick=o.from+60,o.till,60 do
+      base.book.cards=o.blind and {} or {card(60,200,0,tick)}
+      if o.each then o.each(tick) end
+      for _,raid in ipairs(o.raids or {}) do
+        if tick>=raid[1] and tick<=raid[2] then away_strike.note(s,raid.nest,{type=raid.kind or 'character'},tick) end
+      end
+      game.tick=tick
+      away_strike.update(s,tick,budget.wave_rules(storage.fed_director,rules(),tick))
+      minute(tick)
+      left,laid=left or #units_out()>0 and tick or nil,laid or eggs()>0 and tick or nil
+    end
+    return left,laid
+  end
+  local function begin(o)
+    s.raids=nil
+    reset{difficulty=o.level or 'hard',evolution=.2,credits=o.credits or 100}
+    f.awaited()
+    fielded={}
+    storage.fed_cycle={bases={[base.id]={own=o.level~='medium' and not o.exploring,owed={from=base.anchor,last=0,tick=0}}},bought=0,alone=0,ended={},outcomes={}}
+    if not o.waits then return 0 end
+    opens()
+    return hatch()
+  end
+  local function is(got,want,label) assert(got==want,label..': '..tostring(got)..' instead of '..tostring(want)) end
+
+  -- The ready clutch waits 3,600 ticks on Hard and 1,200 on Nightmare, and leaves 660 after the raid began.
+  local function leaves(label,o,want)
+    local nest,remove=another_nest(o.x or -120,0)
+    local ready=begin{level=o.level,exploring=o.exploring,waits=true}
+    if o.pause then storage.fed_director.peak_tick=ready end
+    if o.grace then storage.fed_director.grace_until=ready+1600 end
+    if o.exploring then map_rules.change('fed-exploring',o.exploring) end
+    local left=plays{from=ready,till=ready+(o.till or 3600),blind=o.blind,
+      raids=not o.quiet and {{ready+60,ready+60+(o.lasts or 900),nest=nest,kind=o.kind}} or nil}
+    map_rules.change('fed-exploring','scouts-and-attacks')
+    remove()
+    is(left and left-ready,want,label)
+    is(storage.fed_cycle.struck~=nil,want==720,label..', a blow')
+  end
+  leaves('nobody is away',{quiet=true},3600)
+  leaves('a character',{},720)
+  leaves('a tank',{kind='car'},720)
+  leaves('a spider',{kind='spider-vehicle'},720)
+  leaves('turrets set down at the nest',{kind='ammo-turret'},3600)
+  leaves('a raid of 600 ticks',{lasts=600},3600)
+  leaves('a base that helps',{x=-90},3600)
+  leaves('a base no messenger walks to',{x=-150},3600)
+  leaves('Nightmare',{level='nightmare',x=-300,till=1200},720)
+  leaves('Nightmare, a base that helps',{level='nightmare',x=-150,till=1200},1200)
+  leaves('Nightmare, too far',{level='nightmare',x=-330,till=1200},1200)
+  leaves('in the rest after an attack',{pause=true},720)
+  leaves('before the first attack may leave',{grace=true,till=2400},nil)
+  leaves('no target',{blind=true},nil)
+  leaves('Medium',{level='medium',till=1200},nil)
+  leaves('a colony that only scouts',{exploring='scouts'},nil)
+
+  -- The bank.
+  local nest,remove=another_nest(-120,0)
+  local function buys(label,o,want)
+    begin(o)
+    storage.fed_director.peak_tick=o.peak
+    local _,laid=plays{from=0,till=o.till or 1200,each=o.each,raids=not o.quiet and {{60,960,nest=nest}} or nil}
+    is(laid,want,label)
+  end
+  buys('a bank below the deposit',{credits=32,quiet=true},nil)
+  buys('the least clutch',{credits=20},720)
+  buys('in the rest after an attack',{credits=20,peak=600},720)
+  buys('less than that',{credits=19},nil)
+  is(storage.fed_cycle.struck,nil,'a blow without anybody')
+  -- On Nightmare it waits neither for a base that has stood in the line for longer nor for a partner: 45 slots
+  -- ask for 72 credits, and for 45 now.
+  do
+    local far,gone=another_nest(0,-600)
+    local raided,left=another_nest(-300,0)
+    local other=bases.of(s,far)
+    begin{level='nightmare',credits=45}
+    storage.fed_cycle.bases[other.id]={owed={from=other.anchor,last=0,tick=0},waits=0}
+    local _,laid=plays{from=0,till=1200,raids={{60,960,nest=raided}},each=function(tick) other.book.cards={card(61,200,-600,tick)} end}
+    is(laid,720,'a base behind another in the line')
+    is(brood.assault_eggs(other.id),0,'the eggs of a base that nobody told')
+    left()
+    gone()
+  end
+  -- It leaves as soon as it has hatched, and the next one waits its time again.
+  begin{credits=20}
+  local hatching
+  local left=plays{from=0,till=8000,raids={{60,960,nest=nest}},each=function(tick) if eggs()>0 then hatching=tick end end}
+  is(left,hatching,'a clutch bought in haste leaves in the minute in which its last egg hatches')
+  is(row().strike,nil,'the haste after the purchase')
+  -- One that is told to buy and finds no room in its nests for 1,800 ticks buys by the deposit again.
+  local places=brood.places
+  local full
+  local function room(tick)
+    brood.places=tick<=full and function(nests) local none={} for i=1,#nests do none[i]=0 end return none,14 end or places
+  end
+  for _,case in ipairs{{2460,2520},{2520,nil}} do
+    full=case[1]
+    buys('no room until '..case[1],{credits=20,till=4000,each=room},case[2])
+    brood.places=places
+  end
+
+  -- One blow in 18,000 ticks, wherever the raids are.
+  begin{credits=20}
+  plays{from=0,till=780,raids={{60,780,nest=nest}}}
+  is(storage.fed_cycle.struck,720,'the first blow')
+  local counts=require('field.funnel').status().away_strikes
+  local function able()
+    storage.fed_director.credits=100
+    row().owed=not row().clutch and {from=base.anchor,last=0,tick=0} or nil
+  end
+  plays{from=780,till=18660,raids={{840,18660,nest=nest}},each=able}
+  is(storage.fed_cycle.struck,720,'a blow within 18,000 ticks')
+  plays{from=18660,till=18720,raids={{18660,18720,nest=nest}},each=able}
+  is(storage.fed_cycle.struck,18720,'the next blow')
+  is(require('field.funnel').status().away_strikes,counts+1,'the count of blows')
+  remove()
+
+  -- Who goes on to a nest within 96 tiles goes on with the raid, whatever base it is of. A break of more
+  -- than 600 ticks, or a nest farther away, begins another one. Eight are followed at a time.
+  local function raids(...)
+    s.raids=nil
+    for _,hit in ipairs{...} do away_strike.note(s,hit[1],{type='character'},hit[2]) end
+    local list={}
+    for i,raid in ipairs(s.raids) do list[i]=raid.from..'-'..raid.last end
+    return table.concat(list,' ')
+  end
+  local at,undo={},{}
+  for i=1,3 do at[i],undo[i]=another_nest(0,96*i) end
+  is(raids({at[1],100},{at[2],700},{at[3],1300}),'100-1300','from nest to nest')
+  is(s.raids[1].base,bases.of(s,at[3]).id,'the base of the raid')
+  is(raids({at[1],100},{at[1],701}),'100-100 701-701','a break')
+  is(raids({at[1],100},{at[3],200}),'100-100 200-200','another place')
+  s.raids={}
+  for i=1,8 do s.raids[i]={from=1,last=1,at={x=9000*i,y=0},base=base.id} end
+  away_strike.note(s,at[1],{type='character'},2)
+  is(#s.raids,8,'the raids followed at a time')
+  away_strike.update(s,602,{})
+  is(#s.raids,0,'raids that are over')
+  for i=#undo,1,-1 do undo[i]() end
+  fielded={['swarm-1']=true,['runner-1']=true}
+end
+print('PASS bases strike while a player is away at a nest')
+
 -- On Hard and Nightmare a base buys only while it knows a target it may attack, also after a
 -- native wave: clutches of bases that know none would hold the stock. On Medium it buys.
 for _,level in ipairs{'nightmare','hard','medium'} do
@@ -1173,10 +1326,10 @@ end
 do
   reset{difficulty='nightmare',evolution=.2}
   brood.update(0,rules(),home)
-  local clutch={preset='nests',bought=0,ready=60,leaves=900,blow={id=1,ends=900}}
+  local clutch={preset='nests',bought=0,ready=60,leaves=900,blow={id=1,ends=900},now=true}
   storage.fed_cycle={bases={[base.id]={}},bought=0,alone=0,ended={},outcomes={}}
   cycle.on_returned({base=base.id,clutch=clutch},{},600)
-  assert(row().clutch==clutch and not clutch.leaves and not clutch.blow,'a clutch leaves for a strike that is over')
+  assert(row().clutch==clutch and not (clutch.leaves or clutch.blow or clutch.now),'a clutch leaves for a strike that is over')
   storage.fed_cycle.bases[base.id]={own=true,closed=true}
   cycle.on_returned({base=base.id,clutch=clutch},{},600)
   assert(not row().clutch,'a clutch came back to a cycle that has ended')

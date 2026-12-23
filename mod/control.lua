@@ -12,6 +12,7 @@ local brood = require("campaign.brood")
 local planner = require("campaign.operation_planner")
 local nest_help = require("campaign.nest_help")
 local cycle = require("campaign.wave_cycle")
+local away_strike = require("campaign.away_strike")
 local waves = require("campaign.waves")
 local wave_watch = require("campaign.wave_watch")
 local wave_log = require("campaign.wave_log")
@@ -236,7 +237,10 @@ on_event(defines.events.on_entity_damaged, function(event)
   end
   if event.entity.type == "unit-spawner" then
     if engagements.on_damage(event) then
-      if not o.reference then intelligence.alarm(engagements.state(),event.entity,event.tick,o) end
+      if not o.reference then
+        intelligence.alarm(engagements.state(),event.entity,event.tick,o)
+        away_strike.note(engagements.state(),event.entity,event.cause,event.tick)
+      end
     elseif not o.reference and budget.defends(o.difficulty) then intelligence.shelled(engagements.state(),event) end
   else
     if event.entity.type=='unit' then
@@ -342,7 +346,10 @@ local function update(event)
     brood.update(event.tick,rules,planner.scout_nursery(event.tick,rules))
   end
   -- Ready Director clutches leave their nests after the brood's work.
-  if commanding and phase==0 then cycle.update(engagements.state(),event.tick,wave_rules) end
+  if commanding and phase==0 then
+    away_strike.update(engagements.state(),event.tick,wave_rules)
+    cycle.update(engagements.state(),event.tick,wave_rules)
+  end
   local live,live_recon = engagements.update(event.tick, rules),{}
   nest_help.tend(event.tick)
   if rules.model_missions then
