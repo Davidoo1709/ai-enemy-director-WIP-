@@ -14,7 +14,7 @@
 --   group that does takes no new order (wave_groups.pull_out). So a wave whose front hits a wall, or a
 --   building that is not what it came for, in such an attack leaves it: it goes in the same way, and attacks
 --   what stands at its goal one by one (wave_orders.instead). A front that waits for its support
---   group waits no more. So does one that razes a building and hits only others instead (wave_watch).
+--   group waits no more, there or once it is hit. So does one that razes a building and hits only others instead (wave_watch).
 --   Where the way is open only a wall counts: other buildings beside it are the factory the wave has come for, and
 --   in one attack on an area it razes far more of that than building by building.
 -- * Headway decides, not hits. An order gets on while what it attacks falls to a new lowest health, the
@@ -23,15 +23,16 @@
 -- * It tries twice. Where its front stands without headway for 200 ticks, or nothing gets weaker for
 --   1,200 (wave_watch), it looks for a way in that keeps 8 tiles from there. When that
 --   fails as well, or there is none, it is barred: it attacks the area of its target,
---   where the engine finds what it can, and what it gives up then counts toward its way home. The clocks of
+--   where the engine finds what it can, and what it gives up then counts toward its way home: at once where it only
+--   stands under fire (wave_watch). The clocks of
 --   its fight run on over the whole way in, and while it turns from the area to a building it sees and back. Once it has razed something behind the line it may try again.
 --   What failed belongs to its goal: a wave that goes on to another, more than 16 tiles away, tries twice there
 --   too, but not at the places that failed.
 -- * The way in is part of its plan: no breach calls the wave away from it, while the
 --   first wall that falls calls the others.
 --
--- wave.stands={x, y, tick} is where the front last was a tile away from the place before and
--- when, wave.struck the tick its front last hit something, wave.shot the same for its spitters and
+-- wave.stands={x, y, tick, some={{unit=, x=, y=}}} is where the front, and under fire up to 9 of its members, were when
+-- it last went on, and when, wave.struck the tick its front last hit something, wave.shot the same for its spitters and
 -- artillery, which shoot over the line while the others stand, wave.torn the tick it last hit a wall on
 -- an order that is no attack on one thing, or beside what it attacks, or another building in the way,
 -- wave.torn_wall the same for walls alone, and wave.dug the tick it
@@ -53,13 +54,15 @@ local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_dispatch=require('campaign.wave_dispatch')
 local wave_completion=require('campaign.wave_completion')
+local chain=require('campaign.wave_chain')
 local wave_groups=require('campaign.wave_groups')
 local ordered=require('field.ordered')
 local seen_turret=require('field.seen_turret')
-local wave_dig={stand_ticks=60,again_ticks=300,idle_ticks=200,near=28,ways=2,apart=8,beside=8}
+local wave_dig={stand_ticks=60,again_ticks=300,idle_ticks=200,near=28,ways=2,apart=8,beside=8,told_by=9}
 
 local STAND,AGAIN,IDLE=wave_dig.stand_ticks,wave_dig.again_ticks,wave_dig.idle_ticks
 local NEAR,WAYS,APART,BESIDE=wave_dig.near,wave_dig.ways,wave_dig.apart,wave_dig.beside
+local TOLD_BY,LULL=wave_dig.told_by,wave_steps.lull_ticks
 local SENT,SAME=wave_registry.sent_phases,orders.attack_radius
 local WOOD={'tree','simple-entity'}
 -- The phases in which a wave is on a way.
@@ -70,11 +73,43 @@ local function last_hit(wave)
   return math.max(wave.struck or 0,orders.all_ranged(wave.group) and wave.shot or 0)
 end
 
+-- Up to 9 members of the front, spread over its list, and where they are.
+local function some_of(wave)
+  local members,list=wave.group.members,{}
+  for i=1,#members,math.max(1,math.ceil(#members/TOLD_BY)) do
+    local p=members[i].position
+    list[#list+1]={unit=members[i],x=p.x,y=p.y}
+  end
+  return list
+end
+
+-- The unit still walks with the front: not in the support group, another half or no group at all.
+local function in_front(wave,unit)
+  local group=unit.valid and unit.commandable.parent_group
+  return group and group.valid and group.unique_id==wave.group.unique_id
+end
+
+-- The front went on: its centre moved a tile, and so did half of the members noted then, under fire, that are still
+-- in it. A few that walk or die draw the centre along while the others stand.
+local function went_on(wave,last)
+  local p=wave.group.position
+  if (p.x-last.x)^2+(p.y-last.y)^2<1 then return false end
+  local gone,there=0,0
+  for _,noted in ipairs(last.some or {}) do
+    if in_front(wave,noted.unit) then
+      local q=noted.unit.position
+      if (q.x-noted.x)^2+(q.y-noted.y)^2>=1 then gone=gone+1 else there=there+1 end
+    end
+  end
+  return gone>=there
+end
+
 -- The front neither moved nor hit anything for 60 ticks of its order, or stood here before it got that.
 local function stands(wave,tick)
   local p,last=wave.group.position,wave.stands
-  if not last or (p.x-last.x)^2+(p.y-last.y)^2>=1 then
-    last={x=p.x,y=p.y,tick=tick}
+  local fire=wave.hurt~=nil and tick-wave.hurt<=LULL
+  if not last or went_on(wave,last) then
+    last={x=p.x,y=p.y,tick=tick,some=fire and some_of(wave) or nil}
     wave.stands=last
   end
   if wave.met and tick-wave.met<AGAIN then return true end
@@ -193,6 +228,14 @@ function wave_dig.barred(wave)
   return b~=nil and b.barred==true
 end
 
+-- A wave that found no way in stood for 200 ticks of its attack on the area under fire and hit nothing: the engine
+-- finds no way for its units either.
+function wave_dig.trapped(wave,tick)
+  local last=wave.stands
+  return last~=nil and wave_dig.barred(wave) and wave.hurt~=nil and tick-wave.hurt<=LULL
+    and tick-math.max(last.tick,wave.ordered or 0,last_hit(wave))>=IDLE
+end
+
 -- The steps take the place of the current one, and the wave gets the first of them out of its fight.
 local function go_on(wave,steps,tick)
   table.remove(wave.steps,wave.step)
@@ -232,23 +275,31 @@ end
 -- True for a tick that lies in the wave's current order.
 local function since(tick,wave) return tick~=nil and tick>=(wave.ordered or 0) end
 
+-- The way of the wave leads through a hole its base knows, and it is not in yet.
+local function through_hole(wave,step)
+  return not wave.inside and (step.through or wave.way~=nil or wave.breach~=nil)
+end
+
 -- What the wave does in the place of its step: the way in, then what it came for;
 -- where the way is open and it stands in the reach of a turret it has not given up, the attack on that, to which it
 -- looks for the way in the next slot, and its step again. False where it is barred, nil where the step stands.
 -- gained is the tick of its last headway. A wave that hits buildings beside an open way, and does not stand,
--- keeps its step.
+-- keeps its step. One that tore at a wall beside it gets its order again, unless it stands under fire: each hit turns the
+-- units from their walk to the turret behind the wall, however often the order is given. On its way through a hole it
+-- lets no such turret draw it away.
 local function instead(wave,step,unit,still,gained,tick)
   local goal=orders.goal(step)
   -- An attack of an older save does not say where.
   if not goal then return end
   local rest=orders.instead(storage.fed_combat,wave,step)
   local way=way_in(wave,unit,goal,not (rest[1] and rest[1].type=='attack'))
-  if way and (way[1] or since(wave.torn_wall,wave)) then
+  local turret,given=shooter(wave,unit)
+  local held=still and turret and not given and turret.id~=step.target_id and not through_hole(wave,step)
+  if way and (way[1] or since(wave.torn_wall,wave) and not held) then
     local steps=orders.through(way,rest[1] or step)
     for _,after in ipairs(rest) do steps[#steps+1]=after end
     return steps,way
   end
-  local turret,given=shooter(wave,unit)
   if way and not (turret and still) then return end
   local steps=turret and not given and turret.id~=step.target_id and orders.against(wave,turret) or {}
   if steps[1] then
@@ -297,9 +348,15 @@ function wave_dig.watch(wave,tick)
     return
   end
   local torn=since(wave.torn,wave)
-  -- A front that waits does not wait at a line.
+  -- A front that waits does not wait at a line, and not for its support group under fire. The engine ends no stop
+  -- while something distracts the units.
   if step.type=='stop' then
-    if torn then wave_groups.pull_out(wave,function() wave_steps.next_step(wave,tick) end) end
+    if torn or step.head and since(wave.hurt,wave) then
+      wave_groups.pull_out(wave,function()
+        if not chain.skip_head(wave) then wave.step=wave.step+1 end
+        wave_steps.advance(wave,tick)
+      end)
+    end
     return
   end
   if wave_dig.barred(wave) then
@@ -309,7 +366,7 @@ function wave_dig.watch(wave,tick)
   local s=wave_registry.state()
   if not (torn or still) or wave.dug and tick-wave.dug<AGAIN or s.dug==tick then return end
   wave.dug,s.dug,wave.met=tick,tick,nil
-  local unit=nearest_to(wave,wave.group.position)
+  local unit=nearest_to(wave,wave.stands)
   if not unit then return end
   if (wave.phase=='staging' or wave.march) and sets_out(wave,unit,torn,tick) then return end
   local steps,way=instead(wave,step,unit,still,gained,tick)

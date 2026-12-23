@@ -1758,10 +1758,12 @@ function corner.update(q,tick)
   end
   m.idle,m.idle_most=m.idle+idle/2,math.max(m.idle_most,idle)
   for _,drill in ipairs(q.mine) do mine=mine+(drill.valid and 1 or 0) end
-  local over=mine==0 or not wave_registry.state().records[q.wave.id]
+  local guns=0
+  for _,gun in ipairs(q.guns) do guns=guns+(gun.valid and 1 or 0) end
+  -- The drills may fall before the last turret: the wave goes on to that.
+  local over=mine+guns==0 or not wave_registry.state().records[q.wave.id]
   if not over and tick-q.start<corner.limit-30 then return end
-  m.ended,m.living,m.phase,m.mine,m.guns,m.events=tick-q.start,living,q.wave.phase,mine,0,{}
-  for _,gun in ipairs(q.guns) do m.guns=m.guns+(gun.valid and 1 or 0) end
+  m.ended,m.living,m.phase,m.mine,m.guns,m.events=tick-q.start,living,q.wave.phase,mine,guns,{}
   for i,event in ipairs(wave_log.rows().waves[1].events or {}) do
     m.events[i]=event.what..' '..(event.tick-q.start)..(event.at and ' '..event.at.x-q.o.x..','..event.at.y-q.o.y or '')
   end

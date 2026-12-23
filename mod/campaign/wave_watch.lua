@@ -84,7 +84,7 @@ function wave_watch.stale(wave,tick,fights)
 end
 
 -- The wave fights on its order (a visit of every slot): 'held' once it made no headway for
--- 1,200 ticks, 'walls' once it fought nothing but walls for 3,600. Both times start with the
+-- 1,200 ticks, or has no way in and only stands under fire, 'walls' once it fought nothing but walls for 3,600. Both times start with the
 -- order's first fight, and again after a lull.
 function wave_watch.stuck(wave,tick)
   local step=wave.steps[wave.step]
@@ -97,7 +97,7 @@ function wave_watch.stuck(wave,tick)
     wave.siege=siege
   end
   siege.last=tick
-  return tick-siege.from>=SIEGE_TICKS and 'held' or tick-siege.beyond>=STALE and 'walls' or nil
+  return (tick-siege.from>=SIEGE_TICKS or wave_dig.trapped(wave,tick)) and 'held' or tick-siege.beyond>=STALE and 'walls' or nil
 end
 
 -- The wave gives up an order without headway: after a fight at walls alone as a stale one,
