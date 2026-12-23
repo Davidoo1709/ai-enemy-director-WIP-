@@ -1644,6 +1644,37 @@ do
     end)
     assert((wave.group==g)==(how~='support'),how..': a wave that gets on goes in all the same')
   end
+  -- A few that walk on, or die, draw the centre of the front along: under fire it stands all the same while most of it
+  -- does, and goes in from where those stand. While most walk, or nobody fires, the centre tells.
+  for _,row in ipairs{{9,true,true},{18,true,false},{9,false,false}} do
+    local walkers,fire,stands=row[1],row[2],row[3]
+    raise_walls(180)
+    wave,g,support=marching(true,27)
+    wave_registry.state().dug=nil
+    move(g,175)
+    move(support,168)
+    local away=0
+    fights(wave,315,405,function(tick)
+      if wave.group~=g then return end
+      wave.hurt=fire and tick or nil
+      away=away+3
+      local sum=0
+      for i=1,walkers do
+        g.members[i].position={x=175,y=away*i/5}
+        sum=sum+away*i/5
+      end
+      g.position={x=175,y=sum/27}
+    end)
+    local wall=digging(wave.group)
+    assert((wall and true or false)==stands,walkers..' of 27 walk'..(fire and ' under fire' or ''))
+    assert(not wall or math.abs(wall.position.y)<=1,'it goes in from '..(wall and wall.position.y or 0))
+  end
+  -- Nor does a front get on that shuffles before the wall.
+  wave,g=before_walls(180)
+  fights(wave,315,390,function(tick)
+    for i,u in ipairs(wave.group==g and g.members or {}) do u.position={x=175,y=(tick/15+i)%2*3-1.5} end
+  end)
+  assert(digging(wave.group),'a front that shuffles before a wall gets on')
   -- What distracts a group holds it as well.
   wave,g=before_walls(180)
   g.state=G.attacking_distraction

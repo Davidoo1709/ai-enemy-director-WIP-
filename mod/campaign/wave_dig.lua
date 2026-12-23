@@ -30,8 +30,8 @@
 -- * The way in is part of its plan: no breach calls the wave away from it, while the
 --   first wall that falls calls the others.
 --
--- wave.stands={x, y, tick} is where the front last was a tile away from the place before and
--- when, wave.struck the tick its front last hit something, wave.shot the same for its spitters and
+-- wave.stands={x, y, tick, some={{unit=, x=, y=}}} is where the front, and under fire up to 9 of its members, were when
+-- it last went on, and when, wave.struck the tick its front last hit something, wave.shot the same for its spitters and
 -- artillery, which shoot over the line while the others stand, wave.torn the tick it last hit a wall on
 -- an order that is no attack on one thing, or beside what it attacks, or another building in the way,
 -- wave.torn_wall the same for walls alone, and wave.dug the tick it
@@ -57,10 +57,11 @@ local chain=require('campaign.wave_chain')
 local wave_groups=require('campaign.wave_groups')
 local ordered=require('field.ordered')
 local seen_turret=require('field.seen_turret')
-local wave_dig={stand_ticks=60,again_ticks=300,idle_ticks=200,near=28,ways=2,apart=8,beside=8}
+local wave_dig={stand_ticks=60,again_ticks=300,idle_ticks=200,near=28,ways=2,apart=8,beside=8,told_by=9}
 
 local STAND,AGAIN,IDLE=wave_dig.stand_ticks,wave_dig.again_ticks,wave_dig.idle_ticks
 local NEAR,WAYS,APART,BESIDE=wave_dig.near,wave_dig.ways,wave_dig.apart,wave_dig.beside
+local TOLD_BY,LULL=wave_dig.told_by,wave_steps.lull_ticks
 local SENT,SAME=wave_registry.sent_phases,orders.attack_radius
 local WOOD={'tree','simple-entity'}
 -- The phases in which a wave is on a way.
@@ -71,11 +72,37 @@ local function last_hit(wave)
   return math.max(wave.struck or 0,orders.all_ranged(wave.group) and wave.shot or 0)
 end
 
+-- Up to 9 members of the front, spread over its list, and where they are.
+local function some_of(wave)
+  local members,list=wave.group.members,{}
+  for i=1,#members,math.max(1,math.ceil(#members/TOLD_BY)) do
+    local p=members[i].position
+    list[#list+1]={unit=members[i],x=p.x,y=p.y}
+  end
+  return list
+end
+
+-- The front went on: its centre moved a tile, and under fire so did half of the members noted then. A few that walk
+-- or die draw the centre along while the others stand.
+local function went_on(wave,last,fire)
+  local p=wave.group.position
+  if (p.x-last.x)^2+(p.y-last.y)^2<1 then return false end
+  local gone,there=0,0
+  for _,noted in ipairs(fire and last.some or {}) do
+    if noted.unit.valid then
+      local q=noted.unit.position
+      if (q.x-noted.x)^2+(q.y-noted.y)^2>=1 then gone=gone+1 else there=there+1 end
+    end
+  end
+  return gone>=there
+end
+
 -- The front neither moved nor hit anything for 60 ticks of its order, or stood here before it got that.
 local function stands(wave,tick)
   local p,last=wave.group.position,wave.stands
-  if not last or (p.x-last.x)^2+(p.y-last.y)^2>=1 then
-    last={x=p.x,y=p.y,tick=tick}
+  local fire=wave.hurt~=nil and tick-wave.hurt<=LULL
+  if not last or went_on(wave,last,fire) then
+    last={x=p.x,y=p.y,tick=tick,some=fire and some_of(wave) or nil}
     wave.stands=last
   end
   if wave.met and tick-wave.met<AGAIN then return true end
@@ -316,7 +343,7 @@ function wave_dig.watch(wave,tick)
   local s=wave_registry.state()
   if not (torn or still) or wave.dug and tick-wave.dug<AGAIN or s.dug==tick then return end
   wave.dug,s.dug,wave.met=tick,tick,nil
-  local unit=nearest_to(wave,wave.group.position)
+  local unit=nearest_to(wave,wave.stands)
   if not unit then return end
   if (wave.phase=='staging' or wave.march) and sets_out(wave,unit,torn,tick) then return end
   local steps,way=instead(wave,step,unit,still,gained,tick)
