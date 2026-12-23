@@ -563,3 +563,23 @@ do
   assert(sectors(w)=='a b c' and w.a.seen==7 and w.b.seen==9 and w.c.seen==3,"The merge lost water")
 end
 print("PASS a wave notes water for what it sees and for the goal it walks to")
+
+-- A tree in water that units wade through is stepped beside like one on land: there is no shore to follow.
+do
+  local footing=require('field.footing')
+  local tree=point(10,.5)
+  scene(function(p) return p.x>=20 end)
+  local get_tile=surface.get_tile
+  surface.get_tile=function(x,y)
+    return x>=20 and get_tile(x,y) or {name='water-shallow',collides_with=function(layer) return layer=='water_tile' end}
+  end
+  solid=function(p) return p.x>=20 or near(p,tree) end
+  local u={name='fed-scout-biter-1',surface=surface,position=point(3),prototype={vision_distance=40}}
+  observer=u
+  local beside=footing.at(u,tree)
+  assert(not footing.water(u,tree) and beside and dist(beside,tree)==1,'a tree in shallow water is a shore')
+  assert(footing.water(u,point(25)) and not footing.at(u,point(25)),'deep water is no shore')
+  observer=nil
+  surface.get_tile=get_tile
+end
+print("PASS a tree in shallow water is no shore")
