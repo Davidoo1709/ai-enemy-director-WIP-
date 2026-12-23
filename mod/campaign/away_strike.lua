@@ -4,7 +4,8 @@
 --   more than 600 between two hits. Who destroys one nest goes on to the next, so hits near the last
 --   place belong to the same raid, whatever base the nest is of. Turrets set down at a nest are none.
 -- * The bases around help the attacked one (nest_help). Those farther away, as far as a messenger
---   walks (rules.relay_radius), hear of the raid, and nobody else does.
+--   walks (rules.relay_radius), hear of the raid, and nobody else does. One that is raided itself keeps
+--   its clutch at home.
 -- * Of these all that know a target leave now (wave_cycle.strike_now): a ready clutch does not wait,
 --   and the bank buys as soon as it can pay the least clutch. At most one such blow leaves in
 --   18,000 ticks.
@@ -36,14 +37,15 @@ function away.note(s,nest,attacker,tick)
   if #s.raids<RAIDS then s.raids[#s.raids+1]={from=tick,last=tick,at={x=p.x,y=p.y},base=base.id} end
 end
 
--- The ids of the bases that hear of the raid, do not help and know a target, the nearest first.
+-- The ids of the bases that hear of the raid, neither help nor are raided themselves and know a target, the nearest first.
 local function hearers(s,raid,tick,rules)
   local base,ids=bases.get(s,raid.base),{}
   if not base then return ids end
-  local helps={}
-  for _,other in ipairs(bases.near(s,base,rules.help.radius)) do helps[other.id]=true end
+  local busy={}
+  for _,other in ipairs(bases.near(s,base,rules.help.radius)) do busy[other.id]=true end
+  for _,other in ipairs(s.raids) do busy[other.base]=true end
   for _,link in ipairs(bases.links(s,base,rules.relay_radius,tick)) do
-    if not helps[link.base] and targets.known(s,link.base,tick) then ids[#ids+1]=link.base end
+    if not busy[link.base] and targets.known(s,link.base,tick) then ids[#ids+1]=link.base end
   end
   return ids
 end

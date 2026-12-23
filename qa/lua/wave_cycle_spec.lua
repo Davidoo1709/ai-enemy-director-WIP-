@@ -1036,7 +1036,7 @@ do
     if o.grace then storage.fed_director.grace_until=ready+1600 end
     if o.exploring then map_rules.change('fed-exploring',o.exploring) end
     local left=plays{from=ready,till=ready+(o.till or 3600),blind=o.blind,
-      raids=not o.quiet and {{ready+60,ready+60+(o.lasts or 900),nest=nest,kind=o.kind}} or nil}
+      raids=not o.quiet and {{ready+60,ready+60+(o.lasts or 900),nest=nest,kind=o.kind},o.both and {ready+60,ready+960,nest=home}} or nil}
     map_rules.change('fed-exploring','scouts-and-attacks')
     remove()
     is(left and left-ready,want,label)
@@ -1050,6 +1050,7 @@ do
   leaves('a raid of 600 ticks',{lasts=600},3600)
   leaves('a base that helps',{x=-90},3600)
   leaves('a base no messenger walks to',{x=-150},3600)
+  leaves('a base that is raided itself',{both=true},3600)
   leaves('Nightmare',{level='nightmare',x=-300,till=1200},720)
   leaves('Nightmare, a base that helps',{level='nightmare',x=-150,till=1200},1200)
   leaves('Nightmare, too far',{level='nightmare',x=-330,till=1200},1200)
