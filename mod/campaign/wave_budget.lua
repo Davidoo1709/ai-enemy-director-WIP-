@@ -536,7 +536,7 @@ function director.pressure(state, tick, rules, impact)
 end
 
 -- A wave razed a machine or a pole of a player. After a heavy loss the rest lasts longer, counted from the last
--- one that fell: a beginner gets the time to build it all again.
+-- one that fell: until then a beginner meets only the groups of the game itself.
 function director.razed(state,tick,rules)
   if not rules.mercy_ticks then return end
   local lost=state.lost
