@@ -38,6 +38,16 @@ return function(guns,buildings)
   end
   surface.get_pollution=function(p) watched(p) return f.air(p) end
   surface.entity_prototype_collides=function(_,p) watched(p) return f.blocked(p) or f.wet(point(math.floor(p.x),math.floor(p.y))) end
+  -- The walls that a far look counts: in its view, and the 8 tiles around a building in it.
+  surface.count_entities_filtered=function(q)
+    rules.search(q)
+    watched(q.position,q.radius<=8 and 0 or q.radius,units.far_sight.buildings)
+    local count=0
+    for _,e in ipairs(f.units) do
+      if e.valid and (e.type=='wall' or e.type=='gate') and dist2(e.position,q.position)<=q.radius^2 then count=count+1 end
+    end
+    return math.min(count,q.limit or count)
+  end
   surface.find_entities_filtered=function(q)
     rules.search(q)
     local kinds,result,turrets={},{},true

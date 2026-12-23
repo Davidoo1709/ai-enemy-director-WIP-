@@ -50,10 +50,10 @@ class ReadTests(unittest.TestCase):
     LINE = '  9.1 Script @__scout-reads__/control.lua:55: SCOUT-READ {} {} 25 {} 70 Duration: 0.125000ms'
 
     def test_each_search_has_the_time_of_one_place(self):
-        log = '\n'.join(self.LINE.format(kind, radius, 33.44) for kind in ('turrets', 'machines') for radius in scout_reads.RADII)
+        log = '\n'.join(self.LINE.format(kind, radius, 33.44) for kind in scout_reads.KINDS for radius in scout_reads.RADII)
         found = scout_reads.rows(log)
         self.assertEqual(found[0], dict(kind='turrets', radius=40, places=25, found=33.4, most=70, ms=.125))
-        self.assertEqual(len(found), 8)
+        self.assertEqual(len(found), 12)
         with self.assertRaises(ValueError):
             scout_reads.rows(log.partition('\n')[2])
 

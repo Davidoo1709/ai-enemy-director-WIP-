@@ -517,13 +517,15 @@ local function carry(notes,cards,defenses,home,wanted,lures)
 end
 
 -- What a building seen from afar is worth is told by the straight way from the scout to it: the turrets of the same
--- look that reach it (guns), and those that fire on the way there. A front key would see neither.
-local function judge_far(card,unit,turrets)
-  local way,guns=turret_cover.near_walk(turrets,{unit.position,card.position},0),0
-  for _,turret in ipairs(way) do
-    if turret_cover.fires_at(turret,card.position) then guns=guns+1 end
+-- look that reach it (guns), and those that fire on the way there. A front key would see neither. Its risk is
+-- on the scale of one: else a building behind many guns would pass for a safer one than the same seen from near.
+local function judge_far(card,unit,turrets,look)
+  local covering,approach={},{}
+  for _,turret in ipairs(turret_cover.near_walk(turrets,{unit.position,card.position},0)) do
+    local list=turret_cover.fires_at(turret,card.position) and covering or approach
+    list[#list+1]=turret
   end
-  card.guns,card.risk=guns,math.min(3,guns)+math.min(3,#way-guns)
+  card.guns,card.risk=#covering,contacts.far_risk(unit,card.position,covering,approach,look)
 end
 
 -- A scout looks for the important buildings of a factory beyond its view, after 16 tiles and once after the end of
@@ -557,7 +559,7 @@ local function look_far(op,book,unit,tick,defenses,lures)
       card.far,card.front=true,known and known.front
     else card=nil end
     if card then
-      judge_far(card,unit,turrets)
+      judge_far(card,unit,turrets,found)
       cards[#cards+1]=card
     end
   end

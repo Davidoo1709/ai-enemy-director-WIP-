@@ -4,8 +4,8 @@ python3 qa/scout_reads.py --engine HEADLESS.tar.xz --save COST/start.zip --outpu
 
 --save is the start.zip that qa/mod_cost.py keeps, of the base `large` by default. The mod itself is not loaded. A probe
 stands 26 tiles outside every eighth turret and makes the searches of field/contact_map there, at 40, 60, 80 and 100
-tiles: the turrets, and the machines with their four quarters where the limit of 48 is full. It reads the number and the
-place of all it finds, and repeats the round. The time is that of one place.
+tiles: the turrets, the machines with their four quarters where the limit of 48 is full, and the count of the walls. It
+reads the number and the place of all it finds, and repeats the round. The time is that of one place.
 """
 import argparse
 import json
@@ -21,6 +21,7 @@ from compat20_scenarios import digest, native_server, stage, write_json
 from engines import ENGINES
 
 PROBE, FINISHED, RADII, ROUNDS = 'scout-reads', 'READS-FINISHED', (40, 60, 80, 100), 10
+KINDS = 'turrets', 'machines', 'walls'
 CONTROL = """local turrets={'ammo-turret','electric-turret','fluid-turret','artillery-turret','turret'}
 local machines={'accumulator','assembling-machine','boiler','burner-generator','furnace','fusion-generator','fusion-reactor',
   'generator','lab','mining-drill','reactor','roboport','rocket-silo','solar-panel'}
@@ -52,13 +53,14 @@ local searches={
       n=n+read(s.find_entities_filtered{area={{x,y},{x+r,y+r}},type=machines,force='player',limit=12})
     end
     return n
-  end}
+  end,
+  walls=function(s,p,r) return s.count_entities_filtered{position=p,radius=r,type={'wall','gate'},force='player',limit=48} end}
 
 script.on_event(defines.events.on_tick,function(event)
   if event.tick~=storage.start then return end
   local s=game.surfaces.nauvis
   local at=places(s)
-  for _,kind in ipairs{'turrets','machines'} do
+  for _,kind in ipairs{KINDS} do
     for _,radius in ipairs{RADII} do
       local found,most=0,0
       local profiler=helpers.create_profiler()
@@ -80,16 +82,17 @@ ROW = re.compile(r'SCOUT-READ (\w+) (\d+) (\d+) ([\d.]+) (\d+) Duration: ([\d.]+
 
 
 def control():
-    """The script of the probe with its radii and rounds."""
-    return CONTROL.replace('RADII', ','.join(map(str, RADII))).replace('ROUNDS', str(ROUNDS))
+    """The script of the probe with its kinds of search, radii and rounds."""
+    kinds = ','.join(f"'{kind}'" for kind in KINDS)
+    return CONTROL.replace('KINDS', kinds).replace('RADII', ','.join(map(str, RADII))).replace('ROUNDS', str(ROUNDS))
 
 
 def rows(log):
     """The time of one place for each kind of search and radius, from the log of the probe."""
     found = [dict(kind=kind, radius=int(radius), places=int(places), found=round(float(mean), 1), most=int(most), ms=float(ms))
              for kind, radius, places, mean, most, ms in ROW.findall(log)]
-    if len(found) != 2 * len(RADII):
-        raise ValueError(f'The log holds {len(found)} of {2 * len(RADII)} measurements')
+    if len(found) != len(KINDS) * len(RADII):
+        raise ValueError(f'The log holds {len(found)} of {len(KINDS) * len(RADII)} measurements')
     return found
 
 

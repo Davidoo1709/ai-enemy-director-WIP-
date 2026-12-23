@@ -342,7 +342,7 @@ do
   local seen={}
   for _,card in ipairs(notes.cards) do seen[card.id]=card end
   local card=seen[lab.unit_number]
-  assert(card and card.far and not card.front and card.guns==0 and card.risk==3,'the lab behind the line is judged '..tostring(card and card.risk))
+  assert(card and card.far and not card.front and card.guns==0 and card.risk==4,'the lab behind the line is judged '..tostring(card and card.risk))
   assert(seen[big.unit_number],'the pole of a power line is not seen')
   assert(not seen[small.unit_number] and not seen[beyond.unit_number] and not seen[wall.unit_number],'more was seen than the look shows')
   equal(notes.stage,'out','the trip that sees a lab behind a line')
@@ -384,6 +384,49 @@ do
   equal(notes.cards[1].front,'G0L0F0W0T0','the front its base read')
 end
 print("PASS a building 71 tiles away is judged by the straight way to it")
+
+-- One scale of risk: a drill behind the same defence is worth the same seen from 35 tiles and from 70, so that no
+-- book lets what was seen from near go for a building behind more guns that was seen from afar.
+do
+  local function judged(off,build)
+    local f=field(100,80)
+    local op=f.trip(0,'search',{position=f.point(400),contact_id=9})
+    local drill,notes=f.building('mining-drill','electric-mining-drill',200,0),op.field_notes
+    build(f)
+    op.scout.position=f.point(200-off)
+    if off>40 then f.step(op,lookout,false) else intel.wave_scan(notes,op.scout,1,f.nest.position) end
+    for _,card in ipairs(notes.cards) do
+      if card.id==drill.unit_number then
+        assert((card.far==true)==(off>40),'the drill was seen from the wrong distance')
+        return card.risk,card.guns
+      end
+    end
+    error('the drill was not seen')
+  end
+  local function guns(kind,x,count) return function(f) for i=1,count do f.turret(kind,x,(i-(count+1)/2)*2) end end end
+  local function walls(count) return function(f) for i=1,count do f.building('wall','stone-wall',195,(i-(count+1)/2)/8) end end end
+  local function wet(f) f.wet=function(p) return p.x>150 and p.x<199 end end
+  for _,row in ipairs{
+    {'nothing',0},
+    {'a wall',1,walls(1)},
+    {'a wall too long for the look',2,walls(60)},
+    {'a gun and a wall',2,guns('gun',190,1),walls(1)},
+    {'three guns and a long wall',5,guns('gun',188,3),walls(60)},
+    {'nine guns and a long wall',5,guns('gun',188,9),walls(60)},
+    {'three guns, three lasers, three flamethrowers and a wall',10,guns('gun',188,3),guns('laser',190,3),guns('flame',192,3),walls(3)},
+    {'nothing, in a large factory',1,function(f) for i=1,49 do f.building('lab','lab',200,1+i/4) end end},
+    {'a gun on the way',1,guns('gun',178,1)},
+    {'five guns on the way',3,guns('gun',178,5)},
+    {'four special guns',4,function(f) for i=1,4 do f.building('turret','coil',190,i,{is_building=true,attack_parameters={range=36}}) end end},
+    {'water',3,wet,far=2},
+  } do
+    local function build(f) for i=3,#row do row[i](f) end end
+    local near,far=judged(35,build),judged(70,build)
+    equal(near,row[2],'the risk from near behind '..row[1])
+    equal(far,row.far or row[2],'the risk from afar behind '..row[1])
+  end
+end
+print("PASS near and far looks judge a building on one scale of risk")
 
 -- With 256 turrets in view the scout knows only those within 40 tiles: it files no building farther away, as
 -- nobody could tell what covers it. Once a look for turrets has room again it does, at its next one.
