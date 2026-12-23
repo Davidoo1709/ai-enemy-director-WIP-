@@ -94,6 +94,7 @@
 --   witness saw standing at the spot when the breach opened (beside the dead wall)
 --   does not close it.
 -- * A trap of the base (ruling T37-12) is no weak point, and no wave is called there.
+-- * A place that beat a called wave (field/beaten_places) calls nobody and goes before no target of a base.
 -- * The call radius comes from the wave rules' difficulty, for the call
 --   and for the default order alike.
 --
@@ -121,6 +122,7 @@ local intel=require('field.intelligence')
 local seen_turret=require('field.seen_turret')
 local bases=require('field.bases')
 local traps=require('field.traps')
+local beaten=require('field.beaten_places')
 local ordered=require('field.ordered')
 local breach={queue_limit=16,process_ticks=60,calls_limit=4,base_cooldown=600,wave_cooldown=1800,
   widen_radius=12,near=24,inward=32,known_near=64,open_ticks=3600,spot=contacts.breach_spot,push_slots=2,front_near=8,front_far=48,margin=8}
@@ -329,7 +331,7 @@ function breach.open_near(s,base,position,tick,rules)
   local best,nearest
   for _,entry in ipairs(st.queue) do
     local d=dist2(entry.position,position)
-    if d<=radius^2 and open(s,base,entry,tick) and (not best or d<nearest) then best,nearest=entry,d end
+    if d<=radius^2 and open(s,base,entry,tick) and not beaten.at(book_of(s,base),entry.position,tick) and (not best or d<nearest) then best,nearest=entry,d end
   end
   return best
 end
@@ -825,7 +827,7 @@ end
 -- looked at, the places of fallen turrets after all others: one that stood behind the wall is
 -- no hole in it. Of them it came in through the first whose width it crossed the line in;
 -- else it is inside through some other hole of that line, which is evidence for none
--- (beside=true). A wave in focus fire is still at the line, but not one that leaves for it
+-- (beside=true). The place calls again then, also when it beat a wave before (beaten_places). A wave in focus fire is still at the line, but not one that leaves for it
 -- now (leaves), which is looked at anew. A breach goes into the wave's notes as it was open
 -- now (ruling T37-13).
 function breach.passed(s,wave,tick,leaves)
@@ -854,17 +856,21 @@ function breach.passed(s,wave,tick,leaves)
     if a.turret~=b.turret then return b.turret end
     return a.off<b.off or a.off==b.off and a.index<b.index
   end)
+  local function came(p,aside)
+    beaten.open(s,p)
+    return {position=p,tick=tick,slots=wave.slots,beside=aside}
+  end
   local beside
   for i=1,math.min(#places,LOOKS) do
     local how,at=crossing.of(track,places[i])
     if how=='through' then
       local p,hole=point(places[i].position),places[i].breach
       if hole then own.breaches=intel.merge_breaches(own.breaches,{{position=p,tick=tick,type=hole.type,near=hole.near}}) end
-      return {position=point(p),tick=tick,slots=wave.slots}
+      return came(point(p))
     end
     beside=beside or how and at
   end
-  return beside and {position=beside,tick=tick,slots=wave.slots,beside=true}
+  return beside and came(beside,true)
 end
 
 -- The support group of a chain goes on as the wave: its front is gone. Whether the wave is
@@ -945,6 +951,7 @@ end
 -- The entry's call reaches the wave.
 local function reached(s,wave,entry,tick,rules)
   return breach.callable(wave,entry,tick) and not trapped(s,wave.base,entry)
+    and not beaten.at(book_of(s,wave.base),entry.position,tick)
     and dist2(wave.group.position,entry.position)<=notes.call_radius[rules.difficulty]^2
     and not (SENT[wave.phase] and hole_at(s,wave,tick,entry.position))
 end

@@ -1462,3 +1462,92 @@ do
   assert(second.phase=='breach' and pushes(second,sg,10,0),'the split half did not push once the turret fell')
 end
 print('PASS a holding wave called to a breach leaves as its dispatch, split halves included')
+
+-- A place that beat a wave called there calls nobody (0.40), for the base of that wave and those within the call radius
+-- of the place: within 48 tiles, for 36,000 ticks or until a wave gets inside.
+do
+  local beaten=require('field.beaten_places')
+  local function found(x,y)
+    local n=f.entity('unit-spawner','biter-spawner',x,y,f.enemy)
+    s.nests[#s.nests+1]={id=n.unit_number,nest=n}
+    s.index[n.unit_number]=#s.nests
+    bases.migrate(s)
+    return bases.of(s,n)
+  end
+  -- The place lies at (10,0), 128 tiles are the call radius on Medium: the first base lies farther off, and sent the wave.
+  local close,far=found(-118,0),found(-119,60)
+  -- A wave of the base is called to the hole and dies; with change something is different.
+  local function beat(change)
+    reset()
+    for _,b in ipairs{base,close,far} do b.book.beaten,b.book.traps,b.book.lost_ways=nil,nil,nil end
+    local w=wave_at(0,0,5,close.id)
+    local a=wave_at(-20,0,4,base.id)
+    kill(turret(10,0),100,w.group.members[1])
+    waves.field(120,rules())
+    assert(a.phase=='breach' and a.breach.entry,'the case needs a called wave')
+    if change then change(a,w) end
+    wave_steps.dead(a,200)
+    wave_steps.dead(w,200)
+  end
+  local function knows(b,x,tick) return beaten.at(b.book,{x=x or 10,y=0},tick or 300) end
+  -- Another hole at the place, torn by a wave without a base: which bases' waves it calls, and which take it by default.
+  local function calls(x,tick)
+    storage.fed_breaches=nil
+    local w=wave_at(x-10,0,5,nil,{tick=tick})
+    local asked={wave_at(x-20,0,3,base.id,{tick=tick}),wave_at(x-20,2,3,far.id,{tick=tick})}
+    local entry=kill(turret(x,0),tick,w.group.members[1])
+    local free=breach.open_near(s,base.id,{x=x,y=0},tick,rules())
+    waves.field(tick+60,rules())
+    local n={asked[1].breach~=nil,asked[2].breach~=nil,free==entry,w.breach~=nil}
+    wave_steps.dissolve_all('disabled')
+    return n
+  end
+  beat()
+  assert(knows(base) and knows(close) and not knows(far),'the wrong bases know that the place beat a wave')
+  assert(#base.book.beaten==1 and #close.book.beaten==1,'one defeat is filed twice')
+  local n=calls(10,1000)
+  assert(not n[1] and not n[3],'the place that beat a wave called the next')
+  assert(n[2] and n[4],'a base that does not know of it was not called, or the wave that tore the hole stopped')
+  assert(not calls(58,2000)[1] and calls(59,3000)[1],'it reaches as far as 48 tiles')
+  assert(not knows(base,10,36200) and knows(base,10,36199),'it lasts for 36,000 ticks')
+  -- Its own choice of a target there stays free.
+  base.book.cards={{id=77,name='lab',kind='lab',position={x=20,y=0},seen=1000,purpose_rank=5,hops=0,guns=0}}
+  assert(targets.candidates(s,base.id,1000)[1].card.id==77 and targets.candidates(s,base.id,1000)[1].last==nil,'the base may not choose the place')
+  -- A wave that gets inside there opens it for all of them.
+  local crossing=require('field.line_crossing')
+  local function enters(y,how)
+    local of,w=crossing.of,wave_at(0,y,3,far.id)
+    notes.of(w).breaches={{position={x=10,y=y},tick=900,type='wall',near={}}}
+    crossing.of=function() return how,{x=10,y=y} end
+    local inside=breach.passed(s,w,1000,true)
+    crossing.of=of
+    assert(inside.position.y==y and inside.beside==(how=='beside' or nil),'the case needs a wave that came in')
+  end
+  enters(49,'through')
+  assert(knows(base) and knows(close),'a wave that came in 49 tiles away opens the place')
+  enters(48,'through')
+  assert(not knows(base) and not knows(close),'a wave inside does not open the place')
+  beat()
+  enters(20,'beside')
+  assert(not knows(base),'one that came in beside the holes does not open it')
+  -- What is no defeat of a called wave there.
+  for what,change in pairs{
+    ['the death of the wave that tore the hole']=function(a) a.breach=nil end,
+    ['a called wave that got inside']=function(a) a.inside={position={x=10,y=0},tick=150,slots=4} end,
+    ['a called wave whose front got inside']=function(a) a.entered={position={x=10,y=0},tick=150,slots=4} end,
+    ['a defeat beside a wave inside']=function(_,w) w.inside={position={x=10,y=48},tick=150,slots=4} end,
+    ['a wave that goes in at its end']=function(a) a.breach.entry=nil end} do
+    beat(change)
+    assert(not knows(base) and not knows(close),what..' closed the place')
+  end
+  beat(function(_,w) w.inside={position={x=10,y=49},tick=150,slots=4} end)
+  assert(knows(base),'a wave inside 49 tiles away keeps the place open')
+  close.book.beaten=nil
+  beaten.file(s,close,{x=10,y=0},128,300)
+  assert(#close.book.beaten==1,'a base beside the place notes its own defeat twice')
+  -- 16 places, the oldest goes.
+  for i=1,17 do beaten.file(s,far,{x=1000*i,y=5000},128,i) end
+  assert(#far.book.beaten==16 and beaten.at(far.book,{x=17000,y=5000},20) and not beaten.at(far.book,{x=1000,y=5000},20),'the oldest place stays')
+  reset()
+end
+print('PASS a place that beat a called wave calls nobody until a wave gets inside')
