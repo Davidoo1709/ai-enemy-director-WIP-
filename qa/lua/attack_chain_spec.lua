@@ -2503,19 +2503,27 @@ do
   wave.breakin={goal={x=190,y=0},shut={},failed=0,open={[4711]=1}}
   for tick=915,1100,15 do wave_dig.watch(wave,tick) end
   assert(wave.breakin.open[gun.unit_number]==1 and not wave_dig.barred(wave),'the looks at one turret count for the next')
-  -- One that only stands under fire, and whose units read as walking, gives up as one that fights does.
-  wave.steps,wave.step={orders.strike_at(wave,{x=185,y=0})},1
-  wave.breakin.barred=true
-  wave_steps.advance(wave,1200)
-  local given
-  for tick=1215,2700,15 do
-    if not wave_registry.state().records[wave.id] or wave.stale>0 then given=tick break end
-    g=wave.group
-    g.state,wave.hurt=G.moving,tick
-    waves.poll(tick,{})
-  end
-  assert(given and given>=2400 and given<=2460,'it stands under fire until '..tostring(given))
   gun.valid=false
+  -- A barred one that stands before what it finds no way to leaves after 200 ticks under fire, whatever its units read
+  -- as. Where nobody fires, or while it bites, it has the clocks of any fight; so has one that is not barred.
+  for _,row in ipairs{{{},200},{{calm=true},nil},{{bites=true},1200},{{free=true},1200}} do
+    local case,after=row[1],row[2]
+    wave,g,gun=under_fire(nil,strike(185))
+    wave.breakin={goal={x=185,y=0},shut={},failed=0,open={},barred=not case.free}
+    wave.dug,wave_registry.state().dug=99999,nil
+    wave_steps.advance(wave,1200)
+    local given
+    for tick=1215,2700,15 do
+      if not wave_registry.state().records[wave.id] or wave.stale>0 or wave.aside then given=tick break end
+      g=wave.group
+      g.state,wave.hurt=G.moving,not case.calm and tick or nil
+      if case.bites then wave.struck=tick end
+      waves.poll(tick,{})
+    end
+    assert(after and given and given>=1200+after and given<=1260+after or not after and not given,
+      'a front before no way '..tostring(next(case))..' leaves at '..tostring(given))
+    gun.valid=false
+  end
   -- It tore at the wall before the turret, and its way leads elsewhere: under fire it goes at the turret and does not get
   -- the same order again. While it still bites, on its way through a hole its base knows, or before a turret it gave
   -- up or attacks already, the order stands.

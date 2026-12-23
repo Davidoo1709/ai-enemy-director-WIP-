@@ -23,7 +23,8 @@
 -- * It tries twice. Where its front stands without headway for 200 ticks, or nothing gets weaker for
 --   1,200 (wave_watch), it looks for a way in that keeps 8 tiles from there. When that
 --   fails as well, or there is none, it is barred: it attacks the area of its target,
---   where the engine finds what it can, and what it gives up then counts toward its way home. The clocks of
+--   where the engine finds what it can, and what it gives up then counts toward its way home: at once where it only
+--   stands under fire (wave_watch). The clocks of
 --   its fight run on over the whole way in, and while it turns from the area to a building it sees and back. Once it has razed something behind the line it may try again.
 --   What failed belongs to its goal: a wave that goes on to another, more than 16 tiles away, tries twice there
 --   too, but not at the places that failed.
@@ -219,6 +220,14 @@ end
 function wave_dig.barred(wave)
   local b=failures(wave)
   return b~=nil and b.barred==true
+end
+
+-- A wave that found no way in stood for 200 ticks of its attack on the area under fire and hit nothing: the engine
+-- finds no way for its units either.
+function wave_dig.trapped(wave,tick)
+  local last=wave.stands
+  return last~=nil and wave_dig.barred(wave) and wave.hurt~=nil and tick-wave.hurt<=LULL
+    and tick-math.max(last.tick,wave.ordered or 0,last_hit(wave))>=IDLE
 end
 
 -- The steps take the place of the current one, and the wave gets the first of them out of its fight.
