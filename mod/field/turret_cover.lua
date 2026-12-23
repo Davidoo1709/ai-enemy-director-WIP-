@@ -6,7 +6,9 @@
 --   (weapons.edges): nothing beside or behind it is under its fire. What a wave asks counts that
 --   (in_reach, fires_at, off, near_walk, exposure, and the walks of walk_exposure). A sighting without an
 --   arc, as every one of an older save until the turret is seen again, covers the whole circle, and so does
---   every turret for a scout on its trip and for a weak point, which keep a margin from all they saw.
+--   every turret for a weak point, and one of up to 40 tiles for a scout on its trip, which keep a margin from
+--   all they saw. Of a longer one a scout keeps out of the arc and the margin beside it (scout_arc): else a rocket
+--   turret of 80 tiles that looks away would close half the map to it.
 -- * Dead zone. Close to it a turret may not fire either. For a flamethrower that is left out, the next one
 --   reaches there. Of one that cannot fire within more than 8 tiles a sighting holds how far that goes
 --   (dead, compat/defences): a wave that stands there is not under its fire. A scout keeps out of
@@ -67,6 +69,11 @@ function turret_cover.aims(turret,p,margin)
   end
   return true
 end
+-- The arc of a sighting that counts for a scout.
+local full_circle=40
+function turret_cover.scout_arc(sighting) return sighting.reach>full_circle and sighting.arc or nil end
+-- How far the turret reaches toward the point, not farther beside its arc than the margin; 0 where it does not aim.
+function turret_cover.reach_toward(turret,p,margin) return turret_cover.aims(turret,p,margin) and turret.reach or 0 end
 -- The point lies within the one turret's reach and arc, and not in its dead zone.
 function turret_cover.fires_at(turret,p)
   local d2=dist2(turret.position,p)

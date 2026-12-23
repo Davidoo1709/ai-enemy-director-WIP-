@@ -52,7 +52,7 @@ end
 local function nearest(t,p,ahead)
   local best,room,faced
   for _,turret in ipairs(t.turrets) do
-    local r=math.sqrt(dist2(p,turret.position))-turret.reach
+    local r=math.sqrt(dist2(p,turret.position))-turret_cover.reach_toward(turret,p,margin)
     local there=dot({x=turret.position.x-p.x,y=turret.position.y-p.y},ahead)>0
     if not best or there and not faced or there==faced and (r<room or r==room and turret.id<best.id) then
       best,room,faced=turret,r,there
@@ -89,7 +89,7 @@ local function local_frame(t,probe,p)
   local anchor=nearest(t,p,inward(probe))
   local axis=course_at(t,anchor,probe.dir)
   return {anchor=anchor,origin=anchor.position,axis=axis,
-    normal={x=probe.side*axis.y,y=-probe.side*axis.x},base=anchor.reach+t.margin}
+    normal={x=probe.side*axis.y,y=-probe.side*axis.x},base=turret_cover.reach_toward(anchor,p,t.margin)+t.margin}
 end
 
 local function frame(f,p)
@@ -108,7 +108,7 @@ local function station(t,f,along)
   local across=f.base
   for _,turret in ipairs(t.turrets) do
     local u,w=frame(f,turret.position)
-    local r=turret.reach+t.margin
+    local r=turret_cover.reach_toward(turret,place(f,along,across),t.margin)+t.margin
     if math.abs(along-u)<r then
       local half=math.sqrt(r*r-(along-u)^2)
       if across>w-half then across=math.max(across,w+half) end

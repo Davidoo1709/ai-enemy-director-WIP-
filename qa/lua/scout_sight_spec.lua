@@ -720,3 +720,61 @@ do
   assert(not tour.at,'the tour goes round a ring of poles for good')
 end
 print("PASS a scout follows a power line from the last known pole to what hangs on it")
+
+-- A gun of more than 40 tiles closes only its arc and the 8 tiles beside it to a scout, one of 40 the full circle.
+do
+  local trip_caution=require("field.trip_caution")
+  local function trip(range,direction,told)
+    local f=field(100)
+    local gun=f.building('ammo-turret','narrow-gun-'..range,90,0,{is_building=true,attack_parameters={range=range,turn_range=1/7}})
+    gun.direction=direction
+    prototypes.entity[gun.name]=gun.prototype
+    if told then
+      local op=f.trip(0)
+      op.scout.position=f.point(20)
+      f.step(op,30,false)
+      f.book.defenses=op.field_notes.defenses
+      gun.position.x=1000
+      f.book.defenses[1].position.x=104
+    end
+    local op=f.trip(told and 40 or 0)
+    op.scout.position=f.point(20)
+    if not told then f.step(op,30,false) end
+    local t=op.field_notes.trail
+    equal(#t.turrets,1,'the guns the trip knows')
+    return t,f,op
+  end
+  local east,west=4,12
+  local t,f=trip(75,east)
+  local at=f.point
+  assert(trip_caution.clear(t,at(20),at(60)) and not trip_caution.inside(t,at(60)) and not trip_caution.close_by(t,at(60)),'a gun that looks away closes the way')
+  assert(not trip_caution.clear(t,at(120,-60),at(120,60)) and trip_caution.inside(t,at(150)) and trip_caution.close_by(t,at(150)),'the arc is open')
+  -- Straight north of the gun the ground 8 tiles beside its arc is closed, a little farther it is not.
+  assert(trip_caution.astray(t,{at(150)},at(20),at(20,1)) and not trip_caution.astray(t,{at(60)},at(20),at(20,1)),'astray into the arc')
+  local edge=math.tan(math.rad(180/7))
+  assert(trip_caution.inside(t,at(130,40*edge+7)) and not trip_caution.inside(t,at(130,40*edge+12)),'the margin beside the arc')
+  t=trip(75,west)
+  assert(not trip_caution.clear(t,at(20),at(60)),'a gun that looks at the scout lets it pass')
+  t=trip(40,east)
+  assert(not t.turrets[1].arc and not trip_caution.clear(t,at(20),at(60)),'a gun of 40 tiles closes its arc only')
+  t=trip(75,east,true)
+  assert(t.turrets[1].seeded and t.turrets[1].arc and trip_caution.clear(t,at(3),at(60)),'a told gun that looks away closes the way')
+
+  -- Along a line the scout walks as near as the guns that look at it let it.
+  f=field(100)
+  f.line('gun',85,-200,200,20)
+  local long=f.building('ammo-turret','narrow-gun-75',95,0,{is_building=true,attack_parameters={range=75,turn_range=1/7}})
+  long.direction=east
+  prototypes.entity[long.name]=long.prototype
+  local op=f.trip(0)
+  local steps=0
+  for walks=1,12 do
+    f.reach(op,walks)
+    if op.field_notes.trail.walk and op.field_notes.trail.walk.kind=='step' then
+      steps=steps+1
+      assert(math.abs(op.destination.x-59)<1,'a gun that looks away keeps the scout from the line: '..op.destination.x)
+    end
+  end
+  assert(steps>=8,'the scout does not follow the line')
+end
+print("PASS a long gun closes only its arc to a scout")

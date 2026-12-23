@@ -1,6 +1,6 @@
 -- The turrets a scouting party knows on its trip, and how far it keeps from them: which it was
 -- told of as it left, which it sees, which are gone, and whether a straight walk stays clear.
--- The state is a table with margin and turrets (id, position, reach, actual where the trip
+-- The state is a table with margin and turrets (id, position, reach, arc of a long one, actual where the trip
 -- counts with a shorter reach, seeded while the party only heard of it), reaches, how far its base
 -- felt turrets to fire (defences), and strayed, the
 -- walks the engine led toward a turret (stray): the trip of a trail scout (field.trail) or
@@ -58,7 +58,8 @@ end
 local function closes(t,turret,from,to,retreat,home)
   local limit=trip_caution.kept(t,turret,home)^2
   if retreat or t.leaving then limit=math.min(limit,dist2(from,turret.position)) end
-  return exposure.dist2(turret.position,from,to)<limit-slack
+  local d=exposure.aimed2(turret,from,to,t.margin)
+  return d~=nil and d<limit-slack
 end
 function trip_caution.keeps_off(t,from,to,retreat,home)
   for _,turret in ipairs(t.turrets) do
@@ -84,7 +85,7 @@ function trip_caution.astray(t,places,from,to)
     local p=turret.position
     local limit=math.min((turret.actual or turret.reach)+(t.room or led_room),math.sqrt(math.min(dist2(from,p),dist2(to,p)))-1)
     for _,place in ipairs(places) do
-      if limit>0 and dist2(place,p)<limit^2 then return true end
+      if limit>0 and dist2(place,p)<limit^2 and turret_cover.aims(turret,place,t.room or led_room) then return true end
     end
   end
   return false
@@ -113,7 +114,7 @@ end
 -- Nearer to a known turret than the trip keeps off the last walk.
 function trip_caution.inside(t,p)
   for _,turret in ipairs(t.turrets) do
-    if dist2(turret.position,p)<trip_caution.kept(t,turret)^2-slack then return true end
+    if dist2(turret.position,p)<trip_caution.kept(t,turret)^2-slack and turret_cover.aims(turret,p,t.margin) then return true end
   end
   return false
 end
@@ -122,7 +123,7 @@ end
 function trip_caution.close_by(t,p)
   for _,turret in ipairs(t.turrets) do
     local off=math.min((turret.actual or turret.reach)+(t.room or led_room),trip_caution.kept(t,turret))
-    if dist2(turret.position,p)<off^2-slack then return true end
+    if dist2(turret.position,p)<off^2-slack and turret_cover.aims(turret,p,t.room or led_room) then return true end
   end
   return false
 end
@@ -139,7 +140,7 @@ function trip_caution.known(book,tick,unit,margin,seen)
   for _,d in ipairs(book and defences.avoidable(defences.felt(book.defenses or {},book.reaches),limit) or {}) do
     if bases.standing(d) and d.seen<=tick and tick-d.seen<=bases.memory_ticks
         and (standing[d.id] or d.reach+margin<radius) then
-      list[#list+1]={id=d.id,position=point(d.position),reach=d.reach,seeded=true}
+      list[#list+1]={id=d.id,position=point(d.position),reach=d.reach,arc=turret_cover.scout_arc(d),seeded=true}
     end
   end
   return list
@@ -195,7 +196,7 @@ local function note_turrets(turrets,defenses,scan)
   end
   for i=#defenses,1,-1 do
     local d=defenses[i]
-    turrets[#turrets+1]={id=d.id,position=point(d.position),reach=d.reach}
+    turrets[#turrets+1]={id=d.id,position=point(d.position),reach=d.reach,arc=scan.from and turret_cover.scout_arc(d)}
     joined=joined or seen[d.id]~='known'
   end
   for _,turret in ipairs(old) do turrets[#turrets+1]=turret end
