@@ -27,7 +27,8 @@
 --   fell since: a turret that a wave saw fall leaves every entry, and one its base knows
 --   to be gone is not told.
 -- * Widen and push. One called wave per neighbouring seen turret attacks
---   the area at that turret (radius 12, by_damage); the waves beyond the
+--   the area at that turret (radius 12, by_damage), from farther off after the walk to the place before the
+--   passage (below); the waves beyond the
 --   assigned turrets go through. A wave widens in its own order: first the turret
 --   whose walk from where the wave stands lies least inside the reach of
 --   the other turrets it sees standing (walk_exposure), then the one
@@ -106,7 +107,7 @@
 -- id]=true}, pushed, own=true for the witness}; wave.breach_sector is the sector of the
 -- breach it was called to, none once it pushes at its own goal (wave_notes); an order
 -- is {kind="widen"|"push", position, gun=the id of the turret it widens at, way=the points it
--- walks through the passage first}.
+-- walks to the passage first, and for a push through it}.
 local defences=require('compat.defences')
 local notes=require('campaign.wave_notes')
 local exposure=require('field.walk_exposure')
@@ -626,6 +627,13 @@ local function way_through(wave,at,out,turrets)
   return way
 end
 
+-- The way of the wave through its breach, whose approach has a direction.
+local function way_to(wave,b)
+  local turrets=standing_near(wave,b.point)
+  local at,out=passage(b.point,b.from,b.type,turrets)
+  return way_through(wave,at,out,turrets)
+end
+
 -- The push. A wave that is not inside yet and pushes at a point behind the line goes there
 -- through the passage, from a place before it outside the reach of the turrets it knows,
 -- going out from the line first where its way along it runs through their reach. The engine
@@ -636,10 +644,18 @@ local function push(wave,tick)
   b.pushed=true
   local p,own=push_point(wave,b,tick)
   if own then wave.breach_sector=nil end
-  if wave.inside or not behind(b,p) then return {kind='push',position=p} end
-  local turrets=standing_near(wave,b.point)
-  local at,out=passage(b.point,b.from,b.type,turrets)
-  return {kind='push',position=p,way=way_through(wave,at,out,turrets)}
+  return {kind='push',position=p,way=not wave.inside and behind(b,p) and way_to(wave,b) or nil}
+end
+
+-- The order to widen the hole at the turret, which counts as attacked from now on. A wave from farther off walks to
+-- the place before the passage first, where it is on its march (wave_march): in one attack on an area over the whole way
+-- each hit would draw its members off it.
+local function widen(wave,t)
+  local b=wave.breach
+  b.done[t.id]=true
+  local way=across(b.from,b.point) and way_to(wave,b) or {}
+  way[#way]=nil
+  return {kind='widen',position=point(t.position),gun=t.id,way=way}
 end
 
 -- The first standing turret in the wave's widen order not yet taken by
@@ -654,12 +670,10 @@ end
 -- The wave's first breach order: the first free turret (on the side, when
 -- one is named), else the push.
 local function aim(wave,entry,tick,which)
-  local b=wave.breach
   local t=free(wave,entry,which)
   if t then
-    b.done[t.id]=true
     entry.assigned[t.id]=true
-    return {kind='widen',position=point(t.position),gun=t.id}
+    return widen(wave,t)
   end
   return push(wave,tick)
 end
@@ -699,10 +713,7 @@ function breach.next(s,wave,tick)
   if wave.inside then return push(wave,tick) end
   if notes.of(wave).scanned~=tick then notes.observe(s,wave,tick) end
   local t=widen_order(wave,b)[1]
-  if t then
-    b.done[t.id]=true
-    return {kind='widen',position=point(t.position),gun=t.id}
-  end
+  if t then return widen(wave,t) end
   return push(wave,tick)
 end
 

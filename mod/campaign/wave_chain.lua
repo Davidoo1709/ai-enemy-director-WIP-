@@ -103,7 +103,8 @@ local function approach(wave)
     for _,step in ipairs(wave.steps) do
       if step.through then points[#points+1]=step.to or step.destination end
     end
-    if #points==1 then points[2]=wave.breach.point end
+    -- The way through the hole ends in it, that to a turret beside it before it.
+    if #points==1 or not wave.breach.pushed then points[#points+1]=wave.breach.point end
     points[#points+1]=wave.breach.pushed and breach.struck(wave) or nil
     return points
   end

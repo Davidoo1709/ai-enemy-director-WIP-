@@ -543,7 +543,8 @@ do
     book({},seen)
     breach.state().queue[1]={id=1,position={x=180,y=0},tick=0,type='wall',base=base.id,turrets={seen[2]},near={},waves=0,assigned={},called=0}
     f.map.find_non_colliding_position=function(_,p,radius)
-      assert(radius==8)
+      -- The place before the hole, where the front goes first, is free (radius 4).
+      if radius~=8 then return {x=p.x,y=p.y} end
       return ground(p)
     end
     local wave=gathered(squad(60,0,{{'biter',1,8},{'spitter',1,4}}),10)
@@ -1351,6 +1352,13 @@ do
   field(780)
   -- 11 tiles back along the leg from 166,-20 to 186,0.
   assert(support.command.type==C.attack_area and at(support.command,176-11/math.sqrt(2),-10-11/math.sqrt(2)),'the support group fights off the way through the passage')
+  -- The same on the way to widen the hole, whose legs end at the place before it.
+  wave.steps,wave.step,wave.breach.pushed={wave.steps[1],kept[#kept]},2,nil
+  move(g,180,-6)
+  field(900)
+  assert(at(support.command,180-11/math.sqrt(2),-6-11/math.sqrt(2)),'the support group fights off the way to the gun beside the hole')
+  move(g,176,-10)
+  wave.breach.pushed=true
   wave.steps,wave.step=kept,1
   move(g,186,-20)
   -- Behind the hole the way goes on to the push point, also at an angle.
@@ -1358,10 +1366,10 @@ do
   wave.steps[#wave.steps].destination={x=226,y=30}
   wave.steps[#wave.steps+1]={type='attack',target_id=1,distraction='by_enemy',raze=true}
   move(g,226,30)
-  field(900)
+  field(1020)
   assert(at(support.command,217.2,23.4),'the follow point leaves the way through the hole')
   move(g,190,3)
-  field(1020)
+  field(1140)
   assert(at(support.command,186,-6),'the follow point does not go back through the hole')
   for _,u in ipairs{table.unpack(g.members)} do die(u,550) end
   waves.poll(555,{})
