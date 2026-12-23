@@ -431,7 +431,8 @@ local function away(attacker)
     assert(own~=other,'both nests are one base')
     assert(not next(engagements.state().helpers or {}),'the other base helps, it lies too near')
     for _,wave in pairs(wave_registry.state().records) do
-      if wave.base==other.id then
+      -- One that gathers or waits at the base has a record too.
+      if wave.base==other.id and wave.phase~='gathering' then
         assert(not attacker or q.car.valid,'the attacker is gone')
         return {attacker=attacker or 'nobody',left=tick-q.full,slots=wave.slots,alarms=engagements.state().alarms}
       end
