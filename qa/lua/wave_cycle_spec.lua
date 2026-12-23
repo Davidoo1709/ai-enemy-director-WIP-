@@ -1133,7 +1133,10 @@ do
     -- The wave is on its way as the setting changes: its base orders nothing.
     explore(case)
     minute(game.tick+60)
+    -- As one of a joint strike it knows as it leaves when it will be there.
+    units_out()[1].blow={id=1,ends=1e9}
     arrive(units_out()[1].group,game.tick+60)
+    assert(units_out()[1].strikes>game.tick,case..': a wave of a joint strike does not know when it strikes')
     minute(game.tick+60)
     assert(units_out()[1].sent and not row().owed and eggs()==0,case..': a wave on its way ordered a clutch')
     -- A native group starts the first cycle as of old and takes the cycle from the base.
@@ -1170,10 +1173,10 @@ end
 do
   reset{difficulty='nightmare',evolution=.2}
   brood.update(0,rules(),home)
-  local clutch={preset='nests',bought=0,ready=60,leaves=900}
+  local clutch={preset='nests',bought=0,ready=60,leaves=900,blow={id=1,ends=900}}
   storage.fed_cycle={bases={[base.id]={}},bought=0,alone=0,ended={},outcomes={}}
   cycle.on_returned({base=base.id,clutch=clutch},{},600)
-  assert(row().clutch==clutch and not clutch.leaves,'a clutch leaves for a strike that is over')
+  assert(row().clutch==clutch and not clutch.leaves and not clutch.blow,'a clutch leaves for a strike that is over')
   storage.fed_cycle.bases[base.id]={own=true,closed=true}
   cycle.on_returned({base=base.id,clutch=clutch},{},600)
   assert(not row().clutch,'a clutch came back to a cycle that has ended')

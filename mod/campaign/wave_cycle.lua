@@ -77,8 +77,11 @@
 -- * Joint strikes (rules.joint_strikes, Nightmare): while two bases wait for a bank that can
 --   hold the deposits of both it saves them and they buy together. The clutch that is ready
 --   first waits for the other, then the ready clutches of all bases that know a target leave
---   together, the one with the longest walk first, so that they strike at about the same time,
---   each from its own side. The hits of such a blow start a longer pause (wave_budget.blow).
+--   together, the one with the longest walk first. The walk is the way its base knows to its first
+--   target, round the guns and through the woods. At its staging point each waits for those that are still
+--   on their way, and goes the later the shorter its own way from there is (wave_meeting.awaits).
+--   So they strike at about the same time, each where its own base sends it. The hits of such a blow
+--   start a longer pause (wave_budget.blow).
 -- * Kept from the 0.20 assaults: the sector retarget (R90) and the pause.
 --   Their start rule, card filter, card-window arithmetic, march estimate,
 --   gathering timers and cooldown are gone.
@@ -98,6 +101,7 @@ local roster=require('campaign.wave_roster')
 local funnel=require('field.funnel')
 local wave_log=require('campaign.wave_log')
 local deadlines=require('field.deadlines')
+local woods=require('field.woods')
 local work=require('campaign.work_phases')
 local cycle={}
 
@@ -451,7 +455,7 @@ function cycle.on_returned(wave,list,tick)
   brood.wait(list,tick)
   local row=state().bases[wave.base]
   if row and not row.closed then
-    wave.clutch.leaves,wave.clutch.goes=nil,nil
+    wave.clutch.leaves,wave.clutch.goes,wave.clutch.blow=nil,nil,nil
     row.clutch,row.owed=wave.clutch,nil
   end
 end
@@ -462,11 +466,19 @@ local function patience(row,rules)
   return row.own and math.min(ticks,OWN_AFTER) or ticks
 end
 
+-- The ticks the units of the base take to the first target of its order, by the way it knows there.
+local function walk_of(s,base_id,units,tick)
+  local slots=0
+  for _,unit in ipairs(units) do slots=slots+wave_services().slots_of(unit.name) end
+  local target=targets.candidates(s,base_id,tick,slots)[1]
+  return woods.length(target.way or {units[1].position,target.goal})/deadlines.pace(units)
+end
+
 -- The base knows a target: its ready clutch gets the tick it leaves (clutch.leaves), and with
 -- it those of other bases that know one, at most rules.joint_strikes in all, those that have
 -- waited longest (ties to the lowest base id). One that cannot go takes no place from them.
--- The one with the longest walk leaves now.
--- While another base hatches a clutch they wait for it.
+-- The one with the longest walk leaves now, and nobody waits for it longer than JOINT_TICKS after
+-- it should be there (clutch.blow={id, ends}). While another base hatches a clutch they wait for it.
 local function strike_together(s,base_id,tick,rules,sorted)
   if not targets.known(s,base_id,tick) then return end
   local rows,ids=state().bases,{}
@@ -485,21 +497,38 @@ local function strike_together(s,base_id,tick,rules,sorted)
   for _,id in ipairs(ids) do
     if #party==rules.joint_strikes then break end
     local list=brood.free(id,true,sorted)
-    local card=#list>0 and targets.known(s,id,tick)
-    if card then
-      local walk=deadlines.length{list[1].position,card.position}/deadlines.pace(list)
-      party[#party+1],longest={clutch=rows[id].clutch,walk=walk},math.max(longest,walk)
-    end
+    if #list>0 and targets.known(s,id,tick) then party[#party+1]={id=id,clutch=rows[id].clutch,units=list} end
   end
-  for _,row in ipairs(party) do row.clutch.leaves=tick+math.min(JOINT_TICKS,math.floor(longest-row.walk)) end
-  if #party>1 then budget.blow(storage.fed_director,tick) end
+  if not party[2] then
+    party[1].clutch.leaves=tick
+    return
+  end
+  local root=state()
+  root.blows=(root.blows or 0)+1
+  for _,row in ipairs(party) do
+    row.walk=walk_of(s,row.id,row.units,tick)
+    longest=math.max(longest,row.walk)
+  end
+  for _,row in ipairs(party) do
+    row.clutch.leaves=tick+math.min(JOINT_TICKS,math.floor(longest-row.walk))
+    row.clutch.blow={id=root.blows,ends=tick+math.ceil(longest)+JOINT_TICKS}
+  end
+  budget.blow(storage.fed_director,tick)
+end
+
+-- Whether a clutch of the joint strike has not left its nests yet.
+function cycle.gathers_for(blow)
+  for _,row in pairs(state().bases) do
+    if row.clutch and row.clutch.blow and row.clutch.blow.id==blow then return true end
+  end
+  return false
 end
 
 -- Whether the ready clutch goes alone now. looks tells that it has waited for a native group
 -- and that its base has its turn to look for a target.
 local function departs(s,base_id,clutch,tick,rules,looks,sorted)
   if rules.defense_only then
-    clutch.leaves=nil
+    clutch.leaves,clutch.blow=nil,nil
     return false
   end
   if tick-clutch.ready>=ALONE_AFTER then return true end
@@ -544,6 +573,10 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
   local root=state()
   root.alone,root.left=root.alone+1,tick
   wave.alone=true
+  if clutch.blow then
+    wave.blow=clutch.blow
+    wave_log.event(wave,'blow',first.position,wave.blow.id,tick)
+  end
   services.start(wave,tick,rules)
 end
 

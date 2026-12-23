@@ -9,7 +9,8 @@ table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 prototypes.mod_data={['fed-roles']={data={units={['small-biter']={role='biter',tier=1,slots=1,price=1,evolution=0}}}}}
 local card,hole,host
 package.loaded['field.breach']={open_near=function(_,id) return hole==id end}
-package.loaded['campaign.wave_targets']={known=function() return card end}
+package.loaded['campaign.wave_targets']={known=function() return card end,
+  candidates=function() return {{goal=card.position}} end}
 local bases=require('field.bases')
 local brood=require('campaign.brood')
 local units=require('campaign.brood_units')

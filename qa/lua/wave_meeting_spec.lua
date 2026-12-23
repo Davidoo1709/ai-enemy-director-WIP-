@@ -76,3 +76,57 @@ do
   assert(table.concat(met,' ')=='1<2 1<3 1<4','who met whom: '..table.concat(met,' '))
 end
 print('PASS a wave meets the one with the lowest id')
+
+-- A wave of a joint strike waits at its staging point while another one of it is on its way to its
+-- own or has not left its nests, at most until the blow is over.
+do
+  local wave_meeting=require('campaign.wave_meeting')
+  local awaits=wave_meeting.awaits
+  local list=gathering(3)
+  storage.fed_cycle=nil
+  for i,wave in ipairs(list) do
+    wave.phase,wave.staging='holding',{x=400*i,y=100}
+    wave.blow=i<3 and {id=7,ends=900} or {id=8,ends=900}
+  end
+  list[2].phase='staging'
+  assert(awaits(list[1],600),'a wave does not wait for the other on its way')
+  assert(not awaits(list[2],600),'the last one waits for those that are there')
+  assert(not awaits(list[3],600),'a wave waits for another blow')
+  assert(not awaits(list[1],900),'a wave waits for ever')
+  local members=list[2].members
+  list[2].members={}
+  assert(not awaits(list[1],600),'a wave waits for the dead')
+  list[2].members=members
+  for _,phase in ipairs{'holding','dispatched','breach','home'} do
+    list[2].phase=phase
+    assert(not awaits(list[1],600),'a wave waits for one that is '..phase)
+  end
+  -- Both are there: the one with the longer way from its staging point goes first, the other as much
+  -- later as its own is shorter. Small biters walk so many tiles a tick.
+  local pace=require('field.deadlines').pace(list[1].group.members)
+  for i,wave in ipairs(list) do
+    wave.phase,wave.corridor='holding',{path={{x=0,y=0},{x=0,y=100},{x=0,y=100+pace*(i==1 and 120 or 300)}}}
+  end
+  assert(awaits(list[1],600) and not awaits(list[2],600),'the shorter way does not wait for the longer one')
+  wave_meeting.sets_out(list[2],600)
+  list[2].phase='dispatched'
+  assert(math.abs(list[2].strikes-900)<.01 and awaits(list[1],720) and not awaits(list[1],780),'it does not go in time')
+  assert(not awaits(list[3],600))
+  -- A wood on its own way makes that the longer one.
+  local count=f.map.count_entities_filtered
+  f.map.count_entities_filtered=function(q) local a=q.area return (a[2][1]-a[1][1])*(a[2][2]-a[1][2]) end
+  assert(not awaits(list[1],600),'the wood on the way of a wave takes no time')
+  f.map.count_entities_filtered=count
+  list[2].phase,list[2].strikes='home',nil
+  storage.fed_cycle={bases={[1]={clutch={ready=0,leaves=700,blow={id=7,ends=900}}}},ended={},outcomes={}}
+  assert(awaits(list[1],600),'a wave does not wait for one that has not left yet')
+  -- It holds for them by its default, up to its own deadline, and leaves with the time of its strike.
+  list[1].hold_deadline=700
+  local decisions=require('campaign.wave_decisions')
+  assert(decisions.hold(s,list[1],660)==true and decisions.hold(s,list[1],700)==false,'the wave does not hold for those that strike with it')
+  list[1].blow=nil
+  assert(not awaits(list[1],600),'a wave without a blow waits')
+  wave_meeting.sets_out(list[1],600)
+  assert(not list[1].strikes)
+end
+print('PASS a wave waits at its staging point for those that strike with it')

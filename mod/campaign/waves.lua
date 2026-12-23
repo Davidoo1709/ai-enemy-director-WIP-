@@ -33,6 +33,7 @@ local adoption=require('campaign.wave_adoption')
 local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
 local cycle=require('campaign.wave_cycle')
+local decisions=require('campaign.wave_decisions')
 local order=require('campaign.target_order')
 local roster=require('campaign.wave_roster')
 local chain=require('campaign.wave_chain')
@@ -489,5 +490,6 @@ cycle.bind{register=wave_registry.register,start=wave_dispatch.start,waiting=wav
   call=wave_meeting.call,take=wave_registry.take,target_slots=budget.target_slots,hold_deadline=wave_dispatch.hold_deadline,
   slots_of=wave_registry.slots_of}
 order.bind{slots_of=wave_registry.slots_of,coming=coming}
+decisions.bind{awaits=wave_meeting.awaits}
 
 return waves

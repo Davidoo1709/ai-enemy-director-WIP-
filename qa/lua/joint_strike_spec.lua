@@ -16,9 +16,17 @@ end
 package.loaded['field.bases']={get=function(_,id) return {id=id} end}
 package.loaded['field.breach']={open_near=function() end}
 package.loaded['campaign.wave_decisions']={}
-package.loaded['campaign.wave_log']={}
+local events={}
+package.loaded['campaign.wave_log']={event=function(wave,what,_,n) events[#events+1]=wave.id..' '..what..' '..n end}
 package.loaded['campaign.composition']={}
-package.loaded['campaign.wave_targets']={known=function(_,id) return not blind[id] and {id=id,position={x=0,y=0}} or nil end}
+-- The first target of each base: {x, y, way or nil}. One place for all, if none is given.
+local places={}
+package.loaded['campaign.wave_targets']={known=function(_,id) return not blind[id] and {id=id,position={x=0,y=0}} or nil end,
+  candidates=function(_,id,_,slots)
+    assert(slots==1,'a base looks for a place for '..slots..' slots')
+    local c=places[id] or {0,0}
+    return {{goal={x=c[1],y=c[2]},way=c.way},{goal={x=0,y=9000}}}
+  end}
 local function free(id) return fighting[id] and {} or {unit(id)} end
 package.loaded['campaign.brood']={
   assault_eggs=function() return 0 end,
@@ -26,7 +34,14 @@ package.loaded['campaign.brood']={
   free=function(id) return free(id),{} end,
   take=function(id) return free(id) end}
 local cycle=require('campaign.wave_cycle')
-cycle.bind{waiting=function() end,host=function() end,start=function() end,register=function(_,id) return {id=id} end}
+local started={}
+cycle.bind{waiting=function() end,host=function() end,slots_of=function() return 1 end,register=function(_,id) return {id=id} end,
+  start=function(wave,tick) started[wave.id]={wave=wave,tick=tick} end}
+-- Woods on the way: each tile between y=500 and y=600 takes as long as three.
+f.map.count_entities_filtered=function(q)
+  local a=q.area
+  return a[1][2]>=490 and a[2][2]<=610 and .1*(a[2][1]-a[1][1])*(a[2][2]-a[1][2]) or 0
+end
 
 -- The bases that leave together when the wait of base 1 is over. since: the tick from which
 -- the clutch of each base waits.
@@ -58,3 +73,43 @@ expect('the units of the one that waited longest fight','1 3 together',{600,0,11
 expect('nobody else knows a target','1',{600,700,800},3,{2,3})
 expect('one front','1',{600,700,800},1,{})
 print('PASS a base that cannot go takes no place in a joint strike')
+
+-- Both bases are ready when the wait of base 1 is over. Small biters walk 0.1 tiles a tick, and each
+-- base stands 100 tiles west of the last one.
+local function strike(o)
+  blind,fighting,places,started,events={},{},o.places,{},{}
+  local rows={}
+  for id in ipairs(places) do rows[id]={clutch={preset='nests',bought=0,ready=id==1 and 0 or 1140}} end
+  storage.fed_cycle={bases=rows,bought=0,alone=0,ended={},outcomes={}}
+  storage.fed_director={}
+  for tick=1200,o.till or 4800,60 do
+    game.tick=tick
+    cycle.update({},tick,{joint_strikes=3,alone_ticks=1200,own_cycle=false,defense_only=o.pause==tick})
+    if o.each then o.each(tick) end
+  end
+  return rows
+end
+-- The times are those of the way round the guns, through woods: 3,000 ticks for that of base 1, whose
+-- goal lies 1,000 ticks away, 2,000 for base 2. All of a blow know when it ends.
+do
+  local round={{-100,0},{-100,150},{0,150},{0,100}}
+  for i,p in ipairs(round) do round[i]={x=p[1],y=p[2]} end
+  local gathers={}
+  strike{places={{0,100,way=round},{0,0}},each=function(tick) gathers[tick]=cycle.gathers_for(1) end}
+  assert(started[1].tick==1200 and started[2].tick==2220,'they left at '..started[1].tick..' and '..started[2].tick)
+  local a,b=started[1].wave.blow,started[2].wave.blow
+  assert(a.id==1 and b.id==1 and a.ends==1200+3000+1800 and b.ends==a.ends,'the blow ends at '..a.ends)
+  assert(table.concat(events,', ')=='1 blow 1, 2 blow 1','the log tells: '..table.concat(events,', '))
+  assert(gathers[1200] and gathers[2160] and not gathers[2220],'a clutch of the blow that has not left is not awaited')
+  -- 100 tiles of wood are 300.
+  strike{places={{-100,500,way={{x=-100,y=500},{x=-100,y=600}}},{0,0}}}
+  assert(started[1].tick==1200 and started[2].tick==2220,'the wood took no time: '..started[2].tick)
+end
+-- One base alone strikes no blow, and a pause ends one that has not left.
+do
+  strike{places={{0,0}}}
+  assert(started[1].tick==1200 and not started[1].wave.blow and #events==0 and not storage.fed_director.blow)
+  local rows=strike{places={{0,0},{0,600}},till=1260,pause=1260}
+  assert(started[2].tick==1200 and rows[1].clutch and not rows[1].clutch.blow and not cycle.gathers_for(1),'the blow outlives a pause')
+end
+print('PASS the bases of a joint strike leave by the ways they walk')

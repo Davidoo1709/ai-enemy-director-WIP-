@@ -2,6 +2,7 @@
 -- clutch that is called to a wave and follows it, and the merging of two waves into one.
 local deadlines=require('field.deadlines')
 local funnel=require('field.funnel')
+local woods=require('field.woods')
 local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
 local cycle=require('campaign.wave_cycle')
@@ -58,6 +59,34 @@ function wave_meeting.fellow(wave,phases,near)
         or wave_meeting.stages_for(other).sector==wave_meeting.stages_for(wave).sector) and joins(wave,other)
       and (not near or (other.staging.x-wave.staging.x)^2+(other.staging.y-wave.staging.y)^2<=near^2)
   end)
+end
+
+-- The ticks from the staging point of a holding wave along its plan to the goal.
+local function rest(wave)
+  local path=wave.corridor and wave.corridor.path
+  return path and woods.length({table.unpack(path,2)})/deadlines.pace(wave.group.members) or 0
+end
+
+-- A wave of a joint strike leaves its staging point: when it will be at its goal (wave.strikes).
+function wave_meeting.sets_out(wave,tick)
+  if wave.blow then wave.strikes=tick+rest(wave) end
+end
+
+-- The wave struck out together with others (wave_cycle, joint strikes) and waits for them at its
+-- staging point, no longer than the blow allows: while one of them has not left its nests or is on
+-- its way to its own point, and then until its own way takes no less than the longest one of those
+-- still before them.
+function wave_meeting.awaits(wave,tick)
+  local blow=wave.blow
+  if not blow or tick>=blow.ends then return false end
+  if cycle.gathers_for(blow.id) then return true end
+  local own=tick+rest(wave)
+  return wave_meeting.lowest(function(other)
+    if other==wave or not other.blow or other.blow.id~=blow.id or not other.group.valid or next(other.members)==nil then return false end
+    if wave_meeting.coming[other.phase] then return true end
+    if other.phase=='holding' then return tick+rest(other)>own end
+    return other.phase=='dispatched' and other.strikes~=nil and other.strikes>own
+  end)~=nil
 end
 
 -- The ticks a group of the units takes from one point to another at its pace.
