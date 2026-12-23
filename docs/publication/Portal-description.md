@@ -80,15 +80,15 @@ We built nine test bases, from the first hours to a late fortress, and let the e
 
 | Destroyed per war | Base game | Mod 0.35 |
 | --- | ---: | ---: |
-| Starter | 1,776 | 2,322 |
-| Classic | 3,648 | 7,437 |
-| Corner | 620 | 4,513 |
-| Frontier | 603 | 5,975 |
-| Woods | 445 | 3,378 |
-| Cliffs | 1,490 | 5,461 |
-| Lakes | 1,070 | 7,437 |
-| Outposts | 1,802 | 6,820 |
-| Fortress | 472 | 3,327 |
+| Starter | 1,776 | 2,341 |
+| Classic | 3,648 | 8,227 |
+| Corner | 620 | 5,800 |
+| Frontier | 603 | 5,062 |
+| Woods | 445 | 3,301 |
+| Cliffs | 1,490 | 5,596 |
+| Lakes | 1,070 | 7,858 |
+| Outposts | 1,802 | 8,148 |
+| Fortress | 472 | 5,159 |
 
 Compare each base with itself, because they differ in what there is to lose. 0.35 destroys more than the base game on all nine, and on none of them is chance enough to explain it.
 

@@ -45,15 +45,15 @@ Each number is the mean of 8 wars (seeds 17 to 24) on Nightmare and Factorio 2.1
 
 | Value destroyed | Base game | 0.35 | 0.35 against the base game |
 | --- | ---: | ---: | --- |
-| Starter | 1,776 | 2,322 | +31% (+11% to +60%) |
-| Classic | 3,648 | 7,437 | +104% (+50% to +183%) |
-| Corner | 620 | 4,513 | +628% (+450% to +828%) |
-| Frontier | 603 | 5,975 | +891% (+739% to +1108%) |
-| Woods | 445 | 3,378 | +659% (+304% to +1145%) |
-| Cliffs | 1,490 | 5,461 | +267% (+130% to +547%) |
-| Lakes | 1,070 | 7,437 | +595% (+345% to +1048%) |
-| Outposts | 1,802 | 6,820 | +278% (+183% to +429%) |
-| Fortress | 472 | 3,327 | +605% (+169% to +1336%) |
+| Starter | 1,776 | 2,341 | +32% (+14% to +60%) |
+| Classic | 3,648 | 8,227 | +126% (+61% to +235%) |
+| Corner | 620 | 5,800 | +835% (+691% to +1059%) |
+| Frontier | 603 | 5,062 | +739% (+605% to +886%) |
+| Woods | 445 | 3,301 | +642% (+257% to +1305%) |
+| Cliffs | 1,490 | 5,596 | +276% (+112% to +668%) |
+| Lakes | 1,070 | 7,858 | +634% (+335% to +1153%) |
+| Outposts | 1,802 | 8,148 | +352% (+201% to +614%) |
+| Fortress | 472 | 5,159 | +993% (+529% to +1608%) |
 
 0.35 destroys more than the base game on all nine bases, and none of the intervals holds zero.
 
@@ -67,10 +67,10 @@ The same wars on Easy, Medium and Hard, on two of the bases. The columns for the
 
 | Value destroyed | Base game | Easy | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Classic | 3,648 | 3,259 | 4,149 | 4,065 | 7,437 |
-| Frontier | 603 | 1,004 | 1,216 | 2,216 | 5,975 |
+| Classic | 3,648 | 3,983 | 5,214 | 4,470 | 8,227 |
+| Frontier | 603 | 1,121 | 1,199 | 2,380 | 5,062 |
 
-On Frontier, the mean rises with every step. On Classic, Easy, Medium and Hard lie so near the base game that 8 wars cannot tell them apart, and only Nightmare stands out.
+On Frontier, the mean rises with every step, but Easy and Medium lie so near each other that 8 wars cannot tell them apart. On Classic, Medium and Hard destroy more than the base game, Easy may not, and 8 wars cannot put these three in an order. Nightmare stands out on both.
 
 ![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](gallery/difficulties.png)
 
@@ -92,10 +92,10 @@ We played the wars on Classic and Corner once more with Liquid d1-2B on the Wind
 
 | Value destroyed | Without the model | With the model | Difference |
 | --- | ---: | ---: | --- |
-| Classic | 7,437 | 8,309 | +12% (-6% to +42%) |
-| Corner | 4,513 | 5,567 | +23% (+4% to +61%) |
+| Classic | 8,227 | 7,624 | -7% (-16% to +1%) |
+| Corner | 5,800 | 5,617 | -3% (-19% to +13%) |
 
-**We do not count this as a gain.** The host asked the model at most four times in a war, and in 9 of the 16 wars an answer changed what the rules would have done. Five of these nine ended better for the enemy and four worse. In four others the model chose what the rules would have chosen, and still these wars ended up to 2,100 apart, because an answer comes about 17 ticks later than a rule. In the last three it was never asked, and they ended exactly as without it. With so few questions, 16 wars cannot tell its choices from chance.
+**We could not show that the model makes the enemy more dangerous.** Both intervals hold zero. The host asked the model at most four times in a war, and in 13 of the 16 wars an answer changed what the rules would have done. Six of these 13 ended better for the enemy and seven worse. In two others the model chose what the rules would have chosen, and still these wars ended up to about 900 apart from those without it, because an answer comes a few ticks later than a rule. In the last one it was never asked, and it ended exactly as without it. With so few questions, 16 wars cannot tell its choices from chance.
 
 No answer was late or invalid.
 
