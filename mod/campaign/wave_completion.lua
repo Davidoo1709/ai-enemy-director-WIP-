@@ -83,11 +83,14 @@ end
 
 -- The wave could not get to its target: its notes tell the sector. Whether the target is at fault or the place it
 -- stands at only its walk home tells (wave_steps.dissolve), so it remembers what it noted from here.
--- wave.blocked={x, y=the place, notes={[sector]=the tick of the note}}.
+-- wave.blocked={x, y=the place, goal, notes={[sector]=the tick of the note}, several=true once it could not get to
+-- another goal from there either}.
 local function cannot_reach(wave,tick)
-  local p,sector=wave.group.position,wave.target.sector
-  if not wave_steps.caught(wave) then wave.blocked={x=p.x,y=p.y,notes={}} end
-  wave.blocked.notes[sector]=tick
+  local p,sector,goal=wave.group.position,wave.target.sector,wave.target.goal
+  if not wave_steps.caught(wave) then wave.blocked={x=p.x,y=p.y,goal={x=goal.x,y=goal.y},notes={}} end
+  local place=wave.blocked
+  place.several=place.several or goal.x~=place.goal.x or goal.y~=place.goal.y
+  place.notes[sector]=tick
   bases.note_unreachable(notes.of(wave),sector,tick)
 end
 

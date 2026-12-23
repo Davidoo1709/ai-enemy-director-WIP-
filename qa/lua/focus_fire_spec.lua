@@ -1096,7 +1096,7 @@ do
   -- several targets on it: a wave that gets away from there leaves its notes with the base. Red on 0.35: they stay
   -- in the book in both cases.
   local at_fault=card(52,220,45,2)
-  for _,case in ipairs{'stuck','newer','moved','leaves','drifts'} do
+  for _,case in ipairs{'stuck','newer','moved','leaves','drifts','alone'} do
     reset()
     book({far},{})
     base.book.unreachable=nil
@@ -1124,9 +1124,15 @@ do
     fail()
     assert(wave.target.card==at_fault and noted(far),case..': the first failure notes nothing')
     if case=='moved' then move(wave.group,{x=185,y=0}) end
+    -- With one target alone the way there may end for good.
+    if case=='alone' then
+      book({far},{})
+      wave.phase,wave.target,wave.steps,wave.step='dispatched',first,{orders.strike_at(wave,first.goal)},1
+      wave_steps.advance(wave,tick)
+    end
     fail()
     if wave.phase=='dispatched' then fail() end
-    assert(wave.phase=='home' and noted(far) and noted(at_fault),case..': two targets on an island are not noted')
+    assert(wave.phase=='home' and noted(far) and (case=='alone' or noted(at_fault)),case..': two targets on an island are not noted')
     -- Its base learns of it, and of another sector before.
     base.book.unreachable={x={seen=1}}
     for sector,row in pairs(wave.notes.unreachable) do base.book.unreachable[sector]={seen=row.seen} end
@@ -1144,7 +1150,7 @@ do
       tick=tick+60
       complete(wave.group,tick,wave.waiting and 'success' or 'fail',true)
     end
-    local kept={stuck={},newer={far=true},moved={far=true},leaves={far=true,at_fault=true},drifts={far=true,at_fault=true}}
+    local kept={stuck={},newer={far=true},alone={far=true},moved={far=true},leaves={far=true,at_fault=true},drifts={far=true,at_fault=true}}
     assert((lost[sector_of(far)]~=nil)==(kept[case].far==true) and (lost[sector_of(at_fault)]~=nil)==(kept[case].at_fault==true) and lost.x,
       case..': the book holds the wrong notes')
     base.book.unreachable=nil

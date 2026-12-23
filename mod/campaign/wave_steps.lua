@@ -130,11 +130,12 @@ function wave_steps.caught(wave)
   return place~=nil and (p.x-place.x)^2+(p.y-place.y)^2<=SAME_PLACE^2
 end
 
--- A wave that cannot walk home from the place where it could not reach its targets either, as a group whose bodies find
--- no room on a shore, is caught there: the place is at fault and not the targets, and what its base was told of them
--- from there is taken back. One that gets away from there was right about them, as before an island.
+-- A wave that cannot walk home from the place where it could not reach several targets either, as a group whose bodies
+-- find no room on a shore, is caught there: the place is at fault and not the targets, and what its base was told of
+-- them from there is taken back. One that gets away from there was right about them, as before an island, and with one
+-- target alone its way there may end for good.
 local function blameless(wave)
-  local base=wave.group.valid and wave_steps.caught(wave) and bases.get(storage.fed_combat,wave.base)
+  local base=wave.group.valid and wave_steps.caught(wave) and wave.blocked.several and bases.get(storage.fed_combat,wave.base)
   for sector,tick in pairs(base and wave.blocked.notes or {}) do bases.forget_unreachable(base.book,sector,tick) end
 end
 
