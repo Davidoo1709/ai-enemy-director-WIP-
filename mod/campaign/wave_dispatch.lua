@@ -1,7 +1,7 @@
 -- How a wave leaves its base and its staging point: the target it starts for, the walk to the
 -- staging point, the hold there and its decision, the change to another point, and the
 -- dispatch, also onto a pollution trail or into a breach. In front of the defence a wave waits
--- only while another of its base is on its way to it.
+-- only while another of its base is on its way to it, or for those of a joint strike.
 local bases=require('field.bases')
 local turret_cover=require('field.turret_cover')
 local breach=require('field.breach')
@@ -55,6 +55,7 @@ end
 -- starts under the rules.
 local function launch(wave,tick,rules)
   wave_steps.log_sent(wave,tick)
+  wave_meeting.sets_out(wave,tick)
   local w=wave.corridor and wave.corridor.weak_point
   if w and not wave.breach then wave.way={position={x=w.position.x,y=w.position.y}}
   elseif wave.corridor and not wave.breach then

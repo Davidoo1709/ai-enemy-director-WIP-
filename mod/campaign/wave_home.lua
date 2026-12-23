@@ -2,8 +2,11 @@
 --
 -- * Mass (5.2.4, ruling WS-1): a wave below 0.8 of its target size waits at its base
 --   (phase gathering, since wave.gathers) for the next group or clutch of the base, which
---   leaves with it, at most three hold windows, fewer on Hard and Nightmare. An open hole in
---   reach ends the wait.
+--   leaves with it, at most three hold windows, fewer on Hard and Nightmare. With fed-night-attacks a
+--   wave of any size waits there for the dark (rules.by_day). An open hole in reach ends either wait.
+--   Meanwhile the groups of a base join up to the size of one wave, and what is more waits as another.
+--   For all that waited by day (wave.by_day) the wait ends at once, and each weighs its targets and works
+--   out its way as it leaves: of those one leaves in a decision.
 -- * At home (update 0.33, topic E): a wave that gathers answers a fight at a nest near it
 --   (nest_help, wave_home.defend_home; phase defending). It attacks around the fight for
 --   1,800 ticks, and for as long again while that goes on and it would only wait at home, then
@@ -43,30 +46,35 @@ end
 
 local function evolution() return game.forces.enemy.get_evolution_factor(game.surfaces.nauvis) end
 
--- The wave that waits at the base (the lowest unique_id), beside the given one. One
--- whose group the engine took apart is none until its check.
-function wave_home.waiting(base,beside)
+-- The wave that waits at the base (the lowest unique_id) and has room for the given one, or for the
+-- party (wave_meeting.overfull). One whose group the engine took apart is none until its check.
+function wave_home.waiting(base,party)
   return wave_meeting.lowest(function(wave)
-    return wave~=beside and wave.phase=='gathering' and wave.base==base and wave.group.valid and not wave.release_due
+    return wave~=party and wave.phase=='gathering' and wave.base==base and wave.group.valid and not wave.release_due
+      and not wave_meeting.overfull(wave,party)
   end)
 end
 
--- The wave waits on at its base: it is below 0.8 of its target size, its wait is not
--- over, and no hole in reach is open.
+-- The wave waits on at its base: it is below 0.8 of its target size and its wait is not
+-- over, or it waits for the dark or then for its turn to leave, and no hole in reach is open.
 function wave_home.gathers(wave,tick,rules)
   local s=storage.fed_combat
-  return bases.get(s,wave.base)~=nil and wave.slots<MASS*budget.target_slots(rules,evolution())
-    and tick<wave.gathers+GATHER_WINDOWS[rules.difficulty]*HOLD_TICKS[rules.difficulty]
+  local turn=not wave.by_day or wave_registry.state().left~=tick
+  return bases.get(s,wave.base)~=nil and (rules.by_day or not turn or wave.slots<MASS*budget.target_slots(rules,evolution())
+    and tick<wave.gathers+GATHER_WINDOWS[rules.difficulty]*HOLD_TICKS[rules.difficulty])
     and not breach.open_near(s,wave.base,wave.group.position,tick,rules)
 end
 
 -- Mass: the wave joins with another that waits at its base. What stays goes, or waits
 -- in stops renewed in each completion. With renew the given wave needs its order.
 function wave_home.gather(wave,tick,rules,renew)
-  wave.gathers=wave.gathers or tick
+  wave.gathers,wave.by_day=wave.gathers or tick,wave.by_day or rules.by_day or nil
   local other=wave_home.waiting(wave.base,wave)
   local stays=other and wave_meeting.merge(wave,other,tick) or wave
-  if not wave_home.gathers(stays,tick,rules) then return wave_dispatch.start(stays,tick,rules) end
+  if not wave_home.gathers(stays,tick,rules) then
+    if stays.by_day then wave_registry.state().left=tick end
+    return wave_dispatch.start(stays,tick,rules)
+  end
   if not renew or stays~=wave then return end
   wave.phase='gathering'
   wave.steps,wave.step={{type='stop',ticks=orders.hold_ticks,distraction='by_enemy'}},1

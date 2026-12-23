@@ -27,7 +27,7 @@
 --   staging point at or after its hold deadline, takes the default at
 --   once. An asked wave holds while its reply may come, until the window or
 --   its hold deadline ends. The default: hold only while such a wave is still on
---   its way, before the hold deadline (ruling WS-1). A go answer
+--   its way, or one of the same joint strike, before the hold deadline (ruling WS-1). A go answer
 --   sends the wave now, also one whose plan waits to merge; at another
 --   sector it turns there first (cycle.retarget takes the turn) and goes
 --   once it stands at that sector's staging point; a turn
@@ -163,9 +163,16 @@ function decisions.status()
   return status
 end
 
--- Another wave of the base is on its way to the wave, and the wave may wait for it: the
--- one reason to hold in front of the defence, by default or by an answer (ruling WS-1).
-local function awaits(wave,tick) return tick<wave.hold_deadline and order.coming(wave) end
+local strikes_together
+-- The wave services: awaits(wave, tick), true while the wave waits for those of a joint strike.
+function decisions.bind(given) strikes_together=given.awaits end
+
+-- Another wave of the base is on its way to the wave, or one of another base that strikes with it
+-- is on its way to its own place, and the wave may wait for it: the reasons to hold in front of the
+-- defence, by default or by an answer (ruling WS-1).
+local function awaits(wave,tick)
+  return tick<wave.hold_deadline and (order.coming(wave) or wave.blow~=nil and strikes_together(wave,tick))
+end
 
 local function losses(n)
   if n==0 then return 'no recent losses' end

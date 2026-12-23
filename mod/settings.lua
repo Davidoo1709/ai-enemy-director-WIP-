@@ -40,6 +40,18 @@ data:extend{
     default_value = 'scouts-and-attacks', allowed_values = {'off', 'scouts', 'scouts-and-attacks'}, order = 'b-c'
   },
   {
+    type = 'int-setting', name = 'fed-first-attack', setting_type = 'runtime-global',
+    default_value = 0, minimum_value = 0, maximum_value = 1440, order = 'b-c-a'
+  },
+  {
+    type = 'bool-setting', name = 'fed-night-attacks', setting_type = 'runtime-global',
+    default_value = false, order = 'b-c-b'
+  },
+  {
+    type = 'bool-setting', name = 'fed-outpost-nests', setting_type = 'runtime-global',
+    default_value = true, order = 'b-c-c'
+  },
+  {
     type = 'bool-setting', name = 'fed-experience', setting_type = 'runtime-global',
     default_value = true, order = 'b-d'
   },

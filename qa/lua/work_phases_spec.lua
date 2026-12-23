@@ -22,7 +22,7 @@ package.preload['mod-gui']=function() return {} end
 settings={global={},startup={}}
 data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
 dofile('mod/settings.lua')
-prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={}}
+prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={},get_recipe_filtered=function() return {} end}
 helpers={table_to_json=function() return '' end,json_to_table=function() end,send_udp=function() end,recv_udp=function() end,
   -- The clock moves only where a case moves it.
   create_profiler=function(stopped)
@@ -52,7 +52,7 @@ end
 local function boot(reference)
   settings.global['fed-reference-mode']={value=reference or false}
   storage,chunks={},nil
-  game={tick=0,forces={enemy=enemy,neutral={is_chunk_visible=function() return false end}},surfaces={nauvis=surface},connected_players={},
+  game={tick=0,forces={enemy=enemy,neutral={is_chunk_visible=function() return false end},player={index=1,recipes={}}},surfaces={nauvis=surface},connected_players={},players={},
     map_settings={unit_group={max_unit_group_size=200,min_group_radius=5,max_group_radius=30},path_finder={general_entity_collision_penalty=10}},
     get_player=function() end,is_multiplayer=function() return false end}
   load_control()

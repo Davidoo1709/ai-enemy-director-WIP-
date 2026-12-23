@@ -26,7 +26,7 @@ settings={global={},startup={['fed-role-units']={value='off'}}}
 data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
 dofile(module_dir..'/settings.lua')
 helpers.send_udp,helpers.recv_udp=function() end,function() end
-game.connected_players={}
+game.connected_players,game.players={},{}
 game.get_player=function() end
 game.is_multiplayer=function() return true end
 f.enemy.name,f.enemy.index,f.player.name='enemy',2,'player'
@@ -43,6 +43,8 @@ local function damage(amount,kind)
 end
 dofile(qa_dir..'/roles_fixture.lua').install(prototypes)
 prototypes.get_entity_filtered=function() return {} end
+-- Nobody makes a turret: the first attack leaves once a base has heard of one.
+prototypes.get_recipe_filtered=function() return {} end
 local BOX={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}
 local function unit_prototype(name)
   if not prototypes.entity[name] then
@@ -312,6 +314,8 @@ local function watch()
   end
   if next(storage.fed_breaches.called) then reached.called=true end
   if storage.fed_director.peak_tick then reached.pause=true end
+  local raids=storage.fed_combat.raids
+  if raids then reached[raids[1] and 'raid' or 'raid over']=true end
   for _,trip in pairs(storage.fed_combat.missions or {}) do reached['trip '..trip.spec.kind]=true end
   for _,party in pairs(storage.fed_combat.helpers or {}) do reached['help '..party.phase]=true end
   for _,row in pairs(storage.fed_cycle.bases) do
