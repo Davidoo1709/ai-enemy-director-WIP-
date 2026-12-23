@@ -201,8 +201,8 @@ local function registration(event)
   local o=map_rules.get()
   watch.built(event.destination or event.entity)
   if o and o.enabled and o.recruitment=="free-units" and not game.simulation then
-    if event.name==defines.events.on_biter_base_built and not o.reference then colonies.on_built(event) end
     engagements.on_spawned(event)
+    if event.name==defines.events.on_biter_base_built and not o.reference then colonies.on_built(event) end
   end
 end
 on_event({defines.events.on_entity_spawned,defines.events.on_biter_base_built,defines.events.script_raised_built,

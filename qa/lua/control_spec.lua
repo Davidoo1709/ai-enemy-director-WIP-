@@ -1085,6 +1085,16 @@ do
   handlers.on_build_base_arrived(event)
   assert(told==event,'the arrival of settlers reached no job')
   colonies.on_build_arrived=arrived
+  -- A new nest belongs to a base before the colonies hear of it: it is there that a daughter is told of targets, and the
+  -- nest is a new origin all the same.
+  local built,known=colonies.on_built,nil
+  colonies.on_built=function(e) known=require('field.bases').of(storage.fed_combat,e.entity)~=nil end
+  storage.fed_combat.new_origin=nil
+  local young=setmetatable({unit_number=4711,position={x=500,y=0}},{__index=nest})
+  handlers.on_biter_base_built{name=defines.events.on_biter_base_built,tick=game.tick,entity=young}
+  assert(known and storage.fed_combat.new_origin==4711,'a new nest reached the colonies before it had a base')
+  colonies.on_built=built
+  require('field.bases').remove(storage.fed_combat,4711)
   -- A nest that died is out of its base with its event.
   local bases=require('field.bases')
   assert(bases.of(storage.fed_combat,nest))

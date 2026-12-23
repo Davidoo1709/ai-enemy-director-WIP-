@@ -4,8 +4,12 @@
 -- * Artillery. A gun that covers all the country closes no way (compat/defences), but nests die
 --   under it one after another. Settlers keep out of the range of every one their base knows, and a place
 --   where a nest fell to such a gun rests for an hour. st.fallen={{p, tick}}, the 32 newest.
+-- * What a daughter knows. Her founders bring the targets along that stand open in the book of her mother's
+--   base, 6 at most with those her base was told before (intelligence.ask), so a new colony need not find them again.
 local contacts=require("field.contact_map")
 local bases=require("field.bases")
+local registry=require("field.nest_registry")
+local intelligence=require("field.intelligence")
 local weapons=require("compat.weapons")
 local defences=require("compat.defences")
 local sites={}
@@ -134,6 +138,14 @@ local function collect(tick)
   end
 end
 
+-- A daughter close by belongs to her mother's base, whose book holds nothing new for her.
+local function inherit(parent,child,tick)
+  local s=storage.fed_combat
+  local from=bases.of(s,parent)
+  if not (from and registry.remember(s,child,tick)) then return end
+  intelligence.ask(s,bases.of(s,child).id,nil,tick,{{base=from.id,from=child}})
+end
+
 local function link(parent,child,tick)
   if not sites.usable(parent) or not sites.usable(child) or parent==child then return end
   local st=sites.state()
@@ -148,6 +160,7 @@ local function link(parent,child,tick)
   b.next_supply=tick
   a.children[#a.children+1]=b.id
   b.child_slot=#a.children
+  inherit(parent,child,tick)
   return true
 end
 sites.link=link

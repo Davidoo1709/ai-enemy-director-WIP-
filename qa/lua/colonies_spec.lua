@@ -929,5 +929,57 @@ do
   assert(#st.won==2 and st.won[1].p.x==200 and st.won[2].p.x==5000,"the places that are over stay, or one with its nest went")
 end
 print("PASS a nest at a won outpost, within its bounds")
+
+-- A daughter with a base of her own takes the open targets of her mother's base along (0.40), 6 at most.
+do
+  local function card(id,x,guns) return {id=id,name="lab",kind="lab",position={x=x,y=60},seen=900,delivered=900,risk=guns or 0,guns=guns or 0,
+    purpose_rank=3,hops=0,trail={0}} end
+  local function scene()
+    local w,n,e,book=settlers(100,0)
+    game.tick,game.forces.player=1000,player
+    e.clearings={}
+    for i=1,8 do book.cards[i]=card(i,-100-10*i) end
+    book.cards[9]=card(9,-100,2)
+    book.defenses={{id=700,name="gun-turret",type="ammo-turret",position={x=-140,y=100},reach=18,seen=900}}
+    return w,n,book
+  end
+  local function told(n)
+    local list={}
+    for _,c in ipairs(bases.book(storage.fed_combat,n).cards) do if c.hops>0 then list[#list+1]=c.id end end
+    table.sort(list)
+    return table.concat(list,","),bases.book(storage.fed_combat,n)
+  end
+  local w,n,book=scene()
+  -- Another base nearby is not asked.
+  local stranger=w.nest(60,150)
+  storage.fed_combat.nests[2]={id=stranger.unit_number,nest=stranger};storage.fed_combat.index[stranger.unit_number]=2
+  bases.migrate(storage.fed_combat)
+  bases.book(storage.fed_combat,stranger).cards={card(30,60)}
+  local child=w.native(n,60,0,1000)
+  local ids,theirs=told(child)
+  assert(theirs~=book and ids=="1,2,3,4,5,6","the daughter knows "..ids)
+  assert(theirs.cards[1].seen==900 and theirs.defenses[1].id==700 and #book.cards==9,"a target lost its date or the turrets around it")
+  -- One beside her mother shares the book.
+  w,n,book=scene()
+  child=w.native(n,20,0,1000)
+  ids,theirs=told(child)
+  assert(theirs==book and ids=="","a daughter in her mother's base was told of her own targets")
+  -- She joins a base that was told of four targets already.
+  w,n=scene()
+  local other=w.nest(60,20)
+  storage.fed_combat.nests[2]={id=other.unit_number,nest=other};storage.fed_combat.index[other.unit_number]=2
+  bases.migrate(storage.fed_combat)
+  theirs=bases.book(storage.fed_combat,other)
+  for i=1,4 do theirs.cards[i]=card(20+i,200);theirs.cards[i].hops=1 end
+  child=w.native(n,60,0,1000)
+  assert(told(child)=="1,2,21,22,23,24","a base was told of more than six targets")
+  -- One that the Director founded.
+  w,n=scene()
+  storage.fed_colonies.sites[n.unit_number].clearings={{p={x=100,y=0},seen=1000}}
+  build(n,1100)()
+  child=w.find_entities_filtered{type="unit-spawner",position={x=100,y=0},radius=16}[1]
+  assert(told(child)=="1,2,3,4,5,6","the founders brought nothing along")
+end
+print("PASS a daughter takes the open targets of her mother along")
 print("PASS colony settlement, live supplies, alternate supplier, map rules, warnings, rail crossings, competition, jobs of old saves, units of a clutch, a spent convoy that turns home and large maps")
 return true
