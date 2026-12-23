@@ -31,6 +31,9 @@
 -- buildings beside it as well, wherever it is narrower than 3 tiles between two of them, or one
 -- and ground that is closed.
 --
+-- A small unit pressed to a building stands in its outer tile. One that cannot fall is not in the way there, only its
+-- other tiles are.
+--
 -- The place to go to may lie in a building or on closed ground, since it is often only a point on the
 -- way: that building stands in no way, and instead of closed ground the search goes to an open
 -- tile near it. Costs are whole numbers and equal ones are taken in the order of the tiles, so
@@ -155,6 +158,8 @@ function dig.way(surface,from,to,about)
   local falls,work={},0
   local function what_falls(k)
     local own=owner[k]
+    -- Closed tiles are not asked, but for the start.
+    if fixed[own] then own=nil end
     local found=own and {own} or false
     if wide then
       for step=1,SIDE,SIDE-1 do

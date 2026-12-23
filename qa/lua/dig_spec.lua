@@ -6,10 +6,10 @@ local dig=require('field.dig')
 
 -- A map of the rows, a character for a tile: # a wall of the player, G a gate, H a hard wall, S a building of 3
 -- by 3 tiles by its upper left one, F one of 2 by 2, X what nobody can hurt, P a wall
--- that a script protects, ~ water, C a cliff, T a tree, a the start
+-- that a script protects, M a machine of 3 by 3 that it protects, ~ water, C a cliff, T a tree, a the start
 -- and b the goal. The first tile lies at (100, -40).
 local X,Y=100,-40
-local KINDS={['#']={'wall',1,40},G={'gate',1,40},H={'wall',1,120},S={'solar-panel',3,30},F={'furnace',2,20},X={'wall',1},P={'wall',1,40}}
+local KINDS={['#']={'wall',1,40},G={'gate',1,40},H={'wall',1,120},S={'solar-panel',3,30},F={'furnace',2,20},X={'wall',1},P={'wall',1,40},M={'machine',3,20}}
 local LAYERS,FORCES={player=true},{f.player}
 local NORMAL={name='normal'}
 local function whole() return 1 end
@@ -21,7 +21,7 @@ local function surface_of(rows)
       local kind=KINDS[c]
       if kind then
         local off=(kind[2]-1)/2
-        built[#built+1]={valid=true,quality=NORMAL,get_health_ratio=c~='P' and whole or nil,destructible=c~='P',unit_number=j*1000+i,type=kind[1],name=kind[1]..(kind[3] or ''),position={x=p.x+off,y=p.y+off},
+        built[#built+1]={valid=true,quality=NORMAL,get_health_ratio=c~='P' and c~='M' and whole or nil,destructible=c~='P' and c~='M',unit_number=j*1000+i,type=kind[1],name=kind[1]..(kind[3] or ''),position={x=p.x+off,y=p.y+off},
           prototype={is_building=true,tile_width=kind[2],tile_height=kind[2],price=kind[3]}}
       elseif c=='~' then water[#water+1]={position={x=X+i-1,y=Y+j-1}}
       elseif c=='C' then
@@ -204,6 +204,19 @@ for _,first in ipairs{true,false} do
   for _,e in ipairs(look(true) or {}) do
     assert(math.abs(e.position.y-from.y)>1,'a group makes room beside its way where a protected part stays')
   end
+end
+-- A small unit pressed to a protected machine stands in its outer tile. Nothing falls on open ground, and in a line
+-- it goes through a wall beside the machine, not through the machine.
+local function pressed(rows,wide)
+  local surface=surface_of(rows)
+  return dig.way(surface,{x=X+2.05,y=Y+42.5},{x=X+16.5,y=Y+42.5},{layers=LAYERS,forces=FORCES,price=price,wide=wide})
+end
+for _,wide in ipairs{false,true} do
+  local open,line_up=line({'......'},84),line({'...#..'},84)
+  open[42],line_up[42],line_up[43],line_up[44]='..M...','..M...','......','......'
+  assert(#assert(pressed(open,wide),'no way off a protected machine')==0,'a unit pressed to a protected machine attacks it')
+  local list=pressed(line_up,wide)
+  assert(list and #list==(wide and 3 or 1) and list[1].type=='wall','a line with a protected machine in it: '..(list and #list or 'no way'))
 end
 -- Two furnaces leave room for four tiles, one of them and the gap beside it for three.
 local furnaces=line({'.F..','....'},84)
