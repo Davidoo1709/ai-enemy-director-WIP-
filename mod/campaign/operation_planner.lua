@@ -9,7 +9,7 @@
 --   above. The defense costs no credit. What other nests and the waves at home do about the
 --   attack is decided beside it (campaign.nest_help).
 -- * A draft has one place for reconnaissance, then building while room remains. A
---   long trip (a trail or an escort) takes the reconnaissance place while one is available: short
+--   long trip (a trail, an escort or a round) takes the reconnaissance place while one is available: short
 --   scouts never reach a distant factory. Which one is told by one order (trip_order). A probe takes turns
 --   with it, and while a long trip is out so do searches and messengers. A survey of the ground around a nest
 --   waits until nobody offers a long trip. Competing missions rotate inside each pool on subsequent drafts, so
@@ -86,8 +86,10 @@ local function eligible(s,v,rules,tick,memo)
 end
 
 -- The one order of the long trips, or of the nests they leave from (list, each with its nest): a scouting credit
--- goes to the base that sent the fewest, at a tie to one that knows no target that stands open, and then to the
+-- goes to the base that sent the fewest, at a tie to one that knows no target that stands open, then to a trail
+-- before a round, and then to the
 -- first of the list. So a base that found something is not left without scouts, and no other one waits for good.
+local later={round=1}
 local function trip_order(s,tick,list)
   local known,rows={},{}
   for i,item in ipairs(list) do
@@ -97,11 +99,12 @@ local function trip_order(s,tick,list)
       local trips,open=intelligence.scouting(s,item.nest,tick)
       known[id]={trips=trips,open=open}
     end
-    rows[i]={item=item,base=known[id],index=i}
+    rows[i]={item=item,base=known[id],later=later[item.kind] or 0,index=i}
   end
   table.sort(rows,function(a,b)
     if a.base.trips~=b.base.trips then return a.base.trips<b.base.trips end
     if a.base.open~=b.base.open then return b.base.open end
+    if a.later~=b.later then return a.later<b.later end
     return a.index<b.index
   end)
   local ordered={}

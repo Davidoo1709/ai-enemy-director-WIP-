@@ -566,3 +566,79 @@ do
   assert(tours.fits(f.point(0),{f.point(100),f.point(100,220)}) and not tours.fits(f.point(0),{f.point(100),f.point(100,221)}),'the length of a tour')
 end
 print("PASS a base knows where its factory lies")
+
+-- What the nest offers with a stocked scout and smoke, by kind.
+local function offers(f,tick,difficulty)
+  local brood,budget=require("campaign.brood"),require("campaign.wave_budget")
+  local take,origins=brood.take_scout,budget.scent_origins
+  brood.take_scout,budget.scent_origins=function() return {} end,function() return {{nest=f.nest}} end
+  storage.fed_director={}
+  local list={}
+  for _,v in ipairs(intel.propose(f.s,f.nest,tick,{difficulty=difficulty or 'medium',experience=false})) do list[v.kind]=v end
+  brood.take_scout,budget.scent_origins=take,origins
+  return list
+end
+
+-- A round: a quarter of the ring round the known factory, first beside the nest, then behind it. It stays out of
+-- every reach, sees the machines on the far side, and the next one takes the next quarter.
+do
+  local rounds=require("field.rounds")
+  local f=field(100,80)
+  assert(not offers(f,10).round,'a base that knows no factory sends a scout round it')
+  f.air=function() return 1 end
+  for i=-2,2 do
+    local e=f.turret('gun',150,20*i)
+    f.book.defenses[#f.book.defenses+1]=f.sighting('gun',e.unit_number,150,20*i,0)
+  end
+  local behind=f.building('solar-panel','solar-panel',180,-30)
+  assert(not offers(f,10,'easy').round,'Easy sends a round')
+  local v=offers(f,10).round
+  equal(v.id,'round:40:1','the first round')
+  assert(offers(f,10).trail,'the round takes the place of the trail')
+  -- The middle lies at 150,0, the turrets reach 58 tiles from there, and the nest lies west of them.
+  local first=v.tour.places[1]
+  assert(#v.tour.places==3 and math.abs(first.x-(150-70*math.cos(math.rad(30))))<1e-6 and math.abs(first.y+35)<1e-6,'the first place of the round')
+  assert(v.tour.centre.x==150 and v.tour.centre.y==0,'the middle of the round')
+  assert(require("campaign.mission_kinds").is_recon('round'),'a round is paid as a front')
+  local op=f.trip(20,'round',v)
+  equal(f.book.rounds[1],20,'the tick of the first round')
+  op.base=require("field.bases").of(f.s,f.nest).id
+  f.s.missions={[1]=op}
+  assert(not offers(f,30).round,'two rounds of one base at once')
+  f.s.missions=nil
+  equal(offers(f,30).round.id,'round:40:2','the second round')
+  assert(math.abs(offers(f,30).round.tour.places[1].y+first.y)<1e-6,'the second round goes the same way')
+  local tick,seen=20,false
+  while op.field_notes.stage=='out' do
+    tick=tick+60-tick%60
+    f.step(op,tick,false)
+    if op.field_notes.stage=='out' then f.reach(op,tick+1) end
+    for _,turret in ipairs(op.field_notes.trail.turrets) do
+      assert(f.dist2(op.scout.position,turret.position)>=(turret.reach+8)^2-1e-6,'the round leads into the margin of a turret')
+    end
+    assert(tick<4000,'the round does not end')
+  end
+  for _,card in ipairs(op.field_notes.cards) do seen=seen or card.id==behind.unit_number end
+  assert(seen,'the round did not see what stands behind the line')
+
+  -- A quarter toward a lost route, and one too far round, is passed over; with no quarter left there is no round.
+  local here=f.point(0)
+  f.book.lost_routes={{heading=0,seen=30}}
+  assert(not rounds.plan(f.book,here,40),'a round leaves on a lost route')
+  f.book.lost_routes=nil
+  f.book.rounds={30,30}
+  local plan,quarter=rounds.plan(f.book,here,40)
+  equal(quarter,3,'the first quarter behind the factory')
+  equal(#plan.places,5,'places of a quarter behind the factory')
+  for _,d in ipairs(f.book.defenses) do d.position.x=250 end
+  assert(not rounds.plan(f.book,here,40),'a round behind a factory too far away')
+  for _,d in ipairs(f.book.defenses) do d.seen=36031 end
+  equal(select(2,rounds.plan(f.book,here,36031)),1,'the first quarter once what it showed is old')
+  assert(not rounds.plan(f.book,here,36030),'a quarter is walked again while the base goes by what it showed')
+  f.book.rounds=nil
+  for _,d in ipairs(f.book.defenses) do d.position.x,d.seen=500,30 end
+  assert(not rounds.plan(f.book,here,40),'a round leads farther than a scout can walk')
+  f.book.defenses,f.book.cards={},{{id=5,position=f.point(100),seen=30}}
+  equal(math.floor(f.dist2(f.point(100),rounds.plan(f.book,here,40).places[1])+.5),48^2,'the ring round a single building')
+end
+print("PASS a scout walks round the factory its base knows, a quarter at a time")
