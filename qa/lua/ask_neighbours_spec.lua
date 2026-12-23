@@ -486,6 +486,10 @@ do
     change(books[2].defenses[1])
     assert(first(s).seen_turrets==0 and #books[1].defenses==0,'it was told of one that is '..what)
   end
+  s,books=scene()
+  books[2].defenses={gun(620,point(190))}
+  assert(not intel.ask_guns(s,1,{{point(0),point(200)}},320,55001) and #books[1].defenses==0,'it was told of one seen 36,001 ticks ago')
+  assert(intel.ask_guns(s,1,{{point(0),point(200)}},320,55000),'it was not told of one seen 36,000 ticks ago')
   -- How far such guns were felt to fire comes along, and decides which are near.
   s,books=scene()
   books[2].defenses={gun(620,point(100,45))}

@@ -1487,6 +1487,7 @@ end
 -- * A base that takes a way for open asks too: it cannot know that it does not.
 -- * It takes in only what its book has room for beside the turrets that it keeps (kept_guns): it forgets none on its ways for
 --   those that it is told of, and a book full of them ends the question.
+-- * Nobody tells of one last seen more than memory_ticks ago: as a card, that may be long gone.
 -- * It stops once it found 64 that it did not know. The work is bounded by 8 books of 256 turrets, and what the base
 --   knows already costs one look.
 function intel.ask_guns(s,base_id,walks,radius,tick)
@@ -1509,7 +1510,7 @@ function intel.ask_guns(s,base_id,walks,radius,tick)
     if news>=trip_defenses then break end
     local fresh={}
     for _,d in ipairs(theirs.defenses) do
-      if bases.standing(d) and (known[d.id] or room>0) and d.seen>(held[d.id] or -1)
+      if bases.standing(d) and tick-d.seen<=memory_ticks and (known[d.id] or room>0) and d.seen>(held[d.id] or -1)
           and not defences.beyond(d.name,defences.wave_reach) then fresh[#fresh+1]=d end
     end
     local near=beside(fresh,theirs.reaches,walks)
