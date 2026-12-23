@@ -5,10 +5,11 @@ local f=dofile('qa/lua/front_fixture.lua')()
 local dig=require('field.dig')
 
 -- A map of the rows, a character for a tile: # a wall of the player, G a gate, H a hard wall, S a building of 3
--- by 3 tiles by its upper left one, F one of 2 by 2, X what nobody can hurt, ~ water, C a cliff, T a tree, a the start
+-- by 3 tiles by its upper left one, F one of 2 by 2, X what nobody can hurt, P a wall
+-- that a script protects, ~ water, C a cliff, T a tree, a the start
 -- and b the goal. The first tile lies at (100, -40).
 local X,Y=100,-40
-local KINDS={['#']={'wall',1,40},G={'gate',1,40},H={'wall',1,120},S={'solar-panel',3,30},F={'furnace',2,20},X={'wall',1}}
+local KINDS={['#']={'wall',1,40},G={'gate',1,40},H={'wall',1,120},S={'solar-panel',3,30},F={'furnace',2,20},X={'wall',1},P={'wall',1,40}}
 local LAYERS,FORCES={player=true},{f.player}
 local NORMAL={name='normal'}
 local function whole() return 1 end
@@ -20,7 +21,7 @@ local function surface_of(rows)
       local kind=KINDS[c]
       if kind then
         local off=(kind[2]-1)/2
-        built[#built+1]={valid=true,quality=NORMAL,get_health_ratio=whole,unit_number=j*1000+i,type=kind[1],name=kind[1]..(kind[3] or ''),position={x=p.x+off,y=p.y+off},
+        built[#built+1]={valid=true,quality=NORMAL,get_health_ratio=c~='P' and whole or nil,destructible=c~='P',unit_number=j*1000+i,type=kind[1],name=kind[1]..(kind[3] or ''),position={x=p.x+off,y=p.y+off},
           prototype={is_building=true,tile_width=kind[2],tile_height=kind[2],price=kind[3]}}
       elseif c=='~' then water[#water+1]={position={x=X+i-1,y=Y+j-1}}
       elseif c=='C' then
@@ -176,6 +177,34 @@ proof[44]='.#.'
 assert(way(proof)=='2,44' and way(proof,true)==nil,'one wall between what nobody can hurt')
 for y=44,46 do proof[y]='.#.' end
 assert(way(proof,true)=='2,45 2,44 2,46','three walls between what nobody can hurt: '..tostring(way(proof,true)))
+-- So is what a script protects, whatever it would cost: one part of a line, and one that lies over a building
+-- which can be torn down, in either order the game names them.
+local kept=line({'.P.'},84)
+kept[42]='aPb'
+assert(way(kept)==nil,'a way through what a script protects')
+kept[50]='.#.'
+assert(way(kept)=='2,50' and way(kept,true)==nil,'one wall between what a script protects: '..tostring(way(kept)))
+for _,first in ipairs{true,false} do
+  local surface,from,to=surface_of(tall{'.#.','a#b','.#.'})
+  local find=surface.find_entities_filtered
+  surface.find_entities_filtered=function(q)
+    local found=find(q)
+    if not q.type then
+      for i=#found,1,-1 do
+        local e=found[i]
+        if math.abs(e.position.y-from.y)==1 then
+          table.insert(found,first and i or i+1,setmetatable({destructible=false,unit_number=1},{__index=e}))
+        end
+      end
+    end
+    return found
+  end
+  local function look(wide) return dig.way(surface,from,to,{layers=LAYERS,forces=FORCES,price=price,wide=wide}) end
+  assert(#look()==1,'the case')
+  for _,e in ipairs(look(true) or {}) do
+    assert(math.abs(e.position.y-from.y)>1,'a group makes room beside its way where a protected part stays')
+  end
+end
 -- Two furnaces leave room for four tiles, one of them and the gap beside it for three.
 local furnaces=line({'.F..','....'},84)
 furnaces[42]='a..b'
@@ -191,7 +220,7 @@ do
   local surface,from,to=surface_of(pumps)
   local list={}
   for y=1,84 do
-    list[y]={valid=true,quality=NORMAL,get_health_ratio=whole,unit_number=y,type='pump',name='pump',position={x=X+1.5,y=Y+y},tile_width=1,tile_height=2,
+    list[y]={valid=true,quality=NORMAL,get_health_ratio=whole,destructible=true,unit_number=y,type='pump',name='pump',position={x=X+1.5,y=Y+y},tile_width=1,tile_height=2,
       prototype={is_building=true,tile_width=2,tile_height=1,price=40}}
   end
   for y=84,1,-1 do if y%2==0 then table.remove(list,y) end end
@@ -213,7 +242,7 @@ local function field(size,cost,ring)
   local list={}
   for y=-24,23,size do for x=-10,19,size do
     local hard=ring and math.max(math.abs(x-16),math.abs(y))==1
-    list[#list+1]={valid=true,quality=NORMAL,get_health_ratio=whole,unit_number=#list+1,name=hard and 'hard' or 'field',position={x=x+size/2,y=y+size/2},
+    list[#list+1]={valid=true,quality=NORMAL,get_health_ratio=whole,destructible=true,unit_number=#list+1,name=hard and 'hard' or 'field',position={x=x+size/2,y=y+size/2},
       prototype={is_building=true,tile_width=size,tile_height=size,price=not hard and cost or nil}}
   end end
   local tolls=0

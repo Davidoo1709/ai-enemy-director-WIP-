@@ -12,8 +12,9 @@
 -- in the way, walls and gates like a row of solar panels; what they walk over, belts and
 -- rails, is not. A building costs as many tiles as the group could walk in the time it
 -- takes to tear down what is left of it, which the caller knows, and what it cannot hurt, or not in the time of
--- 200 tiles, 1,000 ticks and more, is closed, like cliffs and the water they cannot wade through. So the way
--- is the fastest one: round the end of a line near by, and through it where it is weakest.
+-- 200 tiles, 1,000 ticks and more, is closed, like cliffs and the water they cannot wade through. So is a
+-- building that a script protects, and what stands in the same place with it. So the way is the fastest one: round
+-- the end of a line near by, and through it where it is weakest.
 --
 -- Trees and rocks are not torn down, but between them a group comes on slowly (field.woods). A tile costs as much
 -- more as trees stand on it and the eight around it, so the way leads over the cleared side, through a
@@ -83,7 +84,7 @@ function dig.way(surface,from,to,about)
       kinds[name]=kind
     end
     if kind then
-      local p,w,h,cost=e.position,kind.w,kind.h,in_tiles(kind.price and kind.price*e.get_health_ratio())
+      local p,w,h,cost=e.position,kind.w,kind.h,in_tiles(kind.price and e.destructible and kind.price*e.get_health_ratio())
       if w~=h then w,h=e.tile_width,e.tile_height end
       for _,q in ipairs(shut) do
         if (p.x-q.x)^2+(p.y-q.y)^2<=about.apart^2 then cost=nil end
@@ -94,7 +95,7 @@ function dig.way(surface,from,to,about)
       for y=math.max(0,y1),math.min(SIDE-1,y1+h-1) do
         for x=math.max(0,x1),math.min(SIDE-1,x1+w-1) do
           local k=y*SIDE+x
-          owner[k]=i
+          if not fixed[owner[k]] then owner[k]=i end
           -- What stands beside a building at the edge of the box is not known.
           if not cost or wide and (x==0 or y==0 or x==SIDE-1 or y==SIDE-1) then closed[k]=true end
         end
