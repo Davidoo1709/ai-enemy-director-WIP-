@@ -25,19 +25,16 @@ f.map.peaceful_mode=false
 f.map.get_pollution=function() return 1 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
-prototypes.mod_data={}
+prototypes.mod_data={['fed-turret-priors']=f.priors}
 
 local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
 -- The bullet magazine: 5 physical per shot, the gun turret's prior.
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
-  get_ammo_type=function() return {action=damage(5,'physical'),range_modifier=1} end}}
-prototypes.get_item_filtered=function() return prototypes.item end
 local function turret_prototype(name,health,cooldown,own)
   prototypes.entity[name]={name=name,type='ammo-turret',get_max_health=function() return health end,
-    attack_parameters={cooldown=cooldown,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1,
-      ammo_type=own and {action=damage(own,'physical')}}}
+    attack_parameters={cooldown=cooldown,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
+  f.loads(name,cooldown,own)
 end
 turret_prototype('gun-turret',480,6)
 turret_prototype('light-turret',240,6)
@@ -337,8 +334,7 @@ do
   waves.poll(4890,{})
   assert(wave.phase=='dispatched' and wave.step==from+1 and wave.focus.id==20 and g.command.target==live[20],
     'a repaired turret did not end the attack on it')
-  local class=weapons.profile(prototypes.entity['light-turret'],'light-turret','ammo-turret').class
-  local filed=notes.of(wave).repair[class]
+  local filed=notes.of(wave).repair['light-turret']
   -- 70 damage done and 30 health regained over 300 ticks; what was done
   -- before they started again does not count.
   assert(filed and math.abs(filed.rate-20)<1e-9 and filed.tick==4890,'the repair rate was not filed: '..tostring(filed and filed.rate))

@@ -5,7 +5,7 @@ local friendly={}
 game={forces={enemy=enemies,neutral={}}}
 storage={}
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
-local surface={name='nauvis',index=1,peaceful_mode=false,get_tile=function() return {collides_with=function() return false end} end}
+local surface={name='nauvis',index=1,peaceful_mode=false,get_tile=function() return {name='grass-1',collides_with=function() return false end} end}
 local function entity(i,kind,x)
   return {unit_number=i,name=kind,type=kind,position={x=x,y=0},health=100,destructible=true,
     valid=true,active=true,surface=surface,force=friendly}

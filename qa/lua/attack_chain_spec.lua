@@ -21,7 +21,7 @@ f.map.get_pollution=function() return 1 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local registered=0
 script.register_on_object_destroyed=function() registered=registered+1 return registered end
-prototypes.mod_data={['fed-roles']={data={units={
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={
   ['fed-artillery-spitter-1']={role='artillery',tier=1,chassis='spitter',slots=1},
   ['fed-artillery-spitter-3']={role='artillery',tier=3,chassis='spitter',slots=1},
   ['fed-artillery-spitter-4']={role='artillery',tier=4,chassis='spitter',slots=1},
@@ -32,9 +32,7 @@ prototypes.mod_data={['fed-roles']={data={units={
 local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
-  get_ammo_type=function() return {action=damage(5,'physical'),range_modifier=1} end}}
-prototypes.get_item_filtered=function() return prototypes.item end
+for _,name in ipairs{'medium-biter','big-biter','medium-spitter','big-spitter','small-spitter'} do prototypes.entity[name]=prototypes.entity[name] or prototypes.entity['small-biter'] end
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 480 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 
@@ -2582,7 +2580,11 @@ do
   -- It counts the trees once in 60 ticks.
   wave,g=before_walls(180)
   local count_trees,counted=f.map.count_entities_filtered,0
-  f.map.count_entities_filtered=function(q) counted=counted+1 return count_trees(q) end
+  f.map.count_entities_filtered=function(q)
+    counted=counted+1
+    assert(q.collision_mask==prototypes.entity['small-biter'].collision_mask.layers,'it counts trees that units walk through')
+    return count_trees(q)
+  end
   for tick=315,555,15 do wave_dig.watch(wave,tick) end
   f.map.count_entities_filtered=count_trees
   assert(counted>=4 and counted<=6,'it counts trees '..counted..' times in 240 ticks')

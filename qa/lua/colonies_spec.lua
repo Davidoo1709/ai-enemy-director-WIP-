@@ -31,7 +31,7 @@ local function world()
   game={forces={enemy=force,neutral={}},map_settings={enemy_expansion={enabled=true,max_expansion_distance=7,min_expansion_cooldown=14400}}}
   prototypes={entity={["small-biter"]={collision_mask={layers={player=true}}}}}
   local w={name="nauvis",index=1,no_enemies_mode=false,peaceful_mode=false,things={}, pollution=0,serial=20}
-  function w.get_tile() return {collides_with=function() return false end} end
+  function w.get_tile() return {name='grass-1',collides_with=function() return false end} end
   -- The free tile next to a spawner lies three tiles east of its centre.
   function w.find_non_colliding_position(_,p) return {x=p.x+3,y=p.y} end
   function w.entity(name,type,x,y,owner)

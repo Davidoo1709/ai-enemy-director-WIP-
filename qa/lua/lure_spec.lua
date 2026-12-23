@@ -23,7 +23,7 @@ local units
 local enemy={index=2,get_friend=function() return false end,get_cease_fire=function() return false end}
 local player={index=1}
 local surface={name="nauvis",index=1,is_chunk_generated=function() return true end,count_tiles_filtered=function() return 0 end,
-  get_tile=function() return {collides_with=function() return false end} end,get_pollution=function(p) return math.max(0,p.x) end,
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end,get_pollution=function(p) return math.max(0,p.x) end,
   entity_prototype_collides=function() return false end}
 surface.find_entities_filtered=function(q)
   local kinds={}
@@ -113,7 +113,7 @@ do
     scene()
     local op,u,t=leave()
     reach(op,u,1)
-    trip_caution.sight(op.field_notes,{{id=1,position=point(70,40),reach=18}})
+    trip_caution.sight(op.field_notes,{sight=40,{id=1,name='gun-turret',position=point(70,40),reach=18}})
     op.field_notes.weak_points={{id='70,0',position=point(70),span=30,seen=1}}
     t.filed={['70,0']={ground=true,far=point(1)}}
     local p=perimeter.step(op.field_notes,u,2)
@@ -230,7 +230,7 @@ do
     local end_of,op,u,t=judged(1,function(x) gun(x+38,0) end)
     units={}
     build(60,0)
-    trip_caution.sight(op.field_notes,{{id=900,position=point(75,0),reach=18}})
+    trip_caution.sight(op.field_notes,{sight=40,{id=900,name='gun-turret',position=point(75,0),reach=18}})
     op.destination=point(40)
     t.goal=point(40)
     u.position=point(38)

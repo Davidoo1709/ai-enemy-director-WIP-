@@ -124,6 +124,24 @@ do
     assert(#list==2 and list[1].id==1 and list[1].front=='f' and list[2].id==3,'a removed building stayed a target, or another card went')
   end
   assert(not trip.spec.payload,'a messenger carries a removed building')
+  -- So do the rates of its turrets, and those that saves before 0.40 filed for all turrets of a type.
+  local function rates() return {gun={rate=1,tick=1},['laser-turret']={rate=1,tick=1},['removed-gun']={rate=1,tick=1},['ammo-emplacement']={rate=1,tick=1}} end
+  book.fire,book.repair,wave.notes.fire,wave.notes.repair=rates(),rates(),rates(),rates()
+  assert(not rules.install(read(),true))
+  for _,held in ipairs{book.fire,book.repair,wave.notes.fire,wave.notes.repair} do
+    assert(held.gun and held['laser-turret'] and not held['removed-gun'] and not held['ammo-emplacement'],'a rate nobody reads is kept')
+  end
+  local function reaches() return {['gun-turret']=1.5,['removed-gun']=1.25} end
+  local held={book,wave.notes,trip.field_notes}
+  for _,holder in ipairs(held) do holder.reaches,holder.far=reaches(),reaches() end
+  assert(not rules.install(read(),true))
+  for _,holder in ipairs(held) do
+    assert(holder.reaches['gun-turret']==1.5 and not holder.reaches['removed-gun'] and not holder.far['removed-gun'],'the reach of a removed gun is kept')
+  end
+  -- Other turrets end them all.
+  trip.field_notes.defenses,trip.group=trip.field_notes.defenses or {},{valid=false}
+  assert(rules.install(read(function(list) list['gun-turret'].attack_parameters.range=19 end),true))
+  for _,holder in ipairs(held) do assert(not holder.reaches,'a reach felt under other rules is kept') end
 end
 print('PASS only another turret, unit, wall or own setting ends what the bases know, and 0.33 saves keep it')
 

@@ -7,6 +7,7 @@
 -- Every tile the search stands on lies within 96 tiles, so open ground costs
 -- a few hundred looks and closed ground at most its own tiles.
 local units=require('campaign.brood_units')
+local walker=require('field.walker')
 local open_ground={}
 
 local reach=96
@@ -48,11 +49,10 @@ local function pop(heap)
   return top
 end
 
--- A generated tile is ground when it shares no collision layer with the
--- scout. A search reads each chunk's state and each tile kind's layers once;
--- its chunks lie within four chunks of the nest's.
-local function reader(surface,layers,ox,oy)
-  local chunks,kinds={},{}
+-- A generated tile is ground when it does not bar the scout. A search reads each
+-- chunk's state once; its chunks lie within four chunks of the nest's.
+local function reader(surface,scout,ox,oy)
+  local chunks={}
   local hx,hy=math.floor(ox/32),math.floor(oy/32)
   return function(x,y)
     local cx,cy=math.floor(x/32),math.floor(y/32)
@@ -62,18 +62,7 @@ local function reader(surface,layers,ox,oy)
       generated=surface.is_chunk_generated{x=cx,y=cy}
       chunks[k]=generated
     end
-    if not generated then return false end
-    local tile=surface.get_tile(x,y)
-    local name=tile.name
-    local open=kinds[name]
-    if open==nil then
-      open=true
-      for layer in pairs(layers) do
-        if tile.collides_with(layer) then open=false break end
-      end
-      kinds[name]=open
-    end
-    return open
+    return generated and not walker.barred(surface.get_tile(x,y),scout)
   end
 end
 
@@ -101,7 +90,7 @@ function open_ground.leaves(nest,known)
       return false
     end
   end
-  local ground=reader(nest.surface,prototypes.entity[units.scout_name(0)].collision_mask.layers,ox,oy)
+  local ground=reader(nest.surface,units.scout_name(0),ox,oy)
   local seen,tiles,list={},{},{}
   local heap={{d2=0,x=0,y=0}}
   seen[key(0,0)]=true

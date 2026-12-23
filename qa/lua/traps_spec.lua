@@ -18,8 +18,7 @@ f.map.peaceful_mode=false
 f.map.get_pollution=function() return 0 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
-prototypes.mod_data,prototypes.item={},{}
-prototypes.get_item_filtered=function() return {} end
+prototypes.mod_data={['fed-turret-priors']=f.priors}
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 480 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 
@@ -539,14 +538,15 @@ do
   for _,w in pairs(wave_registry.state().records) do half=w.half_of==wave.id and w or half end
   assert(came_in(wave,4) and came_in(half,4) and half.inside~=wave.inside,'half a wave that held behind the hole is not inside')
 
-  -- It leaves for a turret: it stands behind the line, not at it.
+  -- It leaves for a turret that no way promises a win against: it stands behind the line, not at it.
   known()
-  book.defenses={gun(50,200,10)}
+  book.defenses,book.fire={gun(50,200,10)},{gun={rate=1e6,tick=tick}}
   local turret=f.entity('ammo-turret','gun-turret',200,10,f.player)
   turret.unit_number=50
   g,wave=holds()
   leaves(wave)
   assert(wave.plan=='suppress' and came_in(wave,8),'a wave that leaves from behind the hole for a turret is not inside')
+  book.fire=nil
 
   -- What walks back out of the hole is outside.
   known()

@@ -25,10 +25,10 @@ dofile('mod/settings.lua')
 local enemy = {get_friend=function() return false end,get_cease_fire=function() return false end,
   get_evolution_factor=function() return 0 end}
 local surface = {name='nauvis',index=1,count_tiles_filtered=function() return 0 end,count_entities_filtered=function() return 0 end,get_random_chunk=function() end,peaceful_mode=false,
-  get_tile=function() return {collides_with=function() return false end} end,
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   is_chunk_generated=function() return true end,find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end}
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
-local player = {index=1,valid=true,admin=true,display_resolution={width=1920,height=1080},display_scale=1,force={index=1},gui={screen=gui(nil,{})}}
+local player = {index=1,valid=true,admin=true,display_resolution={width=1920,height=1080},display_scale=1,force={index=1,players={}},gui={screen=gui(nil,{})}}
 local mp = false
 game={tick=0,forces={enemy=enemy,neutral={is_chunk_visible=function() return false end}},surfaces={nauvis=surface},map_settings={unit_group={max_unit_group_size=200},path_finder={general_entity_collision_penalty=10}},is_multiplayer=function() return mp end,
   connected_players={player},get_player=function(i) return i==1 and player end}
@@ -613,6 +613,15 @@ do
   storage.fed_brood=brood
   for i=1,4 do units[i].commandable.parent_group=nil end
   wave_steps.dissolve_all('disabled')
+end
+-- The game tells of a hit on every type that a scan looks for.
+do
+  local told={turret=true}
+  for _,row in ipairs(filters.on_entity_damaged) do
+    if row.type then told[row.type]=true end
+    if row.filter=='turret' then for _,kind in ipairs(require('compat.weapons').turrets) do told[kind]=true end end
+  end
+  for _,kind in ipairs(require('compat.weapons').targets) do assert(told[kind],'no event tells of a hit on a '..kind) end
 end
 print('PASS hits of bought units in a wave pause the budget, those of native units and nest defenders do not')
 

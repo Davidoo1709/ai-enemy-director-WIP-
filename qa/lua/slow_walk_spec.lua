@@ -17,7 +17,7 @@ f.enemy.name,f.player.name,f.enemy.index='enemy','player',2
 f.enemy.get_evolution_factor=function() return .3 end
 f.map.peaceful_mode=false
 f.map.get_pollution=function() return 0 end
-prototypes.mod_data={['fed-roles']={data={units={['small-biter']={role='biter',tier=1,slots=1,price=1,evolution=0},
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={['small-biter']={role='biter',tier=1,slots=1,price=1,evolution=0},
   ['fed-scout-biter-1']={role='scout',tier=1,chassis='biter',slots=1,price=1,evolution=0}}}}}
 prototypes.entity['small-biter'].speed=.2
 prototypes.entity['fed-scout-biter-1']={collision_mask={layers={player=true}}}

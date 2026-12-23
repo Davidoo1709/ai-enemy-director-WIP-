@@ -19,7 +19,7 @@ f.map.peaceful_mode=false
 f.map.get_pollution=function() return 0 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
-prototypes.mod_data={['fed-roles']={data={units={['fed-tank-biter-3']={slots=10}}}}}
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={['fed-tank-biter-3']={slots=10}}}}}
 
 local waves=require('campaign.waves')
 local wave_registry=require('campaign.wave_registry')
@@ -784,6 +784,14 @@ do
   assert(way(b)=='-10,-2;10,-2','a turret that faces away keeps the wave out: '..way(b))
   b=called(-60,0,false,{reach=60,arc=edges({turn_range=1/3},12)})
   assert(way(b)~='-10,-2;10,-2','the wave forms up in the arc of a turret')
+  -- Before a gun of 45 tiles and more it forms up as far out as that takes (0.40): the plasma turret 4 of Bob's
+  -- Warfare (2.1.0) reaches 60, and 75 at a quality of 1.25. It stands 30 tiles behind the hole.
+  local place
+  b=called(-110,0,true,{reach=75})
+  place=places(b,b.group)[1]
+  assert(place.x<=40-75-14.4 and place.x>-56,'the wave forms up at '..way(b))
+  b=called(-110,0,true,{reach=44})
+  assert(places(b,b.group)[1].x>=-38,'a shorter gun moves the place out to '..way(b))
   -- The wave forms up and goes out where its largest member can stand: at -10,0 there is no
   -- ground, at -14,0 the nearest is a tile aside; at -26,-2 out from the line there is none.
   local find=f.map.find_non_colliding_position
@@ -971,6 +979,10 @@ do
   w.slots,w.dispatch_slots=6,12
   assert(#entry.turrets==1 and entry.turrets[1].id==right.unit_number)
   assert(breach.move(w,entry)=='right','a witness pushed through the reach of a turret beyond 24 tiles')
+  -- What the witness felt of its kind goes along with the call, and with nothing else.
+  notes.of(w).reaches={['gun-turret']=1.25,other=1.5}
+  assert(breach.move(w,entry)=='right')
+  notes.of(w).reaches=nil
   -- One that faces away from the passage does not.
   entry.type='wall'
   far.arc=require('compat.weapons').edges({turn_range=1/3},0)
@@ -979,6 +991,23 @@ do
   assert(breach.move(w,entry)=='right','a witness pushed through the reach of two turrets')
   far.destroyed=110
   assert(breach.move(w,entry)=='push','a witness did not push through the reach of one turret')
+  -- A gun that nobody can keep out of covers every passage: the laser artillery of Krastorio 2 (2.1.5).
+  prototypes.entity['kr-laser-artillery-turret']={attack_parameters={range=224}}
+  far.destroyed,far.name,far.reach=nil,'kr-laser-artillery-turret',224
+  assert(breach.move(w,entry)=='push','artillery over the whole country keeps a witness from pushing')
+end
+do
+  reset()
+  local w,called=wave_at(0,0,3,base.id,{dispatch_slots=6,staging={x=-20,y=0}}),wave_at(-40,0,3,base.id,{staging={x=-20,y=0}})
+  local t,right=turret(10,0),turret(10,8)
+  saw(w,{t,right})
+  notes.of(w).defenses[2].dead=15
+  notes.of(w).reaches={['gun-turret']=1.25,other=1.5}
+  local entry=kill(t,100,w.group.members[1])
+  assert(entry.turrets[1].dead==15,'the call tells of no dead zone')
+  assert(entry.reaches['gun-turret']==1.25 and not entry.reaches.other,'the call tells of other guns, or of none')
+  breach.join(called,entry,110)
+  assert(notes.of(called).reaches['gun-turret']==1.25,'a called wave does not learn how far the guns there fire')
 end
 print('PASS the witness weighs its push by the turrets its push goes past')
 

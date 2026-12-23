@@ -3,6 +3,7 @@ local colonies=require('campaign.colonies')
 local recruits=require('field.recruitment')
 local flow=require('field.recruitment_flow')
 local contacts=require('field.contact_map')
+local defences=require('compat.defences')
 local bridge=require('inference.map_session')
 local brood=require('campaign.brood')
 local kinds=require('campaign.mission_kinds')
@@ -522,12 +523,19 @@ function missions.attacker(s,cause)
   return op and owned(op) and op.recruits[cause.unit_number] and op
 end
 
--- The first damage a mission's carrier takes is written into its field notes.
-function missions.wounded(s,unit)
+-- The first damage a mission's carrier takes is written into its field notes, and a turret that
+-- hit it from beyond the reach its base knows (defences.hit).
+function missions.wounded(s,event)
+  local unit,turret=event.entity,event.cause
   local ai=unit.commandable
   local group=ai and ai.parent_group
   local op=group and s and s.missions and s.missions[group.unique_id]
-  if op and op.group==group and op.scout==unit and op.field_notes then op.field_notes.hit=true end
+  local notes=op and op.group==group and op.scout==unit and op.field_notes
+  if not notes then return end
+  notes.hit=true
+  if not (turret and turret.valid and contacts.player_defense(turret)) then return end
+  local base=bases.get(s,op.base)
+  defences.hit(notes,base and base.book.reaches,turret,unit.position)
 end
 
 -- The party's living member nearest the entity (ties to the lower unit

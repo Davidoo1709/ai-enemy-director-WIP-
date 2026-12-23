@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 APPS = ("EnemyDirector.Host", "EnemyDirector.Setup")
 PAYLOAD = {f"{app}.{suffix}" for app in APPS for suffix in ("dll","deps.json","runtimeconfig.json")}
 NOTICES = {"Liquid-d1-LFM-Open-License-1.0.txt","llama.cpp-MIT.txt","Third-party-components.txt"}
-# The enemy-AI mods both editions declare incompatible, in manifest order.
-# Mods that only add enemy types are not on the list.
+# The mods both editions declare incompatible, in manifest order: other enemy AIs, and last two that
+# replace the nests of the game, where the Director finds no base. Mods that only add enemy types are not on the list.
 INCOMPATIBLE = (
     "RampantFixed", "RampantFixedNoDeathLandfillUpdated", "RampantFixedNoDeathLandfill", "Rampant", "enemyracemanager",
     "Pollution_is_the_Solution", "Pollution_is_the_Solution_21Compat", "intelligent-enemy", "ZombieHorde", "more-enemies",
@@ -23,7 +23,8 @@ INCOMPATIBLE = (
     "real-bug-evolution", "night-raids", "Migration-Paths", "landing-party", "Nightfall", "biter_factions", "Swarmageddon",
     "Hive_Mind", "biter_hunt_group", "sl-biters-rebuild-their-bases", "Hive_Mind_MitchPlay", "Skymageddon", "they-are-biters",
     "heavy-waves", "extra_biter_control", "sl-biters-attack-radar", "territorial-biters", "Enhanced_Biters", "WildNight",
-    "Nightmare_Creatures", "Big-Monsters", "hive-commander-evolved", "advanced-biters")
+    "Nightmare_Creatures", "Big-Monsters", "hive-commander-evolved", "advanced-biters",
+    "bobenemies", "factorioplus")
 
 
 def digest(path):

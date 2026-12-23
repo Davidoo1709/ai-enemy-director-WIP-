@@ -24,6 +24,7 @@
 -- knows of (wave_staging.round), corner by corner: the group's centre comes to each corner,
 -- so its members round it outside their reach. The engine would lead a group sent straight
 -- at the last place of such a way along the wall, or through it.
+local defences=require('compat.defences')
 local deadlines=require('field.deadlines')
 local bases=require('field.bases')
 local turret_cover=require('field.turret_cover')
@@ -174,7 +175,7 @@ end
 function orders.met(s,wave)
   local path,held,found={wave.group.position},{},{}
   for i=wave.step,#wave.steps do path[#path+1]=wave.steps[i].to or wave.steps[i].destination end
-  local line=targets.seen(s,wave.base)
+  local line=defences.avoidable(targets.seen(s,wave.base),defences.wave_reach)
   for _,t in ipairs(line) do held[t.id]=true end
   for _,t in ipairs(order.seen(s,wave)) do
     if not held[t.id] then found[#found+1]=t end

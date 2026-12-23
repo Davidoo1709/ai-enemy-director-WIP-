@@ -18,7 +18,7 @@ script.register_on_object_destroyed=function(object) return object.unique_id end
 storage={}
 local world,observer={},nil
 local surface={name='nauvis',index=1,count_tiles_filtered=function() return 0 end,peaceful_mode=false,is_chunk_generated=function() return true end,
-  get_tile=function() return {collides_with=function() return false end} end}
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end}
 surface.find_non_colliding_position=function(_,p) return {x=p.x+3,y=p.y} end
 -- Every read lies inside the observing member's own sight: a circle within
 -- it, or, for a crowded view, a quadrant box whose results the scan filters
@@ -645,6 +645,37 @@ do
   assert(fire.gun.damage==400 and fire.gun.ticks==400 and fire.gun.tick==3000 and fire.flame.ticks==20,'the merge lost fire')
   assert(notes.deliver(s,host,3100) and base.book.fire.gun.rate==60,'the merged rate')
   assert(fire==notes.of(host).fire and not fire.gun and fire.flame.ticks==20,'too little fire was not kept for later')
+  -- A turret that fires farther than its prototype says, from where the member does not see it:
+  -- two hits tell, of one wave or of two that merge, and the base learns it.
+  local long=entity('ammo-turret',750,player,{name='rocket-turret',prototype={is_building=true,attack_parameters={range=36,cooldown=120}}})
+  require('compat.defences').shots().lengths={['rocket-turret']={1.5}}
+  local one,two=wave_at(31,800),wave_at(32,800)
+  hit(long,4000,200,one.group.members[1])
+  assert(one.notes.far['rocket-turret']==1.5 and not one.notes.fire,'a hit from out of sight counts for a rate')
+  hit(long,4000,200,two.group.members[1])
+  notes.absorb(s,one,two)
+  assert(one.notes.reaches['rocket-turret']==1.5 and not one.notes.far,'two waves with a hit each know nothing')
+  move(one.group,100)
+  assert(notes.deliver(s,one,4100) and base.book.reaches['rocket-turret']==1.5 and not one.notes.reaches,'the base did not learn the reach')
+  base.book.reaches=nil
+  -- 24 kinds of turrets at most, in the notes, after a merge and in the book: the oldest goes.
+  local function kinds(from,tick)
+    local rows={}
+    for i=from,from+23 do rows[string.format('t%02d',i)]={damage=100,ticks=300,rate=1,tick=tick+i} end
+    return rows
+  end
+  local many=wave_at(10,100)
+  notes.of(many).fire,notes.of(many).repair=kinds(1,4000),kinds(1,4000)
+  notes.note_repair(many,'t25',1,4100)
+  assert(table_size(many.notes.repair)==24 and many.notes.repair.t25 and not many.notes.repair.t01,'the notes hold every repair')
+  local more=wave_at(10,100)
+  notes.of(more).fire,notes.of(more).repair=kinds(20,4000),kinds(20,4000)
+  notes.absorb(s,many,more)
+  assert(table_size(many.notes.fire)==24 and many.notes.fire.t43 and not many.notes.fire.t19
+    and table_size(many.notes.repair)==24 and not many.notes.repair.t19,'a merged wave holds every kind')
+  base.book.fire=kinds(1,3500)
+  assert(notes.deliver(s,many,4200) and table_size(base.book.fire)==24 and base.book.fire.t43 and not base.book.fire.t19,'the book holds every kind')
+  base.book.fire,base.book.repair=nil,nil
   -- The notes follow at most 64 turrets at once and forget those that rest.
   local crowd={}
   for i=1,70 do crowd[i]=turret('ammo-turret','gun-turret',110,6) end
@@ -668,4 +699,4 @@ do
   storage.fed_waves=crowd
   observer=nil
 end
-print('PASS a wave files the observed fire rate of each turret class')
+print('PASS a wave files the observed fire rate of each kind of turret')

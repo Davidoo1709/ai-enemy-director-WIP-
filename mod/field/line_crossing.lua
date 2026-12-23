@@ -80,7 +80,7 @@ end
 -- within 12 tiles.
 local function standing(p)
   local list,near={},{}
-  for _,e in ipairs(game.surfaces.nauvis.find_entities_filtered{position=p,radius=VIEW,type=LINE}) do
+  for _,e in ipairs(contacts.line_at(game.surfaces.nauvis,p,VIEW,LINE)) do
     if contacts.player_defense(e) then
       local q={x=e.position.x-p.x,y=e.position.y-p.y}
       list[#list+1]=q

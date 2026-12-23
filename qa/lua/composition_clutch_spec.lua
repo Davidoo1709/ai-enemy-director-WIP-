@@ -34,6 +34,7 @@ local graph=raw["mod-data"]["fed-nauvis-counter-supply"].data
 local catalog=raw["mod-data"]["fed-roles"].data
 
 prototypes={entity={},mod_data={["fed-roles"]={data=catalog},["fed-nauvis-counter-supply"]={data=graph}}}
+dofile("qa/lua/roles_fixture.lua").walkers(prototypes.entity)
 local evolution=0.6
 local enemy={index=2,name="enemy",get_evolution_factor=function() return evolution end,
   get_friend=function() return false end,get_cease_fire=function() return false end}
@@ -48,7 +49,7 @@ local unarmed=human()
 local births={}
 local surface={name="nauvis",map_gen_settings={},get_property=function() return 1000 end,
   find_non_colliding_position=function() return {x=4,y=0} end,
-  get_tile=function() return {collides_with=function() return false end} end,
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   create_entity=function(args)
     local u={valid=true,unit_number=500+#births,name=args.name,position=args.position,force=args.force}
     u.commandable={set_command=function(c) u.commandable.command=c end}

@@ -5,7 +5,8 @@
 -- * Direct: on the straight line from the base anchor to the goal, the point
 --   nearest the goal that lies outside every seen reach + 12 (to a tile) and that the walk
 --   from the base comes to through as few reaches as to any such point: none, unless one
---   reaches the anchor; and at least 40 tiles from the goal, or as far as the base allows. Not
+--   reaches the anchor; and at least 40 tiles from the goal, or as far as the base allows. Who
+--   met guns that reach 45 tiles and more keeps their longest reach + 12 from it: there may be more of them. Not
 --   every turret and no wall is known: that is what those behind the wall of a factory reach, so the wave
 --   comes to such a line on its attack and not on its walk there, and sees it first. A goal far behind a defended line is such a point itself, but a wave
 --   sent there to stage would walk through the line. It is
@@ -52,6 +53,7 @@
 --   round may be, route=what its search came to, for the support report, slow=how many times
 --   longer the last leg of a direct or flank corridor takes than on open ground (field.woods)}.
 local bases=require('field.bases')
+local defences=require('compat.defences')
 local turret_cover=require('field.turret_cover')
 local traps=require('field.traps')
 local exposure=require('field.walk_exposure')
@@ -140,7 +142,8 @@ local function direct(base,goal,unit_name,seen,off)
   end
   if not far then return end
   local open,near=before(seen,anchor,goal,length,far)
-  for d=math.min(off or UNSEEN,far),far do
+  local longest=defences.longest(seen)
+  for d=math.min(off or math.max(UNSEEN,longest>0 and longest+STAND_OFF or 0),far),far do
     local p=at(d)
     if clear(seen,p) then
       near=near or d
