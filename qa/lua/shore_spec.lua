@@ -40,7 +40,8 @@ local surface={name="nauvis",index=1,is_chunk_generated=function() return true e
 surface.get_tile=function(x,y)
   equal(x,math.floor(x),"tile column")
   equal(y,math.floor(y),"tile row")
-  return {collides_with=function(layer) return layer=='water_tile' and wet(point(x,y)) end}
+  local water=wet(point(x,y))
+  return {name=water and 'water' or 'grass-1',collides_with=function(layer) return water and (layer=='player' or layer=='water_tile') end}
 end
 surface.get_pollution=function(p) watched(p) return air(p) end
 surface.entity_prototype_collides=function(_,p) watched(p) return solid(p) end
@@ -48,7 +49,7 @@ surface.entity_prototype_collides=function(_,p) watched(p) return solid(p) end
 surface.count_tiles_filtered=function(q)
   watched(q.position,q.radius)
   equal(q.radius,observer.prototype.vision_distance,"the radius of the water count")
-  assert(near(q.position,observer.position) and q.collision_mask=='water_tile' and q.limit==1,"Another tile count")
+  assert(near(q.position,observer.position) and q.collision_mask==prototypes.entity[observer.name].collision_mask.layers and q.limit==1,"Another tile count")
   for key in pairs(q) do assert(key=='position' or key=='radius' or key=='collision_mask' or key=='limit',key) end
   counted=counted+1
   for x=-q.radius,q.radius,2 do
@@ -562,3 +563,23 @@ do
   assert(sectors(w)=='a b c' and w.a.seen==7 and w.b.seen==9 and w.c.seen==3,"The merge lost water")
 end
 print("PASS a wave notes water for what it sees and for the goal it walks to")
+
+-- A tree in water that units wade through is stepped beside like one on land: there is no shore to follow.
+do
+  local footing=require('field.footing')
+  local tree=point(10,.5)
+  scene(function(p) return p.x>=20 end)
+  local get_tile=surface.get_tile
+  surface.get_tile=function(x,y)
+    return x>=20 and get_tile(x,y) or {name='water-shallow',collides_with=function(layer) return layer=='water_tile' end}
+  end
+  solid=function(p) return p.x>=20 or near(p,tree) end
+  local u={name='fed-scout-biter-1',surface=surface,position=point(3),prototype={vision_distance=40}}
+  observer=u
+  local beside=footing.at(u,tree)
+  assert(not footing.water(u,tree) and beside and dist(beside,tree)==1,'a tree in shallow water is a shore')
+  assert(footing.water(u,point(25)) and not footing.at(u,point(25)),'deep water is no shore')
+  observer=nil
+  surface.get_tile=get_tile
+end
+print("PASS a tree in shallow water is no shore")

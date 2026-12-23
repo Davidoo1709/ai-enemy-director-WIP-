@@ -124,6 +124,25 @@ do
     assert(#list==2 and list[1].id==1 and list[1].front=='f' and list[2].id==3,'a removed building stayed a target, or another card went')
   end
   assert(not trip.spec.payload,'a messenger carries a removed building')
+  -- So do the rates of its turrets, and those that saves before 0.40 filed for all turrets of a type.
+  local function rates() return {gun={rate=1,tick=1},['laser-turret']={rate=1,tick=1},['removed-gun']={rate=1,tick=1},['ammo-emplacement']={rate=1,tick=1}} end
+  book.fire,book.repair,wave.notes.fire,wave.notes.repair=rates(),rates(),rates(),rates()
+  assert(not rules.install(read(),true))
+  for _,held in ipairs{book.fire,book.repair,wave.notes.fire,wave.notes.repair} do
+    assert(held.gun and held['laser-turret'] and not held['removed-gun'] and not held['ammo-emplacement'],'a rate nobody reads is kept')
+  end
+  local function reaches() return {['gun-turret']={factor=1.5,tick=0},['removed-gun']={factor=1.25,tick=0}} end
+  local held={book,wave.notes,trip.field_notes}
+  for _,holder in ipairs(held) do holder.reaches,holder.far=reaches(),reaches() end
+  assert(not rules.install(read(),true))
+  for _,holder in ipairs(held) do
+    assert(holder.reaches['gun-turret'].factor==1.5 and not holder.reaches['removed-gun'] and not holder.far['removed-gun'],'the reach of a removed gun is kept')
+  end
+  -- Other turrets end them all.
+  trip.field_notes.defenses,trip.group=trip.field_notes.defenses or {},{valid=false}
+  assert(rules.install(read(function(list) list['gun-turret'].attack_parameters.range=19 end),true))
+  assert(not wave.notes.far and not trip.field_notes.far)
+  for _,holder in ipairs(held) do assert(not holder.reaches,'a reach felt under other rules is kept') end
 end
 print('PASS only another turret, unit, wall or own setting ends what the bases know, and 0.33 saves keep it')
 
@@ -246,7 +265,7 @@ do
   local kept_card={id=31,seen=10,name='gun-turret',kind='turret',position={x=100,y=0},front='f',risk=1,guns=2}
   local gone_card={id=32,seen=10,name='removed-gun',kind='turret',position={x=90,y=0},front='f'}
   prototypes.entity['gun-turret']={}
-  local march={deadline=900,trail={turrets={{id=901,reach=18}},walk={kind='look'},revisit={id='1,1'},filed={},perimeter={steps=1}}}
+  local march={deadline=900,trail={turrets={{id=901,reach=18}},reaches={['gun-turret']={factor=1.5,tick=0}},walk={kind='look'},revisit={id='1,1'},filed={},perimeter={steps=1}}}
   local wave={id=7,base=base.id,phase='dispatched',plan='direct',corridor=corridor,staging={x=50,y=0},planned={tick=5,corridors={corridor}},
     group={position={x=0,y=0}},march=march,
     notes={cards={kept_card,gone_card},defenses={gun(901)},weak_points={{id='1,1',seen=10}},breaches={},deaths={},repair={},
@@ -261,7 +280,7 @@ do
   assert(not wave.planned and wave.replan,'a wave kept the corridors of the old reaches, or was not asked to plan again')
   assert(#walking.notes.defenses==0 and not walking.replan,'a wave without a plan was asked to plan again')
   assert(wave.corridor==corridor and wave.staging and wave.plan=='direct','a wave under way lost its plan')
-  assert(#march.trail.turrets==0 and march.trail.reopened and not march.trail.perimeter and not march.trail.revisit,
+  assert(#march.trail.turrets==0 and not march.trail.reaches and march.trail.reopened and not march.trail.perimeter and not march.trail.revisit,
     'a march kept the turrets it judged by the old reaches')
   assert(notes.deliver(s,wave,600) and #base.book.defenses==0,'the delivery of the wave filed a sighting of the old reaches')
 end

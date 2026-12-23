@@ -4,15 +4,17 @@ local purpose=require("field.target_purpose")
 local contacts=require("field.contact_map")
 local funnel=require("field.funnel")
 local observer,units
+function table_size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local function point(x,y) return {x=x,y=y or 0} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local enemy={get_friend=function() return false end,get_cease_fire=function() return false end}
 local player={index=1}
-game={forces={enemy=enemy,player=player,neutral={}}}
-prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
+game={tick=0,forces={enemy=enemy,player=player,neutral={}}}
+prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},
+  mod_data={['fed-turret-priors']={data={kinds={['electric-turret']='support'}}}}}
 defines={entity_status={working=1,no_power=2},command={attack=1,go_to_location=2}}
 local surface={name="nauvis",index=1,count_tiles_filtered=function() return 0 end,is_chunk_generated=function() return true end,get_pollution=function() return 10 end,
-  get_tile=function() return {collides_with=function() return false end} end}
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end}
 surface.find_entities_filtered=function(q)
   -- Every read lies inside the living scout's own view.
   if observer then
@@ -97,6 +99,7 @@ do
     "Turrets in view should become dated defense sightings")
   -- Delivery stores every card; their searches come in ranking order, best first.
   u.position=point(0)
+  op.field_notes.reaches={['ammo-turret']={factor=1.25,tick=60}}
   s.nests[1].witnessed=nil
   assert(step(s,op,u,120,true).outcome=="success")
   assert(s.nests[1].witnessed==120,"A delivered card was not witnessed by the receiving nest")
@@ -104,7 +107,7 @@ do
   assert(#book.cards==2 and book.cards[1].id==machine.unit_number,"Delivery lost a carried card")
   assert(funnel.status().cards_delivered==2 and funnel.status().by_kind.cards_delivered.scout==2,
     "Each stored card counts once, by the kind of the trip that carried it")
-  assert(#book.defenses==2,"Delivery lost a defense sighting")
+  assert(#book.defenses==2 and book.reaches['ammo-turret'].factor==1.25,"Delivery lost a defense sighting, or how far its kind was felt to fire")
   assert(#searches(s,121)==0,"A fresh card was offered as a mission")
   local offered=searches(s,3721)
   assert(#offered==2 and offered[1].contact_id==machine.unit_number and offered[2].contact_id==solar.unit_number,
@@ -113,6 +116,15 @@ do
   op.field_notes.stage="home"
   assert(step(s,op,u,130,true).outcome=="success" and funnel.status().cards_delivered==2)
   assert(s.nests[1].witnessed==120,"A delivery without a new card was witnessed")
+end
+-- A turret that heals is noted without a reach: it guards nothing.
+do
+  local s,u,op=fixture()
+  building("solar-panel",48,10)
+  building("electric-turret",48,17,nil,{is_building=true,attack_parameters={range=22}})
+  u.position=point(48)
+  step(s,op,u,60,true)
+  assert(op.field_notes.cards[1].guns==0 and op.field_notes.defenses[1].reach==0,"A healer guards the plant beside it")
 end
 print("PASS observed cover ranks a guarded plant below an open workshop; delivery stores all cards and ranks their searches")
 

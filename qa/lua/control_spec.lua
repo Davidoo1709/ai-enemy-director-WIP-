@@ -25,13 +25,14 @@ dofile('mod/settings.lua')
 local enemy = {get_friend=function() return false end,get_cease_fire=function() return false end,
   get_evolution_factor=function() return 0 end}
 local surface = {name='nauvis',index=1,count_tiles_filtered=function() return 0 end,count_entities_filtered=function() return 0 end,get_random_chunk=function() end,peaceful_mode=false,
-  get_tile=function() return {collides_with=function() return false end} end,
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   is_chunk_generated=function() return true end,find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end}
-prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},
+prototypes={entity={['small-biter']={collision_mask={layers={player=true}}},['laserfence-beam']={collision_mask={layers={player=true}}}},
+  mod_data={['fed-turret-priors']={data={fences={'laserfence-beam'}}}},
   item={['gun-turret']={place_result={name='gun-turret'}}},
   get_recipe_filtered=function() return {['gun-turret']={products={{type='item',name='gun-turret'}}}} end}
 prototypes.entity['gun-turret']={type='ammo-turret'}
-local player = {index=1,valid=true,admin=true,display_resolution={width=1920,height=1080},display_scale=1,force={index=1,recipes={['gun-turret']={enabled=false}}},gui={screen=gui(nil,{})}}
+local player = {index=1,valid=true,admin=true,display_resolution={width=1920,height=1080},display_scale=1,force={index=1,players={},recipes={['gun-turret']={enabled=false}}},gui={screen=gui(nil,{})}}
 local mp = false
 game={tick=0,forces={enemy=enemy,neutral={is_chunk_visible=function() return false end}},surfaces={nauvis=surface},map_settings={unit_group={max_unit_group_size=200},path_finder={general_entity_collision_penalty=10}},is_multiplayer=function() return mp end,
   players={player},connected_players={player},get_player=function(i) return i==1 and player end}
@@ -246,7 +247,7 @@ do
     seen[event.entity.type]=true
   end
   local passes={}
-  for _,row in ipairs(filters.on_entity_died) do passes[row.type]=row.filter=='type' end
+  for _,row in ipairs(filters.on_entity_died) do passes[row.type or row.name]=row.filter=='type' end
   for _,kind in ipairs{'turret','ammo-turret','electric-turret','fluid-turret','wall','gate'} do
     assert(passes[kind],kind..' deaths are filtered out')
     handlers.on_entity_died{tick=game.tick,entity={type=kind,valid=true,force=player.force,surface=surface,position={x=900,y=900}}}
@@ -631,6 +632,15 @@ do
   wave_steps.dissolve_all('disabled')
   map_rules.change('fed-difficulty','hard')
 end
+-- The game tells of a hit on every type that a scan looks for.
+do
+  local told={turret=true}
+  for _,row in ipairs(filters.on_entity_damaged) do
+    if row.type then told[row.type]=true end
+    if row.filter=='turret' then for _,kind in ipairs(require('compat.weapons').turrets) do told[kind]=true end end
+  end
+  for _,kind in ipairs(require('compat.weapons').targets) do assert(told[kind],'no event tells of a hit on a '..kind) end
+end
 print('PASS hits of bought units in a wave pause the budget, those of native units and nest defenders do not')
 
 -- The front watch serves the motion sensors alone, once every 60 ticks, and stands still in the
@@ -663,7 +673,7 @@ do
   defines.command.attack_area=5
   setup()
   local types={}
-  for _,row in ipairs(filters.on_entity_died) do types[row.type]=true end
+  for _,row in ipairs(filters.on_entity_died) do types[row.type or row.name]=true end
   for _,kind in ipairs{'unit','unit-spawner','turret','ammo-turret','electric-turret','fluid-turret','wall','gate'} do
     assert(types[kind],'the death event does not take '..kind)
   end
@@ -1033,6 +1043,15 @@ do
   assert(not trip.field_notes.hit)
   hit(trip.scout,building(801,'ammo-turret',20))
   assert(trip.field_notes.hit,'a trip does not know that its scout was hit')
+  -- A turret of a force without players counts for the scans from its first hit on.
+  local hidden=building(802,'turret',20)
+  hidden.force={index=9,players={}}
+  hit(trip.scout,hidden)
+  assert(storage.fed_combat.fought[9],'the force of a turret that hit a unit is still taken for a part of a machine')
+  -- The part of a fence that falls is known by its name (compat/defences).
+  local named={}
+  for _,row in ipairs(filters.on_entity_died) do if row.filter=='name' then named[#named+1]=row.name end end
+  assert(#named==1 and named[1]=='laserfence-beam','the death of a fence raises no event')
   -- The siege clock and the attack that starts a pause hear of walls and gates, turrets,
   -- machines and vehicles.
   local watch=require('campaign.wave_watch')

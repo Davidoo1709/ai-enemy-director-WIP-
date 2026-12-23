@@ -58,13 +58,13 @@ local chain=require('campaign.wave_chain')
 local wave_groups=require('campaign.wave_groups')
 local ordered=require('field.ordered')
 local seen_turret=require('field.seen_turret')
+local woods=require('field.woods')
 local wave_dig={stand_ticks=60,again_ticks=300,idle_ticks=200,near=28,ways=2,apart=8,beside=8,told_by=9}
 
 local STAND,AGAIN,IDLE=wave_dig.stand_ticks,wave_dig.again_ticks,wave_dig.idle_ticks
 local NEAR,WAYS,APART,BESIDE=wave_dig.near,wave_dig.ways,wave_dig.apart,wave_dig.beside
 local TOLD_BY,LULL=wave_dig.told_by,wave_steps.lull_ticks
 local SENT,SAME=wave_registry.sent_phases,orders.attack_radius
-local WOOD={'tree','simple-entity'}
 -- The phases in which a wave is on a way.
 local WALKS={staging=true,dispatched=true,breach=true,home=true}
 
@@ -175,7 +175,7 @@ local function headway(wave,step,tick)
   end
   local e=step.type=='attack' and seen_turret.find(step.target_id,step)
   local weaker,nearer=fell('health',e and e.health,.01),fell('off',math.sqrt(nearest),1)
-  local cleared=fell('wood',game.surfaces.nauvis.count_entities_filtered{area=gain.area,type=WOOD},1)
+  local cleared=fell('wood',game.surfaces.nauvis.count_entities_filtered(woods.among(gain.area)),1)
   if weaker or nearer or cleared then
     gain.tick=tick
     -- The clocks of its fight (wave_watch) see hits alone.

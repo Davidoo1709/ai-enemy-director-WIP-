@@ -2,6 +2,7 @@ local map_rules = require("campaign.map_rules")
 local native_economy = require("campaign.native_economy")
 local compatibility=require('compat.rules')
 local weapons=require('compat.weapons')
+local defences=require('compat.defences')
 local priorities=require('compat.turret_priorities')
 local technology=require('campaign.brood_technology')
 local panel = require("interface.director_panel")
@@ -21,6 +22,7 @@ local engagements = require("field.engagements")
 local session = require("inference.map_session")
 local intelligence = require("field.intelligence")
 local bases = require("field.bases")
+local contacts = require("field.contact_map")
 local missions = require("field.missions")
 local funnel = require("field.funnel")
 local colonies = require("campaign.colonies")
@@ -244,7 +246,8 @@ on_event(defines.events.on_entity_damaged, function(event)
     elseif not o.reference and budget.defends(o.difficulty) then intelligence.shelled(engagements.state(),event) end
   else
     if event.entity.type=='unit' then
-      missions.wounded(s,event.entity)
+      contacts.fired(s,event.cause)
+      missions.wounded(s,event)
       wave_notes.hit(event)
     else wave_watch.hit(event) end
     local trip=missions.attacker(s,event.cause)
@@ -264,6 +267,11 @@ on_event(defines.events.on_entity_damaged, function(event)
   end
 end, damage_filters)
 
+local death_filters={{filter="type",type="unit"},{filter="type",type="unit-spawner"},{filter="type",type="turret"},
+  {filter="type",type="ammo-turret"},{filter="type",type="electric-turret"},{filter="type",type="fluid-turret"},
+  {filter="type",type="wall"},{filter="type",type="gate"}}
+-- The walls that a mod built of other parts.
+for _,name in ipairs(defences.fences()) do death_filters[#death_filters+1]={filter="name",name=name} end
 on_event(defines.events.on_entity_died,function(event)
   missions.defense_died(storage.fed_combat,event)
   if event.entity.type=="unit-spawner" then
@@ -277,9 +285,7 @@ on_event(defines.events.on_entity_died,function(event)
     waves.entity_died(event)
     if event.entity.type=="unit" then engagements.death(event.entity) end
   end
-end,{{filter="type",type="unit"},{filter="type",type="unit-spawner"},{filter="type",type="turret"},
-  {filter="type",type="ammo-turret"},{filter="type",type="electric-turret"},{filter="type",type="fluid-turret"},
-  {filter="type",type="wall"},{filter="type",type="gate"}})
+end,death_filters)
 
 on_event(defines.events.on_ai_command_completed,function(event)
   if waves.on_command_completed(event) then return end

@@ -268,8 +268,9 @@ assert(spawners['spitter-spawner'].spawning_cooldown[1]==288 and spawners['spitt
 assert(spawners['unrelated-spawner'].spawning_cooldown[1]==600)
 -- Woods. While the engine looks for the way of a party of the Director through trees the map has its own price.
 local counted,trees={},{}
+prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
 nauvis.count_entities_filtered=function(q)
-  assert(q.type[1]=='tree' and q.type[2]=='simple-entity' and #q.type==2)
+  assert(q.type[1]=='tree' and q.type[2]=='simple-entity' and #q.type==2 and q.collision_mask.player)
   counted[#counted+1]=q.area
   local n=0
   for _,t in ipairs(trees) do

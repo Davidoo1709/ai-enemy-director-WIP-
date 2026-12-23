@@ -17,26 +17,25 @@ table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
 -- The data stage's prior of the laser turret (turret_priors): 10 laser
 -- per beam shot times its damage modifier 2, every 40 ticks.
-prototypes.mod_data={['fed-turret-priors']={data={turrets={['laser-turret']={hits={{amount=20,type='laser'}},cooldown=40,
-  category='laser'},['partial-turret']={hits={{amount=20,type='laser'}},cooldown=40,uncertain=true}}}},
+prototypes.mod_data={['fed-turret-priors']=f.priors,
   ['fed-roles']={data={units={['medium-biter']={role='melee',slots=3}}}}}
 -- The player force's research bonuses for turrets and ammunition.
-local bonuses={turret={},ammo={}}
+local bonuses={turret={},ammo={},speed={}}
 f.player.get_turret_attack_modifier=function(name) return bonuses.turret[name] or 0 end
 f.player.get_ammo_damage_modifier=function(category) return bonuses.ammo[category] or 0 end
+f.player.get_gun_speed_modifier=function(category) return bonuses.speed[category] or 0 end
 
 -- A TriggerItem array that deals the damage on impact, as the runtime
 -- reports a prototype's actions.
 local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
-local function ammo(category,amount)
-  return {ammo_category={name=category},get_ammo_type=function() return {action=damage(amount,'physical'),range_modifier=1} end}
-end
--- Two magazines of the bullet category: the prior takes the first by name.
-prototypes.item={['firearm-magazine']=ammo('bullet',5),['piercing-rounds-magazine']=ammo('bullet',8),
-  ['flamethrower-ammo']=ammo('flamethrower',3)}
-prototypes.get_item_filtered=function() return prototypes.item end
+-- The priors of a turret of the base game and of two of a mod: one whose walk missed part of the
+-- damage, and one that sends a robot out.
+f.priors.data.turrets={['laser-turret']={hits={{amount=20,type='laser'}},cooldown=40,category='laser'},
+  ['plain-turret']={hits={{amount=30,type='laser'}},cooldown=60},
+  ['partial-turret']={hits={{amount=20,type='laser'}},cooldown=40,uncertain=true}}
+f.priors.data.kinds['robot-turret']='unread'
 local gun_turret={name='gun-turret',type='ammo-turret',
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1},
   get_max_health=function() return 480 end}
@@ -45,37 +44,13 @@ prototypes.entity['gun-turret']=gun_turret
 prototypes.entity['plain-turret']={name='plain-turret',type='electric-turret',
   attack_parameters={cooldown=60,damage_modifier=1,ammo_type={action=damage(30,'laser')},range=18,min_range=0,turn_range=1},
   get_max_health=function() return 480 end}
--- A beam turret, whose damage the runtime may not expose, and a fluid
--- turret, whose category's first ammunition is a handheld weapon's.
-prototypes.entity['test-beam']={name='test-beam',type='beam',attack_result=damage(20,'laser')}
-prototypes.entity['beam-turret']={name='beam-turret',type='electric-turret',
-  attack_parameters={cooldown=40,damage_modifier=1,range=18,
-    ammo_type={action={{type='direct',action_delivery={{type='beam',beam='test-beam'}}}}}},
-  get_max_health=function() return 480 end}
--- A modded turret whose damage lies as deep as the number of nested results.
-local function nested(depth)
-  local actions=damage(30,'laser')
-  for _=1,depth do
-    actions={{type='direct',action_delivery={{type='instant',target_effects={{type='nested-result',action=actions}}}}}}
-  end
-  -- A first hit the walk always reads, so the prior is never empty.
-  table.insert(actions[1].action_delivery[1].target_effects,1,{type='damage',damage={amount=20,type='laser'}})
-  return actions
-end
-for name,depth in pairs{['nested-turret']=4,['deep-turret']=5} do
-  prototypes.entity[name]={name=name,type='electric-turret',
-    attack_parameters={cooldown=60,damage_modifier=1,range=18,ammo_type={action=nested(depth)}},
-    get_max_health=function() return 480 end}
-end
+prototypes.entity['robot-turret']={name='robot-turret',type='ammo-turret',
+  attack_parameters={cooldown=40,damage_modifier=1,range=18},get_max_health=function() return 480 end}
 -- The vanilla laser turret: its beam's damage is in the data-stage prior.
 prototypes.entity['laser-turret']={name='laser-turret',type='electric-turret',
   attack_parameters={cooldown=40,damage_modifier=2,range=24,
     ammo_type={action={{type='direct',action_delivery={{type='beam',beam='laser-beam'}}}}}},
   get_max_health=function() return 480 end}
-prototypes.entity['flame-turret']={name='flame-turret',type='fluid-turret',
-  attack_parameters={cooldown=4,damage_modifier=1,ammo_categories={'flamethrower'},range=18},
-  get_max_health=function() return 480 end}
-
 -- A modded turret whose data-stage prior misses part of its damage.
 prototypes.entity['partial-turret']={name='partial-turret',type='electric-turret',
   attack_parameters={cooldown=40,damage_modifier=1,range=18},get_max_health=function() return 480 end}
@@ -305,6 +280,30 @@ do
 end
 print('PASS win bands at 0.6 and 0.3, the prior replaced by the observed rate')
 
+-- A turret does not fire on a wave that stands at its foot, in its dead zone (0.40): the rocket turret of
+-- Krastorio 2 (2.1.5) none within 35 tiles. It fires on the way in, and while the wave tears down what
+-- stands outside that zone.
+do
+  local t=gun(961,0,0,80)
+  t.dead=35
+  reset(nil,{t})
+  local corridor={path={{x=-150,y=0},{x=-120,y=0},{x=0,y=0}}}
+  local wave=wave_of(units(10))
+  -- 45 of the 80 tiles at pace 0.125: 360 ticks at 50 a second, and none of the 240 it takes to kill it.
+  local e=order.estimate(s,wave,corridor,{t},0)
+  assert(e.ttk[961]==240 and near(e.damage_taken,300) and e.time_under_fire==600,'the turret fires at its own foot: '..e.damage_taken)
+  -- A gun 20 tiles beside it falls in its shelter; one 50 tiles before it does not.
+  local beside,before=gun(962,0,20,1),gun(963,-50,0,1)
+  local alone=order.estimate(s,wave,corridor,{t,beside},0).damage_taken
+  local out=order.estimate(s,wave,corridor,{t,before},0).damage_taken
+  assert(alone<out and near(alone,300),'the turret fires into its dead zone: '..alone..', and not before it: '..out)
+  assert(near(order.estimate(s,wave,corridor,{t,gun(964,60,0,1)},0).damage_taken,300),'a fallen turret fires on')
+  -- Not in the set, it fires until the set is dead, but not on those that stand in its shelter.
+  assert(near(order.estimate(s,wave,corridor,{beside},0).damage_taken,300),'a turret outside the set fires into its dead zone')
+  assert(order.suppression_set({t},{path={{x=0,y=0},{x=-20,y=0},{x=0,y=0}}})[1]==nil,'a corridor inside its dead zone is covered')
+end
+print('PASS a wave at the foot of a turret with a dead zone is not under its fire')
+
 -- Focus order: from the staging point the turret with the least walk and time to kill
 -- together, then on from there (more in focus_way_spec).
 do
@@ -423,7 +422,7 @@ do
   local a,b=gun(991,190,0),{id=992,name='plain-turret',type='electric-turret',position={x=150,y=0},reach=18,seen=0}
   reset({objective},{a,b})
   -- The laser-like turret on the direct way out-repairs the wave.
-  book.repair={['electric-emplacement']={rate=1000,tick=0}}
+  book.repair={['plain-turret']={rate=1000,tick=0}}
   local wave=wave_of(units(10,'small-biter',50,0),{kind='sector',card=objective,goal={x=200,y=0}})
   local list=order.corridors(s,wave,100)
   local kinds={}
@@ -469,41 +468,25 @@ do
 end
 print('PASS every uncovered filed weak point near the walk is a corridor, one per section, at most four')
 
--- Fix round 1, M1: a turret whose damage prior is unknown (a beam, a fluid
--- turret's handheld first ammunition, or a data-stage prior that misses part
--- of the damage) never raises the win chance:
--- while it fires on the wave without an observed rate, the win is 0.
+-- A turret whose damage nobody can read (a robot it sends out, or a prior that misses part of the
+-- damage) counts as two gun turrets while no rate was observed, and leaves the chance at
+-- medium at best (0.40; before, it left none).
 do
   local corridor={path={{x=-100,y=0},{x=-50,y=0},{x=0,y=0}}}
-  for _,row in ipairs{{'beam-turret','electric-emplacement'},{'flame-turret','fluid-emplacement'},
-      {'partial-turret','electric-emplacement'}} do
-    local t={id=995,name=row[1],type=prototypes.entity[row[1]].type,position={x=0,y=0},reach=7.5,seen=0}
+  for _,name in ipairs{'robot-turret','partial-turret'} do
+    local t={id=995,name=name,type=prototypes.entity[name].type,position={x=0,y=0},reach=7.5,seen=0}
     reset(nil,{t})
     local wave=wave_of(units(10))
     local e=order.estimate(s,wave,corridor,{t},0)
-    assert(e.prior_known==false and e.win==0 and e.band=='low',row[1]..' with an unknown prior raised the win chance')
-    book.fire={[row[2]]={rate=50,tick=0}}
+    assert(e.prior_known==false and e.damage_taken==500 and near(e.win,.5) and e.band=='medium',name..' does not count as two gun turrets')
+    e=order.estimate(s,wave_of(units(40)),corridor,{t},0)
+    assert(e.win>=.3 and e.win<.6 and e.band=='medium',name..' with an unknown prior gave a high chance: '..e.win)
+    book.fire={[name]={rate=50,tick=0}}
     e=order.estimate(s,wave,corridor,{t},0)
-    assert(e.prior_known==true and near(e.win,.8),row[1]..' with an observed rate was not estimated: '..e.win)
+    assert(e.prior_known==true and near(e.win,.8),name..' with an observed rate was not estimated: '..e.win)
   end
 end
-print('PASS an unknown damage prior never raises the win chance')
-
--- T20-F c3: the runtime walk reads 4 nested levels. Damage below them is
--- missed, so that prior is unknown and never raises the win chance.
-do
-  local corridor={path={{x=-100,y=0},{x=-50,y=0},{x=0,y=0}}}
-  local function estimate(name)
-    local t={id=995,name=name,type='electric-turret',position={x=0,y=0},reach=7.5,seen=0}
-    reset(nil,{t})
-    return order.estimate(s,wave_of(units(10)),corridor,{t},0)
-  end
-  local e=estimate('nested-turret')
-  assert(e.prior_known==true and e.win>0,'a prior 4 levels deep is unknown')
-  e=estimate('deep-turret')
-  assert(e.prior_known==false and e.win==0 and e.band=='low','a prior the walk cut counts as known')
-end
-print('PASS a turret whose damage lies deeper than the walk reads has an unknown prior')
+print('PASS a damage nobody can read counts as two gun turrets and never gives a high chance')
 
 -- Fix round 1, M2: coverage has trail's boundary: a target just inside the
 -- reach by less than its slack is not covered.
@@ -537,7 +520,8 @@ do
     'the laser turret did not take its data-stage prior: '..tostring(e.damage_taken)..' '..tostring(e.win))
   bonuses.ammo.laser,bonuses.turret['laser-turret']=0.5,1/3
   -- A second hostile force without research: the strongest bonus counts.
-  game.forces.rival={get_turret_attack_modifier=function() return 0 end,get_ammo_damage_modifier=function() return 0 end}
+  game.forces.rival={get_turret_attack_modifier=function() return 0 end,get_ammo_damage_modifier=function() return 0 end,
+    get_gun_speed_modifier=function() return 0 end}
   e=order.estimate(s,wave,corridor,{t},0)
   assert(near(e.damage_taken,300) and near(e.win,.7),'the hostile bonus did not scale the prior: '..e.damage_taken)
   game.forces.rival=nil
@@ -560,8 +544,27 @@ do
   assert(e.prior_known and near(e.damage_taken,468.75) and near(e.win,.6),
     'the hostile bonus did not scale the magazine: '..e.damage_taken..' '..e.win)
   bonuses.ammo.bullet,bonuses.turret['gun-turret']=nil,nil
+  -- Research on shooting speed shortens the pause (0.40): twice the shots, each as weak as before, so
+  -- that a hide which takes 4 off a hit takes 4 off each.
+  bonuses.speed.bullet=1
+  e=order.estimate(s,wave,corridor,{t},0)
+  assert(near(e.damage_taken,500),'the shooting speed does not count: '..e.damage_taken)
+  local fire=require('campaign.turret_fire')
+  local shot=fire.of(book,'gun-turret',gun_turret,0)
+  assert(shot.per_second==100 and #shot.hits==1 and shot.hits[1].amount==5,'the speed makes the hits harder')
+  -- A rate that was observed holds it already.
+  book.fire={gun={rate=60,tick=0}}
+  assert(fire.of(book,'gun-turret',gun_turret,0).per_second==60)
+  book.fire,bonuses.speed.bullet=nil,nil
+  -- Of two forces the one that gets the most out of both, not the best of each.
+  bonuses.ammo.bullet=.5
+  game.forces.rival={recipes=f.player.recipes,get_turret_attack_modifier=function() return 0 end,get_ammo_damage_modifier=function() return 0 end,
+    get_gun_speed_modifier=function() return 1 end}
+  shot=fire.of(book,'gun-turret',gun_turret,0)
+  assert(shot.per_second==100 and shot.hits[1].amount==5,'the bonuses of two forces are mixed: '..shot.per_second)
+  game.forces.rival,bonuses.ammo.bullet=nil,nil
 end
-print('PASS a gun turret takes its magazine times the hostile damage bonus')
+print('PASS a gun turret takes its magazine times the hostile damage bonus and shooting speed')
 
 -- T19 re-review N1: a turret with an unknown prior that never fires on the
 -- corridor (its reach is far from the walk and the samples) leaves the
@@ -569,10 +572,10 @@ print('PASS a gun turret takes its magazine times the hostile damage bonus')
 do
   local corridor={path={{x=-100,y=0},{x=-50,y=0},{x=0,y=0}}}
   local t=gun(997,0,0,7.5)
-  local far={id=998,name='beam-turret',type='electric-turret',position={x=0,y=100},reach=7.5,seen=0}
+  local far={id=998,name='robot-turret',type='electric-turret',position={x=0,y=100},reach=7.5,seen=0}
   reset(nil,{t,far})
   local e=order.estimate(s,wave_of(units(10)),corridor,{t},0)
-  assert(e.prior_known==true and near(e.win,.8),'an unknown turret that never fires zeroed the win chance')
+  assert(e.prior_known==true and near(e.win,.8),'an unknown turret that never fires capped the win chance')
 end
 print('PASS an unknown turret off the corridor leaves the estimate known')
 
@@ -649,6 +652,29 @@ do
     assert(#seen==1 and seen[1]==row[3],'of a sighting from '..row[1]..' and the wave\'s own from '..row[2]..' the older counts')
   end
 end
+-- Each with the reach the base or the wave felt its kind to have; a new one plans the ways anew.
+do
+  local a,b=gun(1006,0,0),gun(1007,40,0)
+  reset({panel(1,0,0)},{a})
+  local wave=wave_of(units(1),{kind='sector',card=book.cards[1],goal={x=0,y=0}})
+  wave.notes={defenses={b}}
+  book.reaches={['gun-turret']={factor=1.25,tick=0}}
+  local seen=order.seen(s,wave)
+  assert(seen[1].reach==22.5 and seen[2].reach==22.5 and a.reach==18 and b.reach==18,'the reach the base felt does not count')
+  assert(require('campaign.wave_targets').seen(s,base.id)[1].reach==22.5)
+  order.corridors(s,wave,100)
+  local first=wave.planned
+  -- Proven anew, it is no news.
+  wave.notes.reaches={['gun-turret']={factor=1.25,tick=90}}
+  order.corridors(s,wave,300)
+  assert(wave.planned==first,'the same reach proven again changed the plan')
+  wave.notes.reaches={['gun-turret']={factor=1.5,tick=0}}
+  assert(order.seen(s,wave)[1].reach==27,'the reach the wave felt does not count')
+  local old=wave.planned
+  order.corridors(s,wave,300)
+  assert(wave.planned~=old,'a longer reach changed no plan')
+  book.reaches=nil
+end
 print('PASS a wave counts the book\'s turrets with what its own notes saw')
 
 -- Guns in pairs every 16 tiles on x = 300, from one place to another but for a gap.
@@ -693,6 +719,57 @@ do
   assert(not by.weak and by.around and by.around.exposure==0 and chosen.corridor==by.around,'the open ground is not found: '..kinds)
 end
 print('PASS a filed gap beside the way is gone through from a place before it')
+
+-- 0.40: the laser artillery of Krastorio 2 (2.1.5) reaches 224 tiles, over the wave, its base and every
+-- way. Nobody can keep out of that: the plan is the one without it, and no wave goes for it
+-- first. The estimate counts its fire.
+do
+  local LASER='kr-laser-artillery-turret'
+  prototypes.entity[LASER]={name=LASER,type='electric-turret',get_max_health=function() return 1000 end,
+    attack_parameters={cooldown=120,damage_modifier=1,range=224,min_range=32,turn_range=1}}
+  f.priors.data.turrets[LASER]={hits={{amount=1000,type='laser'},{amount=250,type='kr-explosion'}},cooldown=120,category='laser'}
+  local goal={x=400,y=-150}
+  local card=panel(9,goal.x,goal.y)
+  card.weak_point={id='300,-200',position={x=300,y=-200},seen=0}
+  local gaps={{id='300,-200',position={x=300,y=-200},span=44,seen=0}}
+  local function planned(extra)
+    local line=wall(-408,200,-200)
+    line[#line+1]=extra
+    local by,kinds,_,wave=ways({card},line,goal)(gaps)
+    return by.weak,kinds,wave
+  end
+  local plain,kinds=planned()
+  local laser={id=6000,name=LASER,type='electric-turret',position={x=200,y=0},reach=224,seen=0}
+  local under,same,wave=planned(laser)
+  assert(same==kinds,'the ways are '..same..' under fire everywhere, not '..kinds)
+  assert(under.staging.x==plain.staging.x and under.staging.y==plain.staging.y and #under.set==#plain.set,'the wave stages elsewhere, or goes for the artillery first')
+  assert(under.estimate.damage_taken>plain.estimate.damage_taken and under.estimate.time_under_fire>plain.estimate.time_under_fire
+    and under.estimate.win<plain.estimate.win,'the estimate does not count its fire')
+  assert(#order.known(s,wave)==#order.seen(s,wave)+1,'the wave forgot the artillery')
+  -- Where it covers all targets, one that nothing else guards is still open.
+  laser.position.x=100
+  reset({panel(1,0,0),panel(2,-100,60)},{laser,gun(1,0,0)})
+  local strike=order.peripheral(s,wave_of(units(20),{kind='sector',card=book.cards[1],goal={x=0,y=0}}),0)
+  assert(strike.target.card.id==2 and #strike.corridor.set==0)
+  -- With both chances low under its fire, the guarded one that comes first would do as well.
+  local open=order.further(s,wave_of(units(20)),{{target={kind='further',card=book.cards[1],goal={x=0,y=0}}},
+    {target={kind='further',card=book.cards[2],goal={x=-100,y=60}}}},0)
+  assert(open.target.card.id==2,'no target is open under the artillery')
+  -- Nor is there a way round a line, or a line that the base knows in part, because of it.
+  book.defenses=wall(-408,200)
+  local far=wave_of(units(20,'small-biter',-10,0),{kind='sector',card=card,goal={x=400,y=0}})
+  local function round() return require('field.deadlines').length(order.way_round(s,far,0,2000).path) end
+  local length=round()
+  book.defenses[#book.defenses+1]=laser
+  assert(round()==length,'the way round goes round the artillery as well')
+  local orders=require('campaign.wave_orders')
+  far.step,far.steps,far.notes=1,{{destination={x=-10,y=-150}}},{defenses={gun(7000,-10,-100)}}
+  book.defenses={laser}
+  assert(not orders.met(s,far),'a turret in the reach of the artillery belongs to its line')
+  book.defenses[2]=gun(7001,-10,-130)
+  assert(orders.met(s,far))
+end
+print('PASS a wave plans past a gun that nobody can keep out of, and counts its fire')
 
 -- A weak point under fire does not hold back a way round that is not, where a scout saw that
 -- way open: it filed the end of the line it leads round. Without that, with the end of

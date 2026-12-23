@@ -13,7 +13,7 @@ local units
 local enemy={index=2,get_friend=function() return false end,get_cease_fire=function() return false end}
 local player={index=1}
 local surface={name="nauvis",index=1,is_chunk_generated=function() return true end,count_tiles_filtered=function() return 0 end,
-  get_tile=function() return {collides_with=function() return false end} end,get_pollution=function() return 10 end,
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end,get_pollution=function() return 10 end,
   entity_prototype_collides=function() return false end}
 -- A query stops at its limit, the first built first, as a crowded view does.
 surface.find_entities_filtered=function(q)

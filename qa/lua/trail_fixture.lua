@@ -29,7 +29,10 @@ return function()
     return source,value
   end
   local surface={name="nauvis",index=1,is_chunk_generated=function() return true end,count_tiles_filtered=function() return 0 end}
-  surface.get_tile=function(x,y) return {collides_with=function(layer) return layer=='water_tile' and f.wet(point(x,y)) end} end
+  surface.get_tile=function(x,y)
+    local wet=f.wet(point(x,y))
+    return {name=wet and 'water' or 'grass-1',collides_with=function(layer) return wet and (layer=='player' or layer=='water_tile') end}
+  end
   surface.get_pollution=function(p) watched(p) return f.air(p) end
   surface.entity_prototype_collides=function(_,p) watched(p) return f.blocked(p) or f.wet(point(math.floor(p.x),math.floor(p.y))) end
   surface.find_entities_filtered=function(q)

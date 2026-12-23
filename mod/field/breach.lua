@@ -47,7 +47,8 @@
 --   their line, then the closest, the point between them
 --   farthest outside their reach; the breach where there is none). It forms up out from the
 --   line there, toward the side it came from
---   (back along the approach at a breach), at the first place from 8 to 48 tiles out where
+--   (back along the approach at a breach), at the first place from 8 to 48 tiles out, farther
+--   before guns that reach 45 tiles and more, where
 --   its largest member can stand and its members stand 8 tiles outside every reach (for its
 --   centre 8 tiles, the spread of the group and the 4 tiles a leg may end aside where the
 --   ground is), and goes out from the line first (16, 32 or
@@ -95,12 +96,14 @@
 -- Shapes: storage.fed_breaches = {queue={entry}, called={[base id]=tick}, next_id,
 -- processed=tick, calls={entry=id, waves={id}}: the call under way and the waves that
 -- wait for their order, nil when none}; entry = {id, position, tick, type, dead=unit
--- number of what fell, wave=witness id, base, turrets={sighting}, near={[turret
+-- number of what fell, wave=witness id, base, turrets={sighting},
+-- reaches={[name]={factor, tick}}|nil, near={[turret
 -- id]=true}, assigned={[turret id]=true}, called=tick}; a filed breach is {position,
 -- tick, type, near}; wave.breach = {entry=id, point, from, type, near, done={[turret
 -- id]=true}, pushed, own=true for the witness}; wave.breach_sector is the sector of the
 -- breach it was called to, none once it pushes at its own goal (wave_notes); an order
 -- is {kind="widen"|"push", position, way=the points it walks through the passage first}.
+local defences=require('compat.defences')
 local notes=require('campaign.wave_notes')
 local exposure=require('field.walk_exposure')
 local turret_cover=require('field.turret_cover')
@@ -189,7 +192,7 @@ local function filed(own,p)
 end
 
 local function copy(d) return {id=d.id,name=d.name,type=d.type,position=point(d.position),reach=d.reach,quality=d.quality,
-  arc=d.arc,seen=d.seen} end
+  arc=d.arc,dead=d.dead,seen=d.seen} end
 
 -- Nearest the point first, ties to the lower id.
 local function by_distance(list,p)
@@ -244,21 +247,22 @@ function breach.record(event)
   local wave,unit=witness(event)
   if not wave then return end
   local tick=event.tick
-  local p=point(e.position)
+  local p,kind=point(e.position),defences.line_type(e)
   local near=contacts.standing_at(e,unit)
   local own=notes.of(wave)
   for _,d in ipairs(own.defenses) do
     if d.id==e.unit_number and not d.destroyed then d.destroyed,own.sightings_changed=tick,true end
   end
-  if not (WALLS[e.type] and filed(own,p)) then
+  if not (WALLS[kind] and filed(own,p)) then
     local kept={}
     for id in pairs(near) do kept[id]=true end
-    own.breaches=intel.merge_breaches(own.breaches,{{position=point(p),tick=tick,type=e.type,near=kept}})
+    own.breaches=intel.merge_breaches(own.breaches,{{position=point(p),tick=tick,type=kind,near=kept}})
   end
   local st=breach.state()
   prune(st,tick)
-  local entry={position=p,tick=tick,type=e.type,dead=e.unit_number,wave=wave.id,base=wave.base,turrets=seen_near(wave,p),near=near,
+  local entry={position=p,tick=tick,type=kind,dead=e.unit_number,wave=wave.id,base=wave.base,turrets=seen_near(wave,p),near=near,
     assigned={}}
+  entry.reaches=defences.reaches_of(entry.turrets,own.reaches)
   local last
   if wave.base then last=st.called[wave.base] else last=wave.called end
   if not (last and tick-last<BASE_COOLDOWN) and room(st) then
@@ -345,13 +349,15 @@ local function side(from,p,q)
   return cross<0 and 'left' or 'right'
 end
 
--- The witness's seen turrets around the breach, left and right of its
+-- The witness's seen turrets around the breach that a unit has to do with, left and right of its
 -- approach.
 local function sides(wave,entry)
   local from=wave.staging or wave.origin
   local left,right=0,0
   for _,t in ipairs(entry.turrets) do
-    if side(from,entry.position,t.position)=='left' then left=left+1 else right=right+1 end
+    if defences.reaches_units(t.name) then
+      if side(from,entry.position,t.position)=='left' then left=left+1 else right=right+1 end
+    end
   end
   return left,right
 end
@@ -422,7 +428,7 @@ end
 -- point: those its push at a breach there goes past.
 local function standing_near(wave,p)
   local list={}
-  for _,d in ipairs(notes.of(wave).defenses) do
+  for _,d in ipairs(defences.planned(notes.of(wave))) do
     if not d.destroyed and dist2(d.position,p)<=(NEAR+d.reach)^2 then list[#list+1]=d end
   end
   return list
@@ -447,10 +453,11 @@ function breach.move(wave,entry)
   return left>0 and (right==0 or left<=right) and 'left' or 'right'
 end
 
--- The wave learns the told turrets: the newer sighting per turret, and a
+-- The wave learns the told turrets and how far they were felt to fire: the newer sighting per turret, and a
 -- destroyed mark of its own stands unless the kept sighting is newer.
-local function learn(wave,turrets)
+local function learn(wave,turrets,reaches)
   local own=notes.of(wave)
+  defences.learn(own,reaches)
   local marks,told={},{}
   for _,d in ipairs(own.defenses) do
     if d.destroyed then marks[d.id]=d.destroyed end
@@ -475,19 +482,19 @@ end
 local function begin(wave,entry,from,tick)
   wave.breach={entry=entry.id,point=point(entry.position),from=point(from),type=entry.type,near=entry.near,done={}}
   wave.redirected=tick
-  learn(wave,entry.turrets)
+  learn(wave,entry.turrets,entry.reaches)
 end
 
 -- The turrets the wave widens at, in its order: those it sees standing
--- within 24 tiles of its breach and has not attacked, by the length of its
+-- within 24 tiles of its breach that a unit has to do with and has not attacked, by the length of its
 -- walk to each from where it stands inside the reach of the other turrets
 -- it sees standing, then nearest the breach, then the lower id.
 local function widen_order(wave,b)
   local list,all={},{}
-  for _,d in ipairs(notes.of(wave).defenses) do
+  for _,d in ipairs(defences.planned(notes.of(wave))) do
     if not d.destroyed then
       all[#all+1]=d
-      if not b.done[d.id] and dist2(d.position,b.point)<=NEAR^2 then list[#list+1]=d end
+      if not b.done[d.id] and defences.reaches_units(d.name) and dist2(d.position,b.point)<=NEAR^2 then list[#list+1]=d end
     end
   end
   local from=point(wave.group.position)
@@ -557,13 +564,14 @@ local function ground(name,p)
 end
 
 -- The place out from the passage where the wave forms up to cross: the first, every 4
--- tiles from 8 to 48 tiles out, where its largest member can stand (ground) that lies 8
+-- tiles from 8 to 48 tiles out, or to the need given outside the longest gun of 45 tiles and more, where its largest member can stand (ground) that lies 8
 -- tiles, the spread of the group (wave_roster.spread) and the 4 tiles its leg may end aside
 -- for ground outside the reach of every turret, so that its members stand 8 tiles outside;
 -- else the farthest, where the member can stand if it can.
 local function before(at,out,turrets,name,need)
   local p
-  for d=FRONT_NEAR,FRONT_FAR,4 do
+  local longest=defences.longest(turrets)
+  for d=FRONT_NEAR,longest>0 and math.max(FRONT_FAR,math.ceil(longest+need)+3) or FRONT_FAR,4 do
     local raw={x=at.x+out.x*d,y=at.y+out.y*d}
     p=ground(name,raw)
     if p and clearance(p,turrets)>=need then return p end

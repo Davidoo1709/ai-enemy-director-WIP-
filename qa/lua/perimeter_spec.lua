@@ -40,7 +40,10 @@ do
   end
 end
 local surface={name="nauvis",index=1,count_tiles_filtered=function() return 0 end,is_chunk_generated=function() return true end,
-  get_tile=function(x,y) return {collides_with=function(layer) return layer=='water_tile' and water~=nil and water(point(x,y)) end} end}
+  get_tile=function(x,y)
+    local wet=water~=nil and water(point(x,y))
+    return {name=wet and 'water' or 'grass-1',collides_with=function(layer) return wet and (layer=='player' or layer=='water_tile') end}
+  end}
 surface.get_pollution=function(p) watched(p) return air(p) end
 surface.entity_prototype_collides=function(name,p)
   watched(p)
@@ -173,8 +176,8 @@ do
   local s,u,op=fixture(function() return 10 end)
   local t=op.field_notes.trail
   u.position=point(35)
-  trip_caution.sight(op.field_notes,{{id=1,position=point(45),reach=18},{id=2,position=point(35,-12),reach=18},
-    {id=3,position=point(35,12),reach=18}})
+  trip_caution.sight(op.field_notes,{sight=40,{id=1,name='gun-turret',position=point(45),reach=18},{id=2,name='gun-turret',position=point(35,-12),reach=18},
+    {id=3,name='gun-turret',position=point(35,12),reach=18}})
   observer=u
   local p,reason=trail_legs.plan_leg(op.field_notes,u)
   observer=nil
@@ -206,7 +209,7 @@ do
   local t=op.field_notes.trail
   for leg=1,3 do reach(s,op,u,leg) end
   t.legs={point(40,-60),point(40,30),point(75,0),point(99,0)}
-  trip_caution.sight(op.field_notes,{{id=1,position=point(70,10),reach=18}})
+  trip_caution.sight(op.field_notes,{sight=40,{id=1,name='gun-turret',position=point(70,10),reach=18}})
   op.field_notes.hit=true
   local result=step(s,op,u,77,false)
   assert(op.field_notes.stage=="back" and near(result.position,point(40,-60)),"The way home did not pass the covered walk")
@@ -1976,8 +1979,8 @@ end
 -- with age, and the book keeps 16.
 do
   local function row(i,seen) return {id="e"..i,position=point(i*500),heading=90,open=74,seen=seen} end
-  local book={line_ends={row(1,100),row(2,100)},defenses={{id=1,position=point(500,30),reach=18,seen=90},
-    {id=2,position=point(1000,30),reach=18,seen=101},{id=3,position=point(1000,-20),reach=18,seen=90}}}
+  local book={line_ends={row(1,100),row(2,100)},defenses={{id=1,name='gun-turret',position=point(500,30),reach=18,seen=90},
+    {id=2,name='gun-turret',position=point(1000,30),reach=18,seen=101},{id=3,name='gun-turret',position=point(1000,-20),reach=18,seen=90}}}
   line_notes.close_ends(book)
   assert(#book.line_ends==1 and book.line_ends[1].id=="e1","The book kept an end at which the line goes on, or dropped the other")
   book.defenses[1].seen,book.defenses[1].destroyed=101,102

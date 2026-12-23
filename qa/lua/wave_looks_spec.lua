@@ -1,5 +1,6 @@
 -- A wave that sees the whole of a trap without a turret on it tells its base, as a scout does
 -- (spec 5.2.7), also when another wave takes its units.
+function table_size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local bases=require("field.bases")
 local traps=require("field.traps")
 local notes=require("campaign.wave_notes")

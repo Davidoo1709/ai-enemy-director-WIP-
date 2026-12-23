@@ -9,7 +9,15 @@ local function machine(x,product)
   return e
 end
 prototypes={item={plate={},cartridge={type='ammo'},rifle={type='gun'},sentry={place_result={type='ammo-turret'}}},
-  get_entity_filtered=function() return {} end}
+  get_entity_filtered=function(q)
+    if q[1].filter~='building' then return {} end
+    local function interface(name,priority,selectable)
+      return {name=name,type='electric-energy-interface',is_building=true,selectable_in_game=selectable~=false,
+        selection_box={left_top={x=-1,y=-1},right_bottom={x=1,y=1}},electric_energy_source_prototype={usage_priority=priority}}
+    end
+    return {{type='pipe',is_building=true},{type='beacon',is_building=true},interface('wind-turbine','primary-output'),
+      interface('buffer-plant','tertiary'),interface('fence-post','secondary-input'),interface('lamp-post','lamp'),interface('hidden-core','tertiary',false)}
+  end,entity={['small-biter']={collision_mask={layers={player=true}}}}}
 local plain=machine(8,'plate')
 local ammo=machine(12,'cartridge')
 local gun=machine(14,'rifle')
@@ -27,6 +35,14 @@ do
     assert(value==rank(power) and evidence=='power supply' and listed[kind],'a '..kind..' is no power supply')
   end
 end
+-- An energy interface is what it produces: a power plant, or a helper that is nothing by itself.
+do
+  local turbine=f.entity('electric-energy-interface','wind-turbine',32,0,f.player)
+  turbine.power_production=5000
+  assert(rank(turbine)==rank(power),'a wind turbine is no power supply')
+  turbine.power_production=0
+  assert(rank(turbine)==0,'a helper without production has rank '..rank(turbine))
+end
 for _,e in ipairs{ammo,gun,turret} do
   local value,evidence=rank(e)
   assert(value>rank(plain) and evidence:find(e.get_recipe().products[1].name,1,true),'observed production output missing')
@@ -35,6 +51,86 @@ ammo.status=17
 ammo.get_recipe=function() error('reading a stopped recipe') end
 assert(rank(ammo)<rank(plain),'a stopped weapon line kept its production rank')
 print('PASS supply, active weapon outputs and idle alternatives')
+
+-- What a unit sees of the plants and the helpers of mods.
+do
+  settings={global={['fed-difficulty']={value='medium'},['fed-experience']={value=false}}}
+  local intel=require('field.intelligence')
+  local engagements=require('field.engagements')
+  local unit=f.entity('unit','small-biter',500,0,f.enemy)
+  local function building(kind,name,x,y,fields)
+    local e=f.entity(kind,name,x,y,f.player)
+    e.prototype.is_building=true
+    for key,value in pairs(fields or {}) do e.prototype[key]=value end
+    return e
+  end
+  -- Forty pipes come before the plant in every scan.
+  for i=0,39 do building('pipe','pipe',505+i%10,2+math.floor(i/10)) end
+  local turbine=building('electric-energy-interface','wind-turbine',510,10)
+  turbine.power_production=5000
+  local box=function(r) return {left_top={x=-r,y=-r},right_bottom={x=r,y=r}} end
+  local helpers={building('beacon','hidden-beacon',495,3,{selectable_in_game=false,selection_box=box(1)}),
+    building('solar-panel','hidden-panel',495,6,{selectable_in_game=true,selection_box=box(0)})}
+  local plain=building('beacon','beacon',495,-3,{selectable_in_game=true,selection_box=box(1)})
+  local guard=building('ammo-turret','hidden-gun',495,-6,{selectable_in_game=false,selection_box=box(0),attack_parameters={range=18}})
+  local defenses,cards=intel.wave_scan({cards={},defenses={}},unit,5,{x=0,y=0})
+  local seen={}
+  for _,card in ipairs(cards) do seen[card.id]=card end
+  assert(seen[turbine.unit_number] and seen[turbine.unit_number].purpose_rank==5,'the wind turbine drowns among pipes')
+  assert(seen[plain.unit_number],'a beacon is no card')
+  for _,e in ipairs(helpers) do assert(not seen[e.unit_number],'nobody can select the '..e.name..', and it is a card') end
+  assert(#defenses==1 and defenses[1].id==guard.unit_number,'a gun that nobody can select is not seen')
+  -- A hit tells of no helper either.
+  local s=engagements.state()
+  s.nests[1]={id=n.unit_number,nest=n}
+  s.index[n.unit_number]=1
+  local bases=require('field.bases')
+  bases.migrate(s)
+  intel.impact(s,n,helpers[1],6)
+  assert(#bases.book(s,n).cards==0,'a hit on a hidden helper is a card')
+  intel.impact(s,n,plain,6)
+  assert(#bases.book(s,n).cards==1,'a hit on a beacon is no card')
+end
+print('PASS a plant of a mod is seen among its pipes, and what nobody can select is no target')
+
+-- Interfaces that only use power, or that nobody can select, take no place of a factory: forty of each come before it in
+-- every scan. A plant is one card, and the other buildings keep their twelve places beside it.
+do
+  local contacts=require('field.contact_map')
+  -- The events tell of hits on the types of the other buildings (control).
+  assert(table.concat(require('compat.weapons').other_building_types(),' ')=='beacon electric-energy-interface pipe')
+  local unit=f.entity('unit','small-biter',2000,0,f.enemy)
+  local function row(kind,name,n,x,y)
+    for i=0,n-1 do f.entity(kind,name,x+i%10,y+math.floor(i/10),f.player).prototype.is_building=true end
+  end
+  local function count(name)
+    local seen,n=contacts.scout_contacts(unit,32),0
+    for _,e in ipairs(seen) do n=n+(e.name==name and 1 or 0) end
+    return n,seen.saturated
+  end
+  row('electric-energy-interface','wind-turbine',1,2004,-4)
+  row('electric-energy-interface','buffer-plant',1,2006,-4)
+  row('beacon','beacon',11,2004,-8)
+  assert(count('wind-turbine')==1 and count('buffer-plant')==1,'a plant is seen '..count('wind-turbine')..' and '..count('buffer-plant')..' times')
+  assert(count('beacon')==11 and not select(2,count('beacon')),'the plants take the places of other buildings')
+  for _,name in ipairs{'fence-post','lamp-post','hidden-core'} do row('electric-energy-interface',name,40,2004,name=='fence-post' and 2 or name=='lamp-post' and 6 or 10) end
+  row('assembling-machine','assembling-machine',36,2004,14)
+  assert(count('assembling-machine')==36,'helpers push the factory out of the view: '..count('assembling-machine')..' of 36')
+  -- One that the game names after all of them, and one of nobody.
+  row('electric-energy-interface','wind-turbine',1,2004,-6)
+  f.entity('electric-energy-interface','wind-turbine',2004,-2,game.forces.neutral)
+  assert(count('wind-turbine')==2 and count('buffer-plant')==1,'the plants among helpers: '..count('wind-turbine'))
+  -- A field of them has a bound of its own, and then not every building was shown.
+  unit=f.entity('unit','small-biter',2500,0,f.enemy)
+  row('electric-energy-interface','wind-turbine',30,2504,2)
+  local n,crowded=count('wind-turbine')
+  assert(n>=12 and n<30 and crowded,'of 30 plants it sees '..n)
+  -- Those of a friend are none.
+  f.enemy.get_friend=function() return true end
+  assert(#contacts.scout_contacts(unit,32)==0,'the plants of a friend are seen')
+  f.enemy.get_friend=function() return false end
+end
+print('PASS the plants of mods are looked for by their names, and helpers take no places')
 
 local survey=require('field.industry_survey')
 local book={}

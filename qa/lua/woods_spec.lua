@@ -6,10 +6,7 @@ defines.compound_command={return_last=2}
 defines.group_state={gathering=0,moving=1,attacking_distraction=2,attacking_target=3,finished=4}
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script={active_mods={base='2.1.28'},register_on_object_destroyed=function() return 1 end}
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
-  get_ammo_type=function() return {action={{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=5,type='physical'}}}}}}},range_modifier=1} end}}
-prototypes.get_item_filtered=function() return prototypes.item end
-prototypes.mod_data={['fed-roles']={data={units={}}}}
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={}}}}
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 480 end,tile_width=2,tile_height=2,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 
@@ -19,8 +16,11 @@ local function close(a,b) return math.abs(a-b)<1e-6 end
 
 -- The wood: trees a tile where the place lies in it.
 local wood=function() return 0 end
+local mask,reads=prototypes.entity['small-biter'].collision_mask,0
+prototypes.entity['small-biter']=setmetatable({},{__index=function(_,key) assert(key=='collision_mask') reads=reads+1 return mask end})
 f.map.count_entities_filtered=function(q)
   assert(q.type[1]=='tree' and q.type[2]=='simple-entity' and #q.type==2,'it counts other things than trees and rocks')
+  assert(q.collision_mask==mask.layers,'it counts trees that units walk through')
   local n=0
   for x=q.area[1][1]+.5,q.area[2][1] do for y=q.area[1][2]+.5,q.area[2][2] do n=n+wood(x,y) end end
   return n
@@ -34,6 +34,8 @@ assert(close(woods.length{{x=0,y=0},{x=64,y=0}},64) and close(woods.length{{x=10
 assert(close(woods.length(walk),32+16*4+16*7),'the length over several stretches: '..woods.length(walk))
 assert(close(woods.slowness(walk),(32+16*4+16*7)/64) and woods.slowness{{x=0,y=0},{x=0,y=0}}==1,'how much a walk is slowed')
 assert(close(woods.on_walk(walk),.3) and close(woods.on_walk{{x=124,y=0},{x=108,y=0},{x=0,y=0}},.3) and woods.on_walk{{x=0,y=0},{x=20,y=0}}==0,'the thickest stretch')
+assert(reads==1,'the layers of the smallest recruit are read '..reads..' times')
+prototypes.entity['small-biter']={collision_mask=mask}
 print('PASS a wood costs what a group needs to get through it')
 
 -- The rest of a walk from the first reach on.

@@ -42,9 +42,6 @@ local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
 dofile(qa_dir..'/roles_fixture.lua').install(prototypes)
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
-  get_ammo_type=function() return {action=damage(5,'physical'),range_modifier=1} end}}
-prototypes.get_item_filtered=function() return prototypes.item end
 prototypes.get_entity_filtered=function() return {} end
 -- Nobody makes a turret: the first attack leaves once a base has heard of one.
 prototypes.get_recipe_filtered=function() return {} end
@@ -59,9 +56,8 @@ local function unit_prototype(name)
   end
   return prototypes.entity[name]
 end
-prototypes.entity['small-biter']=nil
-for _,name in ipairs{'small-biter','small-spitter'} do unit_prototype(name) end
-for name in pairs(prototypes.mod_data['fed-roles'].data.units) do unit_prototype(name) end
+for _,name in ipairs{'small-biter','small-spitter'} do prototypes.entity[name]=nil unit_prototype(name) end
+for name in pairs(prototypes.mod_data['fed-roles'].data.units) do prototypes.entity[name]=nil unit_prototype(name) end
 prototypes.entity['assembling-machine-1']={name='assembling-machine-1'}
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}

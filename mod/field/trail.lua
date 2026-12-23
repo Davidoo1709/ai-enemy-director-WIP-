@@ -232,10 +232,11 @@ function trail.begin(op,routes,tick,length,book,seen)
   local t={legs={},flat=0,out=1,walk={kind='leg',flat=0},mean={x=0,y=0},margin=open and margin or wide_margin,
     roam=roam and {from=point(here),tiles=op.spec.tiles} or nil}
   local in_view=seen and seen.standing or {}
-  t.turrets=trip_caution.known(book and book.defenses,tick,unit,t.margin,in_view)
+  trip_caution.told(t,book)
+  t.turrets=trip_caution.known(book,tick,unit,t.margin,in_view)
   local told={}
   for _,turret in ipairs(t.turrets) do told[turret.id]=true end
-  for _,d in ipairs(seen or {}) do
+  for _,d in ipairs(seen and trip_caution.avoidable(t,op.field_notes,seen) or {}) do
     if not told[d.id] then t.turrets[#t.turrets+1]={id=d.id,position=point(d.position),reach=d.reach} end
   end
   local function allowed(heading) return escort or not (open and lost_routes.avoids(recent,heading)) end
@@ -283,7 +284,7 @@ end
 -- perimeter or look walk belongs to a line it no longer knows and ends as a
 -- plain walk. From there the trip plans its way anew, by what it sees.
 function trail.forget_reaches(t)
-  t.turrets,t.reopened,t.strayed={},true,nil
+  t.turrets,t.reaches,t.reopened,t.strayed={},nil,true,nil
   t.perimeter,t.revisit,t.round,t.gone,t.resume,t.aside,t.filed,t.stops=nil,nil,nil,nil,nil,nil,nil,nil
   if t.walk and t.walk.kind~='leg' then t.walk=nil end
 end

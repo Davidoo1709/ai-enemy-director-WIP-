@@ -28,7 +28,7 @@ local surface={name="nauvis",
     searches[#searches+1]={name=name,x=center.x,y=center.y,radius=radius,precision=precision}
     if not blocked then return {x=center.x+0.002,y=center.y+0.002} end
   end,
-  get_tile=function() return {collides_with=function() return false end} end,
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   create_entity=function(args)
     local u={valid=true,unit_number=1000+#births,name=args.name,position=args.position,force=args.force}
     u.destroy=function() u.valid=false end
@@ -247,3 +247,37 @@ do
   equal(brood.status(nil,nil,1000,true).scouts,0,"scouts of a dead nest do not count")
 end
 print("PASS the status counts the scout stock")
+
+-- A hatchling is placed on whatever it can walk on itself, the game's shallow water too, and never
+-- on or behind what bars it.
+do
+  local walker=require("field.walker")
+  local dry,scout=surface.get_tile,"fed-scout-biter-3"
+  local walks=prototypes.entity[scout]
+  -- The layers of the ground, of the scout, the one row of tiles that has them (nil: all), and the nest's radius.
+  local function hatched(kind,layers,mask,column,radius)
+    reset()
+    prototypes.entity[scout]={collision_mask={layers=mask or {player=true}}}
+    surface.get_tile=function(x,y)
+      local there=not column or x==column and y==0
+      return {name=there and kind or "grass-1",collides_with=function(layer) return there and layers[layer]==true end}
+    end
+    local a=nest(0,radius or 2,1,3.11)
+    assert(brood.ensure_scouts(0,rules,a))
+    brood.update(600,rules,a)
+    local bars=walker.barred(surface.get_tile(column or 0,0))
+    prototypes.entity[scout],surface.get_tile=walks,dry
+    for _,u in ipairs(births) do equal(u.name,scout,"the case") end
+    return #births,bars
+  end
+  equal(hatched("water-shallow",{water_tile=true,floor=true}),2,"scouts in shallow water")
+  equal(hatched("water",{water_tile=true,player=true}),0,"scouts in deep water")
+  local born,bars=hatched("bog",{bog=true},{bog=true})
+  assert(born==0 and not bars,"what bars one kind of unit is not told from what bars another")
+  -- The first spot lies east of the nest: behind the tile at 4, and with a wider area on the one at 6.
+  for _,case in ipairs{{column=4},{column=6,radius=2.95}} do
+    equal(hatched("bog",{bog=true},{bog=true},case.column,case.radius),2,"scouts beside the bog")
+    for _,u in ipairs(births) do assert(math.floor(u.position.y)~=0 or u.position.x<case.column,"a scout on or behind the bog at "..u.position.x) end
+  end
+end
+print("PASS a hatchling stands on what its own kind walks on")

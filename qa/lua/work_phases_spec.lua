@@ -36,7 +36,7 @@ log=function(line) logged[#logged+1]=line end
 local enemy={get_friend=function() return false end,get_cease_fire=function() return false end,
   get_evolution_factor=function() return 0.2 end}
 local chunks
-local surface={name='nauvis',index=1,peaceful_mode=false,get_tile=function() return {collides_with=function() return false end} end,
+local surface={name='nauvis',index=1,peaceful_mode=false,get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end,find_entities_filtered=function() return {} end,count_entities_filtered=function() return 0 end,
   get_pollution=function() return 0 end,is_chunk_generated=function() return true end}
 surface.get_random_chunk=function() if chunks then chunks[#chunks+1]=game.tick end end

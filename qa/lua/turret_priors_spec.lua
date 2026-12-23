@@ -1,77 +1,12 @@
 -- Turret damage priors (ruling T19-priors): the data stage reads the damage
 -- of every turret that carries its own ammunition from data.raw into the
--- fed-turret-priors mod-data, the same table on every machine. Fixture
--- shapes copy the base and Space Age prototypes of 2.1.25
--- (data/base/prototypes/entity/turrets.lua, beams.lua, fire.lua;
--- data/space-age/prototypes/entity/turrets.lua, beams.lua,
--- active-triggers.lua).
+-- fed-turret-priors mod-data, the same table on every machine.
 package.path='mod/?.lua;'..package.path
 local priors=require('campaign.turret_priors')
 
+local raw=dofile('qa/lua/turret_raw.lua')
 local function damage(amount,kind)
   return {type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}
-end
-local function raw()
-  return {
-    ['electric-turret']={
-      ['laser-turret']={type='electric-turret',name='laser-turret',attack_parameters={type='beam',cooldown=40,range=24,
-        damage_modifier=2,ammo_category='laser',ammo_type={energy_consumption='800kJ',
-          action={type='direct',action_delivery={type='beam',beam='laser-beam',max_length=24,duration=40}}}}},
-      ['tesla-turret']={type='electric-turret',name='tesla-turret',attack_parameters={type='beam',cooldown=120,range=30,
-        ammo_category='tesla',ammo_type={energy_consumption='12MJ',action={type='direct',action_delivery={type='instant',
-          target_effects={
-            {type='nested-result',action={type='direct',action_delivery={type='chain',chain='chain-tesla-turret-chain'}}},
-            {type='nested-result',action={type='direct',action_delivery={type='beam',beam='chain-tesla-turret-beam-start',
-              duration=30}}}}}}}}},
-      -- A modded beam the engine triggers every damage interval.
-      ['pulse-turret']={type='electric-turret',name='pulse-turret',attack_parameters={cooldown=60,
-        ammo_type={action={type='direct',action_delivery={type='beam',beam='pulse-beam',duration=60}}}}},
-      -- A modded turret that only sets fire, slowly.
-      ['torch-turret']={type='electric-turret',name='torch-turret',attack_parameters={cooldown=600,
-        ammo_type={action={type='direct',action_delivery={type='instant',target_effects={
-          {type='create-sticker',sticker='spark'},{type='create-fire',entity_name='ember'}}}}}}},
-      -- A modded turret whose ammunition deals no damage.
-      ['light-turret']={type='electric-turret',name='light-turret',attack_parameters={cooldown=60,
-        ammo_type={action={type='direct',action_delivery={type='instant',target_effects={{type='create-sticker',sticker='slime'}}}}}}}},
-    ['fluid-turret']={
-      ['flamethrower-turret']={type='fluid-turret',name='flamethrower-turret',attack_parameters={type='stream',cooldown=4,
-        range=30,fluids={{type='crude-oil'},{type='heavy-oil',damage_modifier=1.05},{type='light-oil',damage_modifier=1.1}},
-        ammo_category='flamethrower',ammo_type={action={type='direct',
-          action_delivery={type='stream',stream='flamethrower-fire-stream'}}}}},
-      ['oil-turret']={type='fluid-turret',name='oil-turret',attack_parameters={cooldown=10,fluids={{type='light-oil',
-        damage_modifier=1.5}},ammo_type={action={type='direct',action_delivery={type='stream',stream='flamethrower-fire-stream'}}}}}},
-    turret={
-      -- A modded rocket emplacement: a projectile with a final explosion.
-      ['rocket-emplacement']={type='turret',name='rocket-emplacement',attack_parameters={cooldown=30,ammo_categories={'rocket'},
-        ammo_type={action={type='direct',action_delivery={type='projectile',projectile='test-rocket'}}}}}},
-    ['ammo-turret']={['gun-turret']={type='ammo-turret',name='gun-turret',attack_parameters={cooldown=6,ammo_category='bullet'}}},
-    beam={
-      ['laser-beam']={type='beam',name='laser-beam',damage_interval=20,action_triggered_automatically=false,
-        action={type='direct',action_delivery=damage(10,'laser')}},
-      ['chain-tesla-turret-beam-start']={type='beam',name='chain-tesla-turret-beam-start',damage_interval=20,
-        action_triggered_automatically=false,action={type='direct',action_delivery=damage(120,'electric')}},
-      ['chain-tesla-turret-beam-bounce']={type='beam',name='chain-tesla-turret-beam-bounce',damage_interval=20,
-        action_triggered_automatically=false,action={type='direct',action_delivery=damage(120,'electric')}},
-      ['pulse-beam']={type='beam',name='pulse-beam',damage_interval=20,action_triggered_automatically=true,
-        action={type='direct',action_delivery=damage(4,'electric')}}},
-    ['chain-active-trigger']={['chain-tesla-turret-chain']={type='chain-active-trigger',name='chain-tesla-turret-chain',
-      max_jumps=10,action={type='direct',action_delivery={type='beam',beam='chain-tesla-turret-beam-bounce',duration=30}}}},
-    sticker={['fire-sticker']={type='sticker',name='fire-sticker',duration_in_ticks=1800,damage_interval=10,
-      damage_per_tick={amount=1000/60,type='fire'}},
-      spark={type='sticker',name='spark',duration_in_ticks=50,damage_interval=5,damage_per_tick={amount=1,type='fire'}},
-      slime={type='sticker',name='slime',duration_in_ticks=50}},
-    fire={['fire-flame']={type='fire',name='fire-flame',damage_per_tick={amount=13/60,type='fire'},maximum_damage_multiplier=6,
-      damage_multiplier_increase_per_added_fuel=1,damage_multiplier_decrease_per_tick=0.005,initial_lifetime=120},
-      ember={type='fire',name='ember',damage_per_tick={amount=0.25,type='fire'},maximum_damage_multiplier=6,initial_lifetime=120}},
-    stream={['flamethrower-fire-stream']={type='stream',name='flamethrower-fire-stream',particle_spawn_interval=2,
-      particle_spawn_timeout=8,
-      action={{type='area',radius=2.5,action_delivery={type='instant',target_effects={{type='create-sticker',sticker='fire-sticker'},
-        {type='damage',damage={amount=3,type='fire'}}}}},
-        {type='direct',action_delivery={type='instant',target_effects={{type='create-fire',entity_name='fire-flame'}}}}}}},
-    projectile={['test-rocket']={type='projectile',name='test-rocket',
-      action={type='direct',action_delivery=damage(10,'physical')},
-      final_action={type='area',radius=3,action_delivery=damage(40,'explosion')}}},
-  }
 end
 
 local function row(table,name) return table.turrets[name] end

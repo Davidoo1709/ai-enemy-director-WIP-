@@ -6,7 +6,7 @@ local f=dofile('qa/lua/front_fixture.lua')()
 f.enemy.get_evolution_factor=function() return .5 end
 f.map.peaceful_mode=false
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
-prototypes.mod_data={['fed-roles']={data={units={['small-biter']={role='biter',tier=1,slots=1,price=1,evolution=0}}}}}
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={['small-biter']={role='biter',tier=1,slots=1,price=1,evolution=0}}}}}
 local card,hole,host
 package.loaded['field.breach']={open_near=function(_,id) return hole==id end}
 package.loaded['campaign.wave_targets']={known=function() return card end,

@@ -1,7 +1,7 @@
 -- How much of a walk lies inside seen turret reach (spec 5.2.14 point 4,
 -- 5.2.6 widening): the exact length of a polyline inside the union of the
 -- turrets' reach circles, or the parts of them in their arcs (field.turret_cover), each tile counted
--- once however many reaches overlap there; and how far a place lies from a walk. Pure arithmetic over
+-- once however many reaches overlap there, without the ground too near to a turret for its fire; and how far a place lies from a walk. Pure arithmetic over
 -- ordered lists.
 local exposure={}
 
@@ -40,32 +40,50 @@ function exposure.aimed2(t,a,b,margin)
   return exposure.dist2(t.position,{x=a.x+dx*from,y=a.y+dy*from},{x=a.x+dx*to,y=a.y+dy*to})
 end
 
--- The part of the stretch a-b inside the turret's reach, as fractions of the
--- stretch; nil when none is, or the stretch has no length.
-local function inside(t,a,b)
+-- Where the line through a and b enters and leaves the circle of the radius around the turret, as
+-- fractions of the stretch a-b; nil when it does not, or the stretch has no length.
+local function chord(t,a,b,radius)
   local dx,dy=b.x-a.x,b.y-a.y
   local square=dx*dx+dy*dy
   local fx,fy=a.x-t.position.x,a.y-t.position.y
   local half=fx*dx+fy*dy
-  local disc=half*half-square*(fx*fx+fy*fy-t.reach^2)
+  local disc=half*half-square*(fx*fx+fy*fy-radius^2)
   if disc<=0 then return end
   local root=math.sqrt(disc)
+  return (-half-root)/square,(-half+root)/square
+end
+
+-- The part of the stretch a-b under the turret's fire, as fractions of the stretch; nil when none is,
+-- or the stretch has no length. One that leads through its dead zone has a second part behind it.
+local function inside(t,a,b)
+  local enters,leaves=chord(t,a,b,t.reach)
+  if not enters then return end
   local first,last=aimed(t,a,b,0)
   if not first then return end
-  local from,to=math.max(first,(-half-root)/square),math.min(last,(-half+root)/square)
-  if to>from then return from,to end
+  local from,to=math.max(first,enters),math.min(last,leaves)
+  if to<=from then return end
+  local near,far
+  if t.dead then near,far=chord(t,a,b,t.dead) end
+  if not near or near>=to or far<=from then return from,to end
+  if near<=from then
+    if far<to then return far,to end
+    return
+  end
+  if far>=to then return from,near end
+  return from,near,far,to
 end
 
 -- The length of the walk along the path inside any turret's reach, each
--- tile once. Turrets are {position, reach}.
+-- tile once. Turrets are {position, reach, arc, dead}.
 function exposure.length(turrets,path)
   local total=0
   for i=1,#path-1 do
     local a,b=path[i],path[i+1]
     local spans={}
     for _,t in ipairs(turrets) do
-      local from,to=inside(t,a,b)
+      local from,to,again,last=inside(t,a,b)
       if from then spans[#spans+1]={from,to} end
+      if again then spans[#spans+1]={again,last} end
     end
     table.sort(spans,function(p,q) return p[1]<q[1] or (p[1]==q[1] and p[2]<q[2]) end)
     local reached,length=0,0
@@ -85,8 +103,8 @@ end
 function exposure.within(t,path)
   local total=0
   for i=1,#path-1 do
-    local from,to=inside(t,path[i],path[i+1])
-    if from then total=total+(to-from)*dist(path[i],path[i+1]) end
+    local from,to,again,last=inside(t,path[i],path[i+1])
+    if from then total=total+(to-from+(again and last-again or 0))*dist(path[i],path[i+1]) end
   end
   return total
 end
