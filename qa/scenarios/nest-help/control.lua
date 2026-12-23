@@ -6,10 +6,13 @@
 --              of the base attacks the turret
 --   siege      the turret shells the nests of two bases for five minutes, and is silent then: which
 --              bases have it as a target, and for how long after its last shell
+--   siege-waves, siege-gone  waves against that turret, and a turret that is taken away. They wait
+--              for package 4.3 of 0.40 and are not in run.json: see there
 --   away-*     a character or a tank attacks a nest for long, while another base, too far off to help
 --              and within reach of a messenger, has a full bank and knows a building of the
 --              factory: when its wave leaves. away-quiet is the same without the attack
--- The shots of car, character and tank are damage by script with them as the cause. Everything the enemy does
+-- The shots of car, character and tank are damage by script with them as the cause, and so are those of the
+-- turret at a nest that it leaves alone. Everything the enemy does
 -- is the product's and the engine's.
 local engagements=require('field.engagements')
 local bases=require('field.bases')
@@ -38,6 +41,17 @@ local function biters(p,count)
     list[i]=build('small-biter',spot,'enemy')
   end
   return list
+end
+
+-- An attack group of small biters that the product adopts as a wave of the base there.
+local function send(p,units,count,tick)
+  local group=game.surfaces.nauvis.create_unit_group{position=p,force='enemy'}
+  for _,u in ipairs(biters(units,count)) do group.add_member(u) end
+  local eligible=adoption.eligible
+  adoption.eligible=function() return true end
+  waves.on_gathered{group=group,tick=tick}
+  adoption.eligible=eligible
+  return (assert(wave_registry.state().records[group.unique_id],'the product did not adopt the group'))
 end
 
 -- The units that stand with the nest, which hatches more all the time, are gone.
@@ -154,13 +168,7 @@ end
 function home.update(q,tick)
   strip(q.nest,q.wave and q.wave.members or {})
   if tick==q.start+120 then
-    local group=game.surfaces.nauvis.create_unit_group{position=at(6,-6),force='enemy'}
-    for _,u in ipairs(biters(at(0,-6),6)) do group.add_member(u) end
-    local eligible=adoption.eligible
-    adoption.eligible=function() return true end
-    waves.on_gathered{group=group,tick=tick}
-    adoption.eligible=eligible
-    q.wave=assert(wave_registry.state().records[group.unique_id],'the product did not adopt the group')
+    q.wave=send(at(6,-6),at(0,-6),6,tick)
     assert(q.wave.phase=='gathering','a small wave does not wait')
     intelligence.impact(engagements.state(),q.nest,q.lab,tick)
     q.gathers=q.wave.gathers
@@ -230,13 +238,7 @@ function shelled.update(q,tick)
   if not q.card then return end
   if not q.wave then
     -- A wave of full size is sent at once.
-    local group=game.surfaces.nauvis.create_unit_group{position=at(-20,-6),force='enemy'}
-    for _,u in ipairs(biters(at(-26,-6),14)) do group.add_member(u) end
-    local eligible=adoption.eligible
-    adoption.eligible=function() return true end
-    waves.on_gathered{group=group,tick=tick}
-    adoption.eligible=eligible
-    q.wave=assert(wave_registry.state().records[group.unique_id],'the product did not adopt the group')
+    q.wave=send(at(-20,-6),at(-26,-6),14,tick)
     assert(q.wave.target and q.wave.target.card and q.wave.target.card.id==q.gun.unit_number,'the next wave has another target')
   end
   if not q.hitter then return end
@@ -250,28 +252,47 @@ local SHELLED,KEPT,NOTED=18000,3600,600
 local siege={limit=60000}
 variants.siege=siege
 
-function siege.setup(q)
+local function besiege(q)
   artillery(q)
   -- A base of its own: farther than 32 tiles from the first one.
   q.second=build('biter-spawner',at(0,60),'enemy')
   for _,y in ipairs{-6,6} do assert(build('gun-turret',at(140,y),'player').insert{name='firearm-magazine',count=50}>0) end
-  q.shells,q.most={},0
+  q.gun_id=q.gun.unit_number
+  q.shells,q.hits,q.most={},{},0
 end
 
-function siege.hit(q,nest,tick)
+function siege.setup(q) besiege(q) end
+
+local function besieged(q,nest,tick)
   nest.health=nest.max_health
   q.shot,q.last=q.shot or tick,tick
+  q.hits[nest.unit_number]=tick
   local row=bases.of(engagements.state(),nest)
   if row then q.shells[tostring(row.id)]=(q.shells[tostring(row.id)] or 0)+1 end
 end
 
--- How many bases hold a card of the gun that shells their nest.
+-- The gun chooses its target itself and may keep to one nest, which every hit restores. A nest without
+-- a shell for so long is hit by script with the gun as the cause, as car, character and tank hit theirs.
+local function shell_both(q,tick)
+  q.gun.insert{name='artillery-shell',count=1}
+  if not q.shot then return end
+  for _,nest in ipairs{q.nest,q.second} do
+    if tick-(q.hits[nest.unit_number] or q.shot)>=NOTED then nest.damage(5,game.forces.player,'physical',q.gun) end
+  end
+end
+
+-- True when the base holds a card of the gun that shells its nest.
+local function holds(q,base)
+  for _,card in ipairs(base.book.cards) do
+    if card.shelled and card.id==q.gun_id then return true end
+  end
+  return false
+end
+
 local function holders(q)
   local n=0
   for _,base in pairs(engagements.state().bases or {}) do
-    for _,card in ipairs(base.book.cards) do
-      if card.shelled and card.id==q.gun.unit_number then n=n+1 end
-    end
+    if holds(q,base) then n=n+1 end
   end
   return n
 end
@@ -286,16 +307,96 @@ function siege.update(q,tick)
   if n>0 then q.card=q.card or tick-q.shot end
   if not q.shot then return end
   if tick-q.shot<SHELLED then
-    q.gun.insert{name='artillery-shell',count=1}
+    shell_both(q,tick)
     assert(n>0 or not q.card,'the gun is no target any more while it fires')
     return
   end
   q.gun.get_inventory(defines.inventory.artillery_turret_ammo).clear()
+  assert(table_size(q.shells)==2,'the gun shelled '..table_size(q.shells)..' of two bases')
   if n>0 then return end
   assert(q.card,'no base learned of the gun that shells it')
   local kept=tick-q.last
   assert(kept>=KEPT-NOTED,'the gun was forgotten '..kept..' ticks after its last shell')
   return {first=q.shot-q.start,shells=q.shells,card=q.card,holders=q.most,kept=kept}
+end
+
+-- WAITS FOR PACKAGE 4.3 OF 0.40 (artillery that shells nests stays a target). Both variants fail
+-- before it is built, so run.json does not hold them. Who builds 4.3 adds them there, with the
+-- settings of siege, and raises KEPT to the time a silent gun stays a target then.
+--
+-- siege-waves: one base at a time goes for the gun. While a wave of the first base is on its way to
+-- it, one of the second base leaves for something else. When the first base has no wave any more, the
+-- next one of the second base takes the gun.
+local queued={limit=9000}
+variants['siege-waves']=queued
+
+local function at_gun(q,wave) return wave.target~=nil and wave.target.card~=nil and wave.target.card.id==q.gun_id end
+local function sent_from(nest,tick)
+  local p=nest.position
+  return send({x=p.x-20,y=p.y-6},{x=p.x-26,y=p.y-6},14,tick)
+end
+local function killed(wave)
+  for _,u in pairs(wave.members) do if u~=true and u.valid then u.destroy() end end
+end
+local function on_the_way(wave) return wave_registry.state().records[wave.id]==wave end
+
+function queued.setup(q) besiege(q) end
+
+function queued.update(q,tick)
+  strip(q.nest,{})
+  strip(q.second,{})
+  assert(q.gun.valid and q.nest.valid and q.second.valid,'the gun or a nest is gone')
+  if tick%60~=0 then return end
+  if not q.over then shell_both(q,tick) end
+  if table_size(q.shells)<2 then return end
+  if not q.wave then
+    q.wave,q.sent=sent_from(q.nest,tick),tick
+    assert(at_gun(q,q.wave),'the wave of the shelled base does not go for the gun')
+  elseif not q.other then
+    q.other=sent_from(q.second,tick)
+    assert(on_the_way(q.wave) and at_gun(q,q.wave),'the first wave has turned away from the gun')
+    assert(not at_gun(q,q.other),'both bases go for the gun at a time')
+    killed(q.wave)
+    killed(q.other)
+    q.over=tick
+  elseif not (on_the_way(q.wave) or on_the_way(q.other)) then
+    local last=sent_from(q.second,tick)
+    assert(at_gun(q,last),'the first base has no wave, and its neighbour does not take the gun')
+    return {shells=q.shells,first=q.sent-q.start,next=tick-q.over}
+  end
+end
+
+-- siege-gone: the gun is taken away and nobody of the enemy sees it. It stays a target for longer than the
+-- 3,600 ticks of before, until a wave comes to its place and finds nothing: then its base forgets it at once.
+local QUIET,SEEN=7200,7200
+local gone={limit=9000+QUIET+SEEN}
+variants['siege-gone']=gone
+
+function gone.setup(q) besiege(q) end
+
+function gone.update(q,tick)
+  strip(q.nest,{})
+  strip(q.second,{})
+  assert(q.nest.valid and q.second.valid,'a nest is gone')
+  if tick%60~=0 then return end
+  if not q.away then
+    shell_both(q,tick)
+    if table_size(q.shells)<2 then return end
+    assert(holders(q)>0,'no base learned of the gun that shells it')
+    q.gun.destroy()
+    for _,turret in ipairs(q.nest.surface.find_entities_filtered{type='ammo-turret',force='player'}) do turret.destroy() end
+    q.away=tick
+  elseif not q.wave then
+    assert(holders(q)>0,'the gun was forgotten '..tick-q.away..' ticks after it was taken away, and nobody saw it')
+    if tick-q.away<QUIET then return end
+    q.wave,q.sent=sent_from(q.nest,tick),tick
+    assert(at_gun(q,q.wave),'the wave does not go for the gun that nobody saw gone')
+  elseif not holds(q,assert(bases.of(engagements.state(),q.nest))) then
+    assert(tick-q.sent>=600,'the gun was forgotten before a wave could be there')
+    return {shells=q.shells,quiet=q.sent-q.away,seen=tick-q.sent}
+  else
+    assert(tick-q.sent<SEEN,'the gun is a target yet, though a wave had the time to see it gone')
+  end
 end
 
 -- away ----------------------------------------------------------------------
@@ -379,7 +480,7 @@ script.on_event(defines.events.on_entity_damaged,(function(native)
       local group=cause and cause.valid and cause.type=='unit' and cause.commandable.parent_group
       local party=group and (engagements.state().helpers or {})[group.unique_id]
       if party or q.wave and group and group.unique_id==q.wave.id then q.hitter=cause.unit_number end
-    elseif q.second and cause==q.gun and (event.entity==q.nest or event.entity==q.second) then siege.hit(q,event.entity,event.tick)
+    elseif q.second and cause==q.gun and (event.entity==q.nest or event.entity==q.second) then besieged(q,event.entity,event.tick)
     elseif q.gun and event.entity==q.nest and cause==q.gun then q.shot=q.shot or event.tick-q.start
     elseif q.gun and event.entity==q.gun and q.wave and q.wave.members[cause.unit_number] then q.hitter=cause.unit_number end
   end
