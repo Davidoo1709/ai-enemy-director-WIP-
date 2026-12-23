@@ -64,6 +64,8 @@ electric_turret('qa-script-turret',direct{type='instant',target_effects={{type='
 -- Rampant Arsenal: a cannon of 28 tiles with a shell that carries 1.25 times as far, as the game's do.
 magazine('qa-long-shell','qa-shell',direct(damage(100)),1.25)
 ammo_turret('qa-cannon',{ammo_category='qa-shell',cooldown=60,range=28,min_range=10})
+-- A turret for the rockets of the game, with the 36 tiles of the one of Space Age.
+ammo_turret('qa-rocket-launcher',{ammo_category='rocket',cooldown=60,range=36})
 -- Rampant Arsenal: a wall that heals 60 health a second.
 local wall=table.deepcopy(data.raw.wall['stone-wall'])
 wall.name,wall.max_health,wall.healing_per_tick='qa-mending-wall',1000,1
@@ -75,4 +77,7 @@ beam.attack_reaction={{range=3,damage_type='physical',action=direct(damage(5,'la
 -- What the turrets shoot at: it has no resistance and never dies.
 local dummy=table.deepcopy(data.raw.unit['small-biter'])
 dummy.name,dummy.max_health,dummy.healing_per_tick,dummy.resistances='qa-dummy',1e7,0,nil
-data:extend{wall,beam,dummy}
+-- One that walks at the pace of a group.
+local walker=table.deepcopy(dummy)
+walker.name,walker.movement_speed='qa-walker',0.15
+data:extend{wall,beam,dummy,walker}
