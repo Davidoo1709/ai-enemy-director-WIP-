@@ -4,7 +4,7 @@ local plane=require('field.plane')
 local exposure=require('field.walk_exposure')
 local turret_cover={}
 
-local dist2,slack=plane.dist2,plane.slack
+local slack=plane.slack
 -- A trip keeps its caution margin of reach + 8 tiles from every seen turret,
 -- reach + 16 when every heading has a recent loss; "reach + 8" in the modules of the
 -- trail means the trip's margin. A weak point stays clear of reach + 8 tiles in any case, and
@@ -20,10 +20,13 @@ local weak_margin=turret_cover.weak_margin
 -- covers nothing.
 function turret_cover.radius(turret,extra) return math.max(0,turret.reach+extra) end
 
--- A seen turret covers a point within its reach plus the given margin.
+-- A seen turret covers a point within its reach plus the given margin (turret_cover.radius). A
+-- base asks this for many cards and turrets at once, so the distance is worked out in place.
 function turret_cover.covers(turrets,p,extra)
   for _,turret in ipairs(turrets) do
-    if dist2(turret.position,p)<turret_cover.radius(turret,extra)^2-slack then return true end
+    local at,reach=turret.position,turret.reach+extra
+    local dx,dy=at.x-p.x,at.y-p.y
+    if reach>0 and dx*dx+dy*dy<reach*reach-slack then return true end
   end
   return false
 end

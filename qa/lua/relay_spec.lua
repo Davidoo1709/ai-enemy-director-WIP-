@@ -178,6 +178,16 @@ do
   assert(relay(s,nests[1],3210).receiver==nests[3],'a lost messenger left no trace')
 end
 
+-- The registry forgot the receiving nest on the way: the report is not delivered.
+do
+  local f,s,nests=world{point(0),point(200)}
+  bases.book(s,nests[1]).cards={card(500,point(100,300),1000)}
+  local op=leave(f,s,relay(s,nests[1],1100),1100)
+  s.index[nests[2].unit_number]=nil
+  arrive(s,op,point(200),1300)
+  assert(not op.field_notes.delivered,'a nest nobody knows took a report in')
+end
+
 -- The links a game of 0.33 kept do not name their nests by number; they are worked out
 -- anew, as they are when a nest was forgotten and came back to another base.
 do

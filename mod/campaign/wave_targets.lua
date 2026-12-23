@@ -67,6 +67,9 @@ local breach=require('field.breach')
 local traps=require('field.traps')
 local route=require('field.route')
 local fire=require('campaign.turret_fire')
+local intel=require('field.intelligence')
+local budget=require('campaign.wave_budget')
+local map_rules=require('campaign.map_rules')
 local targets={card_ticks=36000,unreachable_ticks=18000,death_weight=0.5,weak_point=2,outpost_gap=64,outpost_chain=32}
 
 local CARD_TICKS,DEATH_WEIGHT,WEAK_POINT=targets.card_ticks,targets.death_weight,targets.weak_point
@@ -325,9 +328,13 @@ end
 
 -- The candidates of the wave's base for its slots, worked out now. The wave keeps its last
 -- list, for the decisions of the same tick and the support report's row (wave_log), which
--- drops it: wave.weighed={tick, slots, list}.
+-- drops it: wave.weighed={tick, slots, list}. Where even the best has guns on the way or cost
+-- lives lately the base first asks its neighbours for one that stands open (intel.ask).
 function targets.weigh(s,wave,tick)
   local list=targets.candidates(s,wave.base,tick,wave.slots)
+  if list[1] and list[1].score>0 and intel.ask(s,wave.base,budget.rules(map_rules.get()).relay_radius,tick) then
+    list=targets.candidates(s,wave.base,tick,wave.slots)
+  end
   wave.weighed={tick=tick,slots=wave.slots,list=list}
   return list
 end
