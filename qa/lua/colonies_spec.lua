@@ -891,6 +891,35 @@ do
   done()
   assert(nests(w,100)==0,"two nests at once")
 
+  -- Founders on their way to a won place know it for one: they build nothing once it is none any more.
+  w,n,e=conquer(100,1000)
+  done=build(n,72900)
+  raze(w,n,-150,73100);report(n,73100)
+  storage.fed_colonies.won={storage.fed_colonies.won[2]}
+  done()
+  assert(nests(w,100)==0,"founders build at a place that is won no more")
+  -- Those that are sent on to another place know that of the new one.
+  for _,second in ipairs{true,false} do
+    w,n,e=conquer(100,1000)
+    if second then raze(w,n,-100,1000);report(n,1000) else e.clearings[2]={p={x=-100,y=0},seen=1000} end
+    assert(colonies.launch(assert(job(n,1100,"settle")),rules,1100))
+    local g=parties()[1]
+    local first=g.command.destination
+    storage.fed_colonies.claims[999]=first
+    move(g,first)
+    g.position=first
+    colonies.update(1115,rules)
+    local other=g.command.destination
+    assert(other.x==-first.x,"the founders are not sent on")
+    move(g,other)
+    g.position=other
+    colonies.update(1130,rules)
+    storage.fed_colonies.won={}
+    colonies.update(1730,rules)
+    colonies.suspend()
+    assert(nests(w,other.x)==((second or other.x==100) and 0 or 1),"founders sent on carry the mark of the first place")
+  end
+
   -- One nest a place. Once it is dead the place is free only after a wave razed something there again.
   w,n,e=conquer(100,1000)
   build(n,1100)()

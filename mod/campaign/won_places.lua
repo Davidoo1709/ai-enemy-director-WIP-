@@ -128,6 +128,9 @@ local function rows_at(p)
   return rows
 end
 
+-- The point belongs to a won place.
+function won.holds(p) return rows_at(p)[1]~=nil end
+
 -- A turret that the nest's base knows to stand reaches the place, wherever it faces.
 local function in_reach(n,p)
   local book,turrets=bases.book(storage.fed_combat,n),{}
@@ -150,7 +153,7 @@ end
 
 -- What the founders of the nest see at a won place: a building of a player or a nest. They do not come again.
 function won.occupied(n,p)
-  if not rows_at(p)[1] then return false end
+  if not won.holds(p) then return false end
   local surface,forces=n.surface,contacts.hostile_forces(n)
   local found=surface.find_entities_filtered{type='unit-spawner',position=p,radius=PLACE,limit=1}[1]~=nil
   for _,e in ipairs(forces[1] and surface.find_entities_filtered{force=forces,position=p,radius=PLACE} or {}) do

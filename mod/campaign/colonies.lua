@@ -306,7 +306,8 @@ function colonies.launch(spec,rules,tick)
   local e=sites.get(n)
   sites.protect(e)
   local m={id=group.unique_id,group=group,origin=e.id,spec=spec,p=spec.destination,phase="out",started=tick,
-    deadline=tick+7200,members=members,cost=count,sector=contacts.sector(n.position),via=via}
+    deadline=tick+7200,members=members,cost=count,sector=contacts.sector(n.position),via=via,
+    won=spec.job=="settle" and won_places.holds(spec.destination)}
   e.mission=m.id
   local st=sites.state()
   st.missions[m.id]=m
@@ -415,7 +416,7 @@ local function place(m,e,at,tick)
   local name=clearing and n.name or worm_of(n)
   if clearing then
     local nearby=surface.find_entities_filtered{type={"mining-drill","unit-spawner"},position=m.p,radius=16,limit=1}
-    if #nearby>0 or not sites.safe(n,m.p,tick) or not won_places.allows(n,m.p,tick) or won_places.occupied(n,m.p) then return false end
+    if #nearby>0 or not sites.safe(n,m.p,tick) or not won_places.allows(n,m.p,tick,m.won) or won_places.occupied(n,m.p) then return false end
   end
   local geom={{0,0},{4,0},{0,4},{-4,0},{0,-4}}
   for _,offset in ipairs(geom) do
@@ -529,7 +530,7 @@ local function progress(m,e,tick)
         local via,open=nil,false
         if other then via,open=way(e.nest,m.group.position,other) end
         if not open then return travel_home(m,e,tick) end
-        m.redirected,m.p,m.via=true,sites.copy(other),via
+        m.redirected,m.p,m.via,m.won=true,sites.copy(other),via,won_places.holds(other)
         travel(m)
         return
       end
