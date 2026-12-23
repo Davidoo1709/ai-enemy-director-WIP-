@@ -28,7 +28,7 @@ so for over five seconds, and the scouts of the mod that came home and were lost
 One more tells what became of the player's places and what the waves of the mod went for:
 - places razed, per run: how often under a quarter of what a place is there for still stood (razed.lua);
 - stands, per run: groups with an order that neither moved nor hurt a building for 3,600 ticks (stalled.lua), and the
-  longest one in ticks;
+  longest one in ticks; orders of its groups that failed, per run;
 - the median tick of the first wave that left for an open target, and in how many runs one did; the waves without a
   target and those at the busiest one, per run (aims.lua);
 - the bases that know an open target at tick 20,000, of all bases that live then. Only a measuring package tells it
@@ -204,6 +204,8 @@ def course(runs):
         stands = [stand['ticks'] for run in told for stand in run['stalled'] or []]
         row = dict(runs=len(told), razed=mean(lambda run: run['razed']['total']), stands=len(stands) / len(told),
                    longest=max(stands, default=None))
+        if all('failed' in run for run in told):
+            row['failed'] = mean(lambda run: run['failed'])
         if all('aims' in run for run in told):
             first = [run['aims']['first_open'] for run in told if 'first_open' in run['aims']]
             row |= dict(first_open=median(first) if first else None, opened=len(first), blind=mean(lambda run: run['aims']['blind']),
@@ -249,12 +251,12 @@ def conduct_text(result):
 
 
 def course_text(result):
-    titles = ['Per run', 'Runs', 'Places razed', 'Stands under an order', 'Longest stand, ticks', 'First wave at an open target, median tick',
+    titles = ['Per run', 'Runs', 'Places razed', 'Stands under an order', 'Longest stand, ticks', 'Orders that failed', 'First wave at an open target, median tick',
               'Runs with one', 'Waves without a target', 'Waves at the busiest target', 'Bases that know an open target at 20,000',
               'Scouts hatched']
     def shown(m, key, form):
         return '-' if m.get(key) is None else format(m[key], form)
-    return table(titles, [[name, m['runs'], shown(m, 'razed', '.2f'), shown(m, 'stands', '.2f'), shown(m, 'longest', ',.0f'),
+    return table(titles, [[name, m['runs'], shown(m, 'razed', '.2f'), shown(m, 'stands', '.2f'), shown(m, 'longest', ',.0f'), shown(m, 'failed', ',.1f'),
                            shown(m, 'first_open', ',.0f'), shown(m, 'opened', 'd'), shown(m, 'blind', '.1f'), shown(m, 'busiest', '.1f'),
                            f"{m['knowing']} of {m['bases']}" if 'knowing' in m else '-', shown(m, 'hatched', '.1f')]
                           for name, m in result.items()])

@@ -62,7 +62,7 @@ prototypes={
     ['iron-plate']={ingredients={{type='item',name='iron-ore',amount=1}},products={{name='iron-plate',amount=1}}}},
   entity={}}
 defines={events={on_unit_group_created=1,on_unit_added_to_group=2,on_unit_group_finished_gathering=3,
-  on_entity_damaged=4,on_entity_died=5},entity_status={working=1},command={attack=1,go_to_location=2,stop=3,wander=4}}
+  on_entity_damaged=4,on_entity_died=5,on_ai_command_completed=6},behavior_result={fail=1,success=2,deleted=3},entity_status={working=1},command={attack=1,go_to_location=2,stop=3,wander=4}}
 local handlers={}
 script={active_mods={base='2.1.28'},on_event=function(id,fn) handlers[id]=fn end}
 game={forces={enemy={get_evolution_factor=function() return .5 end}}}
@@ -229,13 +229,67 @@ counts[1].damage=5
 look(60)
 assert(#state.told==1 and state.told[1].ticks==4200,'a group that walked or hurt a building stalls')
 counts[1].damage=6
--- An order that fails again and again, with a wait after each: only the ticks under the order count.
+-- A wait that no failure caused counts for nothing.
 look(121,function(i) group.command={type=defines.command[i%2==0 and 'go_to_location' or 'stop']} end)
-assert(#state.told==2,'a wave whose orders all fail is not told')
+assert(#state.told==2 and state.told[2].ticks==7200,'a wait between two orders counts, or the ticks under them do not')
 look(1,function() group.command=nil end)
 group.valid=false
 look(1)
 assert(not state.groups[1] and #stalled.result(state)==2,'a group that is gone is watched on')
+
+-- A wave whose orders all fail as in the engine: 5 ticks after each it stops for 60, so nearly every look finds the
+-- stop. In the same group, and with a new one for every third failure, which the mod makes some tiles beside the old
+-- one before the watchdog hears of the failure, or with the news of the new one after that. One failure alone is no
+-- stand, nor is a walk that gets on.
+for _,case in ipairs{'same','before','after','waits','walks'} do
+  state=stalled.new()
+  local id,failed=1,0
+  local groups={{script=true}}
+  local function form(before)
+    local made={valid=true,position={x=1000+id%2*9,y=1000},members={1},command={type=defines.command.stop}}
+    groups[id]={script=true}
+    stalled.watch(state,id,made)
+    if before then stalled.follow(state,id,before) end
+    return made
+  end
+  local wave=form()
+  for tick=1,8000 do
+    local at=tick%65
+    if at==0 then
+      stalled.completed(state,id,defines.behavior_result.success)
+      wave.command={type=defines.command.go_to_location}
+      if case=='walks' then wave.position={x=wave.position.x+1,y=1000} end
+    elseif at==5 then
+      local old=id
+      wave.command={type=defines.command.stop}
+      local fails=case~='waits' or failed==0
+      if fails then failed=failed+1 end
+      local result=defines.behavior_result[fails and 'fail' or 'success']
+      if case=='after' and failed%3==0 then stalled.completed(state,old,result) end
+      if (case=='before' or case=='after') and failed%3==0 then
+        wave.valid,id=false,id+1
+        wave=form(old)
+      end
+      if not (case=='after' and failed%3==0) then stalled.completed(state,old,result) end
+      stalled.completed(state,old,defines.behavior_result.deleted)
+    end
+    if tick%60==0 then stalled.look(state,groups,q.origin,tick) end
+  end
+  local told=stalled.result(state)
+  assert(state.failed==failed,case..': '..state.failed..' failed orders are told, not '..failed)
+  if case=='waits' or case=='walks' then assert(#told==0,'a wave that '..case..' is told as a stand')
+  else assert(#told==1 and told[1].since==60 and told[1].ticks==7920 and state.groups[id].ordered==7920,case..': a wave whose orders all fail is not told as one stand') end
+end
+-- A group that a script divides keeps its clock, and what fails for the one is not the other's.
+state=stalled.new()
+local one={valid=true,position={x=0,y=0},members={1},command={type=defines.command.stop}}
+local two={valid=true,position={x=0,y=0},members={2},command={type=defines.command.stop}}
+stalled.watch(state,1,one) stalled.watch(state,2,two)
+stalled.look(state,{{script=true},{script=true}},q.origin,60)
+stalled.follow(state,2,1)
+stalled.completed(state,1,defines.behavior_result.fail)
+for tick=120,3660,60 do stalled.look(state,{{script=true},{script=true}},q.origin,tick) end
+assert(#state.told==1 and state.told[1].id==1,'a failure counts for another group')
 
 -- What the waves of the mod left for, from its log: read again and again, each wave counts once.
 local aims=require('aims')
@@ -276,7 +330,14 @@ measure.watch(q,surface,60+20100)
 assert(r.known.tick==20040 and r.known.bases==3 and r.known.open==2 and r.known.told==1,'what the bases know is told wrong')
 measure.sample(q,surface,600)
 assert(r.samples[1].director.sent==6 and r.aims.sent==6,'a sample does not read the wave log')
+handlers[1]{group={unique_id=90,valid=true,position={x=1200,y=1000},is_script_driven=true},tick=990}
+handlers[2]{group={unique_id=90},unit={unit_number=900},tick=990}
+handlers[1]{group={unique_id=91,valid=true,position={x=1200,y=1000},is_script_driven=true},tick=991}
+r.stalled.groups[90].group.valid=false
+handlers[2]{group={unique_id=91},unit={unit_number=900},tick=991}
+handlers[6]{unit_number=90,result=defines.behavior_result.fail,tick=991}
+assert(r.stalled.groups[91].failed,'the new group of a wave does not go on with the clock of the old one')
 for i=1,4 do handlers[5]{entity=table.remove(standing),force=enemy,tick=1000+i} end
 measure.finish(q,surface)
-assert(r.aims.first_open==940 and r.scouts.hatched==4 and r.razed.total==1 and r.razed.first==944 and #r.stalled==0 and r.origin==q.origin,'a figure is not in the record')
+assert(r.aims.first_open==940 and r.scouts.hatched==4 and r.razed.total==1 and r.razed.first==944 and #r.stalled==0 and r.failed==1 and r.origin==q.origin,'a figure is not in the record')
 assert(r.trace[1].units==3 and r.trace[1].outside==2 and not r.trace[1].members and r.trace[2].what=='dig','the trace does not tell who stands outside')

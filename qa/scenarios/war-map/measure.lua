@@ -162,7 +162,7 @@ function measure.finish(q,s)
   r.attacks=attacks(r)
   r.idle=idle.result(r.idle)
   r.razed=razed.result(r.razed)
-  r.stalled=stalled.result(r.stalled)
+  r.failed,r.stalled=r.stalled.failed,stalled.result(r.stalled)
   r.aliens.before_first=r.aliens.before_first or r.aliens.lost
   r.member,r.behind=nil,nil
   r.values={}
@@ -302,6 +302,7 @@ function measure.listen(run,attacked)
     local g=r.groups[id]
     if g and g.script and not g.filled and before and before~=id and r.groups[before] then
       g.part_of=r.groups[before].part_of or before
+      stalled.follow(r.stalled,id,before)
     end
     if g then g.filled=true end
     if g and g.sent then g.joined=(g.joined or 0)+1 end
@@ -312,6 +313,7 @@ function measure.listen(run,attacked)
     g.sent,g.kinds=event.tick-r.start,{}
     for _,unit in ipairs(event.group.members) do count(g.kinds,unit.name) end
   end)
+  on('on_ai_command_completed',function(_,r,event) stalled.completed(r.stalled,event.unit_number,event.result) end)
   on('on_entity_damaged',function(q,r,event) damaged(q,r,event,attacked) end,{{filter='type',type='unit',invert=true}})
   on('on_entity_died',function(q,r,event)
     local target=event.entity
