@@ -74,8 +74,7 @@ end
 -- a unit number does not come back. Of a turret both know the newer sighting counts. Each has the
 -- reach that the wave or its base felt guns of its kind to have (defences.felt). One that the newer sighting saw
 -- silent lately fires at nobody and is left out (defences.loud).
-function wave_cards.turrets(s,wave)
-  local base=bases.get(s,wave.base)
+local function standing(base,wave)
   local own,empty=wave.notes and wave.notes.defenses or {},wave.notes and wave.notes.gone or {}
   local gone,known,latest={},{},{}
   for _,d in ipairs(own) do
@@ -94,7 +93,25 @@ function wave_cards.turrets(s,wave)
       list[#list+1]=d
     end
   end
+  return list
+end
+
+function wave_cards.turrets(s,wave)
+  local base=bases.get(s,wave.base)
+  local list=standing(base,wave)
   return defences.felt(defences.loud(list),base and base.book.reaches,wave.notes and wave.notes.reaches)
+end
+
+-- Of those left out the one nearest to the group, or nil: nothing is weaker than a gun that cannot fire.
+function wave_cards.silenced(s,wave)
+  local list=standing(bases.get(s,wave.base),wave)
+  local fires,p,best,nearest={},wave.group.position
+  for _,d in ipairs(defences.loud(list)) do fires[d.id]=true end
+  for _,d in ipairs(list) do
+    local off=(d.position.x-p.x)^2+(d.position.y-p.y)^2
+    if not fires[d.id] and (not best or off<nearest or off==nearest and d.id<best.id) then best,nearest=d,off end
+  end
+  return best
 end
 
 -- The order in which a wave razes: the rows {card=, d=} at its goal first, then by
