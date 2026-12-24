@@ -22,7 +22,7 @@ package.preload['mod-gui']=function() return {get_button_flow=function() return 
 settings={global={},startup={}}
 data={extend=function(_,entries) for _,v in ipairs(entries) do settings.global[v.name]={value=v.default_value} end end}
 dofile('mod/settings.lua')
-local enemy = {get_friend=function() return false end,get_cease_fire=function() return false end,
+local enemy = {index=2,get_friend=function() return false end,get_cease_fire=function() return false end,
   get_evolution_factor=function() return 0 end}
 local surface = {name='nauvis',index=1,count_tiles_filtered=function() return 0 end,count_entities_filtered=function() return 0 end,get_random_chunk=function() end,peaceful_mode=false,
   get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
@@ -191,7 +191,7 @@ local nest=live('LuaEntity',{unit_number=1,valid=true,name='biter-spawner',type=
   surface=surface,position={x=0,y=0},force=enemy})
 local function radar(id,x)
   return live('LuaEntity',{unit_number=id,valid=true,type='radar',name='radar',health=250,destructible=true,
-    position={x=x,y=0},surface=surface,force={}})
+    position={x=x,y=0},surface=surface,force={index=3}})
 end
 local targets={radar(101,21),radar(102,29)}
 local units={}

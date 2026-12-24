@@ -1,8 +1,8 @@
 package.path = 'mod/?.lua;' .. package.path
 local loaded, intel = pcall(require, 'field.intelligence')
 assert(loaded and type(intel.propose)=='function', 'paid field intelligence is missing')
-local enemy = {get_friend=function() return false end, get_cease_fire=function() return false end}
-local player = {}
+local enemy = {index=2,get_friend=function() return false end, get_cease_fire=function() return false end}
+local player = {index=1}
 game = {forces={enemy=enemy,neutral={}}}
 storage = {}
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}

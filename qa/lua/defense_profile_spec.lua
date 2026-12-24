@@ -1,7 +1,7 @@
 package.path='mod/?.lua;'..package.path
 local contacts=require('field.contact_map')
 local own={get_friend=function() return false end,get_cease_fire=function() return false end}
-local rival={}
+local rival={index=1}
 game={forces={enemy=own,neutral={}}}
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
 local turrets={}
@@ -92,28 +92,34 @@ assert(not contacts.is_objective(mine))
 local mod_turret=device(100,'modded-spit-emplacement','turret',2,-8,32)
 local generic_profile=weapons.of(mod_turret)
 assert(generic_profile.offensive and not generic_profile.known,'generic player-owned turret has a real attack')
-local key,risk,cover=contacts.front_key(observer,gun,{mod_turret})
+turrets={mod_turret}
+local key,risk,cover=contacts.front_key(observer,gun)
 assert(risk>=1 and cover>=1 and key:find('emplacement',1,true),'unknown gun contributes measured coverage')
 
--- A list of visible buildings is read from the game once for all targets of a look, and
--- each target is judged as with a list of its own.
+-- The buildings in view are read from the game once for all targets of a look, what their kind says once for all of
+-- them, and each target is judged as with a look of its own. A building shown twice counts once.
 do
-  local reads,line=0,{}
+  local reads,kinds,line=0,0,{}
   for i=1,6 do
     local gun=device(200+i,'gun-turret','ammo-turret',i,-6,18)
-    line[i]=setmetatable({},{__index=function(_,key) reads=reads+1 return gun[key] end})
+    line[i]=setmetatable({},{__index=function(_,key)
+      reads,kinds=reads+1,kinds+(key=='prototype' and 1 or 0)
+      return gun[key]
+    end})
   end
+  turrets=line
   local goals,apart={},{}
   for i=1,3 do
     goals[i]=entity('radar',2*i,-12)
     goals[i].unit_number=300+i
-    apart[i]=table.concat({contacts.front_key(observer,goals[i],{table.unpack(line)})},' ')
+    apart[i]=table.concat({contacts.front_key(observer,goals[i])},' ')
   end
-  local look=table.pack(table.unpack(line))
-  reads=0
-  assert(table.concat({contacts.front_key(observer,goals[1],look)},' ')==apart[1],'the first target is judged differently')
+  reads,kinds=0,0
+  local look=contacts.look_from(observer,36)
+  local rows=contacts.cover_rows(look,{line[1],table.unpack(line)})
+  assert(#rows==6 and kinds>0 and kinds<6,'the kind of a building is read again for each of them: '..kinds)
   local first=reads
-  for i=2,3 do assert(table.concat({contacts.front_key(observer,goals[i],look)},' ')==apart[i],'a shared look changes the judgement') end
+  for i=1,3 do assert(table.concat({contacts.front_in(look,goals[i],rows,false)},' ')==apart[i],'a shared look changes the judgement') end
   assert(first>0 and reads==first,'the buildings are read again for each target')
 end
 print('PASS the buildings of a look are read once for all its targets')
