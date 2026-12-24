@@ -142,6 +142,12 @@ end
 -- The gun reaches farther than the limit, and nobody plans his way by it.
 function defences.beyond(name,limit) return range(name)>limit end
 
+-- The gun covers all the country: a wave can neither keep out of its reach nor turn on it. The artillery of the game says
+-- so by its type: its prototype has no attack.
+function defences.covers_country(kind,name)
+  return kind=='artillery-turret' or kind=='artillery-wagon' or defences.beyond(name,defences.wave_reach)
+end
+
 -- The turrets of the list, in its order, that a plan can keep out of.
 function defences.avoidable(turrets,limit)
   local list={}

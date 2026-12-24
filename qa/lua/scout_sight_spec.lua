@@ -554,6 +554,47 @@ do
 end
 print("PASS near and far looks judge a building on one scale of risk")
 
+-- A scout knows guns 100 tiles off, but looks at buildings in its view of 40 more closely. A gun beyond that view that
+-- fires at such a building counts on the same scale; what its base learned about the front there keeps its key.
+do
+  local function judged(...)
+    local f=field(100,80)
+    local op=f.trip(0,'trail',{position=f.point(400)})
+    local drill=f.building('mining-drill','electric-mining-drill',200,0)
+    for _,build in ipairs{...} do build(f) end
+    op.scout.position=f.point(165)
+    f.step(op,30,false)
+    local card=op.field_notes.cards[1]
+    assert(card.id==drill.unit_number and not card.far,'the drill was not seen from near')
+    return card.front,card.risk,card.guns
+  end
+  local function guns(kind,x,count) return function(f) for i=1,count do f.turret(kind,x,(i-(count+1)/2)*2) end end end
+  local function gun_of(range)
+    return function(f)
+      local gun=f.building('ammo-turret','gun-of-'..range,215,0,{is_building=true,attack_parameters={range=range}})
+      prototypes.entity[gun.name]=gun.prototype
+    end
+  end
+  local open=judged()
+  for _,row in ipairs{
+    {'a gun that does not reach it',0,0,guns('gun',219,1)},
+    {'one gun at the edge of its reach',1,1,guns('gun',217.5,1)},
+    {'a flamethrower',1,1,guns('flame',215,1)},
+    {'four guns',3,4,guns('gun',215,4)},
+    {'a gun of 45 tiles',1,1,gun_of(45)},
+    {'a gun that covers the whole country',0,0,gun_of(100)},
+  } do
+    local front,risk,covering=judged(row[4])
+    equal(risk,row[2],'the risk behind '..row[1])
+    equal(covering,row[3],'the guns over it behind '..row[1])
+    equal(front,open,'the front behind '..row[1])
+  end
+  local front,risk,covering=judged(guns('gun',190,2))
+  local other,higher,more=judged(guns('gun',190,2),guns('gun',215,2))
+  assert(front==other and risk==2 and covering==2 and higher==3 and more==4,'guns in view and beyond it are not counted together')
+end
+print("PASS guns beyond the view count for a building in it")
+
 -- With 256 turrets in view the scout knows only those within 40 tiles: it files no building farther away, as
 -- nobody could tell what covers it. Once a look for turrets has room again it does, at its next one.
 do

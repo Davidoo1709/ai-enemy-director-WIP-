@@ -3348,6 +3348,7 @@ for _,case in ipairs{{'dark later',14000,11460},{'too long',17200,10800},{'dark 
     local paced=budget.wave_rules(storage.fed_director,rules(),tick)
     paced.night_attacks=case.nights or false
     waves.decide(tick,paced)
+    waves.field(tick,paced)
   end
   f.map.ticks_per_day,f.map.daytime,base.book.industry,storage.fed_breaches=nil,nil,nil,nil
   assert(tick==case[3],case[1]..': the wave left its base at '..tick)

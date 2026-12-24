@@ -60,17 +60,17 @@ function wave_home.waiting(base,party)
   end)
 end
 
--- The wave, which would leave now, waits until its target goes dark. It works that out once (wave.dark, the tick it
+-- The wave, which would leave now, waits until its target goes dark. It works that out once (wave.leaves, the tick it
 -- leaves, or false), with the list of targets it leaves with.
 local function awaits_dark(s,wave,tick,rules)
-  if wave.dark==nil then
+  if wave.leaves==nil then
     local book,surface=bases.get(s,wave.base).book,game.surfaces.nauvis
     if not night.knows_dark(book,surface,tick,rules) then return false end
     local target=targets.weighed(s,wave,tick)[1]
     local walk=target and woods.length(target.way or {wave.group.position,target.goal})/deadlines.pace(wave.group.members)
-    wave.dark=target and night.departure(book,surface,target.goal,walk,tick,tick) or false
+    wave.leaves=target and night.departure(book,surface,target.goal,walk,tick,tick) or false
   end
-  return wave.dark and tick<wave.dark
+  return wave.leaves and tick<wave.leaves
 end
 
 -- The wave waits on at its base: it is below 0.8 of its target size and its wait is not

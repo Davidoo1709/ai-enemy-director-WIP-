@@ -542,14 +542,19 @@ do
   books[2].defenses[5]=gun(630,point(-240))
   local list=targets.weigh(s,{id=1,base=1,slots=40},TICK)
   for _,t in ipairs(list) do assert(t.seen_turrets>0,'card '..t.card.id..' passes for open') end
-  -- Also on the way to a target it was told of.
+  -- Also on the way to a target it was told of, but at the next question: three lists of targets are the most in one step.
   s,_,books=world{point(0),point(0,100),point(0,-100)}
   storage.fed_waves={records={},groups={},cursor=0,registrations={},marked={},released={}}
   books[1].cards,books[1].defenses={card(500,point(200),nil,3)},{gun(601,point(190))}
   books[2].cards={card(510,point(-300))}
-  books[3].defenses={gun(630,point(-150))}
+  books[3].defenses={gun(630,point(-150)),gun(631,point(190,5))}
+  local candidates,lists=targets.candidates,0
+  targets.candidates=function(...) lists=lists+1 return candidates(...) end
   first(s)
-  assert(get(books[1].cards,510) and get(books[1].defenses,630),'the gun on the way to a told target was not told')
+  assert(lists==3 and get(books[1].defenses,631) and get(books[1].cards,510) and not get(books[1].defenses,630),'one choice works out '..lists..' lists')
+  first(s)
+  targets.candidates=candidates
+  assert(get(books[1].defenses,630),'the gun on the way to a told target was not told')
   -- A newer date alone is filed without a new list; a gun that fell silent, or fires again, is news.
   s,books=scene()
   books[1].defenses,books[2].defenses={gun(620,point(190))},{gun(620,point(190))}

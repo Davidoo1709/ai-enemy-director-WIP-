@@ -3068,6 +3068,7 @@ do
       end
       base.book.cards,wave.target.card=cards,nil
       wave.breakin={goal={x=200,y=0},shut={},failed=2,open={},barred=case.barred}
+      wave.barred=case.barred and 900 or nil
       wave.step=#wave.steps+1
       -- One wave looks around in a tick, and the cases use the same.
       searches,wave_registry.state().looked,wave.dug=0,nil,910

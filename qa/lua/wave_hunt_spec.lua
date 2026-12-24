@@ -392,6 +392,33 @@ do
   guarded(0)
   rest()
 end
+-- However many stand among turrets, the wave works out what it knows of these once in a look.
+do
+  local order=require('campaign.target_order')
+  local seen,asked=order.seen,0
+  local function looks(people)
+    local wave=inside()
+    local guns={}
+    for i=1,16 do guns[i]=building('ammo-turret','gun-turret',28,-8-i*.1) end
+    for i,e in ipairs(guns) do notes.of(wave).defenses[i]=sighting(e) end
+    -- He stands farther off than the 6 tiles in which no turret saves him.
+    game.connected_players={}
+    for i=1,people do game.connected_players[i]=person(i,28,i-3) end
+    order.seen=function(...) asked=asked+1 return seen(...) end
+    asked=0
+    tick=tick+30
+    game.tick=tick
+    wave_hunt.poll({wave.id},tick)
+    wave_hunt.poll({wave.id},tick+15)
+    order.seen=seen
+    assert(not hunting(),'the case needs players whom nobody hunts')
+    for _,e in ipairs(guns) do e.valid=false end
+    rest()
+    return asked
+  end
+  local one,five=looks(1),looks(5)
+  assert(one>0 and five==one,'five players cost '..five..' looks at the turrets and one '..one)
+end
 print('PASS a wave does not hunt a player among turrets that fire')
 
 -- How long. He runs: 0.15 a tick is caught, 0.3 has got away after 180 to 240 ticks. The leash, the time, half of them dead.
@@ -670,7 +697,7 @@ do
   notes.of(wave).defenses[1]=sighting(gun)
   notes.of(wave).gone={[7]=tick}
   wave.march_loss={tick=tick,slots=45,left=45}
-  wave.aside={{id=5}}
+  wave.aside,wave.barred={{id=5}},7
   wave.razed={id=6,position={x=300,y=0},seen=tick}
   game.connected_players={person(1,7,3)}
   run(30)
@@ -678,7 +705,7 @@ do
   assert(party and not orders.worn(wave) and not wave.broke,'those who hunt count as lost on the march')
   local told=notes.of(party)
   assert(party.razed==wave.razed,'the hunters forget that they are in a factory')
-  assert(told.defenses[1].id==gun.unit_number and told.defenses[1]~=notes.of(wave).defenses[1] and told.gone[7] and party.aside[1].id==5,
+  assert(told.defenses[1].id==gun.unit_number and told.defenses[1]~=notes.of(wave).defenses[1] and told.gone[7] and party.aside[1].id==5 and party.barred==7,
     'the hunters forget what the wave knew')
   assert(wave.steps[wave.step].type=='go_to' and wave.group.valid)
   gun.valid=false

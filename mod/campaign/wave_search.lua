@@ -55,13 +55,15 @@ local function claimed(wave,p)
   return false
 end
 
--- The plan option for the target it goes to next, nil without one.
-function wave_search.option(s,wave,tick)
+-- The plan option for the target it goes to next, nil without one. The rows {card=} of the list left out, if there is one,
+-- are none.
+function wave_search.option(s,wave,tick,out)
   if not fit(s,wave,tick) then return end
-  local from,open,rows=wave.group.position,safe(s,wave),{}
+  local from,open,rows,none=wave.group.position,safe(s,wave),{},{}
+  for _,row in ipairs(out or {}) do none[row.card.id]=true end
   for _,card in ipairs((wave_cards.known(s,wave))) do
     local d=dist(card.position,from)
-    if d<=FAR and card.seen<=tick and tick-card.seen<=bases.memory_ticks
+    if d<=FAR and not none[card.id] and card.seen<=tick and tick-card.seen<=bases.memory_ticks
         and open(card.position) then
       rows[#rows+1]={card=card,d=d,claimed=claimed(wave,card.position)}
     end
@@ -71,14 +73,8 @@ function wave_search.option(s,wave,tick)
     if a.d~=b.d then return a.d<b.d end
     return a.card.id<b.card.id
   end)
-  local next_one=rows[1]
-  local option=next_one and orders.toward(s,wave,{{card=next_one.card,target=orders.onward_to(next_one.card)}},tick)
-  if option and next_one.d>orders.raze_near then
-    -- An attack over the whole way would let everything beside it draw them off: a march first, to 32 tiles before it.
-    local p,k=next_one.card.position,LEG/next_one.d
-    table.insert(option.steps,1,orders.leg(wave,{x=p.x+(from.x-p.x)*k,y=p.y+(from.y-p.y)*k},orders.walk_distraction(wave)))
-  end
-  return option
+  local card=rows[1] and rows[1].card
+  return card and orders.toward(s,wave,{{card=card,target=orders.onward_to(card)}},tick)
 end
 
 -- Where it looks next, as a unit vector.

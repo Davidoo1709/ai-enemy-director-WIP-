@@ -1540,6 +1540,26 @@ do
     beat(change)
     assert(not knows(base) and not knows(close),what..' closed the place')
   end
+  -- One shot down on its way there says nothing of the place: it counts from 48 tiles on, also for the half of a wave, and
+  -- wherever the wave dies after that.
+  for _,case in ipairs{{},{48.1},{48},{48,half=true}} do
+    reset()
+    for _,b in ipairs{base,close,far} do b.book.beaten,b.book.traps,b.book.lost_ways=nil,nil,nil end
+    local w,a=wave_at(0,0,5,close.id),wave_at(-110,0,4,base.id)
+    kill(turret(10,0),100,w.group.members[1])
+    waves.field(120,rules())
+    assert(a.phase=='breach' and a.breach.entry,'the case needs a called wave')
+    wave_steps.dead(w,125)
+    if case[1] then
+      move(a.group,10,case[1])
+      waves.poll(135,rules())
+    end
+    if case.half then a.breach=breach.copy(a.breach) end
+    move(a.group,-110,0)
+    wave_steps.dead(a,200)
+    wave_steps.dissolve_all('disabled')
+    assert(knows(base)==(case[1]==48),'a called wave that came as near as '..tostring(case[1])..' tiles')
+  end
   beat(function(_,w) w.inside={position={x=10,y=49},tick=150,slots=4} end)
   assert(knows(base),'a wave inside 49 tiles away keeps the place open')
   close.book.beaten=nil
@@ -1578,7 +1598,7 @@ do
       {id=9002,name='laser-turret',type='electric-turret',position={x=40,y=6},reach=24,seen=100,silent=100}}
     if o.loud then rows[3]={id=9003,name='gun-turret',type='ammo-turret',position={x=41,y=1},reach=18,seen=100} end
     notes.of(cutter).defenses=rows
-    cutter.dark={type='electric-turret',position={x=40,y=0}}
+    cutter.dark={type='electric-turret',position={x=40,y=0},tick=100}
     if o.before then o.before() end
     game.tick=120
     storage.fed_funnel=nil
@@ -1611,8 +1631,15 @@ do
   waves.field(1920,rules())
   assert(#breach.state().queue==0,'the entry stays in the queue')
   -- One call in 600 ticks for each base, as for a hole. The place that beat a wave is open all the same.
-  _,called=dark{before=function() breach.state().called[base.id]=100 end}
-  assert(called.phase=='dispatched' and #base.book.beaten==0 and not storage.fed_funnel,'a base called twice within 600 ticks')
+  -- The call waits until the base may call again, for 600 ticks at most: a wave tears a wall and fells a pole soon after.
+  for _,last in ipairs{100,101} do
+    cutter,called=dark{before=function() breach.state().called[base.id]=last end}
+    assert(called.phase=='dispatched' and #base.book.beaten==0 and not storage.fed_funnel,'a base called twice within 600 ticks')
+    waves.field(690,rules())
+    assert(called.phase=='dispatched' and cutter.dark,'the dark place is forgotten because the base called lately')
+    waves.field(700,rules())
+    assert((called.phase=='breach')==(last==100) and not cutter.dark,'the call to the dark place comes never, or too late')
+  end
   reset()
   base.book.beaten=nil
 end

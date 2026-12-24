@@ -129,11 +129,11 @@ local function armed(wave,index,tick,since)
   return false
 end
 
--- How many of the turrets that the wave knows and does not take for empty fire at the place. The unit is its member
--- nearest to it.
-local function guns_at(wave,unit,p,tick)
+-- How many of the turrets that the wave knows (order.seen) and does not take for empty fire at the place. The unit is its
+-- member nearest to it.
+local function guns_at(wave,seen,unit,p,tick)
   local all,over=0,0
-  for _,t in ipairs(order.seen(storage.fed_combat,wave)) do
+  for _,t in ipairs(seen) do
     if turret_cover.fires_at(t,p) then
       all=all+1
       if turret_cover.fires_at(t,unit.position) then over=over+1 end
@@ -151,8 +151,8 @@ local function guns_at(wave,unit,p,tick)
 end
 
 -- That many slots leave him to his turrets: he is not beside their unit, and more fire at him than pay.
-local function guarded(wave,unit,p,off,slots,tick)
-  local guns=guns_at(wave,unit,p,tick)
+local function guarded(wave,seen,unit,p,off,slots,tick)
+  local guns=guns_at(wave,seen,unit,p,tick)
   return off>AWAY and SLOTS_A_GUN*guns>slots
 end
 
@@ -248,7 +248,7 @@ local function brief(wave,party)
       to[name][id]=tick
     end
   end
-  party.aside,party.built,party.taken,party.broke=copy(wave.aside),copy(wave.built),wave.taken,wave.broke
+  party.aside,party.built,party.taken,party.broke,party.barred=copy(wave.aside),copy(wave.built),wave.taken,wave.broke,wave.barred
   party.unshot=wave.unshot and copy{wave.unshot}[1]
 end
 
@@ -304,10 +304,12 @@ local function look(wave,tick,players,limits)
     if a.off~=b.off then return a.off<b.off end
     return a.row.index<b.row.index
   end)
+  -- One list for all of them: it is the dearest part of a look.
+  local seen=rows[1] and order.seen(storage.fed_combat,wave)
   for _,found in ipairs(rows) do
     local row,p=found.row,found.row.character.position
     local who=hunters(wave,p,found.room,limits)
-    if who and not guarded(wave,found.unit,p,found.off,who==true and wave.slots or slots_of(who),tick) then
+    if who and not guarded(wave,seen,found.unit,p,found.off,who==true and wave.slots or slots_of(who),tick) then
       local open=reachable(found.unit,p,tick)
       if open==nil then return false end
       if open then
@@ -367,7 +369,7 @@ local function follow(wave,tick)
   local spent=tick-hunt.tick
   if off>AWAY and tick-hunt.gained>=TIRED or dist2(p,hunt)>LEASH^2 or spent>=HUNT_TICKS then return let_go(wave,tick,true) end
   if wave.hunts.ticks+spent>=ALL_TICKS or 2*table_size(wave.members)<=hunt.animals
-      or guarded(wave,unit,p,off,wave.slots,tick) then return let_go(wave,tick) end
+      or guarded(wave,order.seen(storage.fed_combat,wave),unit,p,off,wave.slots,tick) then return let_go(wave,tick) end
   if tick-math.max(hunt.gained,hunt.looked)>=LOOK_TICKS then
     local open=reachable(unit,p,tick)
     if open then hunt.looked=tick

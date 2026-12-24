@@ -164,7 +164,8 @@ function scout.update(q,tick)
   local director,trip=storage.fed_director,nil
   director.credits,director.grace_until=0,0
   for _,op in pairs(engagements.state().missions or {}) do if op.scout==q.scout then trip=op end end
-  director.recon_credits=(trip or q.trip) and 0 or 1
+  -- A trail leaves once the census has ranked the nest by its air; before that a short scout would take the credit.
+  director.recon_credits=(trip or q.trip or #director.scent==0) and 0 or 1
   q.trip=trip or q.trip
   if q.scout.valid then
     for _,gun in ipairs(q.guns) do
