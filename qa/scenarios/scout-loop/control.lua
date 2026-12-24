@@ -1081,7 +1081,7 @@ function trail_home.setup(tick)
   return q
 end
 local function same_point(a,b) return a and b and distance(a,b)<0.01 end
--- The gun appears one tick before the mod's 15-tick read, so the scout has
+-- The gun appears one tick before the mod's read of guns, every 30 ticks, so the scout has
 -- not moved on before it sees the gun.
 local function lag_scene(q,tick)
   local op,unit=q.op,q.scout
@@ -1091,7 +1091,7 @@ local function lag_scene(q,tick)
   if not q.gun then
     local home=q.nest.position
     local d=distance(p,home)
-    if notes.stage~='back' or d>80 or tick%15~=14 then return end
+    if notes.stage~='back' or d>80 or tick%30~=29 then return end
     local u={x=(home.x-p.x)/d,y=(home.y-p.y)/d}
     local at={x=p.x+22*u.x+6*u.y,y=p.y+22*u.y-6*u.x}
     -- A turret within 36 tiles of home is no sighting; the gun's 2 tiles
