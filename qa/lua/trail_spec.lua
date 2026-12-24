@@ -488,7 +488,7 @@ for _,side in ipairs{-1,1} do
     local p=trail_legs.plan_leg(notes,u,32,true)
     observer=nil
     assert(p and p.y*side>0 and legs<=7,"The scout walks to and fro before a turret of a long reach")
-    assert(dist(p,point(150))>=68^2-1e-6,"It cuts through the reach")
+    assert(dist(p,point(150))>=68^2-1e-6 and p.y*side<80,"It cuts through the reach, or turns aside farther than it must")
     u.position=p
   end
 end
