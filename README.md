@@ -72,7 +72,7 @@ On Nightmare, 0.40 destroys more than the base game on all nine bases, and on no
 
 **What the test cannot tell.** We built the bases ourselves, and a script is no human player. Single wars on the same base differ by thousands. Each war starts with a finished base and lasts 17 minutes, so the test says nothing about long games or your own defenses. The wars ran on Factorio 2.1.28 only. [How we test, with all figures](docs/publication/Testing.md#the-test-wars)
 
-**What it costs.** On our largest test base, with more than 30,000 buildings and on Nightmare, the mod's script takes @@C21_SCRIPT@@ ms a tick on Factorio 2.1.28 and @@C20_SCRIPT@@ ms on 2.0.77. At 60 UPS a tick has 16.7 ms. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
+**What it costs.** On our largest test base, with more than 30,000 buildings and on Nightmare, the mod's script takes 0.24 ms a tick on Factorio 2.1.28 and 0.23 ms on 2.0.77. At 60 UPS a tick has 16.7 ms. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
 
 ![The time of the mod's script on a large test factory, and bars for the time of a whole update without and with the mod on two versions of Factorio.](docs/publication/gallery/performance.png)
 *What the mod costs our largest test base, without the model.*

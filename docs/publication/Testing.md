@@ -12,7 +12,7 @@ This test is behind the figures in the README. It asks how much more an enemy wi
 
 **A fair start.** For each seed, the base game alone makes the map and saves it. The base game and 0.40 both start from this one save.
 
-**The build.** A test build of 0.40 played these wars, and its package still bore the number 0.35.21. The released code differs from it only in changes that shorten the script's work and in texts. To check that they change nothing in the play, we played three of the wars again with the released package. Both results of a war are equal in every value but the version and the time the engine took, 25,889 values in all. [`qa/war_comparison.py`](../../qa/war_comparison.py) refuses the version 0.40 for its figures when a single one differs, and the data files name the checksums of both packages.
+**The build.** A test build of 0.40 played these wars, and its package still bore the number 0.35.21. The released code differs from it in changes that shorten the script's work, in one repair of a rare script error that no war met, and in texts. To check that they change nothing in the play, we played three of the wars again with the released package. Both results of a war are equal in every value but the version and the time the engine took, 25,889 values in all. [`qa/war_comparison.py`](../../qa/war_comparison.py) refuses the version 0.40 for its figures when a single one differs, and the data files name the checksums of both packages.
 
 ### What is counted
 
@@ -135,17 +135,17 @@ python3 qa/war_bases.py --engine factorio-headless_linux_2.1.28.tar.xz --base al
 
 ## Cost per tick
 
-We measured 0.40 on our test base Large, on Nightmare and without the model. Large has more than 30,000 buildings and twelve enemy bases around it. One save was played four times without and four times with the mod, by turns, for 30,000 ticks each. The table shows the means of these runs. The script was then timed in a run of its own. The PC was not idle meanwhile, so all times may be a little high.
+We measured 0.40 on our test base Large, on Nightmare and without the model. Large has more than 30,000 buildings and twelve enemy bases around it. One save was played four times without and four times with the mod, by turns, for 30,000 ticks each. The table shows the means of these runs. The script was then timed in a run of its own.
 
 | ms | Factorio 2.0.77 | Factorio 2.1.28 |
 | --- | ---: | ---: |
-| Whole update without the mod | @@C20_BASE@@ | @@C21_BASE@@ |
-| Whole update with the mod | @@C20_MOD@@ | @@C21_MOD@@ |
-| Regular work of the script, per tick | @@C20_REGULAR@@ | @@C21_REGULAR@@ |
-| Its event handlers, per tick | @@C20_HANDLERS@@ | @@C21_HANDLERS@@ |
-| One step of the regular work, mean | @@C20_SLOT_MEAN@@ | @@C21_SLOT_MEAN@@ |
-| One step in twenty takes at least | @@C20_SLOT_P95@@ | @@C21_SLOT_P95@@ |
-| Longest step | @@C20_SLOT_MAX@@ | @@C21_SLOT_MAX@@ |
+| Whole update without the mod | 1.8 | 1.7 |
+| Whole update with the mod | 2.2 | 2.2 |
+| Regular work of the script, per tick | 0.21 | 0.21 |
+| Its event handlers, per tick | 0.02 | 0.03 |
+| One step of the regular work, mean | 3.1 | 3.2 |
+| One step in twenty takes at least | 7.8 | 8.7 |
+| Longest step | 18 | 26 |
 
 The script does its regular work in one step every 15 ticks. The first row of the script spreads it over all ticks. The handlers answer the game's events, such as hits, deaths and births. The whole update holds all that the mod brings: its script, the units it leads with their paths, and what they do to the factory. At 60 UPS a tick has 16.7 ms.
 
