@@ -7,7 +7,9 @@
 -- the whole saved state every 600 ticks and reached what the run came to, so
 -- replicas can be compared. Expects module_dir and qa_dir; loads(tick) is how
 -- often this machine loads the game anew at the tick, as a client that joins does.
--- before_slot, where a spec gives it, runs before every slot with the nests of the scene.
+-- before_slot, where a spec gives it, runs before every slot with the nests of the scene. A spec with a story of its own
+-- gives scene_of: that gets the services of this engine and plays instead of the two bases. barred(from, to), where it is given,
+-- tells that a group does not get from the one place to the other.
 package.path=module_dir..'/?.lua;'..package.path
 local f=dofile(qa_dir..'/front_fixture.lua')()
 local canonical=dofile(qa_dir..'/canonical.lua')
@@ -228,7 +230,9 @@ local function walk(g,to,reach)
   local pace=math.huge
   for _,u in ipairs(g.members) do pace=math.min(pace,u.prototype.speed) end
   local share=math.min(1,15*pace/left)
-  g.position=at(g.position.x+(to.x-g.position.x)*share,g.position.y+(to.y-g.position.y)*share)
+  local there=at(g.position.x+(to.x-g.position.x)*share,g.position.y+(to.y-g.position.y)*share)
+  if barred and barred(g.position,there) then return false end
+  g.position=there
   for _,u in ipairs(g.members) do u.position=at(g.position.x,g.position.y) end
   return gap(g.position,to)<=reach
 end
@@ -364,10 +368,6 @@ local function gather(x,y,melee,ranged)
   return g
 end
 
--- The map: two bases, and to the east of the first a factory behind a line of
--- three turrets, to the north and to the west one each behind a single turret, so that a
--- wave for one of these two has the other to choose. The second base knows a factory of its
--- own.
 local function nest(x,y)
   local n=f.entity('unit-spawner','biter-spawner',x,y,f.enemy)
   n.prototype.result_units={{unit='small-biter',spawn_points={{evolution_factor=0,weight=1}}}}
@@ -375,6 +375,23 @@ local function nest(x,y)
   built_nests[#built_nests+1]=n
   return n
 end
+-- The mod starts on the map as it stands, with a host that answers.
+local function start()
+  load_mod()
+  configure()
+  storage.fed_link.roles={operation='ready',tactic='ready'}
+  storage.fed_link.session,storage.fed_link.world,storage.fed_link.host_port,storage.fed_link.status='s','w',10,'ready'
+end
+
+if scene_of then
+  return scene_of{fixture=f,start=start,play=play,gather=gather,raise=raise,build=build,gun=gun,built=built,turrets=turrets,
+    groups=groups,unit=unit,die=die,leave=leave,nest=nest}
+end
+
+-- The map: two bases, and to the east of the first a factory behind a line of
+-- three turrets, to the north and to the west one each behind a single turret, so that a
+-- wave for one of these two has the other to choose. The second base knows a factory of its
+-- own.
 local west,side,south=nest(0,0),nest(10,4),nest(0,600)
 local east=build('assembling-machine','assembling-machine-1',250,0,300)
 local north=build('assembling-machine','assembling-machine-1',0,-219,300)
@@ -386,10 +403,7 @@ local distant=build('assembling-machine','assembling-machine-1',-250,0,300)
 local guns={gun(236,-14),gun(234,0),gun(236,14),gun(0,-216),gun(190,594),gun(190,606),gun(-236,0)}
 for _,e in ipairs{east,north,far,distant,guns[1],guns[2],guns[3],guns[4],guns[5],guns[6],guns[7]} do built[#built+1]=e end
 
-load_mod()
-configure()
-storage.fed_link.roles={operation='ready',tactic='ready'}
-storage.fed_link.session,storage.fed_link.world,storage.fed_link.host_port,storage.fed_link.status='s','w',10,'ready'
+start()
 for _,n in ipairs{west,side,south} do
   for i=1,8 do raise('on_entity_spawned',{spawner=n,entity=unit('small-biter',n.position.x+2,n.position.y-i,n)}) end
 end

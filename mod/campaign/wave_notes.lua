@@ -172,14 +172,14 @@ function notes.hit(event)
   local wave=turret and turret.valid and roster.of(unit)
   if not wave then return end
   wave.hurt=event.tick
-  local gun=contacts.player_defense(turret)
+  -- Nobody turns on artillery that covers all the country.
+  local gun,far=contacts.player_defense(turret),defences.covers_country(turret.type,turret.name)
   wave.fire=wave.fire or {}
   if not gun then
-    if turret.force~=unit.force then wave.fire.foe=event.tick end
+    if turret.force~=unit.force and not far then wave.fire.foe=event.tick end
     return
   end
-  -- Nobody turns on artillery that covers all the country.
-  if not defences.beyond(turret.name,defences.wave_reach) then
+  if not far then
     wave.fire.gun=event.tick
     if wave.support and unit.commandable.parent_group.unique_id==wave.support.id then wave.fire.support=event.tick end
   end
@@ -333,7 +333,7 @@ function notes.observe(s,wave,tick)
       local da,db=distance(a.position,p),distance(b.position,p)
       return da<db or da==db and a.id<b.id
     end)
-    wave.cut,wave.dark=nil,{type=dark[1].type,position={x=dark[1].position.x,y=dark[1].position.y}}
+    wave.cut,wave.dark=nil,{type=dark[1].type,position={x=dark[1].position.x,y=dark[1].position.y},tick=tick}
   end
   if #defenses>0 then own.sightings_changed=true end
   if not defenses.blind then
@@ -591,7 +591,7 @@ end
 -- the slots the base has not been told are dead count as deaths in the sector it was
 -- sent to, those lost at a nest it defended also as helpers' deaths, and the base knows
 -- which way it sent it (ruling T37-12). The place that beat a wave called to a breach calls no
--- more (beaten_places), but not while another part of that wave is out: its second half, or those whom hunters left. Nothing else reaches the base, not even how they
+-- more (beaten_places), but not where that died on its way there (wave.breach.came), and not while another part of that wave is out: its second half, or those whom hunters left. Nothing else reaches the base, not even how they
 -- died.
 function notes.file_loss(s,wave,tick)
   local base,way=bases.get(s,wave.base),wave.way
@@ -599,7 +599,7 @@ function notes.file_loss(s,wave,tick)
   if base and way and not (came and (came.known or came.told)) then
     traps.lose(base.book,way.position,wave.half_of or wave.id,way.slots,tick)
   end
-  local called=wave.breach and wave.breach.entry and not wave.breach.own
+  local called=wave.breach and wave.breach.entry and wave.breach.came and not wave.breach.own
   if base and called and not came and not fights_on(wave) then
     beaten.file(s,base,wave.breach.point,notes.call_radius[settings.global['fed-difficulty'].value],tick)
   end

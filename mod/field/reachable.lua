@@ -8,10 +8,10 @@
 -- take the rest for out of reach.
 --
 -- The work has an end: a box has at most 72 by 72 cells, the places lie within 64 tiles of the group, and with more than
--- 1,500 buildings in it nothing is said.
-local reachable={buildings=1500}
+-- 1,500 buildings, or 4,000 tiles that the units cannot walk on, in it nothing is said.
+local reachable={buildings=1500,tiles=4000}
 
-local BUILDINGS,CELL,EDGE=reachable.buildings,2,8
+local BUILDINGS,TILES,CELL,EDGE=reachable.buildings,reachable.tiles,2,8
 -- A group gets at a building from a cell that lies within so many tiles of it.
 local BESIDE=2
 
@@ -27,7 +27,8 @@ function reachable.reached(surface,from,places,about)
   local w,h=math.ceil((x2+EDGE)/CELL)-left,math.ceil((y2+EDGE)/CELL)-top
   local area={{left*CELL,top*CELL},{(left+w)*CELL,(top+h)*CELL}}
   local standing={area=area,force=about.forces,collision_mask=about.layers}
-  if surface.count_entities_filtered(standing)>BUILDINGS then return end
+  local water={area=area,collision_mask=about.layers}
+  if surface.count_entities_filtered(standing)>BUILDINGS or surface.count_tiles_filtered(water)>TILES then return end
   -- The cells that the box from the one corner to the other lies in, cut to the area.
   local function cells(ax,ay,bx,by)
     return math.max(0,math.floor(ax/CELL)-left),math.max(0,math.floor(ay/CELL)-top),
@@ -50,8 +51,9 @@ function reachable.reached(surface,from,places,about)
     local b=e.bounding_box
     close(b.left_top.x,b.left_top.y,b.right_bottom.x,b.right_bottom.y)
   end
-  for _,t in ipairs(surface.find_tiles_filtered{area=area,collision_mask=about.layers}) do
-    close(t.position.x,t.position.y,t.position.x+1,t.position.y+1)
+  for _,t in ipairs(surface.find_tiles_filtered(water)) do
+    local p=t.position
+    close(p.x,p.y,p.x+1,p.y+1)
   end
   local list,reached={},{}
   local function reach(x,y)
