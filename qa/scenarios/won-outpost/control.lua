@@ -166,7 +166,8 @@ function fallen.setup(q)
   for i=1,6 do build('small-biter',at(-66,i),'enemy') end
   -- The first shell is for the first nest.
   q.other.destructible=false
-  q.site=at(-150,0)
+  -- As far from the other nest as the map's own expansion goes at least, and in the range of the gun.
+  q.site=at(-158,0)
   q.gun=build('artillery-turret',at(60,0),'player')
   game.forces.player.chart(q.nest.surface,{at(-32,-72),at(224,72)})
 end
