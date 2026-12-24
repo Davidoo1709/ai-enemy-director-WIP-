@@ -748,17 +748,21 @@ print('PASS a hunting party that dies says nothing about the hole of its wave')
 do
   local function beside(o)
     local wave=inside{biters=o.biters or 60}
+    for i,u in ipairs(wave.group.members) do u.position={x=12,y=i%8} end
     local he=person(1,o.x or 7,0)
     game.connected_players={he}
     local from,starts,last=tick,{},nil
-    run(o.ticks or 4500,{speed=0,act=function(t)
+    run(o.ticks or 4500,{speed=o.speed or 0,act=function(t)
+      -- They bite at the drill meanwhile.
+      drill.health=100-t/100
       local party=hunting()
       if party and starts[#starts]~=party.hunt.tick-from then starts[#starts+1]=party.hunt.tick-from end
       if party and tick-party.hunt.tick>=(o.lasts or 0) then o.act(he,party) last=tick
       elseif last and tick-last>=30 then he.physical_vehicle=nil end
     end})
+    drill.health=100
     rest()
-    return starts,wave
+    return starts
   end
   local function kills(_,party)
     while party.group.members[1] do
@@ -775,7 +779,7 @@ do
   local starts=beside{act=function(he) he.physical_vehicle={valid=true} end}
   assert(#starts>=10 and starts[#starts]>=4000,'by stepping into a car he is rid of them after '..#starts..' hunts')
   -- Parties that die after 290 ticks each: 1,200 are gone with the fifth.
-  starts=beside{biters=190,lasts=290,act=kills}
+  starts=beside{biters=190,lasts=290,speed=3,act=kills}
   assert(#starts==4 or #starts==5,'the time of dead hunters is not counted: '..#starts..' hunts')
   -- He ran away three times and is left alone; his friend is not.
   for _,o in ipairs{{'nightmare',3},{'medium',1}} do
