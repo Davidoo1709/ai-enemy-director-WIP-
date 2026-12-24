@@ -1000,7 +1000,7 @@ local function base_with_card(q,x)
   local base=assert(bases.of(storage.fed_combat,nest),'the nest has no base')
   local target=build(q.s,'assembling-machine-1',at(q.o,x,0))
   base.book.cards={{id=target.unit_number,name=target.name,kind=target.type,position={x=target.position.x,y=target.position.y},
-    seen=game.tick,purpose_rank=1}}
+    seen=game.tick,hops=0,trail={nest.unit_number},purpose_rank=1}}
   return base
 end
 
@@ -1126,6 +1126,11 @@ local WET={
 }
 local PLUME=300
 
+-- The orders of a wave whose order failed go to a new group: the results of all its groups count.
+local function note_group(q)
+  if q.wave.group.valid then q.ids[q.wave.group.unique_id]=true end
+end
+
 -- The pollution rises toward the east as far as 144 tiles out.
 local function plume(q)
   for x=48,144,32 do
@@ -1156,7 +1161,7 @@ local function shore(name)
     engagements.on_spawned{entity=nest,tick=game.tick}
     if name=='island' then build(q.s,'gun-turret',at(q.o,52,10)) end
     plume(q)
-    q.m.results,q.m.phases,q.m.east={},{},0
+    q.ids,q.m.results,q.m.phases,q.m.east={},{},{},0
     q.wave=adopted(q,'medium-biter',10,game.tick)
     q.units=q.wave.group.members
     expect(q,q.wave.march,'the wave does not march')
@@ -1166,7 +1171,7 @@ local function shore(name)
   end
 
   function row.completed(q,event)
-    if q.wave and event.unit_number==q.wave.id then
+    if q.wave and q.ids[event.unit_number] then
       local result=result_names[event.result]
       q.m.results[result]=(q.m.results[result] or 0)+1
     end
@@ -1176,6 +1181,7 @@ local function shore(name)
     if tick%PLUME==0 then plume(q) end
     local wave,phases=q.wave,q.m.phases
     if phases[#phases]~=wave.phase then phases[#phases+1]=wave.phase end
+    note_group(q)
     local living=0
     for _,u in ipairs(q.units) do
       if u.valid then
@@ -1316,14 +1322,14 @@ local function cut_off(name)
 
   function row.setup(q)
     island_and_shore(q,name=='fort' and 1 or 0)
-    q.m.results,q.m.phases={},{}
+    q.ids,q.m.results,q.m.phases={},{},{}
     q.wave=adopted(q,'medium-biter',16,game.tick)
     q.units=q.wave.group.members
     expect(q,q.wave.target.card and q.wave.target.card.id==q.best.unit_number,'the first wave goes elsewhere')
   end
 
   function row.completed(q,event)
-    if event.unit_number==q.wave.id then
+    if q.ids[event.unit_number] then
       local result=result_names[event.result]
       q.m.results[result]=(q.m.results[result] or 0)+1
     end
@@ -1332,6 +1338,7 @@ local function cut_off(name)
   function row.update(q,tick)
     local wave,phases=q.wave,q.m.phases
     if phases[#phases]~=wave.phase then phases[#phases+1]=wave.phase end
+    note_group(q)
     if wave_registry.state().records[wave.id] then return end
     local living=0
     for _,u in ipairs(q.units) do living=living+(u.valid and 1 or 0) end
