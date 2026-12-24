@@ -172,14 +172,14 @@ function notes.hit(event)
   local wave=turret and turret.valid and roster.of(unit)
   if not wave then return end
   wave.hurt=event.tick
-  local gun=contacts.player_defense(turret)
+  -- Nobody turns on artillery that covers all the country.
+  local gun,far=contacts.player_defense(turret),defences.covers_country(turret.type,turret.name)
   wave.fire=wave.fire or {}
   if not gun then
-    if turret.force~=unit.force then wave.fire.foe=event.tick end
+    if turret.force~=unit.force and not far then wave.fire.foe=event.tick end
     return
   end
-  -- Nobody turns on artillery that covers all the country.
-  if not defences.beyond(turret.name,defences.wave_reach) then
+  if not far then
     wave.fire.gun=event.tick
     if wave.support and unit.commandable.parent_group.unique_id==wave.support.id then wave.fire.support=event.tick end
   end

@@ -18,8 +18,11 @@ script.register_on_object_destroyed=function() registered=registered+1 return re
 prototypes.mod_data={['fed-turret-priors']=f.priors}
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
-prototypes.entity['artillery-turret']={name='artillery-turret',type='ammo-turret',get_max_health=function() return 400 end,
+-- The gun of a mod with a range that nobody plans by. The artillery of the game has a type of its own and no attack.
+prototypes.entity['far-turret']={name='far-turret',type='ammo-turret',get_max_health=function() return 400 end,
   attack_parameters={cooldown=200,damage_modifier=1,ammo_categories={'bullet'},range=224,min_range=0,turn_range=1}}
+prototypes.entity['artillery-turret']={name='artillery-turret',type='artillery-turret',get_max_health=function() return 2000 end}
+prototypes.entity['artillery-wagon']={name='artillery-wagon',type='artillery-wagon',get_max_health=function() return 600 end}
 
 local waves=require('campaign.waves')
 local wave_registry=require('campaign.wave_registry')
@@ -673,7 +676,12 @@ do
   slots(wave,360,360)
   assert(not wave.answers and #wave.group.log==before)
 
-  for _,cause in ipairs{gun(100,100,'artillery-turret'),unit('small-spitter',60,-80)} do
+  local function artillery(kind)
+    local e=f.entity(kind,kind,100,100,f.player)
+    e.prototype=prototypes.entity[kind]
+    return e
+  end
+  for _,cause in ipairs{gun(100,100,'far-turret'),artillery('artillery-turret'),artillery('artillery-wagon'),unit('small-spitter',60,-80)} do
     wave=marching()
     move(wave.group,8,-38)
     slots(wave,15,15)

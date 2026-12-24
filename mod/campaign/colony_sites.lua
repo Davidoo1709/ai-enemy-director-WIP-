@@ -248,16 +248,12 @@ function sites.on_damage(event)
   e.threat={x=x,y=y,p=sites.copy(source.position),tick=event.tick,count=repeated and math.min(3,last.count+1) or 1}
 end
 
-local function covers_country(kind,name)
-  return kind=="artillery-turret" or kind=="artillery-wagon" or defences.beyond(name,defences.wave_reach)
-end
-
 -- The turrets of the book that settlers take to stand. The sight of a gun that covers all the country counts for an hour:
 -- it closes too much of it, and one deep in a factory is never seen gone.
 function sites.standing(book,tick)
   local list={}
   for _,d in ipairs(book and book.defenses or {}) do
-    if bases.standing(d) and (tick-d.seen<sites.rest_ticks or not covers_country(d.type,d.name)) then list[#list+1]=d end
+    if bases.standing(d) and (tick-d.seen<sites.rest_ticks or not defences.covers_country(d.type,d.name)) then list[#list+1]=d end
   end
   return defences.felt(list,book and book.reaches)
 end
@@ -271,7 +267,7 @@ function sites.artillery(book,tick)
     guns[#guns+1]={p=row.position,range=math.max(weapons.profile(prototypes.entity[row.name],row.name,kind).range,reach)}
   end
   for _,d in ipairs(sites.standing(book,tick)) do
-    if covers_country(d.type,d.name) then add(d,d.type,d.reach) end
+    if defences.covers_country(d.type,d.name) then add(d,d.type,d.reach) end
   end
   for _,card in ipairs(book and book.cards or {}) do
     if card.shelled then add(card,card.kind,card.shot_range or 0) end
@@ -282,7 +278,7 @@ end
 -- A nest died. When a gun did it that covers all the country, its place rests.
 function sites.on_nest_died(event)
   local n,gun=event.entity,event.cause
-  if not (contacts.is_nest(n) and gun and gun.valid and covers_country(gun.type,gun.name)) then return end
+  if not (contacts.is_nest(n) and gun and gun.valid and defences.covers_country(gun.type,gun.name)) then return end
   local st=sites.state()
   st.fallen=st.fallen or {}
   table.insert(st.fallen,1,{p=sites.copy(n.position),tick=event.tick})
