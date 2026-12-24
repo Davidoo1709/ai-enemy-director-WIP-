@@ -53,7 +53,7 @@ end
 -- is that wave for the clutch it buys now. The front the mix was chosen for (mix_front) stays with the wave
 -- alone, so one purchase records one composition outcome.
 function wave_dispatch.share(wave,part)
-  part.dispatch_slots,part.mix,part.half_of=part.slots,wave.mix,wave.half_of or wave.id
+  part.dispatch_slots,part.mix,part.half_of,part.razed=part.slots,wave.mix,wave.half_of or wave.id,wave.razed
   if wave.breach then
     part.phase,part.redirected,part.breach=wave.phase,wave.redirected,breach.copy(wave.breach)
     part.breach_sector=wave.breach_sector

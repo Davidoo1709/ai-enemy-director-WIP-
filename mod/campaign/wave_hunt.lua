@@ -7,8 +7,8 @@
 --   (field/prey). For 600 ticks after he came to life or into the game he is left alone, unless he shoots or builds.
 -- * When. The wave was sent. One that gathers, stages, holds or waits for its support group hunts nobody. A member
 --   sees him within 16 tiles, or within 30 for 300 ticks after he set down a turret in view of a member. On a leg of its way
---   before it is inside, a wave takes notice of him only within 10 tiles, and not under the fire of a turret: he would
---   lure it off, and what that fire asks for is decided by its march (wave_march).
+--   before it is in a factory (order.within), a wave takes notice of him only within 10 tiles, and not under the fire of a
+--   turret: he would lure it off, and what that fire asks for is decided by its march (wave_march).
 --   He can be reached: no building, water or cliff shuts the way (field/dig). For nobody a wall is torn down.
 --   It pays: no more than one turret for every 8 slots of the hunters fires at him, as far as the wave knows. One
 --   that has had a member in its reach for 120 ticks without a hit on the wave is taken for empty. Within 6 tiles no turret
@@ -23,7 +23,7 @@
 -- * What he can win with it. A wave hunts three times and for 1,200 ticks in its life, its parts together.
 -- * After it the party joins its wave again where that is within 32 tiles, else it goes on as a wave of its own with the
 --   steps they shared.
--- * A turret set down within 16 tiles of a member of a wave that razes inside is its next target for 600 ticks,
+-- * A turret set down within 16 tiles of a member of a wave that razes a building, or strikes in a factory, is its next target for 600 ticks,
 --   whoever built it: empty it is worth nothing, loaded it is what stops them. Eight at most for a wave.
 -- * Medium: 10 tiles, 16 after a turret, 8 animals, one hunt. Easy: none of it. No wave is ever sent for a player,
 --   and the defence of nests, the groups of the game itself and scouts have rules of their own.
@@ -153,12 +153,12 @@ local function free(wave,tick)
   local step=wave.steps[wave.step]
   if not (SENT[wave.phase] and step) or step.type=='stop' or wave.release_due then return false end
   local gun=wave.fire and wave.fire.gun
-  return not (gun and tick-gun<=LULL and orders.marches(wave))
+  return not (gun and tick-gun<=LULL and orders.marches(wave)) or order.within(storage.fed_combat,wave,tick)
 end
 
 -- How far from a member the wave takes notice of the player.
 local function notice(wave,index,limits,tick)
-  if not wave.inside and orders.walks(wave) then return math.min(CLOSE,limits.near) end
+  if orders.walks(wave) and not order.within(storage.fed_combat,wave,tick) then return math.min(CLOSE,limits.near) end
   return armed(wave,index,tick) and limits.armed or limits.near
 end
 
@@ -356,8 +356,9 @@ end
 -- A turret that was set down beside the wave as it razes is its next target.
 local function turn_on_gun(wave,tick)
   local step=wave.steps[wave.step]
-  if not wave.inside or (wave.taken or 0)>=GUNS or not step or not (step.raze or step.strike) then return end
-  for _,row in ipairs(wave.built or {}) do
+  if not wave.built or (wave.taken or 0)>=GUNS or not step
+      or not (step.raze or step.strike and order.within(storage.fed_combat,wave,tick)) then return end
+  for _,row in ipairs(wave.built) do
     if not row.taken and tick-row.tick<=GUN_TICKS and row.id~=step.target_id then
       local unit,off=nearest(roster.units(wave),row.position)
       local attack=unit and off<=GUN_NEAR and orders.against(wave,row)[1]

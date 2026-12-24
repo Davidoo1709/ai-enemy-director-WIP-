@@ -1,14 +1,14 @@
--- How a wave that is inside goes on once nothing is left around it (wave_orders.further found nothing within 64 tiles).
+-- How a wave that is in the factory (order.within) goes on once nothing is left around it (wave_orders.further found nothing within 64 tiles).
 --
 -- A gap in a wall is rare and dear, and a wave used to walk home through it with most of its units past drills that it
 -- did not see. So while it has 8 slots and a quarter of what it left with:
 -- * It goes for what it or its base knows up to 160 tiles away, the nearest first, where no turret it knows fires on the straight
 --   way there. What another wave is on its way to, or lies within 16 tiles of that, comes after everything else.
 -- * Without that it looks: 32 tiles toward the farthest belt, pipe or pole that it saw, for a factory lies where they lead,
---   else on inward, away from the hole it came through; 45 or 90 degrees aside where a known turret fires on the walk or nobody can
+--   else on inward, away from the hole it came through, or from the last corner of its way; 45 or 90 degrees aside where a known turret fires on the walk or nobody can
 --   stand. At the end of the walk it looks around like after any order (wave_steps). After three
 --   such looks in a row that showed nothing it walks home.
--- A wave outside goes home as before: what it left behind was an outpost.
+-- A wave that razed an outpost goes home as before.
 --
 -- wave.searched counts the looks in a row, nil after a find.
 local bases=require('field.bases')
@@ -28,8 +28,8 @@ local TURNS={0,45,-45,90,-90}
 
 local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 
-local function fit(wave)
-  return wave.inside~=nil and wave.slots>=math.max(SLOTS,(wave.dispatch_slots or wave.slots)/4)
+local function fit(s,wave,tick)
+  return wave.slots>=math.max(SLOTS,(wave.dispatch_slots or wave.slots)/4) and order.within(s,wave,tick)
 end
 
 -- Another wave that is out goes for something within 16 tiles of the place.
@@ -43,7 +43,7 @@ end
 
 -- The plan option for the target it goes to next, nil without one.
 function wave_search.option(s,wave,tick)
-  if not fit(wave) then return end
+  if not fit(s,wave,tick) then return end
   local from,seen,rows=wave.group.position,order.seen(s,wave),{}
   for _,card in ipairs((wave_cards.known(s,wave))) do
     local d=dist(card.position,from)
@@ -74,12 +74,13 @@ local function heading(wave)
     local d=LINES[card.kind] and dist(card.position,p)
     if d and d>GROUND and (not most or d>most or d==most and card.id<best.id) then best,most=card,d end
   end
-  local hole=wave.inside.position
   local from,to=p,best and best.position
   if not to then
-    from,to=hole,p
-    -- It stands in the hole still.
-    if dist(from,to)<LEG/2 then from,to=wave.staging or wave.origin,hole end
+    local path=wave.corridor and wave.corridor.path
+    local entry=wave.inside and wave.inside.position or path and path[#path-1] or p
+    from,to=entry,p
+    -- It stands there still.
+    if dist(from,to)<LEG/2 then from,to=wave.staging or wave.origin,entry end
   end
   local length=dist(from,to)
   if length<1 then return {x=1,y=0} end
@@ -87,8 +88,8 @@ local function heading(wave)
 end
 
 -- The walk to where it looks next, nil once it has looked three times for nothing or has nowhere to go.
-function wave_search.leg(s,wave)
-  if not fit(wave) or (wave.searched or 0)>=LOOKS then return end
+function wave_search.leg(s,wave,tick)
+  if not fit(s,wave,tick) or (wave.searched or 0)>=LOOKS then return end
   local surface,name=game.surfaces.nauvis,roster.largest(wave)
   local from,seen,u=wave.group.position,order.seen(s,wave),heading(wave)
   for _,degrees in ipairs(TURNS) do

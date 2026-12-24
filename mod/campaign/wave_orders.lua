@@ -352,11 +352,11 @@ end
 
 -- The step that has lost what the wave is on its way to, nil while that stands: a widening at a turret it
 -- knows to be dead, however far it has come, and an attack on one it still tears its way in to. A strike at no building
--- (blind) has done its work once the wave is inside.
-function orders.fallen(wave)
+-- (blind) has done its work once the wave is in the factory.
+function orders.fallen(wave,tick)
   local i,last=wave.step,wave.steps[#wave.steps]
   if last and last.gun then return dead(wave,last.gun) and #wave.steps or nil end
-  if wave.inside and wave.steps[i] and wave.steps[i].blind then return i+1 end
+  if wave.steps[i] and wave.steps[i].blind and order.within(storage.fed_combat,wave,tick) then return i+1 end
   while wave.steps[i] and wave.steps[i].dig do i=i+1 end
   local step=wave.steps[i]
   return i>wave.step and step~=nil and step.type=='attack' and dead(wave,step.target_id) and i or nil

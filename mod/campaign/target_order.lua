@@ -457,6 +457,14 @@ end
 -- The turrets that the wave plans its ways by: of those it counts as standing the ones it can keep out of (defences).
 function order.seen(s,wave) return defences.avoidable(wave_cards.turrets(s,wave),defences.wave_reach) end
 
+-- Whether the wave stands in a factory: it came through a hole of its line, or where it last razed something (wave.razed)
+-- is no outpost. Who comes round the open end of a line crosses none, and nothing else tells that it is in.
+function order.within(s,wave,tick)
+  if wave.inside then return true end
+  local base=wave.razed and bases.get(s,wave.base)
+  return base~=nil and not targets.outpost(base.book,wave.razed,tick,order.seen(s,wave))
+end
+
 -- The ticks the wave needs to kill each turret of the set by its id, none for
 -- one that repair keeps up: its health as seen over the members' damage less
 -- the repair observed. Second whether it can kill them all.

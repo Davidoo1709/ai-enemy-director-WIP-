@@ -247,7 +247,16 @@ do
   end
   assert(hunts(march(),12,-13) and not hunts(march(),12,-15),'a march sees him from another distance than 10 tiles')
   assert(not hunts(march(true),12,-9),'a player lures a wave off its march under fire')
-  assert(hunts(function(wave) march()(wave) wave.inside={position={x=0,y=0},tick=0,slots=1} end,12,-19),'inside a leg is a march')
+  for _,fire in ipairs{false,true} do
+    assert(hunts(function(wave) march(fire)(wave) wave.inside={position={x=0,y=0},tick=0,slots=1} end,12,-14),'inside a leg is a march')
+    -- It came round the open end of a line, and razed something behind it.
+    assert(hunts(function(wave)
+      march(fire)(wave)
+      wave.razed={id=1,position={x=12,y=0},seen=tick}
+      base.book.defenses={{id=2,name='gun-turret',type='ammo-turret',position={x=70,y=0},reach=18,seen=tick}}
+    end,12,-14),'who came round the end of a line marches on past him')
+    assert(not hunts(function(wave) march(fire)(wave) wave.razed={id=1,position={x=12,y=0},seen=tick} end,12,-14),'an outpost is a factory')
+  end
 end
 print('PASS nobody is hunted by a wave that was not sent, that waits or marches')
 
@@ -560,6 +569,7 @@ do
   local function turned(o)
     local wave=inside{raze=not o.dig,biters=40}
     if o.outside then wave.inside=nil wave.track={{x=12,y=0}} end
+    if o.strike then wave.steps,wave.step={wave.steps[2]},1 end
     local gun=building('ammo-turret','gun-turret',12,o.y or -12)
     built(gun)
     run(o.wait or 30)
@@ -571,7 +581,10 @@ do
   assert(at and wave.steps[wave.step].raze and wave.steps[wave.step+1].target_id==drill.unit_number,'a new gun beside them is left')
   run(30)
   assert(wave.group.command.target==drill,'they do not go back to the drill')
-  assert(not turned{y=-22} and not turned{dig=true} and not turned{outside=true},'a gun far off, or on the way in, turns the wave')
+  assert(not turned{y=-22} and not turned{dig=true},'a gun far off, or on the way in, turns the wave')
+  assert(turned{outside=true} and turned{strike=true},'what razes a building without a wall round it leaves a new gun')
+  base.book.cards={}
+  assert(not turned{strike=true,outside=true},'a gun turns a wave that comes for something')
   -- One of 600 ticks ago is none, and one it could not fell is left.
   wave=inside{dig=true,biters=40}
   local gun=building('ammo-turret','gun-turret',12,-12)

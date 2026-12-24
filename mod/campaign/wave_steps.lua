@@ -250,7 +250,7 @@ local function onward(wave,tick)
   wave_steps.inside(wave,tick)
   local s=storage.fed_combat
   local option=orders.further(s,wave,tick) or wave_search.option(s,wave,tick)
-  local leg=not option and wave_search.leg(s,wave)
+  local leg=not option and wave_search.leg(s,wave,tick)
   if option or leg then wave.phase,wave.breach,wave.breach_sector='dispatched',nil,nil end
   if option then
     wave.searched=nil

@@ -22,6 +22,7 @@ local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local waves=require('campaign.waves')
 local breach=require('field.breach')
+local wave_watch=require('campaign.wave_watch')
 local orders=require('campaign.wave_orders')
 local engagements=require('field.engagements')
 local bases=require('field.bases')
@@ -183,6 +184,34 @@ do
   wave.inside=nil
   done(wave)
   assert(wave.phase=='home','a wave outside searches')
+  -- It came round the open end of a line and razed a furnace behind it: no hole tells that it is in. The next drill stands
+  -- 90 tiles on.
+  local function round(guns)
+    local wave=inside()
+    wave.inside,wave.track=nil,{{x=20,y=0}}
+    wave.corridor={kind='around',path={{x=-300,y=0},{x=-60,y=-90},{x=20,y=-90},{x=20,y=0}},set={},near={},estimate={focus={}}}
+    if guns then gun(-20,0) gun(-20,20) end
+    local furnace=building('furnace','stone-furnace',22,0)
+    wave_watch.hit{entity=furnace,cause=wave.group.members[1],final_health=0,final_damage_amount=10,tick=tick}
+    furnace.valid=false
+    return wave
+  end
+  wave=round(true)
+  base.book.cards={card(building('mining-drill','electric-mining-drill',110,0))}
+  done(wave)
+  assert(wave.phase=='dispatched' and last(wave).x==110,'who came round the end of a line goes home')
+  wave=round(true)
+  local step=done(wave)
+  assert(step.type=='go_to' and step.to.x==20 and step.to.y==32 and wave.searched==1,'it does not look on along its way')
+  wave=round()
+  done(wave)
+  assert(wave.phase=='home','after an outpost it searches')
+  -- What it tore down on its way in is not behind the line.
+  wave=round(true)
+  wave.razed,wave.focus=nil,{dig=true}
+  local panel=building('solar-panel','solar-panel',22,0)
+  wave_watch.hit{entity=panel,cause=wave.group.members[1],final_health=0,final_damage_amount=10,tick=tick}
+  assert(not wave.razed,'a panel in the way in is the factory')
   wave=inside(7)
   done(wave)
   assert(wave.phase=='home','seven slots search')
@@ -207,13 +236,20 @@ do
   assert(wave.steps[#wave.steps].blind)
   wave.step=#wave.steps
   wave_steps.give(wave,wave.steps[wave.step],tick)
-  assert(not orders.fallen(wave),'it leaves its push before it is in')
+  assert(not orders.fallen(wave,tick),'it leaves its push before it is in')
   move(wave,20,0)
   wave.inside={position={x=0,y=0},tick=tick,slots=wave.slots}
   tick=tick+60
   game.tick=tick
   waves.poll(tick,{})
   assert(wave.group.command.type==C.go_to_location and wave.group.command.distraction==D.by_damage and wave.searched==1,'it goes on with an attack on nothing')
+  wave=inside()
+  wave.inside,wave.phase,wave.track=nil,'breach',{{x=20,y=0}}
+  wave.steps,wave.step={{type='attack_area',destination={x=32,y=0},radius=16,strike=true,blind=true}},1
+  assert(not orders.fallen(wave,tick))
+  gun(-20,0)
+  wave.razed={id=1,position={x=20,y=0},seen=tick}
+  assert(orders.fallen(wave,tick)==2,'round the end of the line it pushes on at nothing')
   -- One that is inside as its order ends, and knows of nothing: the same.
   wave=inside()
   wave.phase='breach'

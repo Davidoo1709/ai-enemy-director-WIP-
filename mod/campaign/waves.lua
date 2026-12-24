@@ -218,7 +218,7 @@ local function check(wave,tick)
   wave_steps.inside(wave,tick)
   if #notes.observe(s,wave,tick)>0 and (wave.plan or wave.phase=='staging') then wave.replan=true end
   -- What it was on its way to has fallen meanwhile: it goes on at once.
-  local fallen=orders.fallen(wave)
+  local fallen=orders.fallen(wave,tick)
   if fallen then
     wave.step=fallen
     wave_groups.pull_out(wave,function() wave_steps.advance(wave,tick) end)
