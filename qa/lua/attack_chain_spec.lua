@@ -3070,8 +3070,9 @@ do
       wave.breakin={goal={x=200,y=0},shut={},failed=2,open={},barred=case.barred}
       wave.step=#wave.steps+1
       -- One wave looks around in a tick, and the cases use the same.
-      searches,wave_registry.state().looked=0,nil
+      searches,wave_registry.state().looked,wave.dug=0,nil,910
       wave_steps.advance(wave,915)
+      assert(not wave.dug,'at its next target it waits for as long as at the last before it looks for a way')
       for _,e in ipairs(works) do e.valid=false end
       local id=wave.target.card and wave.target.card.id
       return id==cards[2].id and 'near' or id==cards[1].id and 'behind',searches

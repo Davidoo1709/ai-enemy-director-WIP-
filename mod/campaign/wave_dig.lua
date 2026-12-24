@@ -38,7 +38,7 @@
 -- artillery, which shoot over the line while the others stand, wave.torn the tick it last hit a wall on
 -- an order that is no attack on one thing, or beside what it attacks, or another building in the way,
 -- wave.torn_wall the same for walls alone, and wave.dug the tick it
--- last looked for a way in. One search runs in a slot, whatever the number of waves, for the one whose last
+-- last looked for a way in, nil once it goes on to another target. One search runs in a slot, whatever the number of waves, for the one whose last
 -- look is the oldest: storage.fed_waves.dug is its tick. wave.met is the tick its order changed where it stood: it
 -- looks as soon as it can. wave.gain={ordered=the order it is about, tick=its last headway, looked=, health=,
 -- off=how far its nearest unit stood, area=the ground between, wood=the trees and rocks there}, each at its lowest.
