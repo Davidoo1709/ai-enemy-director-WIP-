@@ -389,8 +389,7 @@ do
   turn(op,u)
   local find,scans=surface.find_entities_filtered,0
   surface.find_entities_filtered=function(q)
-    -- The look for walls has its own clock (field/wall_notes).
-    if not (type(q.type)=='table' and q.type[1]=='wall') then scans=scans+1 end
+    scans=scans+1
     return find(q)
   end
   intel.step(s,op,u,15,false,rules)

@@ -15,10 +15,6 @@
 --   wherever it ends, and where it does not through it at the place where the fewest turrets
 --   fire. How many circles cover a cell from outside their reach counts for nothing: a goal
 --   close behind a line would else draw every way through it to the nearest place.
--- * Walls. A cell with a closed wall in it (field.wall_notes) costs 160 tiles more, about what a wave could walk while it
---   tears a hole into one (field/dig): so the way leads round the end of the wall where that is within its limit,
---   and else through it where it may. No straight stretch between two corners crosses a wall that the cells
---   went round. Only a way to one goal knows of walls.
 -- * Length. A way to one goal is never longer than its limit, by default twice the straight
 --   line. The limit holds inside the search: where the free way is too long the result is
 --   the cheapest crossing, not none.
@@ -44,15 +40,12 @@ local exposure=require('field.walk_exposure')
 local turret_cover=require('field.turret_cover')
 local walker=require('field.walker')
 local work=require('campaign.work_phases')
-local wall_notes=require('field.wall_notes')
 -- edge: how far outside a reach every member of a group stays on a walk that counts as free:
 -- the engine lets some stray from the others by a few tiles.
-local route={cell=16,cells=48,margin=15,room=64,edge=8,covered=6,fired=12,detour=2,kept=4,wall=160}
+local route={cell=16,cells=48,margin=15,room=64,edge=8,covered=6,fired=12,detour=2,kept=4}
 
 local CELL,CELLS,MARGIN,ROOM,DETOUR=route.cell,route.cells,route.margin,route.room,route.detour
-local COVERED,FIRED,WALL=route.covered,route.fired,route.wall
--- The side of a cell of walls.
-local PIECE=wall_notes.cell
+local COVERED,FIRED=route.covered,route.fired
 -- The length of a step to the next cell and to the one across the corner, in fifths of a cell.
 local SIDE,ACROSS=5,7
 -- How far beside the centre of a cell its ground may lie.
@@ -164,30 +157,6 @@ local function covers(g,circles)
     end
   end
   return cover
-end
-
--- The walls make the cells of the grid that hold them dear.
-local function bar(g,cover,walls)
-  local done,price={},math.ceil(WALL/g.cell)
-  for _,w in ipairs(walls) do
-    local k=cell_at(g,w)
-    if k and not done[k] then done[k],cover[k]=true,(cover[k] or 0)+price end
-  end
-end
-
--- Whether a straight stretch crosses one of the walls, as a function; looked at every 4 tiles.
-local function crossing(walls)
-  local held={}
-  for _,w in ipairs(walls) do held[math.floor(w.x/PIECE)..','..math.floor(w.y/PIECE)]=true end
-  return function(a,b)
-    if not walls[1] then return false end
-    local n=math.ceil(dist(a,b)/(PIECE/2))
-    for i=0,n do
-      local x,y=a.x+(b.x-a.x)*i/math.max(n,1),a.y+(b.y-a.y)*i/math.max(n,1)
-      if held[math.floor(x/PIECE)..','..math.floor(y/PIECE)] then return true end
-    end
-    return false
-  end
 end
 
 -- The cheapest ways from one cell: to the other within the length (in fifths of a cell)
@@ -317,7 +286,7 @@ local function eased(circles,way,on_land)
 end
 
 -- The way from the start over the cells to the goal, cut to its corners.
-local function way_over(g,cover,reached,start,goal,to,circles,on_land,crosses)
+local function way_over(g,cover,reached,start,goal,to,circles,on_land)
   local cells,k={},to
   while k do cells[#cells+1],k=k,reached[k] end
   local points,free,last={},{},#cells
@@ -331,7 +300,7 @@ local function way_over(g,cover,reached,start,goal,to,circles,on_land,crosses)
   while i<last do
     local from,j=points[i],i+1
     while j<last and not (free[j] and (not free[j+1] or not free[j-1])) and clear(circles,from,points[j+1])
-        and not (crosses and crosses(from,points[j+1])) and (not on_land or over_land(from,points[j+1],on_land)) do
+        and (not on_land or over_land(from,points[j+1],on_land)) do
       j=j+1
     end
     way[#way+1]=points[j]
@@ -365,21 +334,15 @@ end
 -- The least exposed way over land from the start to the goal for a group of the spread, at
 -- most as long as the limit: {way={start, corner.., goal}, length=, straight=the length of
 -- the straight line, cells=the cells of the grid, expanded=those the search looked at}; nil
--- when there is none, as with a limit shorter than the straight line. walls are the middles of the cells with a
--- closed wall in them, or nil.
-function route.find(start,goal,circles,spread,limit,walls)
+-- when there is none, as with a limit shorter than the straight line.
+function route.find(start,goal,circles,spread,limit)
   local straight=dist(start,goal)
   limit=limit or DETOUR*straight
   if limit<straight then return end
   local wide=between(widened(circles,spread),start,goal,limit)
-  walls=walls or {}
-  local ends={start,goal}
-  for _,w in ipairs(walls) do ends[#ends+1]=w end
-  local g=grid_of(within(box_of(ends,wide,ROOM),start,goal,limit))
+  local g=grid_of(within(box_of({start,goal},wide,ROOM),start,goal,limit))
   local from,to=cell_at(g,start),cell_at(g,goal)
   local cover,known=covers(g,wide),{}
-  bar(g,cover,walls)
-  local crosses=crossing(walls)
   local function open(k)
     if known[k]==nil then known[k]=land(centre(g,k)) end
     return known[k]
@@ -394,8 +357,8 @@ function route.find(start,goal,circles,spread,limit,walls)
     return k==from or k==to or k~=nil and open(k)
   end
   -- The straight stretches may lead over cells that the search kept clear of as water.
-  local way=way_over(g,cover,reached,start,goal,to,wide,nil,crosses)
-  if not all_over_land(way,on_land) then way=way_over(g,cover,reached,start,goal,to,wide,on_land,crosses) end
+  local way=way_over(g,cover,reached,start,goal,to,wide)
+  if not all_over_land(way,on_land) then way=way_over(g,cover,reached,start,goal,to,wide,on_land) end
   return {way=way,length=length_of(way),straight=straight,cells=(g.columns-2)*(g.rows-2),expanded=looked}
 end
 
