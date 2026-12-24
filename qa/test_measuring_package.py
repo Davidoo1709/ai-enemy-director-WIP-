@@ -53,6 +53,12 @@ class PackageTests(unittest.TestCase):
                 for path in touched - {'info.json'} | added:
                     self.assertIs(lua.eval('function(text) return load(text)~=nil end')(made[path].decode()), True, path)
 
+    def test_the_title_is_changed_in_the_file_as_the_build_writes_it(self):
+        files = mod()
+        files['info.json'] = json.dumps(json.loads(files['info.json']), separators=(',', ':')).encode()
+        made = json.loads(measuring_package.changed(files)['info.json'])
+        self.assertTrue(made['title'].startswith('QA MEASURING BUILD'), made['title'])
+
     def test_a_mod_that_moved_on_is_refused(self):
         files = mod()
         files['campaign/wave_log.lua'] = b'-- nothing\n'

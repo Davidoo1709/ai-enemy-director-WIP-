@@ -14,6 +14,7 @@ The released mod holds nothing of this, so it costs nothing there. Every additio
 at, and that line must be there exactly once: qa/test_measuring_package.py fails when the mod has moved on.
 """
 import argparse
+import json
 from collections import namedtuple
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -37,7 +38,7 @@ def before(file, line, call):
 
 
 # The name and the version stay, or the war would not find the mod. In a list of mods it cannot be taken for the release.
-TITLE = [Change('info.json', '"title": "', '"title": "QA MEASURING BUILD, DO NOT PUBLISH: ')]
+TITLE = 'QA MEASURING BUILD, DO NOT PUBLISH: '
 
 TRACE = [
     Change('field/intelligence.lua', '  if not record(book.cards,card,math.huge) then return false end\n',
@@ -57,7 +58,10 @@ REQUIRE = "local qa_trace=require('qa_trace') "
 def changed(files, trace=False):
     """The files of the mod, as {path: bytes}, with the additions."""
     result = dict(files)
-    changes = LOG + TITLE + (TRACE if trace else [])
+    # The build writes this file anew, so it is read and not searched for a text.
+    info = json.loads(result['info.json'])
+    result['info.json'] = json.dumps(info | dict(title=TITLE + info['title'])).encode()
+    changes = LOG + (TRACE if trace else [])
     for file, old, new in changes:
         text = result[file].decode()
         if text.count(old) != 1:
