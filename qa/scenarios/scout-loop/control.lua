@@ -601,8 +601,8 @@ end
 -- degrees of its way leads on, so it probes the line. The corner stands where the
 -- scout meets the line in sight of the first tested stretch and follows it west past the
 -- others to the gap. With
--- `aside` the objective stands that many tiles east of the gap's middle, and the base was
--- founded by a nest further east: its straight way to the objective leads through the
+-- `aside` the objective stands that many tiles east of the gap's middle and too far behind the
+-- line for the sight of any place in front of it, and the base was founded by a nest further east: its straight way to the objective leads through the
 -- reach of the laser beside the gap. That nest stands a chunk row south of the nest, so
 -- the air around it stays below the nest's: the nest is the most polluted, where the brood
 -- keeps its scouts and the trail leaves (rulings R1, R2).
@@ -636,17 +636,17 @@ local function defended_line(o,names,aside)
     tested[#tested+1]=segment(name,from,x)
     x=from-8
   end
-  -- Lasers draw from a hidden source behind the line.
-  local power=build(s,'electric-energy-interface',at(o,0,line-60))
+  -- Lasers draw from a hidden source behind the closed corner, out of sight of the gap.
+  local power=build(s,'electric-energy-interface',at(o,corner,line-60))
   power.power_production,power.electric_buffer_size=1e6,1e8
   for px=0,corner,16 do build(s,'substation',at(o,px,line-8)) end
-  for py=line-60,line-24,12 do build(s,'substation',at(o,0,py)) end
+  for py=line-60,line-24,12 do build(s,'substation',at(o,corner,py)) end
   local last=tested[#tested]
   local gap_to=last.from-last.reach-margin
   local gap_from=gap_to-30
   local resume=gap_from-reach('gun-turret')-margin
   segment('gun-turret',resume-120,resume)
-  local objective=build(s,'solar-panel',at(o,(gap_from+gap_to)/2+(aside or 0),line-(aside and 20 or 28)))
+  local objective=build(s,'solar-panel',at(o,(gap_from+gap_to)/2+(aside or 0),line-(aside and 64 or 28)))
   local cx,cy=math.floor(o.x/32),math.floor(o.y/32)
   local cells={}
   for i=-2,4 do
