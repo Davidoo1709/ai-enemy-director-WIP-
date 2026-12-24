@@ -248,7 +248,7 @@ local function brief(wave,party)
       to[name][id]=tick
     end
   end
-  party.aside,party.built,party.taken,party.broke=copy(wave.aside),copy(wave.built),wave.taken,wave.broke
+  party.aside,party.built,party.taken,party.broke,party.barred=copy(wave.aside),copy(wave.built),wave.taken,wave.broke,wave.barred
   party.unshot=wave.unshot and copy{wave.unshot}[1]
 end
 

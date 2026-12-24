@@ -43,7 +43,8 @@
 -- looks as soon as it can. wave.gain={ordered=the order it is about, tick=its last headway, looked=, health=,
 -- off=how far its nearest unit stood, area=the ground between, wood=the trees and rocks there}, each at its lowest.
 -- wave.breakin={goal=, shut={place}, failed=the ways that failed, open={[turret]=how often the way to it was
--- open or none and it stood under its fire all the same}, 0 for no turret, barred=true}.
+-- open or none and it stood under its fire all the same}, 0 for no turret, barred=true}. wave.barred is the tick it found
+-- no way in last: it holds for the rest of its life, whatever becomes of breakin (wave_orders.further).
 local dig=require('field.dig')
 local contacts=require('field.contact_map')
 local deadlines=require('field.deadlines')
@@ -221,7 +222,7 @@ end
 local function bar(wave,tick)
   local b=record(wave)
   if b.barred then return end
-  b.barred=true
+  b.barred,wave.barred=true,tick
   wave_log.event(wave,'barred',wave.group.position,nil,tick)
 end
 

@@ -289,6 +289,27 @@ do
   done(wave)
   assert(wave.target.card.id==hidden.unit_number,'one that is caught goes home past what stands near by')
 end
+-- It remembers that for good: what it razes in the open does not lead it back to the line.
+do
+  local wave=behind_line()
+  local hidden,open,cards={},{},{}
+  for i=1,3 do
+    hidden[i]=building('furnace','stone-furnace',60,-60+30*i)
+    open[i]=building('electric-pole','small-electric-pole',20-20*i,30)
+    cards[2*i-1],cards[2*i]=card(hidden[i]),card(open[i])
+    cards[2*i].purpose_rank=1
+  end
+  base.book.cards=cards
+  for i,e in ipairs(open) do
+    done(wave)
+    assert(wave.target.card.id==e.unit_number,'after '..(i-1)..' poles it stands before the line again')
+    wave_watch.hit{entity=e,cause=wave.group.members[1],final_health=0,final_damage_amount=10,tick=tick}
+    e.valid=false
+  end
+  assert(not wave.breakin)
+  done(wave)
+  assert(wave.target.card.id==hidden[2].unit_number)
+end
 print('PASS a wave that found no way in goes far for an open target before it stands at a line again')
 
 -- A push at nothing that is known goes in to look. Once the wave is inside it looks, and attacks no area full of walls.

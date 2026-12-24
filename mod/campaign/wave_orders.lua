@@ -519,9 +519,10 @@ function orders.onward_to(card)
 end
 
 -- A wave that found no way in (wave_dig) goes next for what it gets to from where it stands: the rows it does not reach
--- are second, nil where there are none. It would stand before the same line at one target after another.
+-- are second, nil where there are none. It would stand before the same line at one target after another, also once it
+-- razed something in the open.
 local function by_way(wave,rows)
-  if not (wave.breakin and wave.breakin.barred) or not rows[1] then return rows end
+  if not wave.barred or not rows[1] then return rows end
   local members=roster.among(wave,{wave.group})
   local places={}
   for i,row in ipairs(rows) do
