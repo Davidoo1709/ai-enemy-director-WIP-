@@ -218,6 +218,13 @@ for _,wide in ipairs{false,true} do
   local list=pressed(line_up,wide)
   assert(list and #list==(wide and 3 or 1) and list[1].type=='wall','a line with a protected machine in it: '..(list and #list or 'no way'))
 end
+-- Nor is its other side open to a unit pressed to a closed line that stays: a way from there would lead through it.
+for _,off in ipairs{{2.05,nil},{2.95,0}} do
+  local line_up=line({'..X...'},84)
+  local surface=surface_of(line_up)
+  local list=dig.way(surface,{x=X+off[1],y=Y+42.5},{x=X+16.5,y=Y+42.5},{layers=LAYERS,forces=FORCES,price=price})
+  assert((list and #list)==off[2],'a unit pressed to a closed line at '..off[1]..' has '..(list and 'a' or 'no')..' way in')
+end
 -- Two furnaces leave room for four tiles, one of them and the gap beside it for three.
 local furnaces=line({'.F..','....'},84)
 furnaces[42]='a..b'

@@ -458,7 +458,9 @@ do
   local elements=require('interface.elements')
   local put,writes=elements.put,0
   elements.put=function(element,field,value)
-    put(setmetatable({},{__index=element,__newindex=function(_,key,v) writes,element[key]=writes+1,v end}),field,value)
+    -- The engine gives an empty tooltip back as nil.
+    local function read(_,key) return (key~='tooltip' or element[key]~='') and element[key] or nil end
+    put(setmetatable({},{__index=read,__newindex=function(_,key,v) writes,element[key]=writes+1,v end}),field,value)
   end
   for name in pairs(TABS) do
     tab(name,'waiting')
@@ -469,6 +471,9 @@ do
   elements.put=put
   local longer={caption={'key'}}
   put(longer,'caption',{'key',7})
+  local noted={tooltip={'key'}}
+  put(noted,'tooltip','')
+  is(noted.tooltip,'','a tooltip that is taken away')
   is(#longer.caption,2,'a text that got a parameter')
   tab('settings','waiting')
   is(window().body.pane.settings.content.difficulty.easy.button,button,'the button after updates')

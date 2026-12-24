@@ -13,8 +13,9 @@
 -- defended line, after twelve legs, at the mission deadline, or where the wave
 -- stands in the reach of a turret (wave_dig). Then the wave
 -- attacks the weakest turret its members saw that still stands (ruling N-1):
--- behind a line of turrets lies the factory. Without one it goes at the weakest place of the
--- line its base knows (wave_targets.weakest), and turns home only when nobody knows a turret. It
+-- behind a line of turrets lies the factory. Without one it goes at the nearest gun known that cannot fire
+-- (wave_cards.silenced), then at the weakest place of the line its base knows
+-- (wave_targets.weakest), and turns home only when nobody knows a turret. It
 -- files no note of the water that ended its march, as a scout's report does:
 -- its members note the water they see (wave_notes).
 --
@@ -33,6 +34,7 @@ local units=require('campaign.brood_units')
 local notes=require('campaign.wave_notes')
 local targets=require('campaign.wave_targets')
 local order=require('campaign.target_order')
+local wave_cards=require('campaign.wave_cards')
 local wave_trail={leg=32}
 
 local function length(unit) return math.min(wave_trail.leg,units.sight(unit)) end
@@ -42,10 +44,10 @@ local function at(position,card)
 end
 
 -- The end of the march: {target=} for the weakest turret the wave's members
--- saw, else for the weakest place of the line its base knows, else {home=true}: its base minds that nothing
--- lies on that heading, by the reason the march ended for.
+-- saw, else for a gun that it or its base saw silent, else for the weakest place of the line its base
+-- knows, else {home=true}: its base minds that nothing lies on that heading, by the reason the march ended for.
 local function ending(s,wave,tick,reason)
-  local turret=order.weakest(s,wave,tick) or targets.weakest(s,wave.base,order.seen(s,wave),tick)
+  local turret=order.weakest(s,wave,tick) or wave_cards.silenced(s,wave) or targets.weakest(s,wave.base,order.seen(s,wave),tick)
   if turret then return at(turret.position) end
   local base=bases.get(s,wave.base)
   local t=wave.march and wave.march.trail

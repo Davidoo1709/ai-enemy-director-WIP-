@@ -3,7 +3,7 @@
 -- the player's cursor and an update without news writes nothing.
 local elements={width=384}
 
--- The engine gives the numbers of a text back as strings.
+-- The engine gives the numbers of a text back as strings, and an empty tooltip as nil.
 local function same(a,b)
   if type(a)~='table' or type(b)~='table' then return tostring(a)==tostring(b) end
   if #a~=#b then return false end
@@ -14,7 +14,7 @@ local function same(a,b)
 end
 
 function elements.put(element,field,value)
-  if not same(element[field],value) then element[field]=value end
+  if not same(element[field] or '',value or '') then element[field]=value end
 end
 
 function elements.flow(parent,name,direction,spacing)

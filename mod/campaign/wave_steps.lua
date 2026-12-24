@@ -260,7 +260,7 @@ local function onward(wave,tick)
   if option or leg then wave.phase,wave.breach,wave.breach_sector='dispatched',nil,nil end
   if option then
     wave.searched=nil
-    wave.steps,wave.step=orders.take(wave,option),1
+    wave.steps,wave.step,wave.dug=orders.take(wave,option),1,nil
     wave_log.event(wave,'further',option.target.goal,nil,tick)
   elseif leg then
     wave.steps,wave.step={leg},1

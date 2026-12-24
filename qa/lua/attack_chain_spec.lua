@@ -1854,6 +1854,39 @@ do
   end
   print('PASS the support group tears down the piece beside that of the front')
 
+  -- The front razes one building after another, and each is gone before the spitters are there: so they begin at the other
+  -- end of the plan and stay at theirs. Not at one that a gun covers, and at the front's once no other is left.
+  do
+    local wave=before_walls(180,181)
+    local works,steps={},{}
+    for i,y in ipairs{0,10,20,30} do
+      local e=f.entity('assembling-machine','assembling-machine-1',170,y,f.player)
+      e.prototype.is_building=true
+      prototypes.entity[e.name]=e.prototype
+      works[i],steps[i]=e,{type='attack',target_id=e.unit_number,name=e.name,position={x=170,y=y},surface='nauvis',distraction='by_enemy',raze=true}
+    end
+    wave.steps,wave.step=steps,1
+    require('campaign.wave_steps').advance(wave,320)
+    local tick=330
+    local function razing(g) return g.command.type==C.attack and g.command.target end
+    local function follows()
+      tick,wave.group.state=tick+120,G.attacking_target
+      chain.follow(wave_registry.state(),wave,tick)
+      return razing(wave.support.group)
+    end
+    assert(razing(wave.group)==works[1] and follows()==works[4],'the spitters do not begin at the other end')
+    works[4].valid=false
+    assert(follows()==works[3] and follows()==works[3],'the spitters leave a building that stands')
+    works[3].valid=false
+    wave.notes={cards={},defenses={{id=9001,name='gun-turret',type='ammo-turret',position={x=170,y=20},reach=12,seen=tick}},breaches={},deaths={},repair={}}
+    assert(follows()==works[1],'the spitters go alone at what a gun covers')
+    wave.notes.defenses={}
+    works[2].valid=false
+    assert(follows()==works[1],'the spitters raze nothing')
+    works[1].valid=false
+  end
+  print('PASS the support group razes from the other end of the plan')
+
   -- What holds it back: a tile of way, a hit by the front. A hit by the support group does not.
   for _,how in ipairs{'moves','front','support'} do
     wave,g,support=before_walls(180)
@@ -3038,8 +3071,9 @@ do
       wave.barred=case.barred and 900 or nil
       wave.step=#wave.steps+1
       -- One wave looks around in a tick, and the cases use the same.
-      searches,wave_registry.state().looked=0,nil
+      searches,wave_registry.state().looked,wave.dug=0,nil,910
       wave_steps.advance(wave,915)
+      assert(not wave.dug,'at its next target it waits for as long as at the last before it looks for a way')
       for _,e in ipairs(works) do e.valid=false end
       local id=wave.target.card and wave.target.card.id
       return id==cards[2].id and 'near' or id==cards[1].id and 'behind',searches

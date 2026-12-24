@@ -149,6 +149,8 @@ local BANDS={high=1,medium=2,low=3}
 local GUESSED=HIGH-0.01
 local INF=math.huge
 local KINDS={direct=1,left=2,right=3,around=4,weak=5}
+-- On the 2.0 branch only what fights heals: the engine leaves walls, gates and chests as they are, whatever their prototype says.
+local walls_heal=not (script and script.active_mods and script.active_mods.base:match('^2%.0%.'))
 
 local function dist2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function dist(a,b) return math.sqrt(dist2(a,b)) end
@@ -285,6 +287,7 @@ function order.felling(members)
   end
   return function(proto,quality)
     local health=proto.get_max_health(quality)
+    local healing=(walls_heal or proto.attack_parameters) and proto.healing_per_tick or 0
     local near,far,biters=0,0,0
     for _,kind in ipairs(list) do
       local a=kind.attack
@@ -292,7 +295,7 @@ function order.felling(members)
       if kind.ranged then far=far+dps else near,biters=near+dps,biters+kind.count end
     end
     local room=4+4*(proto.tile_width+proto.tile_height)
-    local dps=far+near*math.min(1,room/math.max(1,biters))-(proto.healing_per_tick or 0)*60
+    local dps=far+near*math.min(1,room/math.max(1,biters))-healing*60
     return health and dps>0 and health/dps*60 or nil
   end
 end

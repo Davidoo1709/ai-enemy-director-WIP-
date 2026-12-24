@@ -62,6 +62,18 @@ local function open_at(k,closed)
   end
 end
 
+-- The tile a unit starts from: its own, but pressed to what stays it stands in a closed one, and then it is the open one beside
+-- that on its own side. x, y is where it stands, in tiles of the box.
+local function start_at(x,y,closed)
+  local column,row=math.floor(x),math.floor(y)
+  local k=row*SIDE+column
+  if not closed[k] then return k end
+  local dx,dy=x-column-.5,y-row-.5
+  local across,along=k+(dx<0 and -1 or 1),k+(dy<0 and -SIDE or SIDE)
+  if math.abs(dx)<math.abs(dy) then across,along=along,across end
+  return not closed[across] and across or not closed[along] and along or k
+end
+
 -- The buildings that a group at the one place tears down on its fastest way to the other, at
 -- most 28 tiles away, as entities in the order it comes to them; none where the way is open, nil
 -- when there is none within the box. about = {layers=the collision layers of the units, forces=
@@ -73,7 +85,6 @@ function dig.way(surface,from,to,about)
   local area={{left,top},{left+SIDE,top+SIDE}}
   -- Each tile's building as its place in the list, and which tiles are closed.
   local list,costs,owner,closed,fixed={},{},{},{},{}
-  local start=(math.floor(from.y)-top)*SIDE+math.floor(from.x)-left
   local gx,gy=math.floor(to.x)-left,math.floor(to.y)-top
   local goal=gy*SIDE+gx
   -- There may be a thousand, of a few kinds: what the kind says is read once.
@@ -137,6 +148,7 @@ function dig.way(surface,from,to,about)
   end
   goal=open_at(goal,closed)
   if not goal then return end
+  local start=start_at(from.x-left,from.y-top,closed)
 
   -- The nearest tile on one side that stays in the way once the building of the tile is gone,
   -- within 2, and how far it is. What lies beyond the box is not known and counts as such a tile

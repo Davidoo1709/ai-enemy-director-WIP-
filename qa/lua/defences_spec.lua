@@ -439,17 +439,25 @@ print('PASS a healer guards nothing, and the turrets of a machine count once the
 -- tick, takes the longer to tear down, and never falls to units that do not hurt it faster.
 do
   local order=require('campaign.target_order')
-  local function felled(healing,count)
+  local function felled(healing,count,attack)
     local units={}
     for i=1,count do
       units[i]={name='small-biter',prototype={attack_parameters={cooldown=35,damage_modifier=1,
         ammo_type={action={{type='direct',action_delivery={instant(damage(7,'physical'))}}}}}}}
     end
-    return order.felling(units)({get_max_health=function() return 1000 end,tile_width=1,tile_height=1,healing_per_tick=healing})
+    return order.felling(units)({get_max_health=function() return 1000 end,tile_width=1,tile_height=1,healing_per_tick=healing,
+      attack_parameters=attack})
   end
   -- Twelve small biters get at a wall and deal 144 a second.
   assert(math.abs(felled(nil,12)-1000/144*60)<1e-6 and math.abs(felled(1,12)-1000/84*60)<1e-6,'the wall falls in '..tostring(felled(1,12)))
   assert(felled(1,6) and not felled(1,5),'a wall that heals 60 a second falls to 60 a second')
   assert(not felled(3,40),'more biters than get at it tear down what heals faster')
+  -- On Factorio 2.0 the engine heals a turret, but no wall.
+  local base=script.active_mods.base
+  script.active_mods.base,package.loaded['campaign.target_order']='2.0.77',nil
+  order=require('campaign.target_order')
+  assert(felled(3,40)==felled(nil,40) and felled(1,12)==felled(nil,12),'a wall heals on 2.0')
+  assert(not felled(3,40,{range=18}),'a turret does not heal on 2.0')
+  script.active_mods.base,package.loaded['campaign.target_order']=base,nil
 end
 print('PASS a wall that heals itself takes longer to tear down, or never falls')

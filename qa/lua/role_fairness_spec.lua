@@ -161,6 +161,16 @@ a=allowed()
 for tier=1,4 do assert(a["artillery-"..tier],"lasers counter artillery tier "..tier) end
 player.recipes["laser-turret"]=nil
 
+-- The result holds for 300 ticks; with the recipes of large mods, each time a long step, for a tick each three rules.
+do
+  local function holds() allowed() return storage.fed_counter_supply.forces[1].expires-game.tick end
+  equal(holds(),300,"ticks the result holds")
+  local rules=#graph.rules
+  for i=rules+1,3000 do graph.rules[i]=graph.rules[1] end
+  equal(holds(),1000,"ticks the result holds with 3,000 rules")
+  for i=rules+1,3000 do graph.rules[i]=nil end
+end
+
 -- A flamethrower (30, minimum range 6) does as well; artillery stands beyond 6. The
 -- force needs the machine that makes it.
 player.recipes["flamethrower-turret"],player.recipes["crude-oil"]={enabled=true},{enabled=true}

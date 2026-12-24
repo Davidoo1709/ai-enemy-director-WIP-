@@ -11,6 +11,7 @@ storage.fed_host_options={}
 defines.behavior_result={fail=1,success=2,deleted=3}
 defines.group_state={gathering=0,moving=1,finished=4}
 defines.compound_command={return_last=2}
+defines.entity_status.no_ammo=2
 f.enemy.name,f.player.name='enemy','player'
 f.map.peaceful_mode=false
 -- Waves read the evolution for their target size.
@@ -591,6 +592,17 @@ do
   assert(wave.target.card and wave.target.card.id==factory.unit_number,'a turret went before a building')
   factory.valid,turret.valid=false,false
   wave_steps.dissolve_all('disabled')
+  -- A gun without ammunition fires at nobody: the wave goes at it where it saw no other, and at one that fires first.
+  for _,loaded in ipairs{false,true} do
+    wave,g=marching(6,0)
+    local empty,other=place_gun(50,22),place_gun(52,-22)
+    empty.status,other.valid=defines.entity_status.no_ammo,loaded
+    arrive(g,wave.march.deadline)
+    assert(wave.phase=='staging' and wave.target.goal.y==(loaded and -22 or 22),
+      'a wave that saw an empty gun'..(loaded and ' and a loaded one' or '')..' is '..wave.phase)
+    empty.valid,other.valid=false,false
+    wave_steps.dissolve_all('disabled')
+  end
   -- A leg that fails for good ends the march as well: at the weakest turret the
   -- wave saw, at a building first, and without either at home.
   for _,seen in ipairs{'turrets','building','nothing'} do

@@ -102,8 +102,8 @@ local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
 -- kind has a rate from 300 ticks of fire on, all its turrets together. The
 -- notes follow at most 64 turrets at once.
 local FIRE_PAUSE,FIRE_TICKS,FIRING=60,300,64
--- So long after it felled what gives or carries power a wave takes guns that fall silent for its doing: a laser fires on
--- from its store.
+-- So long after it felled what gives or carries power a wave takes guns that fall silent for its doing: a laser shows
+-- its sign three seconds after its line is cut (defences).
 local DARKENS=600
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
