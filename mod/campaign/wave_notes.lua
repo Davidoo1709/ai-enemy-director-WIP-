@@ -79,7 +79,6 @@
 --                                         -- (bases.note_lure), the 16 newest
 --   book.deaths, book.help_deaths         -- death_memory.lua
 --   book.traps, book.lost_ways            -- traps.lua
---   book.beaten                           -- beaten_places.lua
 -- Books are reached through bases.book (bases.get for a base id).
 local intel=require('field.intelligence')
 local deaths=require('campaign.death_memory')
@@ -93,9 +92,7 @@ local weapons=require('compat.weapons')
 local defences=require('compat.defences')
 local traps=require('field.traps')
 local wall_notes=require('field.wall_notes')
-local beaten=require('field.beaten_places')
 local won_places=require('campaign.won_places')
-local wave_registry=require('campaign.wave_registry')
 local notes={call_radius={easy=96,medium=128,hard=160,nightmare=192}}
 local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
 -- A turret fires on while it hits again within its cooldown and a second. Its
@@ -578,30 +575,16 @@ function notes.absorb(s,into,from)
   for _,name in ipairs(ordered.keys(b.far)) do defences.note_far(a,name,b.far[name]) end
 end
 
--- Another part of the wave is out.
-local function fights_on(wave)
-  local root=wave.half_of or wave.id
-  for id,other in pairs(wave_registry.state().records) do
-    if other~=wave and (other.half_of or id)==root and wave_registry.sent_phases[other.phase] then return true end
-  end
-  return false
-end
-
 -- A wave that never came back, sent out or not, or that was dissolved on its way:
 -- the slots the base has not been told are dead count as deaths in the sector it was
 -- sent to, those lost at a nest it defended also as helpers' deaths, and the base knows
--- which way it sent it (ruling T37-12). The place that beat a wave called to a breach calls no
--- more (beaten_places), but not where that died on its way there (wave.breach.came), and not while another part of that wave is out: its second half, or those whom hunters left. Nothing else reaches the base, not even how they
+-- which way it sent it (ruling T37-12). Nothing else reaches the base, not even how they
 -- died.
 function notes.file_loss(s,wave,tick)
   local base,way=bases.get(s,wave.base),wave.way
   local came=way_in(wave)
   if base and way and not (came and (came.known or came.told)) then
     traps.lose(base.book,way.position,wave.half_of or wave.id,way.slots,tick)
-  end
-  local called=wave.breach and wave.breach.entry and wave.breach.came and not wave.breach.own
-  if base and called and not came and not fights_on(wave) then
-    beaten.file(s,base,wave.breach.point,notes.call_radius[settings.global['fed-difficulty'].value],tick)
   end
   local sector,slots=sent_to(wave),0
   local own=notes.of(wave)

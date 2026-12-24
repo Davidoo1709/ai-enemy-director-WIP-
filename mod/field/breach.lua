@@ -94,9 +94,8 @@
 --   witness saw standing at the spot when the breach opened (beside the dead wall)
 --   does not close it.
 -- * A trap of the base (ruling T37-12) is no weak point, and no wave is called there.
--- * A place that beat a called wave (field/beaten_places) calls nobody and goes before no target of a base.
 -- * Darkness. Guns that a wave sees fall silent after it felled what gives or carries power (wave_notes.observe) call like
---   a torn wall, to the nearest of them: an entry marked dark, also for a place that beat a wave before. It is open for
+--   a torn wall, to the nearest of them: an entry marked dark. It is open for
 --   1,800 ticks, as long as a gun seen silent counts for none (defences.loud), or until the deciding base's book shows
 --   one at the spot that fires again. The wave that cut the power goes there as the others do: what it came for has
 --   fallen. No breach is filed: the line still stands.
@@ -111,7 +110,7 @@
 -- id]=true}, assigned={[turret id]=true}, called=tick}; a filed breach is {position,
 -- tick, type, near}; wave.breach = {entry=id, point, from, type, near, done={[turret
 -- id]=true}, pushed, own=true for the witness, dark=true
--- where the place went dark, came=true once the wave was within 48 tiles of it}; wave.breach_sector is the sector of the
+-- where the place went dark}; wave.breach_sector is the sector of the
 -- breach it was called to, none once it pushes at its own goal (wave_notes); an order
 -- is {kind="widen"|"push", position, blind=true for a push at nothing that is known, gun=the id of the turret it widens at, way=the points it
 -- walks to the passage first, and for a push through it}.
@@ -130,7 +129,6 @@ local bases=require('field.bases')
 local funnel=require('field.funnel')
 local weapons=require('compat.weapons')
 local traps=require('field.traps')
-local beaten=require('field.beaten_places')
 local ordered=require('field.ordered')
 local breach={queue_limit=16,process_ticks=60,calls_limit=4,base_cooldown=600,wave_cooldown=1800,
   widen_radius=12,near=24,inward=32,known_near=64,open_ticks=3600,spot=contacts.breach_spot,push_slots=2,front_near=8,front_far=48,margin=8}
@@ -317,9 +315,8 @@ end
 
 -- The place that went dark for the wave calls the others. A gun beside it that still fires does not close it. Where its
 -- base called lately, or the queue is full, it waits for up to 600 ticks.
-local function darken(s,st,wave,tick)
+local function darken(st,wave,tick)
   local p=wave.dark.position
-  beaten.open(s,p)
   local entry={position=p,tick=tick,type=wave.dark.type,dark=true,wave=wave.id,base=wave.base,turrets=seen_near(wave,p),near={},
     assigned={}}
   for _,d in ipairs(entry.turrets) do
@@ -369,7 +366,7 @@ function breach.open_near(s,base,position,tick,rules)
   local best,nearest
   for _,entry in ipairs(st.queue) do
     local d=dist2(entry.position,position)
-    if d<=radius^2 and open(s,base,entry,tick) and not beaten.at(book_of(s,base),entry.position,tick) and (not best or d<nearest) then best,nearest=entry,d end
+    if d<=radius^2 and open(s,base,entry,tick) and (not best or d<nearest) then best,nearest=entry,d end
   end
   return best
 end
@@ -546,7 +543,7 @@ function breach.copy(b)
   local done={}
   for id in pairs(b.done) do done[id]=true end
   return {entry=b.entry,point=point(b.point),from=point(b.from),type=b.type,near=b.near,done=done,pushed=b.pushed,
-    own=b.own,dark=b.dark,came=b.came}
+    own=b.own,dark=b.dark}
 end
 
 local function begin(wave,entry,from,tick)
@@ -843,17 +840,10 @@ function breach.led(s,wave,points,tick)
   return best and point(best.position)
 end
 
--- Whether the wave came within 48 tiles of the place it was called to: only then that place can have beaten it (beaten_places).
-local function note_near(wave)
-  local b=wave.breach
-  if b and not b.came and dist2(wave.group.position,b.point)<=beaten.radius^2 then b.came=true end
-end
-
 -- Every slot of a wave that is neither inside nor on its way home, from its adoption on:
 -- where it walks (wave.track, line_crossing), judged=true once breach.passed looked at it
--- as it is. And whether it came near the place it is called to.
+-- as it is.
 function breach.track(wave)
-  note_near(wave)
   local track=wave.track or {}
   wave.track=track
   if crossing.note(track,wave.group.position) then track.judged=nil end
@@ -882,7 +872,7 @@ end
 -- looked at, the places of fallen turrets after all others: one that stood behind the wall is
 -- no hole in it. Of them it came in through the first whose width it crossed the line in;
 -- else it is inside through some other hole of that line, which is evidence for none
--- (beside=true). The place calls again then, also when it beat a wave before (beaten_places). A wave in focus fire is still at the line, but not one that leaves for it
+-- (beside=true). A wave in focus fire is still at the line, but not one that leaves for it
 -- now (leaves), which is looked at anew. A breach goes into the wave's notes as it was open
 -- now (ruling T37-13).
 function breach.passed(s,wave,tick,leaves)
@@ -911,21 +901,17 @@ function breach.passed(s,wave,tick,leaves)
     if a.turret~=b.turret then return b.turret end
     return a.off<b.off or a.off==b.off and a.index<b.index
   end)
-  local function came(p,aside)
-    beaten.open(s,p)
-    return {position=p,tick=tick,slots=wave.slots,beside=aside}
-  end
   local beside
   for i=1,math.min(#places,LOOKS) do
     local how,at=crossing.of(track,places[i])
     if how=='through' then
       local p,hole=point(places[i].position),places[i].breach
       if hole then own.breaches=intel.merge_breaches(own.breaches,{{position=p,tick=tick,type=hole.type,near=hole.near}}) end
-      return came(point(p))
+      return {position=point(p),tick=tick,slots=wave.slots}
     end
     beside=beside or how and at
   end
-  return beside and came(beside,true)
+  return beside and {position=beside,tick=tick,slots=wave.slots,beside=true}
 end
 
 -- The support group of a chain goes on as the wave: its front is gone. Whether the wave is
@@ -1006,7 +992,6 @@ end
 -- The entry's call reaches the wave.
 local function reached(s,wave,entry,tick,rules)
   return breach.callable(wave,entry,tick) and not trapped(s,wave.base,entry)
-    and not beaten.at(book_of(s,wave.base),entry.position,tick)
     and dist2(wave.group.position,entry.position)<=notes.call_radius[rules.difficulty]^2
     and not (SENT[wave.phase] and hole_at(s,wave,tick,entry.position))
 end
@@ -1038,7 +1023,7 @@ function breach.update(s,tick,rules)
   local result={}
   prune(st,tick)
   for _,id in ipairs(ordered.keys(records)) do
-    if records[id].dark then darken(s,st,records[id],tick) end
+    if records[id].dark then darken(st,records[id],tick) end
   end
   if st.calls then return breach.calls(s,tick,rules) end
   if st.processed and tick-st.processed<PROCESS then return result end
