@@ -1,4 +1,126 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.40.21
+Date: 2026-12-24
+  Major Features:
+    - Scouts see turrets from 100 tiles away and the important buildings of a factory from 80. They
+      keep 8 tiles outside the reach that each turret really has.
+    - The enemy tells the buildings, turrets and walls of other mods by what they are and do, and
+      not by a list of names.
+  Features:
+    - A wave keeps to its way when a turret hits it. When it loses too much, it decides once for all
+      its animals and attacks what holds it.
+    - A wave that meets a player on foot sends some of its animals after him while the others go on.
+      Turrets you set down beside it become targets. (Medium and above)
+    - A wave that finds nothing more around it in your factory searches on inside before it goes
+      home.
+    - A turret without power, ammunition or fuel holds no wave back. When a wave cuts the power of
+      your turrets, waves nearby come to the dark place.
+    - While you attack a nest, bases farther away can strike at your factory. (Hard and Nightmare)
+    - The enemy may found a nest where it destroyed an outpost, at most three on the map at a time.
+      Needs enemy expansion. (Hard and Nightmare)
+    - Bases tell each other of the turrets on the ways to their targets. (Hard and Nightmare)
+    - A base that saw machines without power twice at the same time of day sends its next wave there
+      at that time.
+  Balancing:
+    - Bases that strike together leave and wait so that they arrive at about the same time.
+      (Nightmare)
+    - On a new map, the first attack of the Director itself waits until you can build a turret, or
+      until an hour after its scouts begin to roam.
+    - After its waves have destroyed many of your machines, the enemy rests for 6 minutes on Medium
+      and 10 on Easy.
+    - Artillery that shells nests stays a target for ten minutes after its last shot. On Hard and
+      Nightmare the bases around hear of it.
+    - Belts and pipes behind turrets are the last choice of a target.
+    - A wave does not wait for its attack among machines its base knows of.
+    - Parties that found new nests stay out of the range of artillery they know. A place where a
+      nest fell to artillery rests for an hour.
+    - The enemy counts your research on shooting speed when it judges a turret.
+  Changes:
+    - Three new map settings: First own attack not before minute (0), Attack at night only (off) and
+      Nests at won outposts (on).
+  Bugfixes:
+    - On Factorio 2.1 a wave could stand before a railway for minutes, because the game does not
+      carry out an order to attack a rail out of reach.
+    - A wave whose way was open could stand in a factory or in a wood without an end. It now takes
+      its next target or forms anew.
+    - Waves called to a hole in a wall no longer go for turrets that have fallen there.
+    - The rocket turret of Space Age was judged by the damage of the atomic bomb.
+    - A part of a wave whose orders all failed could stay where it was for good.
+  Gui:
+    - The tab Settings has the minute of the first attack, the night attacks and the nests at won
+      outposts.
+  Info:
+    - Tested with Factorio 2.0.77 and 2.1.28.
+  Compatibility:
+    - Adapted to mods for industry, logistics, terrain and weapons. This was checked with synthetic
+      tests, not by playing with them.
+    - The code of these mods was read for it: Krastorio 2, Bob's industrial mods and Warfare,
+      Angel's mods, Rampant Arsenal (Fork), Laser Fence and parts of Pyanodon.
+    - Bob's Enemies and Factorio+ are incompatible now, because they replace the nests of the base
+      game. With one of them active, Factorio turns this mod off.
+    - Mods with enemies or enemy AI of their own are not supported.
+---------------------------------------------------------------------------------------------------
+Version: 0.40.20
+Date: 2026-12-24
+  Major Features:
+    - Scouts see turrets from 100 tiles away and the important buildings of a factory from 80. They
+      keep 8 tiles outside the reach that each turret really has.
+    - The enemy tells the buildings, turrets and walls of other mods by what they are and do, and
+      not by a list of names.
+  Features:
+    - A wave keeps to its way when a turret hits it. When it loses too much, it decides once for all
+      its animals and attacks what holds it.
+    - A wave that meets a player on foot sends some of its animals after him while the others go on.
+      Turrets you set down beside it become targets. (Medium and above)
+    - A wave that finds nothing more around it in your factory searches on inside before it goes
+      home.
+    - A turret without power, ammunition or fuel holds no wave back. When a wave cuts the power of
+      your turrets, waves nearby come to the dark place.
+    - While you attack a nest, bases farther away can strike at your factory. (Hard and Nightmare)
+    - The enemy may found a nest where it destroyed an outpost, at most three on the map at a time.
+      Needs enemy expansion. (Hard and Nightmare)
+    - Bases tell each other of the turrets on the ways to their targets. (Hard and Nightmare)
+    - A base that saw machines without power twice at the same time of day sends its next wave there
+      at that time.
+  Balancing:
+    - Bases that strike together leave and wait so that they arrive at about the same time.
+      (Nightmare)
+    - On a new map, the first attack of the Director itself waits until you can build a turret, or
+      until an hour after its scouts begin to roam.
+    - After its waves have destroyed many of your machines, the enemy rests for 6 minutes on Medium
+      and 10 on Easy.
+    - Artillery that shells nests stays a target for ten minutes after its last shot. On Hard and
+      Nightmare the bases around hear of it.
+    - Belts and pipes behind turrets are the last choice of a target.
+    - A wave does not wait for its attack among machines its base knows of.
+    - Parties that found new nests stay out of the range of artillery they know. A place where a
+      nest fell to artillery rests for an hour.
+    - The enemy counts your research on shooting speed when it judges a turret.
+  Changes:
+    - Three new map settings: First own attack not before minute (0), Attack at night only (off) and
+      Nests at won outposts (on).
+  Bugfixes:
+    - On Factorio 2.1 a wave could stand before a railway for minutes, because the game does not
+      carry out an order to attack a rail out of reach.
+    - A wave whose way was open could stand in a factory or in a wood without an end. It now takes
+      its next target or forms anew.
+    - Waves called to a hole in a wall no longer go for turrets that have fallen there.
+    - The rocket turret of Space Age was judged by the damage of the atomic bomb.
+    - A part of a wave whose orders all failed could stay where it was for good.
+  Gui:
+    - The tab Settings has the minute of the first attack, the night attacks and the nests at won
+      outposts.
+  Info:
+    - Tested with Factorio 2.0.77 and 2.1.28.
+  Compatibility:
+    - Adapted to mods for industry, logistics, terrain and weapons. This was checked with synthetic
+      tests, not by playing with them.
+    - The code of these mods was read for it: Krastorio 2, Bob's industrial mods and Warfare,
+      Angel's mods, Rampant Arsenal (Fork), Laser Fence and parts of Pyanodon.
+    - Bob's Enemies and Factorio+ are incompatible now, because they replace the nests of the base
+      game. With one of them active, Factorio turns this mod off.
+    - Mods with enemies or enemy AI of their own are not supported.
+---------------------------------------------------------------------------------------------------
 Version: 0.35.21
 Date: 2026-12-23
   Features:
