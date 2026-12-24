@@ -379,7 +379,7 @@ function two_sightings.update(q,tick)
 end
 
 -- 4. Trail: a polluting factory 250 tiles from a polluted nest; the scout
--- follows the trail, sees the factory, returns and delivers.
+-- follows the trail until it sees the factory, returns and delivers.
 local trail_250={}
 function trail_250.setup(tick)
   local o={x=-1776,y=-1808}
@@ -408,7 +408,7 @@ function trail_250.update(q,tick)
     local route=q.op.field_notes.trail
     note('route',{legs=route and #route.legs,ended=route and route.ended,farthest=q.far})
     check(kind_count(status,'recon_returned','trail')==1,'the trail scout did not return home',status)
-    check((q.far or 0)>=200,'the scout did not follow the trail toward the factory',{farthest=q.far})
+    check((q.far or 0)>=250-units.far_sight.buildings,'the scout did not follow the trail toward the factory',{farthest=q.far})
     local book=bases.book(s,q.nest)
     local seen
     for _,e in ipairs(q.factory) do
