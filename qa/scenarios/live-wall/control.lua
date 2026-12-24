@@ -240,7 +240,8 @@ end
 -- furnace and two drills that the base knows. The entry of the hole is 2,400 ticks old and names two guns that are gone.
 -- The last three demands are the work of the search inside (wave_search) and of the look that walls do not fill. A wave goes home
 -- only after it looked around three times for nothing. Once they are inside no order goes at a wall. The engine does so by
--- itself where a group begins an order or its target falls to others: 43 of 100 hits on 0.35, at most 25 now.
+-- itself where a group begins an order or its target falls to others. Of 100 hits of the biters 10 went there on 0.35, and
+-- 91 of those of the spitters, for which one spit counts for each piece it splashes. Now 4 and 44 to 59 do.
 local hole={limit=6000}
 variants.live_hole=hole
 local NEAR_DRILLS,FAR_DRILLS={{18,-14},{22,10},{26,-4}},{{74,-6},{78,6}}
@@ -282,14 +283,15 @@ function hole.setup(q)
   for i,y in ipairs{-12,12} do
     q.waves[i]=adopt(group_at(q.s,at(q.o,-90,y),{{'small-biter',34},{'medium-biter',4},{'small-spitter',12}}),game.tick)
   end
-  q.m.wall_bites,q.m.wall_orders,q.m.hits,q.m.dead_steps,q.count=0,0,0,0,100
+  q.m.biters,q.m.spitters,q.m.wall_orders,q.m.dead_steps,q.count={hits=0,walls=0},{hits=0,walls=0},0,0,100
 end
 
 function hole.damaged(q,event)
   local e,cause=event.entity,event.cause
   if not (q.inside and e.force.name=='player' and cause and cause.valid and cause.type=='unit') then return end
-  q.m.hits=q.m.hits+1
-  if e.type=='wall' then q.m.wall_bites=q.m.wall_bites+1 end
+  local row=q.m[cause.name:find('spitter') and 'spitters' or 'biters']
+  row.hits=row.hits+1
+  if e.type=='wall' then row.walls=row.walls+1 end
 end
 
 local function standing(list)
@@ -330,7 +332,8 @@ function hole.update(q,tick)
   expect(q,m.dead_steps==0,'a wave was sent to widen at a dead gun')
   expect(q,q.inside,'the waves never came in')
   expect(q,m.wall_orders==0,'a wave inside was sent at a wall')
-  expect(q,m.wall_bites*4<=m.hits,m.wall_bites..' of '..m.hits..' bites on walls once they were inside')
+  expect(q,m.biters.walls*12<=m.biters.hits,m.biters.walls..' of '..m.biters.hits..' bites on walls once they were inside')
+  expect(q,m.spitters.walls*4<=m.spitters.hits*3,'the spitters hit walls '..m.spitters.walls..' of '..m.spitters.hits..' times')
   expect(q,m.drills and q.inside and m.drills-m.inside<=1800,m.drills_left..' of the drills beside them stand')
   expect(q,m.far_left==0,m.far_left..' of the buildings the base knows stand')
   finish(q)
