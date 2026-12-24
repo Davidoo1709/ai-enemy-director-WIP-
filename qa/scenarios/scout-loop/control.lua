@@ -769,8 +769,8 @@ end
 
 -- 6e. The end of a line (finding of 2026-12-06): the walled gun line of 6b closes the east
 -- and the north, and west of its last turret the ground is open. The scout follows the line
--- west, goes round its end outside every reach, sees the panels behind the line, which no
--- place in front of it shows, and comes home: they are targets of its base.
+-- west, goes round its end outside every reach, sees the panels behind the line, which stand
+-- too far for the sight of any place in front of it, and comes home: they are targets of its base.
 local line_end={}
 function line_end.setup(tick)
   local o={x=3216,y=-3184}
@@ -787,7 +787,7 @@ function line_end.setup(tick)
   for y=line,-32,8 do gun(corner,y,defines.direction.west) end
   for x=last-2,corner-6 do build(s,'stone-wall',at(o,x,line+4)) end
   local goals={}
-  for i=0,2 do goals[#goals+1]=build(s,'solar-panel',at(o,last+14+i*6,line-46)) end
+  for i=0,2 do goals[#goals+1]=build(s,'solar-panel',at(o,last+14+i*6,line-86)) end
   local cx,cy=math.floor(o.x/32),math.floor(o.y/32)
   local cells={}
   for i=-2,4 do
