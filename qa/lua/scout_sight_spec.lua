@@ -169,7 +169,7 @@ do
     local u,notes=op.scout,op.field_notes
     u.position=f.point(20)
     local laser=f.turret('laser',100,0)
-    laser.status=defines.entity_status[name]
+    laser.status,laser.is_connected_to_electric_network=defines.entity_status[name],function() return true end
     f.step(op,60,false)
     equal(notes.defenses[1].silent,silent and 60 or nil,'the mark of a gun with the sign '..name)
     equal(notes.trail.turrets[1].reach,24,'the reach a scout keeps out of')
@@ -186,6 +186,12 @@ do
     intel.shot_by(op,laser,100)
     equal(notes.defenses[1].seen,100,'the date of the gun that fired')
     equal(notes.defenses[1].silent,nil,'the mark of a gun that fired')
+  end
+  -- After its line is cut a laser shows low power until its store has drained, and fires no more. One that shoots or
+  -- lies on a weak network shows the same.
+  for connected,silent in pairs{[false]=true,[true]=false} do
+    equal(defences.silent{status=defines.entity_status.low_power,is_connected_to_electric_network=function() return connected end},silent,
+      'a laser of low power, with a plant on its network: '..tostring(connected))
   end
 end
 print("PASS a gun without power, ammunition, fuel or fluid is filed as silent until it fires")

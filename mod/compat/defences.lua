@@ -24,10 +24,12 @@
 --   gun aimed teaches nothing (turret_priors): a rocket hits a unit that walks off far beyond the
 --   reach it was fired from. A sighting keeps the reach it was filed with;
 --   who reads it multiplies (defences.felt). In the notes of a wave or a trip, and in a book.
--- * Silent guns. A gun without power, ammunition, fuel or fluid shows a warning sign to whoever sees it. Its
---   sighting holds the tick of that (silent), and for 1,800 ticks from then on a wave does not count it among what
+-- * Silent guns. A gun without power, ammunition, fuel or fluid shows a warning sign to whoever sees it. A laser whose
+--   line is cut stops firing at once: it shows nothing for three seconds, then low power until its store has drained.
+--   The sighting holds the tick of that (silent), and for 1,800 ticks from then on a wave does not count the gun among what
 --   fires (defences.loud), unless somebody saw it fire since (intelligence.fires). A magazine that
---   is nearly empty shows nothing, and low power is no silence. Scouts keep away from it as from any other.
+--   is nearly empty shows nothing, and low power on a network that has a plant is no silence. Scouts keep away from a
+--   silent gun as from any other.
 -- * Fences. A small building that bars the way and hurts who hits it, as the beams of a laser fence, is a
 --   wall, whatever the type its mod gave it.
 local weapons=require('compat.weapons')
@@ -75,8 +77,8 @@ function defences.dead(profile)
   return profile.min_range>defences.dead_zone and profile.min_range or nil
 end
 
-local signs
--- The building shows the sign that it lacks what it fires with.
+local signs,low
+-- The building shows the sign that it lacks what it fires with, or the one of low power where no plant is on its network.
 function defences.silent(e)
   if not signs then
     signs={}
@@ -84,9 +86,10 @@ function defences.silent(e)
       local status=defines.entity_status[name]
       if status then signs[status]=true end
     end
+    low=defines.entity_status.low_power
   end
   local status=e.status
-  return status~=nil and signs[status]==true
+  return status~=nil and (signs[status]==true or status==low and not e.is_connected_to_electric_network())
 end
 
 -- The sightings without the guns that were seen silent lately; the list itself where none was.
