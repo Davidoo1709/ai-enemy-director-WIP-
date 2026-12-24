@@ -102,7 +102,8 @@ copy('electric-energy-interface','electric-energy-interface','qa-aerial-core',{c
 -- KS_Power: a wind turbine that is an energy interface.
 copy('electric-energy-interface','electric-energy-interface','qa-wind-plant',{collision_box=box(-1.2,-1.2,1.2,1.2),selection_box=box(-1.5,-1.5,1.5,1.5),
   energy_production='500kW'})
--- Pyanodon Alien Life, Krastorio 2 and Angel's cab: helpers nobody can select, by the field, the flag or the box.
+-- Pyanodon Alien Life, Krastorio 2 and Angel's cab: helpers nobody can select, by the field or the box; the
+-- flag of old, which the engine takes no notice of.
 copy('beacon','beacon','qa-field-helper',{selectable_in_game=false})
 local flags=table.deepcopy(data.raw.beacon.beacon.flags)
 flags[#flags+1]='not-selectable-in-game'
