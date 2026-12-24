@@ -7,7 +7,8 @@
 --   wave.notes = {
 --     cards={card},               -- the scout's card shape (intelligence); a
 --                                 -- wave card names no origin nest
---     defenses={sighting},        -- {id, name, type, position, reach, quality=name, seen, destroyed=tick|nil}
+--     defenses={sighting},        -- {id, name, type, position, reach, quality=name, seen, destroyed=tick|nil,
+--                                 -- silent=tick|nil: it showed that it cannot fire (defences)}
 --     sightings_changed=true|nil, -- defenses changed since the last delivery
 --     gone={[turret id]=tick}|nil, -- turrets of the book alone whose spot a member
 --                                 -- saw empty: mined or replaced
@@ -78,6 +79,7 @@
 --                                         -- (bases.note_lure), the 16 newest
 --   book.deaths, book.help_deaths         -- death_memory.lua
 --   book.traps, book.lost_ways            -- traps.lua
+--   book.beaten                           -- beaten_places.lua
 -- Books are reached through bases.book (bases.get for a base id).
 local intel=require('field.intelligence')
 local deaths=require('campaign.death_memory')
@@ -91,6 +93,7 @@ local weapons=require('compat.weapons')
 local defences=require('compat.defences')
 local traps=require('field.traps')
 local wall_notes=require('field.wall_notes')
+local beaten=require('field.beaten_places')
 local won_places=require('campaign.won_places')
 local notes={call_radius={easy=96,medium=128,hard=160,nightmare=192}}
 local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
@@ -98,6 +101,9 @@ local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
 -- kind has a rate from 300 ticks of fire on, all its turrets together. The
 -- notes follow at most 64 turrets at once.
 local FIRE_PAUSE,FIRE_TICKS,FIRING=60,300,64
+-- So long after it felled what gives or carries power a wave takes guns that fall silent for its doing: a laser fires on
+-- from its store.
+local DARKENS=600
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
@@ -141,6 +147,13 @@ local function follow(own,id,tick,till)
   if count<FIRING then own.firing[id]={from=tick,last=tick,till=till} end
 end
 
+-- A turret that the wave has not felt for a while hit it: one that it had for silent is not, and it plans anew.
+local function awake(wave,own,book,turret,tick)
+  local bout=own.firing and own.firing[turret.unit_number]
+  if bout and bout.till>=tick or not intel.fires(own,book,turret,tick) then return end
+  if wave.plan or wave.phase=='staging' then wave.replan=true end
+end
+
 local function holds(defenses,id)
   for _,d in ipairs(defenses or {}) do
     if d.id==id then return true end
@@ -171,6 +184,7 @@ function notes.hit(event)
   end
   local own,base=notes.of(wave),bases.get(storage.fed_combat,wave.base)
   defences.hit(own,base and base.book.reaches,event)
+  awake(wave,own,base and base.book,turret,event.tick)
   if distance(unit.position,turret.position)>units.sight(unit)^2 then return end
   local profile,tick=weapons.of(turret),event.tick
   local id,till=turret.unit_number,tick+FIRE_PAUSE+(profile.cooldown or 0)
@@ -280,16 +294,21 @@ end
 
 -- One scan per poll visit from the member hit by an unknown turret, else from the observing one, within its own sight.
 -- A turret the notes hold inside that sight which a full scan no longer shows
--- is marked destroyed, one only the book holds is gone. Returns the defense
--- sightings new to the notes.
+-- is marked destroyed, one only the book holds is gone. A turret that hits the wave is not silent, whatever sign it
+-- shows. When turrets fell silent since the wave cut their power (wave.cut, its tick), the nearest of them is the place that
+-- went dark (wave.dark), which calls the others (field/breach).
+-- Returns the defense sightings new to the notes, and those of turrets that were silent and are no more.
 function notes.observe(s,wave,tick)
   local unit=hit_by_unknown(wave) or notes.observer(wave)
   if not unit then return {} end
   local own=notes.of(wave)
   own.scanned=tick
-  local known={}
-  for _,d in ipairs(own.defenses) do known[d.id]=true end
-  local base=bases.get(s,wave.base)
+  local base,known,last=bases.get(s,wave.base),{},{}
+  for _,d in ipairs(own.defenses) do known[d.id],last[d.id]=true,d end
+  -- Of two sightings the wave goes by the newer (wave_cards.turrets).
+  for _,held in ipairs(base and base.book.defenses or {}) do
+    if not last[held.id] or held.seen>last[held.id].seen then last[held.id]=held end
+  end
   -- From staging on, the wave walks the approach to its target sector.
   local goal=wave.phase=='dispatched' and wave.target and wave.target.sector
   local defenses,cards=intel.wave_scan(own,unit,tick,base and base.anchor or wave.group.position,goal,
@@ -299,10 +318,21 @@ function notes.observe(s,wave,tick)
   intel.note_open_traps(own,base and base.book,unit,tick,defenses)
   wall_notes.look(own,base and base.book,unit,tick)
   judge(wave,own,unit,cards,defenses,tick)
-  local seen,fresh={},{}
+  local seen,fresh,dark={},{},{}
   for _,d in ipairs(defenses) do
     seen[d.id]=true
-    if not known[d.id] then fresh[#fresh+1]=d end
+    local bout=own.firing and own.firing[d.id]
+    if bout and bout.till>=tick then d.silent=nil end
+    if not known[d.id] or last[d.id].silent and not d.silent then fresh[#fresh+1]=d end
+    if d.silent and last[d.id] and not last[d.id].silent then dark[#dark+1]=d end
+  end
+  if dark[1] and wave.cut and tick-wave.cut<=DARKENS then
+    local p=unit.position
+    table.sort(dark,function(a,b)
+      local da,db=distance(a.position,p),distance(b.position,p)
+      return da<db or da==db and a.id<b.id
+    end)
+    wave.cut,wave.dark=nil,{type=dark[1].type,position={x=dark[1].position.x,y=dark[1].position.y}}
   end
   if #defenses>0 then own.sightings_changed=true end
   if not defenses.blind then
@@ -550,13 +580,18 @@ end
 -- A wave that never came back, sent out or not, or that was dissolved on its way:
 -- the slots the base has not been told are dead count as deaths in the sector it was
 -- sent to, those lost at a nest it defended also as helpers' deaths, and the base knows
--- which way it sent it (ruling T37-12). Nothing else reaches the base, not even how they
+-- which way it sent it (ruling T37-12). The place that beat a wave called to a breach calls no
+-- more (beaten_places). Nothing else reaches the base, not even how they
 -- died.
 function notes.file_loss(s,wave,tick)
   local base,way=bases.get(s,wave.base),wave.way
   local came=way_in(wave)
   if base and way and not (came and (came.known or came.told)) then
     traps.lose(base.book,way.position,wave.half_of or wave.id,way.slots,tick)
+  end
+  local called=wave.breach and wave.breach.entry and not wave.breach.own
+  if base and called and not came then
+    beaten.file(s,base,wave.breach.point,notes.call_radius[settings.global['fed-difficulty'].value],tick)
   end
   local sector,slots=sent_to(wave),0
   local own=notes.of(wave)

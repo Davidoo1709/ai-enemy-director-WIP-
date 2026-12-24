@@ -652,6 +652,37 @@ do
     assert(#seen==1 and seen[1]==row[3],'of a sighting from '..row[1]..' and the wave\'s own from '..row[2]..' the older counts')
   end
 end
+-- A gun that the newer sighting saw silent within 1,800 ticks fires at nobody, for the wave and for the choice of
+-- its base alike; the plan changes when its time is over.
+do
+  local a,b=gun(1008,150,0),gun(1009,150,0)
+  reset({panel(1,150,0)},{a})
+  local targets=require('campaign.wave_targets')
+  local wave=wave_of(units(1),{kind='sector',card=book.cards[1],goal={x=150,y=0}})
+  local function equal_ids(want,what) assert(ids(order.seen(s,wave))==want,what..': '..ids(order.seen(s,wave))) end
+  equal_ids('1008','a gun that fires')
+  a.seen,a.silent=100,100
+  game.tick=1900
+  equal_ids('','a silent gun')
+  assert(#targets.seen(s,base.id)==0 and targets.candidates(s,base.id,1900)[1].score==0,'a silent gun counts in the choice')
+  assert(order.corridors(s,wave,1900)[1].estimate.damage_taken==0,'a silent gun does damage')
+  game.tick=1901
+  equal_ids('1008','a gun seen silent 1,801 ticks ago')
+  assert(targets.candidates(s,base.id,1901)[1].score==1)
+  assert(order.corridors(s,wave,2021)[1].estimate.damage_taken>0,'the plan does not count the gun again')
+  -- What the wave saw last counts, either way.
+  game.tick=200
+  b.id,b.seen=1008,150
+  wave.notes={defenses={b}}
+  equal_ids('1008','a gun the wave saw fire since')
+  a.silent,b.seen,b.silent=nil,160,160
+  equal_ids('','a gun the wave saw silent since')
+  a.seen=170
+  equal_ids('1008','a gun the base saw loaded since')
+  game.tick=0
+end
+print('PASS a gun seen silent lately is no danger to a wave')
+
 -- Each with the reach the base or the wave felt its kind to have; a new one plans the ways anew.
 do
   local a,b=gun(1006,0,0),gun(1007,40,0)

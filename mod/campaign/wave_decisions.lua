@@ -390,14 +390,18 @@ local function bind(s,wave,q,tick)
 end
 
 -- Whether the wave holds at its staging point now (true) or goes (false).
--- The wave layer asks this at every decision on a holding wave.
+-- The wave layer asks this at every decision on a holding wave. One whose base heard of an open target at this
+-- tick looks at that in its next decision (target_order), unless an answer decides.
 function decisions.hold(s,wave,tick)
   ask_waiting(s,tick)
   local q=state().waves[wave.id]
   local hold=q and decide(s,wave,q,tick)
-  if hold==false then bind(s,wave,q,tick) end
+  if hold==false then
+    wave.heard=nil
+    bind(s,wave,q,tick)
+  end
   if hold==nil then
-    hold=awaits(wave,tick)
+    hold=awaits(wave,tick) or wave.heard==tick
     if q and q.queued and not hold then
       q.queued=nil
       session.tally('wave','defaulted')

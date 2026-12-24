@@ -225,11 +225,11 @@ end
 
 -- A holding wave goes with its next step: a wave the operation model turned or
 -- whose card left its base's book turns first (cycle.retarget; checked is true when
--- the caller just did that), a wave that waited to merge takes the default plan of a
--- wave that goes, then it leaves.
+-- the caller just did that), a wave that waited to merge, or whose base heard of an open target since it
+-- planned, takes the default plan of a wave that goes, then it leaves.
 function wave_dispatch.go(wave,tick,rules,checked)
   if not checked and not on_target(wave,tick) then return end
-  if wave.merging then
+  if wave.merging or wave.heard then
     local steps=orders.plan_default(storage.fed_combat,wave,tick,true)
     if not steps then return no_corridor(wave,tick) end
     orders.hold(wave,steps)
@@ -334,7 +334,7 @@ end
 -- The wave meets a line on its walk to the staging point, and stands under its fire or before its
 -- walls: it leaves for its target from where it stands, a called clutch as a wave of its own.
 function wave_dispatch.strike(wave,tick,rules)
-  wave.clutch,wave.arrival,wave.way=nil,nil,nil
+  wave.clutch,wave.arrival,wave.way,wave.heard=nil,nil,nil,nil
   wave.aim=wave.target
   orders.hold(wave,orders.plan_here(storage.fed_combat,wave,tick))
   wave_dispatch.go(wave,tick,rules,true)

@@ -94,17 +94,24 @@
 --   witness saw standing at the spot when the breach opened (beside the dead wall)
 --   does not close it.
 -- * A trap of the base (ruling T37-12) is no weak point, and no wave is called there.
+-- * A place that beat a called wave (field/beaten_places) calls nobody and goes before no target of a base.
+-- * Darkness. Guns that a wave sees fall silent after it felled what gives or carries power (wave_notes.observe) call like
+--   a torn wall, to the nearest of them: an entry marked dark, also for a place that beat a wave before. It is open for
+--   1,800 ticks, as long as a gun seen silent counts for none (defences.loud), or until the deciding base's book shows
+--   one at the spot that fires again. The wave that cut the power goes there as the others do: what it came for has
+--   fallen. No breach is filed: the line still stands.
 -- * The call radius comes from the wave rules' difficulty, for the call
 --   and for the default order alike.
 --
 -- Shapes: storage.fed_breaches = {queue={entry}, called={[base id]=tick}, next_id,
 -- processed=tick, calls={entry=id, waves={id}}: the call under way and the waves that
 -- wait for their order, nil when none}; entry = {id, position, tick, type, dead=unit
--- number of what fell, wave=witness id, base, turrets={sighting},
+-- number of what fell, none where dark=true: a place that went dark, wave=witness id, base, turrets={sighting},
 -- reaches={[name]={factor, tick}}|nil, near={[turret
 -- id]=true}, assigned={[turret id]=true}, called=tick}; a filed breach is {position,
 -- tick, type, near}; wave.breach = {entry=id, point, from, type, near, done={[turret
--- id]=true}, pushed, own=true for the witness}; wave.breach_sector is the sector of the
+-- id]=true}, pushed, own=true for the witness, dark=true
+-- where the place went dark}; wave.breach_sector is the sector of the
 -- breach it was called to, none once it pushes at its own goal (wave_notes); an order
 -- is {kind="widen"|"push", position, blind=true for a push at nothing that is known, gun=the id of the turret it widens at, way=the points it
 -- walks to the passage first, and for a push through it}.
@@ -120,7 +127,10 @@ local contacts=require('field.contact_map')
 local intel=require('field.intelligence')
 local seen_turret=require('field.seen_turret')
 local bases=require('field.bases')
+local funnel=require('field.funnel')
+local weapons=require('compat.weapons')
 local traps=require('field.traps')
+local beaten=require('field.beaten_places')
 local ordered=require('field.ordered')
 local breach={queue_limit=16,process_ticks=60,calls_limit=4,base_cooldown=600,wave_cooldown=1800,
   widen_radius=12,near=24,inward=32,known_near=64,open_ticks=3600,spot=contacts.breach_spot,push_slots=2,front_near=8,front_far=48,margin=8}
@@ -198,7 +208,7 @@ local function filed(own,p)
 end
 
 local function copy(d) return {id=d.id,name=d.name,type=d.type,position=point(d.position),reach=d.reach,quality=d.quality,
-  arc=d.arc,dead=d.dead,seen=d.seen} end
+  arc=d.arc,dead=d.dead,seen=d.seen,silent=d.silent} end
 
 -- Nearest the point first, ties to the lower id.
 local function by_distance(list,p)
@@ -219,6 +229,9 @@ local function seen_near(wave,p)
   return by_distance(list,p)
 end
 
+-- How long the entry takes waves.
+local function lasts(entry) return entry.dark and defences.hush or OPEN end
+
 -- An entry leaves the queue once old, and the tick of a base's call once it
 -- may call again.
 local function prune(st,tick)
@@ -226,7 +239,7 @@ local function prune(st,tick)
     if tick-st.called[base]>=BASE_COOLDOWN then st.called[base]=nil end
   end
   for i=#st.queue,1,-1 do
-    if tick-st.queue[i].tick>=OPEN then table.remove(st.queue,i) end
+    if tick-st.queue[i].tick>=lasts(st.queue[i]) then table.remove(st.queue,i) end
   end
 end
 
@@ -253,13 +266,31 @@ local function strike_out(st,id)
   end
 end
 
+-- The entry waits for its call, unless the base of the wave called within 600 ticks or the queue is full. True when it does.
+local function enqueue(st,wave,entry)
+  local tick,last=entry.tick
+  if wave.base then last=st.called[wave.base] else last=wave.called end
+  if last and tick-last<BASE_COOLDOWN or not room(st) then return false end
+  st.next_id=st.next_id+1
+  entry.id=st.next_id
+  st.queue[#st.queue+1]=entry
+  if wave.base then st.called[wave.base]=tick else wave.called=tick end
+  return true
+end
+
 -- A player defense died (on_entity_died): the breach entry when a wave
 -- witnessed it, else nil. The entry is queued unless the witness's base
--- called within 600 ticks or 16 entries wait for their call.
+-- called within 600 ticks or 16 entries wait for their call. Of a building that gives or carries power the wave
+-- whose member felled it remembers the tick (wave.cut).
 function breach.record(event)
   local e=event.entity
   local waves=storage.fed_waves
-  if not (waves and next(waves.records) and contacts.player_defense(e)) then return end
+  if not (waves and next(waves.records)) then return end
+  if weapons.facility_roles[e.type]=='power' then
+    local wave=event.cause and wave_of(event.cause)
+    if wave then wave.cut=event.tick end
+  end
+  if not contacts.player_defense(e) then return end
   local wave,unit=witness(event)
   if not wave then return end
   local tick=event.tick
@@ -280,22 +311,29 @@ function breach.record(event)
   local entry={position=p,tick=tick,type=kind,dead=e.unit_number,wave=wave.id,base=wave.base,turrets=seen_near(wave,p),near=near,
     assigned={}}
   entry.reaches=defences.reaches_of(entry.turrets,own.reaches)
-  local last
-  if wave.base then last=st.called[wave.base] else last=wave.called end
-  if not (last and tick-last<BASE_COOLDOWN) and room(st) then
-    st.next_id=st.next_id+1
-    entry.id=st.next_id
-    st.queue[#st.queue+1]=entry
-    if wave.base then st.called[wave.base]=tick else wave.called=tick end
-  end
+  enqueue(st,wave,entry)
   return entry
 end
 
+-- The place that went dark for the wave calls the others. A gun beside it that still fires does not close it.
+local function darken(s,st,wave,tick)
+  local p=wave.dark.position
+  beaten.open(s,p)
+  local entry={position=p,tick=tick,type=wave.dark.type,dark=true,wave=wave.id,base=wave.base,turrets=seen_near(wave,p),near={},
+    assigned={}}
+  for _,d in ipairs(entry.turrets) do
+    if not d.silent and dist2(d.position,p)<=SPOT^2 then entry.near[d.id]=true end
+  end
+  entry.reaches=defences.reaches_of(entry.turrets,notes.of(wave).reaches)
+  if enqueue(st,wave,entry) then funnel.count('dark_calls') end
+  wave.dark=nil
+end
+
 -- A turret seen standing at the breach spot after the breach that did not
--- stand there when it opened, in the book.
+-- stand there when it opened, in the book. At a place that went dark only one that is not silent.
 local function rebuilt(book,b)
   for _,d in ipairs(book and book.defenses or {}) do
-    if bases.standing(d) and d.seen>b.tick and not (b.near and b.near[d.id]) and dist2(d.position,b.position)<=SPOT^2 then
+    if bases.standing(d) and d.seen>b.tick and not (b.near and b.near[d.id]) and not (b.dark and d.silent) and dist2(d.position,b.position)<=SPOT^2 then
       return true
     end
   end
@@ -316,7 +354,7 @@ end
 -- The entry takes waves while young and while the base's book shows no
 -- turret rebuilt at its spot, nor a trap.
 local function open(s,base,entry,tick)
-  return tick-entry.tick<OPEN and not rebuilt(book_of(s,base),entry) and not trapped(s,base,entry)
+  return tick-entry.tick<lasts(entry) and not rebuilt(book_of(s,base),entry) and not trapped(s,base,entry)
 end
 
 -- The nearest open queue entry within the call radius (by the rules'
@@ -329,7 +367,7 @@ function breach.open_near(s,base,position,tick,rules)
   local best,nearest
   for _,entry in ipairs(st.queue) do
     local d=dist2(entry.position,position)
-    if d<=radius^2 and open(s,base,entry,tick) and (not best or d<nearest) then best,nearest=entry,d end
+    if d<=radius^2 and open(s,base,entry,tick) and not beaten.at(book_of(s,base),entry.position,tick) and (not best or d<nearest) then best,nearest=entry,d end
   end
   return best
 end
@@ -365,6 +403,9 @@ local function side(from,p,q)
   local cross=(p.x-from.x)*(q.y-p.y)-(p.y-from.y)*(q.x-p.x)
   return cross<0 and 'left' or 'right'
 end
+
+-- The turrets in the wave's notes that it plans by: none that it saw silent lately.
+local function planned(wave) return defences.loud(defences.planned(notes.of(wave))) end
 
 -- The witness's seen turrets around the breach that a unit has to do with, left and right of its
 -- approach.
@@ -445,7 +486,7 @@ end
 -- point: those its push at a breach there goes past.
 local function standing_near(wave,p)
   local list={}
-  for _,d in ipairs(defences.planned(notes.of(wave))) do
+  for _,d in ipairs(planned(wave)) do
     if not d.destroyed and dist2(d.position,p)<=(NEAR+d.reach)^2 then list[#list+1]=d end
   end
   return list
@@ -503,11 +544,11 @@ function breach.copy(b)
   local done={}
   for id in pairs(b.done) do done[id]=true end
   return {entry=b.entry,point=point(b.point),from=point(b.from),type=b.type,near=b.near,done=done,pushed=b.pushed,
-    own=b.own}
+    own=b.own,dark=b.dark}
 end
 
 local function begin(wave,entry,from,tick)
-  wave.breach={entry=entry.id,point=point(entry.position),from=point(from),type=entry.type,near=entry.near,done={}}
+  wave.breach={entry=entry.id,point=point(entry.position),from=point(from),type=entry.type,near=entry.near,done={},dark=entry.dark}
   wave.redirected=tick
   learn(wave,entry.turrets,entry.reaches)
   local own=notes.of(wave)
@@ -520,7 +561,7 @@ end
 -- it sees standing, then nearest the breach, then the lower id.
 local function widen_order(wave,b)
   local list,all={},{}
-  for _,d in ipairs(defences.planned(notes.of(wave))) do
+  for _,d in ipairs(planned(wave)) do
     if not d.destroyed then
       all[#all+1]=d
       if not b.done[d.id] and defences.reaches_units(d.name) and dist2(d.position,b.point)<=NEAR^2 then list[#list+1]=d end
@@ -553,10 +594,12 @@ local function inward(b)
 end
 
 -- The goal of the wave's target, nil for a turret, which a march without a card ends at as
--- well: it stands on the line and not behind it.
+-- well: it stands on the line and not behind it. Nil also before a dark place where the wave saw its target gone: that
+-- was the pole whose fall darkened it.
 local function goal_of(wave)
   local t=wave.target
-  if not t or t.kind=='breach' or t.card and t.card.reach or t.kind=='trail' and not t.card then return end
+  local gone=wave.breach.dark and t and t.card and (notes.of(wave).missing or {})[t.card.id]
+  if not t or gone or t.kind=='breach' or t.card and t.card.reach or t.kind=='trail' and not t.card then return end
   return t.goal
 end
 
@@ -568,6 +611,7 @@ end
 
 -- Whether the building stands open to a wave that comes in through the breach: whoever saw it saw no gun over it, which
 -- a card that nobody could read does not say, and none of the turrets fires at it or on the straight way there.
+-- One seen silent lately fires at nothing (wave_cards.turrets).
 local function stands_open(card,b,turrets)
   return card.guns==0 and turret_cover.exposure(turrets,{b.point,card.position})==0
 end
@@ -829,7 +873,7 @@ end
 -- looked at, the places of fallen turrets after all others: one that stood behind the wall is
 -- no hole in it. Of them it came in through the first whose width it crossed the line in;
 -- else it is inside through some other hole of that line, which is evidence for none
--- (beside=true). A wave in focus fire is still at the line, but not one that leaves for it
+-- (beside=true). The place calls again then, also when it beat a wave before (beaten_places). A wave in focus fire is still at the line, but not one that leaves for it
 -- now (leaves), which is looked at anew. A breach goes into the wave's notes as it was open
 -- now (ruling T37-13).
 function breach.passed(s,wave,tick,leaves)
@@ -858,17 +902,21 @@ function breach.passed(s,wave,tick,leaves)
     if a.turret~=b.turret then return b.turret end
     return a.off<b.off or a.off==b.off and a.index<b.index
   end)
+  local function came(p,aside)
+    beaten.open(s,p)
+    return {position=p,tick=tick,slots=wave.slots,beside=aside}
+  end
   local beside
   for i=1,math.min(#places,LOOKS) do
     local how,at=crossing.of(track,places[i])
     if how=='through' then
       local p,hole=point(places[i].position),places[i].breach
       if hole then own.breaches=intel.merge_breaches(own.breaches,{{position=p,tick=tick,type=hole.type,near=hole.near}}) end
-      return {position=point(p),tick=tick,slots=wave.slots}
+      return came(point(p))
     end
     beside=beside or how and at
   end
-  return beside and {position=beside,tick=tick,slots=wave.slots,beside=true}
+  return beside and came(beside,true)
 end
 
 -- The support group of a chain goes on as the wave: its front is gone. Whether the wave is
@@ -949,6 +997,7 @@ end
 -- The entry's call reaches the wave.
 local function reached(s,wave,entry,tick,rules)
   return breach.callable(wave,entry,tick) and not trapped(s,wave.base,entry)
+    and not beaten.at(book_of(s,wave.base),entry.position,tick)
     and dist2(wave.group.position,entry.position)<=notes.call_radius[rules.difficulty]^2
     and not (SENT[wave.phase] and hole_at(s,wave,tick,entry.position))
 end
@@ -979,6 +1028,9 @@ function breach.update(s,tick,rules)
   local records=storage.fed_waves and storage.fed_waves.records or {}
   local result={}
   prune(st,tick)
+  for _,id in ipairs(ordered.keys(records)) do
+    if records[id].dark then darken(s,st,records[id],tick) end
+  end
   if st.calls then return breach.calls(s,tick,rules) end
   if st.processed and tick-st.processed<PROCESS then return result end
   local entry
@@ -990,7 +1042,7 @@ function breach.update(s,tick,rules)
   if not open(s,entry.base,entry,tick) then return result end
   local witness_wave=records[entry.wave]
   if witness_wave and breach.callable(witness_wave,entry,tick) and not passes(witness_wave,entry) then
-    result[1]={wave=witness_wave,order=breach.order(witness_wave,entry,tick)}
+    result[1]={wave=witness_wave,order=(entry.dark and breach.join or breach.order)(witness_wave,entry,tick)}
   end
   local near={}
   for _,id in ipairs(ordered.keys(records)) do

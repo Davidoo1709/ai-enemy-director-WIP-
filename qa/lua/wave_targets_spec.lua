@@ -182,6 +182,35 @@ do
 end
 print('PASS ties go to purpose rank, then the nearer goal, then the lower card id')
 
+-- A belt behind a gun comes after every sector with something better, however many guns stand there, but before a
+-- decoy. In the open it keeps its place, and a wave that knows nothing else goes for it. A hit building whose worth
+-- nobody saw is no belt.
+do
+  local belt,lab,decoy=card(51,100,0,10,0),card(52,0,100,10,1),card(53,0,-200,10,3)
+  local east,south={gun(11,95,5)},{gun(14,5,100),gun(15,0,95),gun(16,-5,100)}
+  local function order_of()
+    local ids={}
+    for i,t in ipairs(targets.candidates(s,base.id,20)) do ids[i]=t.card.id end
+    return table.concat(ids,' ')
+  end
+  reset_book({belt,lab},{east[1],south[1],south[2],south[3]})
+  assert(order_of()=='52 51','a belt behind one gun goes before a building behind three: '..order_of())
+  base.book.defenses=south
+  assert(order_of()=='51 52','a belt in the open lost its place: '..order_of())
+  base.book.defenses={east[1],south[1],south[2],south[3]}
+  belt.purpose_rank=nil
+  assert(order_of()=='51 52','a building that was only hit counts as a belt: '..order_of())
+  belt.purpose_rank=0
+  decoy.guns=0
+  reset_book({belt,decoy},east)
+  base.book.lures={{position={x=0,y=-200},seen=10}}
+  assert(order_of()=='51 53','a belt comes after a decoy: '..order_of())
+  base.book.lures=nil
+  reset_book({belt},east)
+  assert(order_of()=='51','a wave that knows only a belt has no target')
+end
+print('PASS a belt behind guns comes after every better sector')
+
 -- Heavy losses at every sector: a wave still goes, at the least-bad one.
 do
   local east,south=card(1,100,0,10),card(2,0,100,10)

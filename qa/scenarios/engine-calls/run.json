@@ -20,6 +20,7 @@
   {"name":"round","inMod":true},
   {"name":"half","inMod":true},
   {"name":"blind","inMod":true},
+  {"name":"between","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
   {"name":"corner","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
   {"name":"corner_blind","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
   {"name":"corner_stage","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},

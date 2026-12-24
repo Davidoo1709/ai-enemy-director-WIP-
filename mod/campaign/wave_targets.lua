@@ -29,7 +29,9 @@
 --    slots lost in the traps the walk enters when those are more. The dead of another sector
 --    count here too, by the share of the turrets on this walk that fire on the walk there as
 --    well, where that is more: a line that beat a wave is as deadly one sector further
---    along. The walk is the straight
+--    along. So do the dead that another base counts within 48 tiles of the card, the most that one of them does: the
+--    bases within the call radius, no farther than a messenger of the difficulty goes, know of each other's
+--    defeats at once. Not where a wave stands inside a hole within 48 tiles: there the line is open. The walk is the straight
 --    one, or the way round (field/route) where less fire falls on that: a card behind the
 --    open end of a line counts none of its turrets. The traps of the straight walk count
 --    either way. One search from the anchor answers for all the cards of the base, and only
@@ -41,9 +43,13 @@
 --    lured card (5.7.6: unguarded, with at most two others beside it, near a spot where a
 --    wave found no more, targets.lured) comes after every other: it stands for its sector, and is a
 --    target, only when nothing else is left, one that stands alone where a wave found
---    nothing else after the others. A sector a wave of the base could not walk
+--    nothing else after the others. Before those come the sectors that hold nothing but infrastructure, as belts and
+--    pipes (purpose rank 0), and that a turret guards the way to: a wave is not worth a belt. One whose way is open
+--    keeps its place. A sector a wave of the base could not walk
 --    to, or attacked without headway, in the last 18,000 ticks comes last of all
 --    (rulings T37-2 and T37-15): no path is checked in advance.
+--    One base at a time goes for a gun that shells nests (intelligence.shelled), and one that only heard of it as
+--    long as the base it shot at has no wave: for any other base the gun is no target meanwhile.
 -- 4. No witnessed target (no current card, or no base): the wave marches the
 --    pollution trail (wave_trail), at whose end it may go at the weakest place of the line
 --    its base knows (targets.weakest).
@@ -64,6 +70,7 @@ local line_notes=require('field.line_notes')
 local contacts=require('field.contact_map')
 local deaths=require('campaign.death_memory')
 local breach=require('field.breach')
+local notes=require('campaign.wave_notes')
 local traps=require('field.traps')
 local route=require('field.route')
 local fire=require('campaign.turret_fire')
@@ -71,23 +78,28 @@ local defences=require('compat.defences')
 local intel=require('field.intelligence')
 local budget=require('campaign.wave_budget')
 local map_rules=require('campaign.map_rules')
+local wave_registry=require('campaign.wave_registry')
 local targets={card_ticks=36000,unreachable_ticks=18000,death_weight=0.5,weak_point=2,outpost_gap=64,outpost_chain=32}
 
 local CARD_TICKS,DEATH_WEIGHT,WEAK_POINT=targets.card_ticks,targets.death_weight,targets.weak_point
 local OUTPOST_GAP,OUTPOST_CHAIN=targets.outpost_gap,targets.outpost_chain
+local NEIGHBOURS=8
+-- A base asks its neighbours for the turrets on the ways to so many of its first targets: the one a wave takes, the
+-- three of a peripheral strike (target_order), and as many that may take their places once it knows more.
+local WARNED=8
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function point(p) return {x=p.x,y=p.y} end
 
 local function current(card,tick) return card.seen<=tick and tick-card.seen<=CARD_TICKS end
 
--- All seen turrets of the base: its defense sightings that count as standing.
+-- All seen turrets of the base: its defense sightings that count as standing, but for those seen silent lately.
 local function standing(book)
   local list={}
   for _,d in ipairs(book.defenses or {}) do
     if bases.standing(d) then list[#list+1]=d end
   end
-  return defences.felt(list,book.reaches)
+  return defences.felt(defences.loud(list),book.reaches)
 end
 
 -- Those of them that a wave can keep out of (defences): any other fires on every way alike.
@@ -158,13 +170,14 @@ end
 function targets.outpost(book,card,tick,seen) return outpost(book,card,tick,seen or planned(book)) end
 
 -- The order of the sectors: those out of reach last, before them the lured
--- cards, those that stand alone after the others, then lower score, higher purpose rank, nearer goal,
--- lower card id. Rows carry unreachable, lured, alone, score (0 while unscored), rank,
+-- cards, those that stand alone after the others, before them mere infrastructure behind turrets, then lower score, higher purpose rank, nearer goal,
+-- lower card id. Rows carry unreachable, lured, alone, guarded_belt (nil while unscored), score (0 while unscored), rank,
 -- distance, card.
 local function before(a,b)
   if a.unreachable~=b.unreachable then return b.unreachable end
   if a.lured~=b.lured then return b.lured end
   if a.alone~=b.alone then return b.alone end
+  if a.guarded_belt~=b.guarded_belt then return b.guarded_belt end
   if a.score~=b.score then return a.score<b.score end
   if a.rank~=b.rank then return a.rank>b.rank end
   if a.distance~=b.distance then return a.distance<b.distance end
@@ -185,11 +198,25 @@ local function unreachable(book,sector,tick)
   return row~=nil and tick-row.seen<targets.unreachable_ticks
 end
 
+-- The gun that shells nests and that is another base's matter now, by its id, or nil: a wave of that base is on its
+-- way to it, or the base only heard of it and the one it shot at has a wave of its own.
+local function taken(base)
+  local gun=base.shelled
+  if not gun then return end
+  for _,wave in pairs(wave_registry.state().records) do
+    if wave.base~=base.id and wave.phase~='home' then
+      local card=wave.target and wave.target.card
+      if card and card.id==gun.id or gun.at and wave.base==gun.at then return gun.id end
+    end
+  end
+end
+
 -- Each sector's representative card among the base's current cards, by sector.
 local function representatives(base,tick)
   local rows,lured,alone={},targets.lured(base.book,tick)
+  local elsewhere=taken(base)
   for _,card in ipairs(base.book.cards or {}) do
-    if current(card,tick) then
+    if current(card,tick) and card.id~=elsewhere then
       local sector=contacts.sector(card.position)
       local row={card=card,sector=sector,lured=lured[card.id] or false,alone=alone[card.id] or false,
         unreachable=unreachable(base.book,sector,tick),score=0,rank=card.purpose_rank or 0,distance=distance(base.anchor,card.position)}
@@ -280,6 +307,37 @@ local function shared(rows,row)
   return most
 end
 
+-- The bases whose defeats the base knows of at once, by id: the nearest 8 within the call radius that a
+-- messenger reaches. None where the difficulty has no messengers.
+local function neighbours(s,base,tick)
+  local options=map_rules.get()
+  local radius,list=options and budget.rules(options).relay_radius,{}
+  if not radius then return list end
+  local call=notes.call_radius[options.difficulty]^2
+  for _,link in ipairs(bases.links(s,base,radius,tick)) do
+    if link.d>call or #list>=NEIGHBOURS then break end
+    list[#list+1]=link.base
+  end
+  return list
+end
+
+-- Where waves stand inside holes.
+local function holes()
+  local list={}
+  for _,wave in pairs(wave_registry.state().records) do
+    if wave.inside then list[#list+1]=wave.inside.position end
+  end
+  return list
+end
+
+-- What the bases lost near the place, 0 near a hole that a wave stands inside of.
+local function defeats(s,known,inside,p,tick)
+  for _,hole in ipairs(inside) do
+    if distance(hole,p)<=deaths.near^2 then return 0 end
+  end
+  return deaths.around(s,known,p,tick)
+end
+
 -- The losses at an outpost and in the traps on the way there leave it open to a wave of
 -- the given slots.
 local function open(loss,slots) return 2*loss<slots end
@@ -315,11 +373,14 @@ function targets.candidates(s,base_id,tick,slots)
   local rows,found={},representatives(base,tick)
   local way,power=ways(base,found,turrets),targets.firepower(base.book,tick)
   for _,row in pairs(found) do survey(s,base,row,turrets,tick,way,power) end
+  local known=neighbours(s,base,tick)
+  local inside=known[1] and holes() or {}
   for _,row in pairs(found) do
-    row.loss=math.max(row.dead,row.lost,shared(found,row))
+    row.loss=math.max(row.dead,row.lost,shared(found,row),defeats(s,known,inside,row.card.position,tick))
     row.score=row.power+DEATH_WEIGHT*row.loss-(row.weak and WEAK_POINT or 0)
     row.first=slots~=nil and not (row.lured or row.unreachable) and not row.guns[1] and open(row.loss,slots)
       and outpost(base.book,row.card,tick,turrets)
+    row.guarded_belt=row.card.purpose_rank==0 and row.guns[1]~=nil
     rows[#rows+1]=row
   end
   table.sort(rows,ahead)
@@ -331,14 +392,27 @@ function targets.candidates(s,base_id,tick,slots)
   return list
 end
 
+-- The candidates once the base heard which turrets its neighbours know on the ways to the first of them
+-- (intelligence.ask_guns). It asks once: to work out the list anew is the dearest part of it.
+local function warned(s,wave,tick,radius,list)
+  local base,walks=bases.get(s,wave.base),{}
+  for i=1,math.min(WARNED,#list) do walks[i]=list[i].way or {base.anchor,list[i].goal} end
+  if not (walks[1] and intel.ask_guns(s,wave.base,walks,radius,tick)) then return list end
+  return targets.candidates(s,wave.base,tick,wave.slots)
+end
+
 -- The candidates of the wave's base for its slots, worked out now. The wave keeps its last
 -- list, for the decisions of the same tick and the support report's row (wave_log), which
 -- drops it: wave.weighed={tick, slots, list}. Where even the best has guns on the way or cost
--- lives lately the base first asks its neighbours for one that stands open (intel.ask).
+-- lives lately the base first asks its neighbours for one that stands open (intel.ask). Of a gun that shells a nest of
+-- theirs it hears before (intel.hear_shelling), and of the turrets they know on its ways, also to the targets that
+-- they tell it of (warned).
 function targets.weigh(s,wave,tick)
-  local list=targets.candidates(s,wave.base,tick,wave.slots)
-  if list[1] and list[1].score>0 and intel.ask(s,wave.base,budget.rules(map_rules.get()).relay_radius,tick) then
-    list=targets.candidates(s,wave.base,tick,wave.slots)
+  local radius=budget.rules(map_rules.get()).relay_radius
+  intel.hear_shelling(s,wave.base,radius,tick)
+  local list=warned(s,wave,tick,radius,targets.candidates(s,wave.base,tick,wave.slots))
+  if list[1] and list[1].score>0 and intel.ask(s,wave.base,radius,tick) then
+    list=warned(s,wave,tick,radius,targets.candidates(s,wave.base,tick,wave.slots))
   end
   wave.weighed={tick=tick,slots=wave.slots,list=list}
   return list
@@ -351,6 +425,10 @@ function targets.weighed(s,wave,tick)
   if kept and kept.tick==tick and kept.slots==wave.slots then return kept.list end
   return targets.weigh(s,wave,tick)
 end
+
+-- The base of a wave asks its neighbours for open targets whatever its own list says: what the members saw on the way it
+-- does not know yet. True when it learned of one.
+function targets.ask_again(s,wave,tick) return intel.ask(s,wave.base,budget.rules(map_rules.get()).relay_radius,tick) end
 
 -- The wave's target under the wave rules: a breach in reach, the first
 -- candidate of its base for the wave's slots, or the pollution trail.
