@@ -363,7 +363,7 @@ end
 function priors.setup(q)
   local o={x=2000,y=2000}
   local s=prepare(o,-32,-32,608,160)
-  q.s,q.rows,q.members=s,{},{}
+  q.s,q.rows,q.members,q.guns=s,{},{},{}
   for category,bonus in pairs(RESEARCH) do game.forces.player.set_ammo_damage_modifier(category,bonus) end
   game.forces.player.set_turret_attack_modifier('gun-turret',GUN_RESEARCH)
   for i,name in ipairs(MEMBERS) do
@@ -377,14 +377,21 @@ function priors.setup(q)
   for i,name in ipairs(TURRETS) do
     local p=at(o,(i-1)*128,0)
     local turret=build(s,name,p)
-    local row={name=name,turret=turret,by={},total=0,original=0}
-    row.prior=estimated(s,turret,game.tick)
+    q.guns[i]={name=name,turret=turret,by={},total=0,original=0}
     if turret.type=='electric-turret' then
       build(s,'substation',at(p,5,0))
       local source=build(s,'electric-energy-interface',at(p,5,3))
       source.electric_buffer_size,source.power_production,source.energy=1e12,1e10,1e12
     end
-    row.dummy=build(s,'qa-dummy',at(p,0,-14),'enemy')
+  end
+end
+
+-- A gun without power, magazine or oil shows that it cannot fire, and an estimate leaves it out: so each is judged
+-- once it is loaded, and gets its target then.
+local function judge_guns(q,tick)
+  for _,row in ipairs(q.guns) do
+    row.prior=estimated(q.s,row.turret,tick)
+    row.dummy=build(q.s,'qa-dummy',at(row.turret.position,0,-14),'enemy')
     -- A stop without distraction keeps it where it stands.
     row.dummy.commandable.set_command{type=defines.command.stop,ticks_to_wait=priors.limit,distraction=defines.distraction.none}
     q.rows[row.dummy.unit_number]=row
@@ -414,10 +421,13 @@ end
 
 function priors.update(q,tick)
   local finished=true
-  for _,row in pairs(q.rows) do
+  for _,row in ipairs(q.guns) do
     local t=row.turret
     if t.name=='gun-turret' then t.insert{name='firearm-magazine',count=10}
     elseif t.type=='fluid-turret' then t.insert_fluid{name='crude-oil',amount=100} end
+  end
+  if tick==q.start+30 then judge_guns(q,tick) end
+  for _,row in ipairs(q.guns) do
     finished=finished and row.first~=nil and tick-row.first>WINDOW
   end
   for _,row in pairs(q.members) do
