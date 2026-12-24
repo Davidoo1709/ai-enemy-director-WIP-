@@ -25,6 +25,8 @@ local function electric_turret(name,action,attack,fields)
     ammo_type={target_type='entity',energy_consumption='800kJ',action=action}}
   for key,value in pairs(attack or {}) do p.attack_parameters[key]=value end
   for key,value in pairs(fields or {}) do p[key]=value end
+  -- The laser turret has the wire connector of one direction, a base that turns needs four.
+  if p.turret_base_has_direction then p.circuit_connector=nil end
   data:extend{p}
 end
 local function magazine(name,category,action,reach)
@@ -106,9 +108,10 @@ local flags=table.deepcopy(data.raw.beacon.beacon.flags)
 flags[#flags+1]='not-selectable-in-game'
 copy('beacon','beacon','qa-flag-helper',{flags=flags})
 copy('beacon','beacon','qa-box-helper',{selection_box=box(0,0,0,0)})
--- Pyanodon Alternative Energy: a solar tower of 20 tiles and more; and a building whose box lies beside its centre.
+-- Pyanodon Alternative Energy: a solar tower of 20 tiles and more; and a building that lies all but beside its centre,
+-- as far as the engine allows (a box has to hold the point of the entity).
 copy('container','steel-chest','qa-tower',{collision_box=box(-10.3,-10.3,10.3,10.3),selection_box=box(-10.5,-10.5,10.5,10.5),max_health=2000})
-copy('container','steel-chest','qa-aside',{collision_box=box(1.1,-0.9,2.9,0.9),selection_box=box(1,-1,3,1)})
+copy('container','steel-chest','qa-aside',{collision_box=box(-0.1,-0.9,2.9,0.9),selection_box=box(-0.1,-1,3,1)})
 -- Alien Biomes: trees that units walk through. Krastorio 2: a helper of the type of a rock on a layer of its own.
 data:extend{{type='collision-layer',name='qa_helper'}}
 copy('tree','tree-01','qa-soft-tree',{collision_mask={layers={item=true,object=true,water_tile=true}}})
