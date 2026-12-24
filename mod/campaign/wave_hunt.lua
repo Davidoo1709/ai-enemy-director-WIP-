@@ -15,7 +15,7 @@
 --   saves him: they are under its fire like him, and he would only have to set down two more, or load them.
 -- * How many. A wave of fewer than 24 units turns as a whole. Of a larger one the nearest third of the front goes, 12 at least and
 --   24 at most, as a wave of its own (orders.detach): the rest goes on with its order, so he never stops a
---   wave. No more than 24 hunt one player, whatever the number of waves, and one wave has two such parties at most.
+--   wave. Half of the front stays, but a front of fewer than 8 goes as a whole, and the spitters behind it go on razing alone. No more than 24 hunt one player, whatever the number of waves, and one wave has two such parties at most.
 -- * How long. Until he is dead, away or in a vehicle, behind more turrets than pay, or a wall shuts him off. He has got away
 --   once the nearest hunter has not come 2 tiles nearer for 180 ticks and is more than 6 off, whatever makes him so
 --   fast, once he is 32 tiles from where the hunt began, or after 600 ticks. Once half of the hunters are dead they leave him.
@@ -204,7 +204,7 @@ local function hunted(wave,index)
   return count,parties<2 and not own
 end
 
--- Those who go: true for the whole wave, else the units, the nearest of the front first; nil when too few would.
+-- Those who go: true for the whole wave, else the units, the nearest of the front first; nil when there is no room for them.
 local function hunters(wave,p,room,limits)
   local all=table_size(wave.members)
   if all<=room and all<limits.most then return true end
@@ -215,7 +215,10 @@ local function hunters(wave,p,room,limits)
     return a.unit_number<b.unit_number
   end)
   local n=math.min(math.max(limits.least,math.ceil(#front/3)),limits.most,room,math.floor(#front/2))
-  if n<FEW then return end
+  if n<FEW then
+    if #front>=2*FEW or #front>room then return end
+    n=#front
+  end
   local list={}
   for i=1,n do list[i]=front[i] end
   return list
@@ -267,6 +270,8 @@ local function begin(wave,who,row,off,tick)
     wave.dispatch_slots=wave.dispatch_slots and math.max(wave.slots,wave.dispatch_slots-party.slots)
     -- Those who hunt are no loss of its march.
     wave.march_loss=nil
+    -- Nobody is left in its front: the spitters take over its order.
+    if #roster.among(wave,{wave.group})==0 then wave_groups.settle(wave,tick) end
   end
   party.hunt={player=row.index,tick=tick,x=p.x,y=p.y,best=off,gained=tick,looked=tick,animals=table_size(party.members)}
   wave.hunts=wave.hunts or {ticks=0,out={},away={},peace={}}

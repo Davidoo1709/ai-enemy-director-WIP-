@@ -15,6 +15,7 @@ f.map.peaceful_mode=false
 local registered=0
 script.register_on_object_destroyed=function() registered=registered+1 return registered end
 prototypes.mod_data={['fed-turret-priors']=f.priors}
+prototypes.entity['small-spitter']=prototypes.entity['small-biter']
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 
@@ -213,7 +214,15 @@ do
   assert(party({biters=40},12,-19.5)==14 and not party({biters=40},12,-21),'he is noticed from another distance than 16 tiles')
   assert(party({biters=40,level='medium'},12,-13)==8 and not party({biters=40,level='medium'},12,-15),'Medium sees as far')
   assert(not party{level='easy'},'on Easy somebody hunts')
-  assert(not party{biters=6,spitters=20},'three animals are a party')
+  -- Half of a small front would be no party: all of it goes, and the spitters raze on.
+  for _,o in ipairs{{biters=7,spitters=20},{biters=7,spitters=5,level='medium'},{biters=2,spitters=30}} do
+    local wave
+    n,whole,wave=party(o)
+    assert(n==o.biters and not whole,'of a front of '..o.biters..' go '..tostring(n))
+    assert(not wave.support and #wave.group.members==o.spitters and wave.slots==o.spitters and wave.group.command.target==drill,
+      'the spitters do not raze on')
+  end
+  assert(party{biters=8,spitters=20}==4)
 end
 print('PASS a wave sends as many as its size and the difficulty say')
 
