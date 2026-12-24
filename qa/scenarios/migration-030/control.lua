@@ -19,7 +19,7 @@
 -- request for ammunition on it. In before-wall the wave is held up by a closed wall around its target. After
 -- the load the contacts are gone and the sensor stays, the search and the wave end as above, a player
 -- opens the window, and a base that did nothing so far sends a wave of its own at the
--- building it knew in the save.
+-- building it knew in the save. The same phases play with a save of 0.35, which keeps no contacts.
 local checkpoint=require('enemy-director-qa-phase')
 local engagements=require('field.engagements')
 local bridge=require('inference.map_session')
@@ -608,18 +608,23 @@ function before.update(q,tick)
     local watch,index=storage.fed_watch,game.forces.player.index
     -- Nobody plays on a server that writes the save, and then the engine shows a force no
     -- ground, whatever its radars do. There the contact is put in as 0.34 keeps it.
-    if #game.connected_players==0 and wave then
+    if front_watch.claim and #game.connected_players==0 and wave then
       local p=wave.group.position
       watch.feeds[index]={[q.wave]={id=q.wave,x=math.floor(p.x),y=math.floor(p.y),tick=tick,direction='E'}}
       watch.radar_search={[q.wave]={first=2,cells={{0,0,224},{0,0,112},{0,112,112},{112,0,112},{112,112,112}},seen=tick}}
     end
-    local feed=watch.feeds[index]
-    q.seen={missing=search and search.field_notes.missing~=nil,target=wave and wave.target~=nil,
-      contact=feed~=nil and feed[q.wave]~=nil,cut=watch.radar_search~=nil}
+    q.seen={missing=search and search.field_notes.missing~=nil,target=wave and wave.target~=nil}
+    if front_watch.claim then
+      local feed=watch.feeds[index]
+      q.seen.contact,q.seen.cut=feed~=nil and feed[q.wave]~=nil,watch.radar_search~=nil
+    end
     check(search and wave and wave.group.valid,'the search or the wave ended before the save',{q.seen,wave and wave.phase})
     for _,there in pairs(q.seen) do if not there then return end end
     if variant()=='before-wall' and not at_wall(q,wave,tick) then return end
-    check(front_watch.claim(game.forces.player,q.wave,1,'ammo',tick),'the contact took no request for ammunition')
+    if front_watch.claim then
+      check(front_watch.claim(game.forces.player,q.wave,1,'ammo',tick),'the contact took no request for ammunition')
+      check(storage.fed_waves.watched,'0.34 keeps no turn of its looks at the waves')
+    end
     storage.qa_before={search=search.id,lost=q.lost_id,wave=q.wave,phase=wave.phase,members=#wave.group.members,spent=d.spent,
       credits=d.credits,recon_credits=d.recon_credits,goal=q.goal,kept=q.kept,kept_id=q.kept.unit_number,sensor=q.sensor,
       adopted=storage.fed_funnel.waves_adopted,version=script.active_mods[script.mod_name],
@@ -631,7 +636,6 @@ function before.update(q,tick)
       storage.qa_before.window=player.gui.screen.enemy_director_panel~=nil
       check(storage.qa_before.window,'the old window did not open')
     end
-    check(storage.fed_waves.watched,'0.34 keeps no turn of its looks at the waves')
     q.stage='saved'
     for _,name in ipairs{'guarded','searcher','attacker','lost','goal','kept','sensor','stocked'} do q[name]=nil end
     game.speed=1
@@ -671,7 +675,7 @@ end
 
 function after.setup(tick)
   local saved=storage.qa_before
-  check(saved,'the checkpoint holds no fixture of 0.34')
+  check(saved,'the checkpoint holds no fixture of 0.34 or 0.35')
   check(script.active_mods[script.mod_name]~=saved.version,'the version did not change')
   local s,d,ground=engagements.state(),storage.fed_director,game.surfaces.nauvis
   local searcher=assert(ground.find_entity('biter-spawner',SEARCHER))

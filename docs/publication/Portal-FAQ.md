@@ -188,6 +188,12 @@ A turret with a manual target list may pass over the scouts and the role units. 
 
 Made for the base game and adapted to mods for industry, logistics, terrain and weapons: checked with synthetic tests, not played together with them. Mods with enemies or enemy AI of their own are not supported. The Director runs on Nauvis with base Factorio or Space Age.
 
+**As a rule, a mod that leaves the enemies alone should work.**
+
+- **No matter to the Director:** interface mods, calculators, libraries, recipe viewers and the like.
+- **Judged by what they are:** another warehouse, solar panel, power plant, machine, belt, ore, wall or turret. A bigger chest is a chest to the enemy, and a new solar panel is power.
+- **Not supported:** mods with enemies, nests or an enemy AI of their own.
+
 The Director goes by what a building, a turret or a tile is and does, and not by a list of names. We adapted it by reading the code of these mods and checked it with synthetic tests: their traits, rebuilt in a small test mod of our own. **We have not played the Director together with any of them.**
 
 | Mod | Version we read |
@@ -199,7 +205,9 @@ The Director goes by what a building, a turret or a tile is and does, and not by
 | Laser Fence | 2.0.4 |
 | Pyanodon, in part | Alien Life 3.1.9, Industry 3.1.6 and single files of Alternative Energy |
 
-Other mods of these kinds may work as well, because the rules look at what a thing does. We know nothing about them from their code or from play. We looked above all at hidden helper parts, very long turret ranges, fences, turrets that only heal, trees that units walk through and shallow water. If something goes wrong with a mod, please report it with your mod list. Back up your save before you change that list.
+The mod portal shows 20 mods from this table, each with a release for both editions, as **optional** on the Director's dependencies page. None of them is needed. The game then loads the Director after them, so that it sees their buildings and turrets as they end up.
+
+We know nothing of other mods from their code or from play, but the rules look at what a thing does. We looked above all at hidden helper parts, very long turret ranges, fences, turrets that only heal, trees that units walk through and shallow water. If something goes wrong with a mod, please report it with your mod list. Back up your save before you change that list.
 
 **Incompatible mods.** Both editions declare 53 mods incompatible. 51 of them control the enemy, among them **Rampant, fixed**, **Enemy Race Manager**, **Enemy AI Enhancement**, **Intelligent Enemy**, **More Enemies** and **Zombie Horde**: a second enemy AI would give the same group different orders. The other two, **Bob's Enemies** and **Factorio+**, replace the nests of the base game. The Director knows those two nests by name and would find none. If one of the 53 is active, Factorio turns the Director off and the other mod keeps running. The mod portal lists all of them as conflicts on the Director's dependencies page.
 

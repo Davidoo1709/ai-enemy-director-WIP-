@@ -121,6 +121,12 @@ Admins find the map settings below on the tab **Settings** of the mod's window, 
 
 Made for the base game and adapted to mods for industry, logistics, terrain and weapons: checked with synthetic tests, not played together with them. Mods with enemies or enemy AI of their own are not supported. The Director works on Nauvis with base Factorio or Space Age.
 
+**As a rule, a mod that leaves the enemies alone should work.**
+
+- **No matter to the Director:** interface mods, calculators, libraries, recipe viewers and the like.
+- **Judged by what they are:** another warehouse, solar panel, power plant, machine, belt, ore, wall or turret. A bigger chest is a chest to the enemy, and a new solar panel is power.
+- **Not supported:** mods with enemies, nests or an enemy AI of their own.
+
 The Director goes by what a building, a turret or a tile is and does, and not by a list of names. We adapted it by reading the code of these mods and checked it with synthetic tests: their traits, rebuilt in a small test mod of our own. **We have not played the Director together with any of them.**
 
 | Mod | Version we read |
@@ -131,6 +137,8 @@ The Director goes by what a building, a turret or a tile is and does, and not by
 | Rampant Arsenal (Fork) | 1.0.4 |
 | Laser Fence | 2.0.4 |
 | Pyanodon, in part | Alien Life 3.1.9, Industry 3.1.6 and single files of Alternative Energy |
+
+The mod portal shows 20 mods from this table, each with a release for both editions, as **optional** on the Director's dependencies page. None of them is needed. The game then loads the Director after them, so that it sees their buildings and turrets as they end up.
 
 Both editions declare 53 mods incompatible. 51 of them control the enemy, among them **Rampant, fixed**, **Enemy Race Manager** and **Enemy AI Enhancement**: two controllers would give the same group different orders. **Bob's Enemies** and **Factorio+** replace the nests of the base game, and the Director would find none. With one of the 53 active, Factorio turns the Director off and the other mod keeps running.
 

@@ -56,6 +56,8 @@ Date: 2026-12-24
       tests, not by playing with them.
     - The code of these mods was read for it: Krastorio 2, Bob's industrial mods and Warfare,
       Angel's mods, Rampant Arsenal (Fork), Laser Fence and parts of Pyanodon.
+    - The large ones of them are named as optional mods, so that the mod portal shows them and the
+      game loads this mod after them. None of them is needed.
     - Bob's Enemies and Factorio+ are incompatible now, because they replace the nests of the base
       game. With one of them active, Factorio turns this mod off.
     - Mods with enemies or enemy AI of their own are not supported.
@@ -117,6 +119,8 @@ Date: 2026-12-24
       tests, not by playing with them.
     - The code of these mods was read for it: Krastorio 2, Bob's industrial mods and Warfare,
       Angel's mods, Rampant Arsenal (Fork), Laser Fence and parts of Pyanodon.
+    - The large ones of them are named as optional mods, so that the mod portal shows them and the
+      game loads this mod after them. None of them is needed.
     - Bob's Enemies and Factorio+ are incompatible now, because they replace the nests of the base
       game. With one of them active, Factorio turns this mod off.
     - Mods with enemies or enemy AI of their own are not supported.

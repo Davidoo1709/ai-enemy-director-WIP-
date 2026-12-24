@@ -1,4 +1,5 @@
-"""Check that both editions declare the enemy-AI mods and those that replace the nests incompatible and say so."""
+"""Check that both editions name the mods they are adapted to as optional, and the enemy-AI mods and those that replace the nests
+as incompatible, and say so."""
 
 from importlib.util import module_from_spec, spec_from_file_location
 import json
@@ -30,12 +31,16 @@ class IncompatibilityTests(unittest.TestCase):
         self.assertEqual(archives.INCOMPATIBLE[-3:], ("advanced-biters", "bobenemies", "factorioplus"))
         self.assertFalse(set(NOT_BLOCKED) & set(archives.INCOMPATIBLE))
 
-    def test_each_edition_declares_exactly_the_list(self):
+    def test_no_mod_is_both_adapted_to_and_incompatible(self):
+        self.assertEqual(len(set(archives.ADAPTED)), 20)
+        self.assertFalse(set(archives.ADAPTED) & set(archives.INCOMPATIBLE))
+
+    def test_each_edition_declares_exactly_the_lists(self):
         for path, series in EDITIONS:
             with self.subTest(path):
                 dependencies = manifest(path)["dependencies"]
-                self.assertEqual(dependencies, [f"base >= {ENGINES[series].version}"] + [f"! {name}" for name in archives.INCOMPATIBLE])
-                self.assertEqual([dep for dep in dependencies if dep.startswith(("?", "+", "(?)"))], [])
+                self.assertEqual(dependencies, [f"base >= {ENGINES[series].version}"] + [f"? {name}" for name in archives.ADAPTED] +
+                                 [f"! {name}" for name in archives.INCOMPATIBLE])
                 self.assertEqual([dep for dep in dependencies if any(name in dep for name in NOT_BLOCKED)], [])
 
     def test_the_game_and_the_manifests_say_so(self):
