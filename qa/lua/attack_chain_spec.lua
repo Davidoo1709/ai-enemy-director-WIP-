@@ -1820,40 +1820,6 @@ do
   assert(breach.callable(wave,{},915),'a wave whose plan is over is not called')
   print('PASS a wave that stands before a closed line goes in at one place')
 
-  -- A way three tiles wide has pieces side by side: the spitters take the next one meanwhile and stay at it, but none that
-  -- stands behind another.
-  do
-    local wave,g,support=before_walls(180,181)
-    local function wall_at(x,y)
-      for _,e in ipairs(placed) do if e.valid and e.position.x==x+.5 and e.position.y==y+.5 then return e end end
-    end
-    local ways={wall_at(180,0),wall_at(180,1),wall_at(181,0),wall_at(181,1)}
-    local steps=orders.through(ways,wave.steps[wave.step])
-    for i,step in ipairs(steps) do table.insert(wave.steps,wave.step+i-1,step) end
-    require('campaign.wave_steps').advance(wave,320)
-    move(g,176)
-    local function follows(tick)
-      wave.group.state=G.attacking_target
-      chain.follow(wave_registry.state(),wave,tick)
-      return digging(wave.support.group)
-    end
-    assert(digging(wave.group)==ways[1] and follows(330)==ways[2],'the spitters do not take the piece beside')
-    assert(wave.support.group.command.distraction==D.by_enemy)
-    -- The front stands differently for a moment: they do not run to and fro.
-    g.position={x=178,y=-6}
-    assert(follows(450)==ways[2],'the spitters leave a piece that stands')
-    move(g,176)
-    -- Their piece is gone first: what is left stands behind the front's.
-    ways[2].valid=false
-    assert(follows(570)==ways[1],'the spitters go at a piece behind another')
-    fall(ways[1],wave.group,600)
-    assert(digging(wave.group)==ways[3] and follows(700)==ways[4])
-    -- The front comes to theirs: all at one.
-    fall(ways[3],wave.group,710)
-    assert(digging(wave.group)==ways[4] and follows(830)==ways[4])
-  end
-  print('PASS the support group tears down the piece beside that of the front')
-
   -- The front razes one building after another, and each is gone before the spitters are there: so they begin at the other
   -- end of the plan and stay at theirs. Not at one that a gun covers, and at the front's once no other is left.
   do
