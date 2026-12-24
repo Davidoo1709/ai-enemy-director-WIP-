@@ -19,20 +19,24 @@
 -- * How long. Until he is dead, away or in a vehicle, behind more turrets than pay, or a wall shuts him off. He has got away
 --   once the nearest hunter has not come 2 tiles nearer for 180 ticks and is more than 6 off, whatever makes him so
 --   fast, once he is 32 tiles from where the hunt began, or after 600 ticks. Once half of the hunters are dead they leave him.
---   From its beginning on the rest of the wave, and after it all of it, takes no notice of him for 1,200 ticks, unless he sets down a turret, or is within 10 tiles after 300.
--- * What he can win with it. A wave hunts three times and for 1,200 ticks in its life, its parts together.
+-- * Peace. From the beginning of a hunt on the rest of the wave, and after it all of it, takes no notice of him for 300 ticks,
+--   and for 1,200 once he got away, while he stays more than 10 tiles off. A turret he sets down ends both. Who kills his
+--   hunters, or steps into a car and out again, has not got away.
+-- * What he can win with it. A wave hunts for 1,200 ticks in its life, its parts together, those that died included, and nobody again who got
+--   away three times: the others it hunts as before.
 -- * After it the party joins its wave again where that is within 32 tiles, else it goes on as a wave of its own with the
 --   steps they shared.
 -- * A turret set down within 16 tiles of a member of a wave that razes a building, or strikes in a factory, is its next target for 600 ticks,
 --   whoever built it: empty it is worth nothing, loaded it is what stops them. Eight at most for a wave.
--- * Medium: 10 tiles, 16 after a turret, 8 animals, one hunt. Easy: none of it. No wave is ever sent for a player,
+-- * Medium: 10 tiles, 16 after a turret, 8 animals, and who got away once is left alone. Easy: none of it. No wave is ever sent for a player,
 --   and the defence of nests, the groups of the game itself and scouts have rules of their own.
 --
 -- What it goes by is what a member sees or feels: no health, armour or ammunition is read.
 --
 -- Shapes: wave.hunt={player=index, tick, x, y=where he stood then, best=the nearest a hunter came, gained=when, looked=the
--- tick of the last search for the way, animals=how many hunt}; wave.hunts={n, ticks} and wave.let_go={[index]=tick},
--- the same in all parts of a wave; wave.shut={[index]=the tick the way to him was found closed}; wave.party=true for hunters
+-- tick of the last search for the way, animals=how many hunt}; wave.hunts={ticks=how long all its hunts lasted, out={[id of the
+-- part that hunts now]=since when}, away={[index]=how often he got away}, peace={[index]={tick, away=true|nil}}}, the
+-- same in all parts of a wave; wave.shut={[index]=the tick the way to him was found closed}; wave.party=true for hunters
 -- that left their wave; wave.built={{id, name, position, surface, tick, player=index|nil, taken}} are the 8 newest
 -- turrets set down in view, wave.taken how many of them it went for; wave.unshot={from, last} the time it has stood under turrets
 -- without a hit. storage.fed_waves.appeared={[index]=tick}. The hunt is an attack step with hunt=index in front of the wave's steps.
@@ -94,13 +98,26 @@ local function parts(wave)
   return list
 end
 
--- What all parts of the wave have in common as a hunt begins and as it ends. Only one of them goes for him, also when that
--- one dies: a player who kills a party gets no second one at once.
-local function tell_all(wave,hunts,index,tick)
+-- What all parts of the wave have in common, once a hunt for the player began or ended: the peace he has from now on.
+-- Only one of them goes for him, also when that one dies: a player who kills a party gets no second one at once.
+local function tell_all(wave,index,tick,away)
+  local hunts=wave.hunts
+  hunts.peace[index]={tick=tick,away=away}
   for _,part in ipairs(parts(wave)) do
-    part.hunts={n=hunts.n,ticks=hunts.ticks}
-    part.let_go=part.let_go or {}
-    part.let_go[index]=tick
+    if part~=wave then
+      part.hunts={ticks=hunts.ticks,out={},away={},peace={}}
+      for _,name in ipairs{'out','away','peace'} do
+        for key,value in pairs(hunts[name]) do part.hunts[name][key]=value end
+      end
+    end
+  end
+end
+
+-- The hunts of parts that died count as long as they lasted.
+local function count_dead(wave,tick)
+  local out,records=wave.hunts.out,wave_registry.state().records
+  for id,since in pairs(out) do
+    if not records[id] then wave.hunts.ticks,out[id]=wave.hunts.ticks+tick-since,nil end
   end
 end
 
@@ -162,14 +179,15 @@ local function notice(wave,index,limits,tick)
   return armed(wave,index,tick) and limits.armed or limits.near
 end
 
--- The wave leaves him alone for now: he got away from it, or was just born.
-local function spared(wave,index,off,tick)
+-- The wave leaves him alone for now: it hunted him lately, or he was just born. Or for good: he got away too often.
+local function spared(wave,index,off,limits,tick)
+  if wave.hunts and (wave.hunts.away[index] or 0)>=limits.hunts then return true end
   local born=wave_registry.state().appeared
   if born and born[index] and tick-born[index]<GRACE then return true end
   if wave.shut and wave.shut[index] and tick-wave.shut[index]<SHUT then return true end
-  local since=wave.let_go and wave.let_go[index]
-  if not since or tick-since>=SPARED or armed(wave,index,tick,since) then return false end
-  return off>CLOSE or tick-since<AGAIN
+  local peace=wave.hunts and wave.hunts.peace[index]
+  if not peace or armed(wave,index,tick,peace.tick) then return false end
+  return tick-peace.tick<(peace.away and off>CLOSE and SPARED or AGAIN)
 end
 
 -- How many units hunt the player, those of all waves, and whether the wave may send one more party after him.
@@ -251,8 +269,9 @@ local function begin(wave,who,row,off,tick)
     wave.march_loss=nil
   end
   party.hunt={player=row.index,tick=tick,x=p.x,y=p.y,best=off,gained=tick,looked=tick,animals=table_size(party.members)}
-  local hunts=wave.hunts or {n=0,ticks=0}
-  tell_all(party,{n=hunts.n+1,ticks=hunts.ticks},row.index,tick)
+  wave.hunts=wave.hunts or {ticks=0,out={},away={},peace={}}
+  wave.hunts.out[party.id]=tick
+  tell_all(wave,row.index,tick)
   wave_log.event(wave,'hunts',p,party.hunt.animals,tick)
   wave_groups.pull_out(party,function() wave_steps.advance(party,tick) end)
   if party.group.valid then party.group.start_moving() end
@@ -260,8 +279,7 @@ end
 
 -- The wave looks for a player to hunt. True when a hunt began.
 local function look(wave,tick,players,limits)
-  local hunts=wave.hunts
-  if hunts and (hunts.n>=limits.hunts or hunts.ticks>=ALL_TICKS) then return false end
+  if wave.hunts and wave.hunts.ticks>=ALL_TICKS then return false end
   local at,rows,members=wave.group.position,{}
   for _,row in ipairs(players) do
     local p=row.character.position
@@ -269,7 +287,7 @@ local function look(wave,tick,players,limits)
       members=members or roster.units(wave)
       local unit,off=nearest(members,p)
       if unit and off<=math.min(units.sight(unit),notice(wave,row.index,limits,tick)) and contacts.hostile(unit,row.character)
-          and not spared(wave,row.index,off,tick) then
+          and not spared(wave,row.index,off,limits,tick) then
         rows[#rows+1]={row=row,unit=unit,off=off}
       end
     end
@@ -311,12 +329,14 @@ local function rejoin(wave,tick)
   end
 end
 
--- The hunt is over: the wave lets him go, and its own steps go on.
-local function let_go(wave,tick)
+-- The hunt is over: the wave lets him go, or he got away, and its own steps go on.
+local function let_go(wave,tick,away)
   local hunt,hunts,hunting=wave.hunt,wave.hunts,wave.steps[wave.step]
   hunting=hunting and hunting.hunt
   wave.hunt=nil
-  tell_all(wave,{n=hunts.n,ticks=hunts.ticks+tick-hunt.tick},hunt.player,tick)
+  hunts.ticks,hunts.out[wave.id]=hunts.ticks+tick-hunt.tick,nil
+  if away then hunts.away[hunt.player]=(hunts.away[hunt.player] or 0)+1 end
+  tell_all(wave,hunt.player,tick,away)
   if hunting then table.remove(wave.steps,wave.step) end
   local party=wave.party
   wave.party=nil
@@ -338,8 +358,8 @@ local function follow(wave,tick)
   if not unit then return end
   if off<=hunt.best-2 then hunt.best,hunt.gained=off,tick end
   local spent=tick-hunt.tick
-  if off>AWAY and tick-hunt.gained>=TIRED or dist2(p,hunt)>LEASH^2 or spent>=HUNT_TICKS
-      or wave.hunts.ticks+spent>=ALL_TICKS or 2*table_size(wave.members)<=hunt.animals
+  if off>AWAY and tick-hunt.gained>=TIRED or dist2(p,hunt)>LEASH^2 or spent>=HUNT_TICKS then return let_go(wave,tick,true) end
+  if wave.hunts.ticks+spent>=ALL_TICKS or 2*table_size(wave.members)<=hunt.animals
       or guarded(wave,unit,p,off,wave.slots,tick) then return let_go(wave,tick) end
   if tick-math.max(hunt.gained,hunt.looked)>=LOOK_TICKS then
     local open=reachable(unit,p,tick)
@@ -383,6 +403,7 @@ function wave_hunt.poll(ids,tick)
   for _,id in ipairs(ids) do
     local wave=records[id]
     if wave and wave.group.valid and (math.floor(tick/15)+id)%2==0 then
+      if wave.hunts then count_dead(wave,tick) end
       if wave.hunt then follow(wave,tick)
       elseif limits and free(wave,tick) then
         players=players or prey.all()

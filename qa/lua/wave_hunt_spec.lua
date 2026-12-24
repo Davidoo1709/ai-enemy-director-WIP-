@@ -104,10 +104,13 @@ local function near(group,p)
   end
   return best or math.huge
 end
+-- A wave that hunted for so many ticks, and what it holds of the players: how often they got away, and since when they
+-- have peace.
+local function past(ticks,away,peace) return {ticks=ticks,out={},away=away or {},peace=peace or {}} end
 -- The members of the hunters run at him, that far in a slot, and stop a tile before him.
 local function chase(wave,speed)
   local step=wave.steps[wave.step]
-  if not (step and step.hunt) then return end
+  if not (step and step.hunt and wave.group.members[1]) then return end
   local e=wave.group.command.target
   if not (e and e.valid) then return end
   local p=e.position
@@ -366,7 +369,8 @@ do
       caught=caught or party.hunt and near(party.group,he.character.position)<=2
       return not party.hunt
     end})
-    local left=wave.let_go[1]==tick
+    local peace=wave.hunts.peace[1]
+    local left=peace.tick==tick and (peace.away and 'away' or 'left')
     if gun then gun.valid=false end
     rest()
     return tick-from,caught,left,party
@@ -378,7 +382,7 @@ do
   end}
   assert(caught,'who walks is not caught')
   local took,got,left=away{act=function(he,t) he.character.position={x=7-t*.3,y=3} end}
-  assert(took<=240 and not got and left,'who runs is hunted for '..took..' ticks')
+  assert(took<=240 and not got and left=='away','who runs is hunted for '..took..' ticks')
   -- Nobody gets nearer than 8 tiles, over a ditch or whatever holds them.
   took=away{speed=0,act=function(he) he.character.position={x=4,y=3} end}
   assert(took>=150 and took<=210,'hunters that get no nearer hunt for '..took..' ticks')
@@ -404,8 +408,8 @@ do
   took=away{act=function(he,t) if t>=60 then he.character.surface={name='platform'} end end}
   assert(took<=90,'they hunt somebody who is gone')
   -- He steps into a car.
-  took=away{act=function(he,t) he.physical_vehicle=t>=60 and {valid=true} or nil end}
-  assert(took<=90,'they run after a car')
+  took,_,left=away{act=function(he,t) he.physical_vehicle=t>=60 and {valid=true} or nil end}
+  assert(took<=90 and left=='left','they run after a car, or he got away by it')
 end
 print('PASS a player who is too fast, too far or in a car has got away')
 
@@ -437,9 +441,9 @@ do
     return most,spent
   end
   assert(long(36)==12,'a wave sends a second party after the same player')
-  local _,last=long(36,{n=1,ticks=1000})
-  assert(last>=195 and last<=240 and long(36,{n=1,ticks=1200})==0,'the last hunt lasts '..last..' ticks')
-  -- Friends take turns: two parties at a time and three hunts for the whole wave.
+  local _,last=long(36,past(1000))
+  assert(last>=195 and last<=240 and long(36,past(1200))==0,'the last hunt lasts '..last..' ticks')
+  -- Friends take turns: two parties at a time and 1,200 ticks for the whole wave.
   local wave=inside{biters=90}
   game.connected_players={person(1,7,3),person(2,7,-3),person(3,8,0),person(4,6,0)}
   local hunts,parties={},0
@@ -450,7 +454,7 @@ do
     end
     parties=math.max(parties,now)
   end})
-  assert(parties==2 and table_size(hunts)==3,parties..' parties at once, '..table_size(hunts)..' hunts')
+  assert(parties==2 and table_size(hunts)<=4,parties..' parties at once, '..table_size(hunts)..' hunts')
   rest()
 end
 print('PASS a player wins little by running in circles, and friends by taking turns')
@@ -537,15 +541,15 @@ do
   inside()
   built(building('ammo-turret','gun-turret',12,-34),1)
   local wave=hunting() or records()[1]
-  wave.built[1].tick,wave.hunts,wave.let_go=tick-30,{n=1,ticks=0},{[1]=tick}
+  wave.built[1].tick,wave.hunts=tick-30,past(0,nil,{[1]={tick=tick,away=true}})
   game.connected_players={person(1,12,-18)}
   run(60)
   assert(not hunting(),'a turret set down before they let him go gives him away')
   rest()
   -- Let go, he stands 14 tiles off and is left alone, comes within 10 or sets down a turret.
-  local function again(act)
+  local function again(act,stays)
     local wave=inside()
-    wave.hunts,wave.let_go={n=1,ticks=0},{[1]=tick}
+    wave.hunts=past(0,nil,{[1]={tick=tick,away=not stays or nil}})
     local he=person(1,12,-18)
     game.connected_players={he}
     local from=tick
@@ -557,6 +561,8 @@ do
   assert(took>=1200 and took<=1245,'who got away is hunted again after '..tostring(took))
   took=again(function(he) he.character.position={x=12,y=-10} end)
   assert(took>=300 and took<=345,'who comes near is hunted again after '..tostring(took))
+  took=again(function() end,true)
+  assert(took>=300 and took<=345,'who did not get away is hunted again after '..tostring(took))
   local late
   took=again(function(_,t) if t==60 then late=building('ammo-turret','gun-turret',12,-22) built(late,1) end end)
   late.valid=false
@@ -695,3 +701,53 @@ do
   base.book.beaten=nil
 end
 print('PASS a hunting party that dies says nothing about the hole of its wave')
+
+-- What he wins by killing his hunters, or by a car: 300 ticks, however far off he stands. Their time counts for the wave.
+do
+  local function beside(o)
+    local wave=inside{biters=o.biters or 60}
+    local he=person(1,o.x or 7,0)
+    game.connected_players={he}
+    local from,starts,last=tick,{},nil
+    run(o.ticks or 4500,{speed=0,act=function(t)
+      local party=hunting()
+      if party and starts[#starts]~=party.hunt.tick-from then starts[#starts+1]=party.hunt.tick-from end
+      if party and tick-party.hunt.tick>=(o.lasts or 0) then o.act(he,party) last=tick
+      elseif last and tick-last>=30 then he.physical_vehicle=nil end
+    end})
+    rest()
+    return starts,wave
+  end
+  local function kills(_,party)
+    while party.group.members[1] do
+      local u=party.group.members[1]
+      waves.entity_died{entity=u,damage_type={name='physical'},tick=tick}
+      table.remove(party.group.members,1)
+      u.valid=false
+    end
+  end
+  for _,x in ipairs{7,-1} do
+    local starts=beside{biters=52,x=x,act=kills}
+    assert(starts[2]-starts[1]<=345 and starts[3]-starts[2]<=345,'who killed his hunters has '..starts[2]-starts[1]..' ticks of peace')
+  end
+  local starts=beside{act=function(he) he.physical_vehicle={valid=true} end}
+  assert(#starts>=10 and starts[#starts]>=4000,'by stepping into a car he is rid of them after '..#starts..' hunts')
+  -- Parties that die after 290 ticks each: 1,200 are gone with the fifth.
+  starts=beside{biters=130,lasts=290,act=kills}
+  assert(#starts==4 or #starts==5,'the time of dead hunters is not counted: '..#starts..' hunts')
+  -- He ran away three times and is left alone; his friend is not.
+  for _,o in ipairs{{'nightmare',3},{'medium',1}} do
+    for n=o[2]-1,o[2] do
+      local wave=inside{biters=60,level=o[1]}
+      wave.hunts=past(0,{n})
+      game.connected_players={person(1,7,3)}
+      run(60)
+      assert((hunting()~=nil)==(n<o[2]),o[1]..': who got away '..n..' times')
+      game.connected_players[#game.connected_players+1]=person(2,7,-3)
+      run(60)
+      assert(hunting() and (n<o[2] or hunting().hunt.player==2),'a friend answers for him')
+      rest()
+    end
+  end
+end
+print('PASS only who gets away wins peace')
