@@ -2004,12 +2004,25 @@ end
 -- The base knows an assembler with one turret, and a gap in the wall on its way there.
 -- In the gap stand guns that nobody has seen. Two waves go in and die. The next one
 -- takes another way, and so does one 200,000 ticks later, when the gap looks open again
--- and all that the base held of the losses is gone but the trap. Both come home round the guns
--- and tell their base that the target is gone.
+-- and all that the base held of the losses is gone but the trap. Both raze the target and look around for more: one
+-- that sees the guns from behind fights there to its end (ruling WS-1), any other comes home round them and tells its
+-- base that the target is gone.
 local trap={limit=40000}
 variants.trap=trap
 local GAP,GUNS=152,8
 local TRAPPED=4
+
+-- The wave died at the guns it went for on its search, not on its way to the target.
+local function fell_searching(q)
+  local searches
+  for _,row in ipairs(wave_log.rows().waves) do
+    for _,event in ipairs(row.id==q.wave.id and row.events or {}) do
+      searches=searches or event.what=='searches'
+      if searches and event.what=='further' then return event.at.x-q.o.x<GAP+30 end
+    end
+  end
+  return false
+end
 
 -- The base learns of the assembler, the turret beside it and the gap as they are now.
 local function trap_seen(q)
@@ -2055,7 +2068,8 @@ function trap.update(q,tick)
   -- The wave holds 24 tiles before the trap, and its units stand some tiles apart.
   else
     expect(q,row.near>traps.radius-8 and not row.way and row.razed,'wave '..n..' came as near as '..row.near..' to the trap')
-    expect(q,row.phase=='done' and #book.cards==0,'wave '..n..' did not come home with its notes')
+    row.searching=row.phase=='dead' and fell_searching(q)
+    expect(q,row.searching or row.phase=='done' and #book.cards==0,'wave '..n..' did not come home with its notes')
   end
   if n==TRAPPED then
     local known=(book.traps or {})[1]
