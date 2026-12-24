@@ -2,6 +2,8 @@
  {"name":"live_sixth","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
  {"name":"live_hole","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
  {"name":"live_shore","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+ {"name":"live_wall","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+ {"name":"live_wall_gun","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
  {"name":"player_none","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
  {"name":"player_stands","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
  {"name":"player_loads","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},

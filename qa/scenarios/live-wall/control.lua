@@ -7,6 +7,7 @@
 --               widen at the dead guns, tore at walls and went home past three drills
 --   live_shore  14 biters on a lake shore from where every order failed. On 0.35 the base took its whole west
 --               for out of reach
+--   live_wall   a double wall without a gun, and how long a wave stands before it; live_wall_gun the same with one
 --   player_*    a character five tiles from a wave that tears its way through a drill inside, with three empty turrets
 --               round him. On 0.35 nobody turned on him before the drill fell. none is the same without him
 --
@@ -392,6 +393,69 @@ function shore.update(q,tick)
   expect(q,kept==0,kept..' sectors are out of reach for the base')
   expect(q,m.left and m.left<=1200,'the animals did not leave the shore')
   expect(q,left==0,left..' targets stand')
+  finish(q)
+end
+
+-- live_wall, live_wall_gun ----------------------------------------------------
+
+-- A double wall 180 tiles long and a furnace 20 tiles behind it, and a wave whose order leads there: how long from the first bite
+-- to the last animal inside, and how many animal-seconds it stood within 6 tiles of the wall without a step or a bite. To be
+-- compared with the build before the change under trial; the scene itself asks only that the wave comes in.
+local closed={limit=6000}
+variants.live_wall=closed
+variants.live_wall_gun=setmetatable({gun={7,4}},{__index=closed})
+
+function closed.setup(q)
+  q.o={x=4000,y=4000}
+  q.s=prepare(q.o,-128,-96,96,96)
+  for _,x in ipairs{0,3} do
+    for y=-90,89 do build(q.s,'stone-wall',at(q.o,x+.5,y+.5)) end
+  end
+  local base=base_at(q,-114,0)
+  q.goal=build(q.s,'stone-furnace',at(q.o,23,0))
+  base.book.cards[1]=card(q.goal,3)
+  local gun=variants[q.variant].gun
+  if gun then
+    q.gun=loaded_gun(q,gun[1],gun[2])
+    base.book.defenses[1]=sighting(q.gun)
+  end
+  local wave=adopt(group_at(q.s,at(q.o,-40,0),{{'small-biter',32},{'medium-biter',8},{'small-spitter',12}}),game.tick)
+  wave.target={kind='sector',card=base.book.cards[1],sector=contacts.sector(q.goal.position),goal={x=q.goal.position.x,y=q.goal.position.y}}
+  wave.phase,wave.arrival,wave.staging,wave.dispatch_slots='dispatched',nil,at(q.o,-40,0),wave.slots
+  wave.steps,wave.step={orders.strike_at(wave,wave.target.goal)},1
+  wave_steps.leave(wave,game.tick)
+  q.wave,q.units,q.at,q.bit,q.m.idle,q.m.pieces=wave,{},{},{},0,0
+  for _,u in pairs(wave.members) do q.units[#q.units+1]=u end
+end
+
+function closed.damaged(q,event)
+  local e,cause=event.entity,event.cause
+  if not (cause and cause.valid and cause.type=='unit') then return end
+  q.bit[cause.unit_number]=event.tick
+  if e.type=='wall' then
+    q.m.first=q.m.first or event.tick-q.start
+    if event.final_health<=0 then q.m.pieces=q.m.pieces+1 end
+  end
+end
+
+function closed.update(q,tick)
+  if (tick-q.start)%15~=0 then return end
+  local m,living,within=q.m,0,0
+  for _,u in ipairs(q.units) do
+    if u.valid then
+      local p,id=u.position,u.unit_number
+      living=living+1
+      if p.x>q.o.x+4 then within=within+1 end
+      local last=q.at[id]
+      if last and math.abs(p.x-q.o.x-2)<=6 and (p.x-last.x)^2+(p.y-last.y)^2<.04 and tick-(q.bit[id] or 0)>60 then m.idle=m.idle+.25 end
+      q.at[id]={x=p.x,y=p.y}
+    end
+  end
+  if living>0 and within==living and not m.inside then m.inside=tick-q.start end
+  if living>0 and not (m.inside and not q.goal.valid) and tick-q.start<closed.limit-15 then return end
+  m.ended,m.living,m.goal,m.gun,m.events=tick-q.start,living,not q.goal.valid,q.gun and not q.gun.valid,events(q,q.wave)
+  expect(q,m.inside,'the wave never came in')
+  expect(q,m.goal,'the furnace stands')
   finish(q)
 end
 
