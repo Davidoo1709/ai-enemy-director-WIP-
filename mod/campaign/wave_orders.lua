@@ -40,6 +40,7 @@ local exposure=require('field.walk_exposure')
 local notes=require('campaign.wave_notes')
 local contacts=require('field.contact_map')
 local seen_turret=require('field.seen_turret')
+local reachable=require('field.reachable')
 local staging=require('campaign.wave_staging')
 local targets=require('campaign.wave_targets')
 local order=require('campaign.target_order')
@@ -499,6 +500,22 @@ function orders.onward_to(card)
   return {kind='further',card=card,sector=contacts.sector(card.position),goal={x=card.position.x,y=card.position.y}}
 end
 
+-- A wave that found no way in (wave_dig) goes next for what it gets to from where it stands: the rows it does not reach
+-- are marked shut. It would stand before the same line at one target after another.
+local function mark_shut(wave,rows)
+  if not (wave.breakin and wave.breakin.barred) or #rows<2 then return end
+  local members=roster.among(wave,{wave.group})
+  local places={}
+  for i,row in ipairs(rows) do
+    local proto=prototypes.entity[row.card.name]
+    places[i]={position=row.card.position,size=proto and math.max(proto.tile_width,proto.tile_height) or 1}
+  end
+  local unit=members[1]
+  local reached=unit and reachable.reached(unit.surface,roster.room(members),places,
+    {layers=unit.prototype.collision_mask.layers,forces=contacts.hostile_forces(unit)})
+  for i,row in ipairs(reached and rows or {}) do row.shut=not reached[i] end
+end
+
 -- The plan option for the best of the rows (target_order.further), which is the goal of the wave once; nil without one.
 function orders.toward(s,wave,rows,tick)
   local option=order.further(s,wave,rows,tick)
@@ -531,6 +548,7 @@ function orders.further(s,wave,tick)
       rows[#rows+1]={card=card,d=d,held=again[card.id],turret=card.reach~=nil,target=orders.onward_to(card)}
     end
   end
+  mark_shut(wave,rows)
   return orders.toward(s,wave,wave_cards.raze_order(rows),tick)
 end
 

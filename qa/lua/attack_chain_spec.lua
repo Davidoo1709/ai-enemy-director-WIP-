@@ -33,7 +33,7 @@ local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
 for _,name in ipairs{'medium-biter','big-biter','medium-spitter','big-spitter','small-spitter'} do prototypes.entity[name]=prototypes.entity[name] or prototypes.entity['small-biter'] end
-prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 480 end,
+prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',tile_width=2,tile_height=2,get_max_health=function() return 480 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 
 -- The turrets standing in this world, by unit number.
@@ -3015,4 +3015,51 @@ do
   end
   raise_walls()
   print('PASS the turns of a barred wave end like any fight without headway')
+
+  -- What a barred wave goes for next: one search tells what it gets to from where it stands, and that comes before the
+  -- better building behind the line. One that is not barred goes for the better one, and where everything is shut so does this one.
+  do
+    local reachable=require('field.reachable')
+    local searches,reached=0,reachable.reached
+    reachable.reached=function(...) searches=searches+1 return reached(...) end
+    local function next_of(case)
+      live={}
+      raise_walls(185)
+      local wave=striking(180)
+      local cards,works={},{}
+      for i,at in ipairs{{200,20,3},{case.shut and 200 or 165,30,1}} do
+        local e=f.entity('assembling-machine','assembling-machine-1',at[1],at[2],f.player)
+        e.prototype.is_building=true
+        prototypes.entity[e.name]=e.prototype
+        works[i],cards[i]=e,{id=e.unit_number,name=e.name,kind=e.type,position={x=at[1],y=at[2]},seen=900,purpose_rank=at[3]}
+      end
+      base.book.cards,wave.target.card=cards,nil
+      wave.breakin={goal={x=200,y=0},shut={},failed=2,open={},barred=case.barred}
+      wave.step=#wave.steps+1
+      -- One wave looks around in a tick, and the cases use the same.
+      searches,wave_registry.state().looked=0,nil
+      wave_steps.advance(wave,915)
+      for _,e in ipairs(works) do e.valid=false end
+      local id=wave.target.card and wave.target.card.id
+      return id==cards[2].id and 'near' or id==cards[1].id and 'behind',searches
+    end
+    local near,n=next_of{barred=true}
+    assert(near=='near' and n==1,'a barred wave goes for what stands behind the line, '..n..' searches')
+    near,n=next_of{}
+    assert(near=='behind' and n==0,'a wave with a way in goes for the lesser building')
+    assert(next_of{barred=true,shut=true}=='behind','where all is shut it goes for the lesser one, or home')
+    reachable.reached=reached
+    -- A hole of three tiles is a way, one of a single tile is none; the end of the line is one where the box holds it.
+    raise_walls(185)
+    local about={layers={player=true},forces={f.player}}
+    local function gets(y) return reached(f.map,{x=184.6,y=0},{{position={x=200,y=y or 0},size=3},{position={x=170,y=0},size=3}},about) end
+    assert(not gets()[1] and gets()[2] and not gets(60)[1] and gets(66)[1],'the end of the line')
+    placed[71].valid=false
+    assert(not gets()[1],'one missing wall is a way for a group')
+    placed[70].valid=false
+    placed[72].valid=false
+    assert(gets()[1],'a hole of three walls is none')
+    raise_walls()
+  end
+  print('PASS a barred wave goes next for what it gets to')
 end

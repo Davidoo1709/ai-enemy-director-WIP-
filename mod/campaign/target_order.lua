@@ -909,7 +909,7 @@ function order.peripheral(s,wave,tick)
 end
 
 -- The turn of a row in order.further.
-local function rank(row) return row.held and 3 or row.turret and 2 or 1 end
+local function rank(row) return (row.held and 3 or row.turret and 2 or 1)+(row.shut and 3 or 0) end
 
 -- The next target of a wave that is done with its plan (point 5, rulings T37-10 and
 -- T37-11), among the rows {target=, turret=, held=} in razing order: the first whose
@@ -917,7 +917,7 @@ local function rank(row) return row.held and 3 or row.turret and 2 or 1 end
 -- the one with the best win chance for the slots the wave has left, also a low one (ruling
 -- WS-1). Ties go to the first row. A turret comes only when no building is left, since
 -- those that shoot at the wave are answered on the way, and a row marked held only when
--- nothing else is. At most 6 places are estimated: a target within 16 tiles of one shares
+-- nothing else is. Those marked shut, to which a barred wave found no way, come after all of these in the same order. At most 6 places are estimated: a target within 16 tiles of one shares
 -- its chance, and beyond them the chance counts as low. So it does where more than 48 seen
 -- turrets stand on one way: they are not weighed one by one, and the plan is the strike.
 -- Returns {target, corridor, held} or nil.
@@ -954,7 +954,7 @@ function order.further(s,wave,rows,tick)
     places[#places+1]=plan(row)
     return places[#places].corridor.estimate.band
   end
-  for turn=1,3 do
+  for turn=1,6 do
     local best,band
     for _,row in ipairs(rows) do
       if rank(row)==turn and open_way(row) then return plan(row) end
