@@ -62,6 +62,10 @@ end
 -- Fixture ground: generated, cleared of every entity and native enemy, grass only.
 local function prepare(o,x1,y1,x2,y2)
   local s=game.surfaces.nauvis
+  -- Nor does the map grow nests beyond it: a second base that the plume reaches sends scouts of its own.
+  local generation=s.map_gen_settings
+  generation.autoplace_controls['enemy-base']={frequency=0,size=0,richness=0}
+  s.map_gen_settings=generation
   for x=o.x+x1,o.x+x2+64,64 do
     for y=o.y+y1,o.y+y2+64,64 do s.request_to_generate_chunks({x,y},1) end
   end
