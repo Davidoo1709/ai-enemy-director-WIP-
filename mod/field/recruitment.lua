@@ -1,6 +1,7 @@
 local groups = {}
 local brood=require("campaign.brood_units")
 local tech=require("campaign.brood_technology")
+local ordered=require("field.ordered")
 
 -- The live party (operation, mission, helpers of a nest or colony job) the unit is pledged to,
 -- or nil. A unit is pledged to at most one party.
@@ -67,8 +68,7 @@ function groups.free_units(nest, defending_against, scan_limit, own)
     if not allowed and brood.origin(unit) and brood.branch(unit.name) then allowed=tech.allowed(nest.force) end
     if not (own and brood.origin(unit)) and groups.eligible(unit, nest, defending_against, allowed) then free[#free+1] = unit end
   end
-  table.sort(free,function(a,b) return a.unit_number<b.unit_number end)
-  return free
+  return ordered.units(free)
 end
 
 function groups.capacity(nest,limit,garrison,defending_against,own)

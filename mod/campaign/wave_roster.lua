@@ -5,6 +5,7 @@
 -- such a group's unique_id to the wave's record key. wave.members keeps the
 -- units of both groups by unit number: the engine can delete a group and leave its
 -- units alive (ruling T37-14), and nothing else finds them then.
+local ordered=require('field.ordered')
 local roster={}
 
 -- The wave that commands the group with the unique_id, or nil.
@@ -32,8 +33,7 @@ function roster.among(wave,groups)
       end
     end
   end
-  table.sort(list,function(a,b) return a.unit_number<b.unit_number end)
-  return list
+  return ordered.units(list)
 end
 
 -- The wave's tracked units in its groups, by unit number.
@@ -100,8 +100,7 @@ function roster.free(wave)
       if not (group and group.valid) then list[#list+1]=unit end
     end
   end
-  table.sort(list,function(a,b) return a.unit_number<b.unit_number end)
-  return list
+  return ordered.units(list)
 end
 
 -- The engine's state of the group: it attacks its target or what distracted it.

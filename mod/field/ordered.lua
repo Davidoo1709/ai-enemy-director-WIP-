@@ -9,4 +9,13 @@ function ordered.keys(t)
   return keys
 end
 
+-- The units in the order of their numbers. Each number is read from the game once: a sort that asks
+-- the units themselves reads it again for every comparison.
+function ordered.units(units)
+  local by_number,list={},{}
+  for _,unit in ipairs(units) do by_number[unit.unit_number]=unit end
+  for i,number in ipairs(ordered.keys(by_number)) do list[i]=by_number[number] end
+  return list
+end
+
 return ordered
