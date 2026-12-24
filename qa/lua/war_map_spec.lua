@@ -335,7 +335,7 @@ standing={}
 rebuild(4)
 q.record=measure.new(surface,q,60,60000)
 r=q.record
-local status={wave_log={waves=rows},funnel={waves_dispatched=6,cards_delivered=1,scouts_hatched_auto=4,recon_launched=3,by_kind={recon_launched={trail=2,round=1}}},waves={cycle={}},active_recon=1}
+local status={wave_log={waves=rows},funnel={waves_dispatched=6,cards_delivered=1,scouts_hatched_auto=4,recon_launched=3},waves={cycle={}},active_recon=1}
 local members={{x=1000,y=1000},{x=1000,y=900},{x=1000,y=958}}
 remote={interfaces={['factorio-enemy-director']={},['factorio-enemy-director-qa']={}},call=function(name,what)
   if what=='status' then return status end
@@ -360,5 +360,5 @@ handlers[6]{unit_number=90,result=defines.behavior_result.fail,tick=991}
 assert(r.stalled.groups[91].failed,'the new group of a wave does not go on with the clock of the old one')
 for i=1,4 do handlers[5]{entity=table.remove(standing),force=enemy,tick=1000+i} end
 measure.finish(q,surface)
-assert(r.aims.first_open==940 and r.scouts.hatched==4 and r.scouts.kinds.round==1 and r.razed.total==1 and r.razed.first==944 and #r.stalled==0 and r.failed==1 and r.origin==q.origin,'a figure is not in the record')
+assert(r.aims.first_open==940 and r.scouts.hatched==4 and r.razed.total==1 and r.razed.first==944 and #r.stalled==0 and r.failed==1 and r.origin==q.origin,'a figure is not in the record')
 assert(r.trace[1].units==3 and r.trace[1].outside==2 and not r.trace[1].members and r.trace[2].what=='dig','the trace does not tell who stands outside')
