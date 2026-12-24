@@ -416,6 +416,20 @@ local function walls_around(surface,p,radius,forces,limit)
   return count
 end
 
+-- The walls, gates and fences the unit fights within the radius, nil for more than the limit.
+function observations.walls(unit,radius,limit)
+  local forces=hostile_forces(unit)
+  if #forces==0 then return {} end
+  local fences=defences.fences()
+  local list={}
+  for _,q in ipairs{{type=wall_types},fences[1] and {name=fences} or nil} do
+    local found=unit.surface.find_entities_filtered{position=unit.position,radius=radius,type=q.type,name=q.name,force=forces,limit=limit+1-#list}
+    for _,e in ipairs(found) do list[#list+1]=e end
+    if #list>limit then return end
+  end
+  return list
+end
+
 -- The buildings a scout makes out from afar: machines, power, labs and roboports, 48 at most, with the power
 -- plants of mods and the poles of a power line on top of them. No belts, small poles or walls: of those it tells
 -- whose it saw, if any (walls_of). Like a look at what is near it is partial once it holds 48 things.

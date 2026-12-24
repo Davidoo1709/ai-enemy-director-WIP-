@@ -35,6 +35,7 @@
 --                                 -- what it found where its target's card sent it (judge)
 --     lures={{position, seen, company}}|nil, -- lures of earlier spots and merged waves,
 --                                 -- until the base is told of them
+--     walls, walls_seen           -- field/wall_notes
 --     scanned=tick}               -- the last scan (one scan per tick)
 --   wave.fire = {gun=tick, support=tick, nowhere=tick, foe=tick, unknown=unit}|nil -- when a turret it can keep out of
 --                                 -- hit a member last, one of its support group, and one where nothing it knew fires,
@@ -89,6 +90,7 @@ local ordered=require('field.ordered')
 local weapons=require('compat.weapons')
 local defences=require('compat.defences')
 local traps=require('field.traps')
+local wall_notes=require('field.wall_notes')
 local won_places=require('campaign.won_places')
 local notes={call_radius={easy=96,medium=128,hard=160,nightmare=192}}
 local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
@@ -295,6 +297,7 @@ function notes.observe(s,wave,tick)
   intel.confirm(own,base and base.book,unit,tick)
   intel.note_closed(own,base and base.book,unit,tick)
   intel.note_open_traps(own,base and base.book,unit,tick,defenses)
+  wall_notes.look(own,base and base.book,unit,tick)
   judge(wave,own,unit,cards,defenses,tick)
   local seen,fresh={},{}
   for _,d in ipairs(defenses) do
@@ -361,7 +364,7 @@ local function pending(own,book)
     if not (book.water and book.water[sector]) then return true end
   end
   return own.sightings_changed or own.gone or own.missing or own.closed or own.open_traps or own.unreachable or own.lures or lure(own)
-    or #own.cards>0 or next(own.deaths)~=nil or #own.breaches>0 or next(own.repair)~=nil or #fired(own)>0 or own.reaches
+    or #own.cards>0 or next(own.deaths)~=nil or #own.breaches>0 or next(own.repair)~=nil or #fired(own)>0 or own.reaches or own.walls
 end
 
 -- The base learns what the wave lost at the nests it defended.
@@ -441,6 +444,7 @@ function notes.deliver(s,wave,tick,ending)
     own.fire[key]=nil
   end
   defences.learn(book,own.reaches)
+  wall_notes.tell(book,own,tick)
   own.reaches=nil
   keep_lure(own)
   for _,row in ipairs(own.lures or {}) do bases.note_lure(book,row.position,row.seen,row.company) end
@@ -539,6 +543,7 @@ function notes.absorb(s,into,from)
   end
   defences.bound_rates(a.fire or {})
   defences.learn(a,b.reaches)
+  wall_notes.absorb(a,b)
   for _,name in ipairs(ordered.keys(b.far)) do defences.note_far(a,name,b.far[name]) end
 end
 

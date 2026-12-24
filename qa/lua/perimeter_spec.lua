@@ -895,7 +895,8 @@ local function walk_trip(s,op,u,tick,pace)
   pace=pace or 4.5
   local find,now,log=surface.find_entities_filtered,tick,{full={},turrets={},arrivals={}}
   surface.find_entities_filtered=function(q)
-    if observer then
+    -- The look for walls has its own clock (field/wall_notes).
+    if observer and not (type(q.type)=='table' and q.type[1]=='wall') then
       if q.type==turret_types then log.turrets[now]=true else log.full[now]=true end
     end
     return find(q)
