@@ -312,6 +312,30 @@ do
 end
 print('PASS a wave that found no way in goes far for an open target before it stands at a line again')
 
+-- What that search costs beside a lake: each tile is read once, and with more than 4,000 of them nothing is said.
+do
+  local reachable=require('field.reachable')
+  local find,count=f.map.find_tiles_filtered,f.map.count_tiles_filtered
+  local function lake(n)
+    local reads,tiles,found={n=0},{},0
+    for i=0,n-1 do
+      local p={x=30+i%4,y=-40+math.floor(i/4)}
+      tiles[i+1]=setmetatable({},{__index=function(_,key) assert(key=='position') reads.n=reads.n+1 return p end})
+    end
+    f.map.count_tiles_filtered=function(q) assert(q.area and q.collision_mask) return n end
+    f.map.find_tiles_filtered=function() found=found+1 return tiles end
+    local reached=reachable.reached(f.map,{x=20,y=0},{{position={x=50,y=0},size=1},{position={x=0,y=0},size=1}},{layers={player=true},forces={f.player}})
+    f.map.find_tiles_filtered,f.map.count_tiles_filtered=find,count
+    return reached,reads.n,found
+  end
+  local reached,reads=lake(400)
+  assert(not reached[1] and reached[2] and reads==400,'a strip of water is no line, or read '..reads..' times')
+  assert(lake(4000))
+  local _,none,found=lake(4001)
+  assert(_==nil and none==0 and found==0,'a lake is looked at tile by tile')
+end
+print('PASS the search for what a wave gets to is bounded beside a lake')
+
 -- A push at nothing that is known goes in to look. Once the wave is inside it looks, and attacks no area full of walls.
 do
   local wave=inside()
