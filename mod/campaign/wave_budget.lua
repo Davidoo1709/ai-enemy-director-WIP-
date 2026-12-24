@@ -233,31 +233,22 @@ end
 
 -- The most polluted nests a scout can walk away from, best first, ties by
 -- unit number: a trail from an island or a closed shore never reaches the
--- factory. The best nest of each base goes before a second one of any: a base may hold
--- 16 nests, and would fill the list alone. The rows of the nests a batch sampled are replaced by its
+-- factory. The rows of the nests a batch sampled are replaced by its
 -- readings; other rows stay while they stand. The nursery stays while its
 -- nest keeps a row; else the first row's nest becomes it (ruling R11).
 local function rank_scent(state,registry,sampled,rows,tick)
   for _,row in ipairs(state.scent) do
     if not sampled[row.id] and scent_entry(registry,row,tick) then rows[#rows+1]=row end
   end
-  local function stronger(a,b)
+  table.sort(rows,function(a,b)
     if a.value~=b.value then return a.value>b.value end
     return a.id<b.id
-  end
-  table.sort(rows,stronger)
-  local kept,known,named,others={},{},{},{}
-  local function keep(row,entry)
-    if #kept==scent_rows or not leaves(entry,tick,known) then return end
-    kept[#kept+1]=row
-    named[entry.base or row]=true
-  end
+  end)
+  local kept,known={},{}
   for _,row in ipairs(rows) do
-    local entry=scent_entry(registry,row,tick)
-    if named[entry.base] then others[#others+1]={row=row,entry=entry} else keep(row,entry) end
+    if #kept==scent_rows then break end
+    if leaves(scent_entry(registry,row,tick),tick,known) then kept[#kept+1]=row end
   end
-  for _,other in ipairs(others) do keep(other.row,other.entry) end
-  table.sort(kept,stronger)
   state.scent=kept
   local nursery=kept[1] and kept[1].id
   for _,row in ipairs(kept) do
