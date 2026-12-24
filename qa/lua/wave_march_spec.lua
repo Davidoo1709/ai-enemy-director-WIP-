@@ -576,6 +576,8 @@ do
     move(wave.group,60,0)
     base.book.cards,base.book.defenses,wave.notes,wave.inside,wave.track={rank,beside},{},nil,nil,nil
     wave.target={kind='sector',card=rank,sector='r',goal={x=60,y=600}}
+    -- One that left on a trail never had a staging point.
+    if shut then wave.staging=nil end
     local strike=order.peripheral(s,wave,0)
     assert(strike.target.card==beside and strike.corridor.kind=='peripheral' and #strike.corridor.set==0,'the case needs an open straight way')
     wave.steps,wave.step=orders.take(wave,{kind='peripheral',corridor=strike.corridor,target=strike.target}),1

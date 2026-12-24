@@ -684,8 +684,9 @@ end
 
 -- True once a wave on the compound dispatch has its corridor's staging point
 -- behind it: it stands nearer the corridor from there to the goal than the
--- way there from the staging point it held at.
+-- way there from the staging point it held at. A straight strike begins where the wave stood and has none.
 local function past_staging(wave,corridor)
+  if corridor.kind=='peripheral' then return true end
   local p,path=wave.group.position,corridor.path
   local to=corridor.staging
   local way,past=exposure.dist2(p,wave.staging,to),false
