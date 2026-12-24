@@ -78,17 +78,17 @@ We built nine test bases, from the first hours to a late fortress, and let the e
 
 | Destroyed per war | Base game | Mod 0.40 |
 | --- | ---: | ---: |
-| Starter | @@STARTER_BASE@@ | @@STARTER_040@@ |
-| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_040@@ |
-| Corner | @@CORNER_BASE@@ | @@CORNER_040@@ |
-| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_040@@ |
-| Woods | @@WOODS_BASE@@ | @@WOODS_040@@ |
-| Cliffs | @@CLIFFS_BASE@@ | @@CLIFFS_040@@ |
-| Lakes | @@LAKES_BASE@@ | @@LAKES_040@@ |
-| Outposts | @@OUTPOSTS_BASE@@ | @@OUTPOSTS_040@@ |
-| Fortress | @@FORTRESS_BASE@@ | @@FORTRESS_040@@ |
+| Starter | 1,776 | 2,366 |
+| Classic | 3,648 | 7,520 |
+| Corner | 620 | 6,006 |
+| Frontier | 603 | 5,967 |
+| Woods | 445 | 1,561 |
+| Cliffs | 1,490 | 9,604 |
+| Lakes | 1,070 | 5,730 |
+| Outposts | 1,802 | 7,034 |
+| Fortress | 472 | 6,779 |
 
-Compare each base with itself, because they differ in what there is to lose. 0.40 destroys more than the base game on @@MORE_THAN_BASE@@, and on @@SURE_BASE@@ chance alone does not explain the difference.
+Compare each base with itself, because they differ in what there is to lose. 0.40 destroys more than the base game on all nine, and on none of them does chance alone explain the difference.
 
 We built the bases ourselves, a script is no human player, and single wars on the same base differ by thousands. The wars ran on Factorio 2.1.28 only. The test says nothing about long games or your own defenses. [All figures, also for the other difficulties](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/publication/Testing.md)
 

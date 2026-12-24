@@ -37,7 +37,7 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, n
 6. **They remember.** The hole stays a target for ten minutes, or until an alien sees it closed, so a later attack can use it again. A hole that only killed them is a trap. Their base avoids it until one of its units sees that the guns there are gone.
 
 ![A test factory from above: walls, turrets and buildings that fell lie as wrecks on red ground, and orange lines show the recorded ways of the animals that came in.](docs/publication/gallery/breakthrough.png)
-*One recorded breakthrough, on the test base @@BREAKTHROUGH_BASE@@. It is the strongest of 8 wars there, not a typical one.*
+*One recorded breakthrough, on the test base Cliffs. It is the strongest of 8 wars there, not a typical one.*
 
 ![A recorded wave on a test map: 24 biters walk from their nest round the open end of a wall with gun turrets, stay out of their reach and take the target behind the line.](docs/publication/gallery/round-the-end.png)
 *One recorded wave. Its base has seen where the line ends.*
@@ -65,7 +65,7 @@ We built nine test bases, from the first hours to a late fortress, and let the e
 ![Bars for the base game and 0.40 on each of nine test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/comparison.png)
 *The mod against the base game on each base, on Nightmare.*
 
-On Nightmare, 0.40 destroys more than the base game on @@MORE_THAN_BASE@@ bases, and on @@SURE_BASE@@ bases chance alone does not explain the difference.
+On Nightmare, 0.40 destroys more than the base game on all nine bases, and on none of them does chance alone explain the difference.
 
 ![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/difficulties.png)
 *The difficulties of the mod against the base game, on two of the bases.*
