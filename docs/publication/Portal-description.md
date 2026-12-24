@@ -21,7 +21,7 @@ The aliens on Nauvis attack together. Scouts see your turrets from afar and sear
 - **Four difficulties**, from Easy to Nightmare, which you can change during play.
 - **Works in a running save.** Keep a backup.
 
-> **The mod is still in development.** One small local model, Liquid d1-2B, can be added on a Windows host. In 16 test wars with 0.35 it was asked at most four times a war, and we could not show that it makes the enemy more dangerous. Its two questions are still the same. It is there to be tested further. The mod is complete without it.
+> **The mod is still in development.** One small local model, Liquid d1-2B, can be added on a Windows host. In 16 test wars it was asked at most five times a war, and we could not show that it makes the enemy more dangerous. It is there to be tested further. The mod is complete without it.
 
 ## A breakthrough
 
@@ -100,7 +100,7 @@ Admins find the map settings below on the tab **Settings** of the mod's window, 
 - **Exploring beyond your pollution** (map setting): where no nest smells your smoke, scouts walk out in every direction to find your factory, on Medium after 60 minutes of the map, on Hard after 30 and on Nightmare after 15. On Hard and Nightmare the colony then attacks it. Set it to **Scouts** for scouting without those attacks, or to **Off**.
 - **Walk round rocks and walls** (map setting, on by default): the game's pathfinder pays more to go through a building or a rock, so units walk round the end of a short wall. A closed ring of walls is still attacked. It applies to every enemy unit of every mod and stays in the map if you remove the Director while it is on. Switch it off first, and the saved price comes back.
 - **First own attack not before minute** (map setting, 0 by default): the Director sends no attack of its own before that minute of the map. Attack groups that your pollution raises keep coming.
-- **Attack at night only** (map setting, off by default): waves set out in the dark only. Those that are out fight on by day.
+- **Attack at night only** (map setting, off by default): waves set out in the dark only. An open hole in a wall still draws them out by day, and those that are out fight on.
 - **Nests at won outposts** (map setting, on by default): on Hard and Nightmare the enemy may settle where it destroyed an outpost. It needs enemy expansion on the map.
 - **Role units** (startup setting, off by default): tanks, runners, swarm biters, artillery spitters and biters that resist lasers or fire. In our tests they made the attacks no more dangerous. They bring variety. None is immune to a turret, and none outranges a laser turret.
 

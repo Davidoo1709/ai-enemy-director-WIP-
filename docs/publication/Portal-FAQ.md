@@ -2,7 +2,7 @@
 
 No. The mod is complete without it: its own rules gather the waves, choose the targets, find the holes and send the scouts. The tab **Model and help** then says **No model connected**, and nothing is missing.
 
-A host program for Windows adds one small model, Liquid d1-2B. It may answer two questions: where a wave strikes, and what a group that defends a nest does. In 16 test wars with 0.35 it was asked at most four times a war, and we could not show that it makes the enemy more dangerous. The two questions are still the same. It stays in the mod so that it can be tested further.
+A host program for Windows adds one small model, Liquid d1-2B. It may answer two questions: where a wave strikes, and what a group that defends a nest does. In 16 test wars it was asked at most five times a war, and we could not show that it makes the enemy more dangerous. It stays in the mod so that it can be tested further.
 
 ## What is new in 0.40?
 
@@ -109,7 +109,7 @@ More settings change the native enemies and the map. The first three start at th
 - **Walk round rocks and walls** (map setting, admins, on by default): the pathfinder pays more for going through a rock or a building, so units walk round short walls and rocks. A closed ring is still attacked. While a party of the Director looks for its way through woods, or has found no way for 10 seconds, the old price is back for up to 20 seconds at a time. The setting applies to every enemy unit, also those of other mods. Switch it off before you remove the mod.
 - **Exploring beyond your pollution** (map setting, admins): **Scouts and attacks** (default), **Scouts** or **Off**. It is a ceiling above the difficulty. With **Scouts**, a colony needs a group that your pollution raised before it begins to attack. With **Off**, scouts stay with the pollution as before.
 - **First own attack not before minute** (map setting, admins, 0 by default): the Director sends no attack of its own before that minute of the map.
-- **Attack at night only** (map setting, admins, off by default): waves set out in the dark only, and by day they gather. An open hole still draws them out by day, and those that are out fight on. It does nothing where night never comes.
+- **Attack at night only** (map setting, admins, off by default): waves set out in the dark only, and by day they gather. An open hole still draws them out by day, and those that are out fight on. Expect fewer attacks: in our test wars the enemy destroyed less with it on one of two bases, and about as much on the other. It does nothing where night never comes.
 - **Nests at won outposts** (map setting, admins, on by default): see above. It needs enemy expansion on the map.
 - **Rest after a heavy attack** (map setting, admins, on by default): the pauses of the difficulty after a heavy attack, and the longer ones on Easy and Medium.
 
@@ -170,7 +170,7 @@ The preset sets up the world, and the Director's **Difficulty** sets its tactics
 
 ## What are the role units, and how do I turn them on?
 
-Units with a job and a weakness of their own. They are **off**, because in our own test on 24 factories the attacks with them destroyed about as much as those of vanilla units alone. Only the scout biter, which sees far and never attacks, is always there. To try the others, set **Role units** to **On** under Settings > Mod settings > Startup. Factorio restarts for it. Then the colonies choose a mix of them for their attacks, and ordinary nests hatch them too. **Reduced** halves their share in ordinary nests.
+Units with a job and a weakness of their own. They are **off**, because in our own test on 24 factories the attacks with them destroyed about as much as those of vanilla units alone. In 16 later wars on two bases they did no better on one and worse on the other. Only the scout biter, which sees far and never attacks, is always there. To try the others, set **Role units** to **On** under Settings > Mod settings > Startup. Factorio restarts for it. Then the colonies choose a mix of them for their attacks, and ordinary nests hatch them too. **Reduced** halves their share in ordinary nests.
 
 Each role comes in five tiers that follow evolution. The last tier exists only on Nightmare difficulty.
 

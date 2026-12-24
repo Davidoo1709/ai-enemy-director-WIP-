@@ -150,7 +150,7 @@ The price is a value of the map, and it applies to every enemy unit, those of ot
 
 A colony hatches units to fill up its waves, paid from its wave credits. They are what its nests hatch anyway: the biters and spitters of the base game at the current evolution. Only the scout is a unit of this mod.
 
-Six more role units are ready but **off**. In our own test on 24 factories, the attacks with role units destroyed about as much as those without them. If you set **Role units** to **On** in the startup settings, the colony picks a mix for the place: against a line of turrets, for an open site, against lasers, against flamethrowers or along a shore. After two failures there it takes another one. Ordinary nests then hatch role units too, at half the share with **Reduced**.
+Six more role units are ready but **off**. In our own test on 24 factories, the attacks with role units destroyed about as much as those without them, and in 16 later wars [no more](publication/Testing.md#role-units-and-attacks-at-night). If you set **Role units** to **On** in the startup settings, the colony picks a mix for the place: against a line of turrets, for an open site, against lasers, against flamethrowers or along a shore. After two failures there it takes another one. Ordinary nests then hatch role units too, at half the share with **Reduced**.
 
 ![The seven roles as animals in their colors and true sizes, from the Small to the Nightmare tier, with what each one does and what it resists or is weak to.](publication/gallery/roles.png)
 
@@ -229,7 +229,7 @@ The rules of the mod play the whole game. The Windows host adds one model, Liqui
 
 A wave waits five seconds for its answer at most. When an answer is late or no longer fits the situation, the rule decides. How a wave attacks, what it does at a hole, what the colony hatches, where scouts go: all of that is rules. [Reply checks](../mod/inference/map_session.lua)
 
-Why so little? Earlier versions gave models more to decide, and our tests did not show a more dangerous enemy for it. Nor do the 16 test wars with 0.35, in which it was asked at most four times a war. The two questions have not changed since. Today's models are not yet good enough to replace very well written scripts. The one that stays is there so that it can be tested further. [What the test shows](publication/Testing.md#with-the-model)
+Why so little? Earlier versions gave models more to decide, and our tests did not show a more dangerous enemy for it. Nor do the 16 test wars with 0.40, in which it was asked at most five times a war. Today's models are not yet good enough to replace very well written scripts. The one that stays is there so that it can be tested further. [What the test shows](publication/Testing.md#with-the-model)
 
 <details>
 <summary>Where the model runs and what is shared</summary>

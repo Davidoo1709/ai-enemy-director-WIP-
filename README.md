@@ -9,7 +9,7 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, n
 ![A drawn scene in eight steps: a scout walks along a turret line and reports to its nests, the colony saves and hatches a wave, the wave forms up out of reach, strikes at one point, tears a narrow way through the wall, and the hole calls another wave.](docs/publication/gallery/attack.png)
 *How an attack is made: scout, report, bank, clutch, form up, strike, tear in, call.*
 
-> **The mod is still in development.** It is complete without an AI model: its own rules play the enemy. One small local model, Liquid d1-2B, can be added on a Windows host. In 16 test wars with 0.35 it was asked at most four times a war, and we could not show that it makes the enemy more dangerous. The two questions it may answer are still the same. It is there to be tested further.
+> **The mod is still in development.** It is complete without an AI model: its own rules play the enemy. One small local model, Liquid d1-2B, can be added on a Windows host. In 16 test wars it was asked at most five times a war, and we could not show that it makes the enemy more dangerous. It is there to be tested further.
 
 ## What is new in 0.40
 

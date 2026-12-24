@@ -91,16 +91,27 @@ On Classic, Hard stands below Easy and Medium in these wars. On Frontier the mea
 
 ### With the model
 
-We played wars with Liquid d1-2B for 0.35: on Classic and Corner, on Nightmare and Factorio 2.1.28, with and without the model on the Windows host, from the same start saves (seeds 17 to 24). The two questions to the model have not changed since, so we did not play them again. The rest of the mod has changed, and how the model does with 0.40 we have not measured.
+We played 16 more wars with Liquid d1-2B on the Windows host, on Classic and Corner, on Nightmare and Factorio 2.1.28. They began with the same start saves as the wars without it (seeds 17 to 24).
 
-| Value destroyed | With the model against without it, 0.35 |
-| --- | --- |
-| Classic | -7% (-16% to +1%) |
-| Corner | -3% (-19% to +13%) |
+| Value destroyed | Without the model | With the model | With it against without it |
+| --- | ---: | ---: | --- |
+| Classic | 7,520 | 7,932 | +5% (-17% to +33%) |
+| Corner | 6,006 | 5,811 | -3% (-20% to +14%) |
 
-**We could not show that the model makes the enemy more dangerous.** Both intervals hold zero. The host asked the model at most four times in a war, and in 13 of the 16 wars an answer changed what the rules would have done. Six of these 13 ended better for the enemy and seven worse. With so few questions, 16 wars cannot tell its choices from chance.
+**We could not show that the model makes the enemy more dangerous.** Both intervals hold zero. The host asked the model at most five times in a war, and in 8 of the 16 wars an answer changed what the rules would have done. Three of these 8 ended better for the enemy and five worse. With so few questions, 16 wars cannot tell its choices from chance.
 
-No answer was late or invalid.
+The model got 36 questions. No answer was late or invalid.
+
+### Role units and attacks at night
+
+Both are off unless you turn them on. We played 8 wars with each on Classic and on Frontier, on Nightmare and Factorio 2.1.28 with seeds 1 to 8, and set them against the wars of the same seeds without them.
+
+| Value destroyed | Classic | Frontier |
+| --- | --- | --- |
+| Role units on | -8% (-34% to +30%) | -29% (-44% to -14%) |
+| Attack at night only | -29% (-49% to -5%) | -4% (-14% to +9%) |
+
+Role units did not make the enemy more dangerous, and on Frontier they made it weaker. With attacks at night only, the enemy destroyed less on Classic. In two further wars we wrote down every wave that left its base: by day, waves left only for an open hole.
 
 ### A recorded war
 
