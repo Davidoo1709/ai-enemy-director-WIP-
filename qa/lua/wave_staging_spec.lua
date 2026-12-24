@@ -1496,6 +1496,46 @@ do
 end
 print('PASS a closed line is attacked at its weakest place')
 
+-- A wave does not wait among buildings its base or its own notes know of: its point moves back toward the base.
+do
+  local function stages(cards,own)
+    reset()
+    table.insert(cards,1,card(70,200,0))
+    base.book.traps=nil
+    book(cards)
+    local wave=wave_registry.register(vanilla(5,0,3),base.id,0)
+    if own then notes.of(wave).cards={own} end
+    wave_dispatch.start(wave,0,rules())
+    assert(wave.phase=='staging' and wave.target.card.id==70)
+    return wave.staging.x
+  end
+  local function plain(id,x,y)
+    local c=card(id,x,y)
+    c.purpose_rank=0
+    return c
+  end
+  assert(stages{}==160 and stages{plain(71,160,13)}==160,'a building farther off than 12 tiles moves it')
+  assert(stages{plain(71,158,0)}==144,'it waits among the machines its base knows')
+  assert(stages({},plain(72,158,0))==144,'it waits among the machines it saw itself')
+  local row={}
+  for i=4,20 do row[i-3]=plain(80+i,i*8,0) end
+  assert(stages(row)==160,'without a free place within 16 steps it lost its point')
+  -- The place it moves back to is ground, and lies out of the reaches and traps.
+  local corridor={staging={x=160,y=0}}
+  local function apart(seen) return staging.apart(base,corridor,{card(71,158,0)},'small-biter',seen).x end
+  corridor.staging={x=24,y=0}
+  assert(staging.apart(base,corridor,{card(71,24,0),card(72,8,0)},'small-biter',{}).x==24,'it waits behind its base')
+  corridor.staging={x=160,y=0}
+  water=function(p) return p.x>130 and p.x<150 end
+  assert(apart{}==130,'it waits in the water or beside the machines again')
+  water=function() return false end
+  assert(apart{gun(1,130,0,5)}==112,'it waits in a reach')
+  base.book.traps={{position={x=110,y=0},seen=0,lost=5}}
+  assert(apart{}==72,'it waits in a trap')
+  base.book.traps=nil
+end
+print('PASS a wave waits beside the machines it knows, not among them')
+
 -- The halves of a wave share the steps of the way; one that takes over a leg fits a copy.
 do
   reset()

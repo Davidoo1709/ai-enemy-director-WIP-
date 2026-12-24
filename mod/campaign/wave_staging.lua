@@ -44,6 +44,9 @@
 --   than that. A way that takes longer than that length on open ground, or than twice the straight one through
 --   the woods there, is none: a group on it stands between trees for minutes. It stages at its first corner, before the first turret it goes round: from
 --   there on the wave is on its attack plan and plans again for what it sees on the way.
+-- * Machines: a wave that waits at its staging point does not wait among buildings its base or
+--   its own notes know of (staging.apart): the point moves back toward the base by the same steps to the
+--   first that has none within 12 tiles. Where there is none it stays. What nobody saw moves nothing.
 -- * The way home (ruling T37-16) goes round by a flank of the same kind: the line from
 --   the base to where the wave stands, rotated around the wave, up to its whole length.
 --   Seen turrets count there as traps do.
@@ -60,10 +63,11 @@ local exposure=require('field.walk_exposure')
 local route=require('field.route')
 local woods=require('field.woods')
 local roster=require('campaign.wave_roster')
-local staging={unseen=40,stand_off=12,search=8,flank=60,step_back=8,steps=16}
+local staging={unseen=40,stand_off=12,search=8,flank=60,step_back=8,steps=16,machines=12}
 staging.searches=1+staging.steps+2
 
 local UNSEEN,STAND_OFF,SEARCH,FLANK,STEP_BACK,STEPS=staging.unseen,staging.stand_off,staging.search,staging.flank,staging.step_back,staging.steps
+local MACHINES=staging.machines
 -- The stand-offs looked at for a flank on one side, at most.
 local STAND_OFFS=16
 -- How much the woods slow a group on barer ground at most, of what they do on the direct way.
@@ -314,6 +318,32 @@ function staging.corridors(s,base_id,goal,unit_name,seen,spread)
     if c and (not own or staging.clearer(c,own)) then result.around=c end
   end
   return result
+end
+
+-- True when one of the buildings stands within 12 tiles of the place.
+local function among(cards,p)
+  for _,card in ipairs(cards) do
+    if dist2(card.position,p)<=MACHINES^2 then return true end
+  end
+  return false
+end
+
+-- Where a wave that knows of the buildings waits on the corridor: at its staging point, or, where that lies among them,
+-- at the first place back toward the base that does not, that a unit can stand on, and that lies out of every
+-- reach and trap. 16 position searches at most, none where the point is free.
+function staging.apart(base,corridor,cards,unit_name,seen)
+  local own=corridor.staging
+  if not among(cards,own) then return own end
+  local shut={}
+  for _,list in ipairs{seen,traps.circles(base.book)} do
+    for _,row in ipairs(list) do shut[#shut+1]=row end
+  end
+  local length,at=line(base.anchor,own)
+  for step=1,math.min(STEPS,math.floor(length/STEP_BACK)) do
+    local q=standable(unit_name,at(step*STEP_BACK),shut)
+    if q and not among(cards,q) then return q end
+  end
+  return own
 end
 
 -- The corridor on which a wave at the point gets home round what lies on the straight

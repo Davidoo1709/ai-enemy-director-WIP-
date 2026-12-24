@@ -84,6 +84,8 @@
 --   own way from there is (wave_meeting.awaits).
 --   So they strike at about the same time, each where its own base sends it. The hits of such a blow
 --   start a longer pause (wave_budget.blow).
+-- * Dark places (night.departure): a clutch that would go alone within a minute, and whose target is known to stand
+--   without power at a time of day, leaves so that it comes then.
 -- * While a player is away at a nest (away_strike) the bases that hear of it strike now: their ready
 --   clutches leave without a wait and in the rest after an attack too (clutch.now), and one without a
 --   clutch buys as soon as the bank holds a credit for each slot of the least one, out of its turn and
@@ -97,6 +99,7 @@ local brood=require('campaign.brood')
 local units=require('campaign.brood_units')
 local composition=require('campaign.composition')
 local budget=require('campaign.wave_budget')
+local night=require('campaign.night')
 local breach=require('field.breach')
 local decisions=require('campaign.wave_decisions')
 local targets=require('campaign.wave_targets')
@@ -501,7 +504,7 @@ function cycle.on_returned(wave,list,tick)
   brood.wait(list,tick)
   local row=state().bases[wave.base]
   if row and not row.closed then
-    wave.clutch.leaves,wave.clutch.goes,wave.clutch.blow,wave.clutch.walk,wave.clutch.now=nil,nil,nil,nil,nil
+    wave.clutch.leaves,wave.clutch.goes,wave.clutch.blow,wave.clutch.walk,wave.clutch.now,wave.clutch.dark=nil,nil,nil,nil,nil,nil
     row.clutch,row.owed=wave.clutch,nil
   end
 end
@@ -512,12 +515,12 @@ local function patience(row,rules)
   return row.own and math.min(ticks,OWN_AFTER) or ticks
 end
 
--- The ticks the units of the base take to the first target of its order, by the way it knows there.
+-- The ticks the units of the base take to the first target of its order, by the way it knows there, and its goal.
 local function walk_of(s,base_id,units,tick)
   local slots=0
   for _,unit in ipairs(units) do slots=slots+wave_services().slots_of(unit.name) end
   local target=targets.candidates(s,base_id,tick,slots)[1]
-  return woods.length(target.way or {units[1].position,target.goal})/deadlines.pace(units)
+  return woods.length(target.way or {units[1].position,target.goal})/deadlines.pace(units),target.goal
 end
 
 -- The clutches of the party that have none get the ticks they walk (clutch.walk). That takes as much Lua as
@@ -585,12 +588,27 @@ local function hastens(clutch,tick)
   return clutch.now~=nil and tick-math.max(clutch.now,clutch.ready)<=STRIKE_TICKS
 end
 
+-- The tick at which the clutch leaves for a target that goes dark (clutch.dark, else false), worked out once, as it is
+-- due within a minute: true while it waits for its turn to do that (walks_known).
+local function dark_departure(s,base_id,clutch,tick,rules,units)
+  if clutch.dark~=nil then return clutch.dark end
+  local due=math.max(tick,clutch.ready+patience(state().bases[base_id],rules))
+  local book,surface=bases.get(s,base_id).book,game.surfaces.nauvis
+  if due>tick+night.strike_wait or not (night.knows_dark(book,surface,tick,rules) and targets.known(s,base_id,tick)) then return false end
+  if state().left==tick then return true end
+  local goal
+  clutch.walk,goal=walk_of(s,base_id,units,tick)
+  state().left=tick
+  clutch.dark=night.departure(book,surface,goal,clutch.walk,due,tick) or false
+  return clutch.dark
+end
+
 -- Whether the ready clutch goes alone now. looks tells that it has waited for a native group
 -- and that its base has its turn to look for a target.
-local function departs(s,base_id,clutch,tick,rules,looks,sorted)
+local function departs(s,base_id,clutch,tick,rules,looks,sorted,units)
   if hastens(clutch,tick) and not (rules.early or rules.by_day) and targets.known(s,base_id,tick) then return true end
   if rules.defense_only then
-    clutch.leaves,clutch.blow,clutch.walk=nil,nil,nil
+    clutch.leaves,clutch.blow,clutch.walk,clutch.dark=nil,nil,nil,nil
     return false
   end
   -- A joint strike that began in the dark goes on.
@@ -599,7 +617,11 @@ local function departs(s,base_id,clutch,tick,rules,looks,sorted)
     return false
   end
   if tick-clutch.ready>=ALONE_AFTER then return true end
-  if not clutch.leaves and looks then strike_together(s,base_id,tick,rules,sorted) end
+  if not clutch.leaves then
+    local dark=dark_departure(s,base_id,clutch,tick,rules,units)
+    if dark==true or dark and tick<dark then return false end
+    if dark or looks then strike_together(s,base_id,tick,rules,sorted) end
+  end
   return clutch.leaves~=nil and tick>=clutch.leaves
 end
 
@@ -617,7 +639,7 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
   if waiting then return join(waiting,row,brood.take(base_id,true,sorted)) end
   local hole=breach.open_near(s,base_id,list[1].position,tick,rules)
   local host=not hole and services.host(base_id,clutch,list,tick)
-  local lone=not (hole or host) and (clutch.goes or departs(s,base_id,clutch,tick,rules,looks,sorted))
+  local lone=not (hole or host) and (clutch.goes or departs(s,base_id,clutch,tick,rules,looks,sorted,list))
   -- One that leaves alone works out its target and its way at once, up to 23 ms of Lua: one in an update, and none
   -- beside the way of a joint strike (walks_known). The others that may go now (clutch.goes) follow in the next ones,
   -- also when a pause has begun meanwhile, else the wave is lost.
