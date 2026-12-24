@@ -504,6 +504,13 @@ local lost_routes={}
 function lost_routes.setup(tick)
   local o={x=-2800,y=2832}
   local s=prepare(o,-160,-160,160,160)
+  -- The nest's number says on which heading a short scout leaves first. On that of number 2 the first leg of the trail
+  -- ends in the cell the short scout goes to, which leaves out a cell where a scout was lost: it takes the next heading.
+  repeat
+    local chest=build(s,'wooden-chest',o)
+    local number=chest.unit_number
+    chest.destroy()
+  until number%4==0
   local nest,cluster=nest_with(s,o,0)
   -- The nest's own first frontier heading: the route both losses take.
   local d=directions[nest.unit_number%4]
@@ -646,7 +653,7 @@ local function defended_line(o,names,aside)
   local gap_from=gap_to-30
   local resume=gap_from-reach('gun-turret')-margin
   segment('gun-turret',resume-120,resume)
-  local objective=build(s,'solar-panel',at(o,(gap_from+gap_to)/2+(aside or 0),line-(aside and 64 or 28)))
+  local objective=build(s,'solar-panel',at(o,(gap_from+gap_to)/2+(aside or 0),line-(aside and 56 or 28)))
   local cx,cy=math.floor(o.x/32),math.floor(o.y/32)
   local cells={}
   for i=-2,4 do
@@ -837,7 +844,8 @@ function line_end.update(q,tick)
   end
   check(target,'nothing behind the line is a target of the base',book.cards)
   local row=storage.fed_trail_log[#storage.fed_trail_log]
-  check(row and row.line_ends==1 and (row.seen_out.left or row.seen_out.right),'the report does not show the end',row)
+  -- A scout that walks along the back of the line at last has that walk in its report (wave_log.trail).
+  check(row and row.line_ends==1 and (trip.perimeter or row.seen_out.left or row.seen_out.right),'the report does not show the end',row)
   pass{ended=trip.ended,legs=trip.out,seen_turrets=target.seen_turrets,log=row,ticks=tick-q.start,path=q.path}
 end
 
@@ -864,7 +872,8 @@ end
 
 -- 6g. A closed wall across the trail. The engine keeps the order of a group whose way leads
 -- through it while the scout bites at the wall, which it cannot break: no walk holds the
--- scout for much longer than 600 ticks, and it comes home before its time.
+-- scout for much longer than 600 ticks, and it comes home before its time. The mod's 600 ticks begin anew
+-- once it has come 4 tiles from its spot. The scene takes its own spot at another tick, so it counts within 3.
 local closed_wall={}
 function closed_wall.setup(tick)
   local o={x=3216,y=-3184}
@@ -891,7 +900,7 @@ function closed_wall.update(q,tick)
   if follow(q) then
     if not (q.scout.valid and op.group.valid) then return end
     local p,goal,still=q.scout.position,op.destination,q.still
-    if op.group.command and still and distance(still.at,p)<=4 and distance(still.goal,goal)<.01 then
+    if op.group.command and still and distance(still.at,p)<=3 and distance(still.goal,goal)<.01 then
       q.longest=math.max(q.longest,tick-still.tick)
     else q.still={at={x=p.x,y=p.y},goal={x=goal.x,y=goal.y},tick=tick} end
     return
@@ -1051,7 +1060,8 @@ function messenger.update(q,tick)
   if follow(q) then return end
   local report=card(there,q.panel.unit_number)
   q.trips[#q.trips+1]={ticks=tick-q.left,turrets=#notes.defenses,delivered=notes.delivered or false,strayed=#(notes.caution.strayed or {})}
-  check(report and report.seen==q.seen,'the report did not reach the other base',q.trips)
+  -- Another scout may have seen the panel again from afar meanwhile, and a book keeps the newest date.
+  check(notes.delivered and report and report.seen>=q.seen,'the report did not reach the other base',q.trips)
   check(q.scout.valid and distance(q.scout.position,q.o)<=16,'the messenger did not come home',q.trips)
   check(#book.defenses>0,'its base learned nothing of the turrets on the way',q.trips)
   if #q.trips<MESSENGERS then q.stage='recon' return end
