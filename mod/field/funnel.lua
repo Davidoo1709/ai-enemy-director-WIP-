@@ -9,14 +9,13 @@ local funnel={}
 -- commanded wave: waves adopted, dispatched, merged and released, and the
 -- Director clutches bought, and those that left their nests as a group of their
 -- own (called to a wave, or alone), and how often bases struck because a player was away at a nest
--- (away_strike); the waves for which a fourth target beside their own was not looked at (target_order.peripheral), those too weak for all
--- they knew whose base asked its neighbours for an open target, and those that turned to one, and the places that went dark as a
+-- (away_strike); the waves for which a fourth target beside their own was not looked at (target_order.peripheral), and the places that went dark as a
 -- wave cut their power and that called others (dark_calls, field/breach). Every trail ends once, for one reason
 -- (way_home.finish); lure_continue counts trails that a possible decoy would have
 -- ended.
 local KEYS={"recon_launched","recon_returned","recon_lost","recon_timeout","recon_failed","recon_unlaunched","cards_delivered",
   "waves_adopted","waves_dispatched","waves_merged","waves_released","clutches_bought","clutch_waves","away_strikes",
-  "fourth_targets","waves_asked","waves_turned","dark_calls",
+  "fourth_targets","dark_calls",
   "raids_launched","raids_ended","paid_objective_hits",
   "help_calls","help_donors","helpers_sent","help_waves","help_refused",
   "command_failures","command_reissues","lost_routes","escorts_offered","escorts_launched",
