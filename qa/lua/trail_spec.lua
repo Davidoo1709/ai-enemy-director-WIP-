@@ -623,11 +623,15 @@ do
   local seen=contacts.scout_contacts(u,40)
   observer=nil
   assert(#seen>=48,"The scene does not fill the mixed scan")
-  local before={}
+  local before,look,shown={},contacts.look_from(u,40),{}
+  for _,e in ipairs(seen) do
+    if contacts.in_look(look,e) then shown[#shown+1]=e end
+  end
+  local rows=contacts.cover_rows(look,shown)
   for _,e in ipairs(units) do
     if e.type=="assembling-machine" then
       observer=u
-      local front,risk,count=contacts.front_key(u,e,seen)
+      local front,risk,count=contacts.front_in(look,e,rows,true)
       observer=nil
       before[e.unit_number]={front=front,risk=risk,guns=count}
     end

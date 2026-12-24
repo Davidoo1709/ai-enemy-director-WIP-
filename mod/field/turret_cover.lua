@@ -132,11 +132,27 @@ function turret_cover.near_walk(turrets,path,margin,limit)
   end
   return list
 end
--- The seen turrets whose reach a straight walk along the path enters.
+-- The seen turrets whose reach a straight walk along the path enters. A plan asks this for every way it looks at, so the
+-- distance (walk_exposure.dist2) is worked out in place for those without an arc.
 function turret_cover.exposure(turrets,path)
-  local count=0
+  local legs,count={},0
+  for i=1,#path-1 do
+    local a,b=path[i],path[i+1]
+    local dx,dy=b.x-a.x,b.y-a.y
+    legs[i]={x=a.x,y=a.y,dx=dx,dy=dy,square=dx*dx+dy*dy}
+  end
   for _,turret in ipairs(turrets) do
-    if enters(turret,path,0) then count=count+1 end
+    local p,reach=turret.position,turret.reach^2-slack
+    local x,y,entered=p.x,p.y,turret.arc and enters(turret,path,0)
+    for i=1,turret.arc and 0 or #legs do
+      local leg=legs[i]
+      local t=leg.square>0 and math.max(0,math.min(1,((x-leg.x)*leg.dx+(y-leg.y)*leg.dy)/leg.square)) or 0
+      if (x-(leg.x+t*leg.dx))^2+(y-(leg.y+t*leg.dy))^2<reach then
+        entered=true
+        break
+      end
+    end
+    if entered then count=count+1 end
   end
   return count
 end

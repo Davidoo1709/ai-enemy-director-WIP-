@@ -61,6 +61,9 @@ do
   end
   assert(groups.eligible(biter,nest),"a nest-hatched role biter was not eligible before any turret")
   assert(#groups.free_units(nest)==1,"a nest-hatched role biter was not free before any turret")
+  biter.ai_settings.join_attacks=false
+  assert(not groups.eligible(biter,nest),"an animal that joins no attack was recruited")
+  biter.ai_settings.join_attacks=true
   local group,first,count=groups.recruit(nest,1,0)
   assert(group and first==biter and count==1,"a nest-hatched role biter was not recruited before any turret")
   local stocked={valid=true,type="unit",name="role-biter",unit_number=72,force="enemy",active=true,position={x=3,y=0},

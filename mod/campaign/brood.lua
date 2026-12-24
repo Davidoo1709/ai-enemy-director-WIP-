@@ -271,12 +271,22 @@ end
 -- The stocked animals of every base, by base id, each list by unit number.
 local function by_base()
   local stock=storage.fed_brood and storage.fed_brood.stock or {}
-  local lists={}
+  -- Many animals share a home: whose nest it is is looked up once.
+  local lists,homes={},{}
   for _,id in ipairs(ordered.keys(stock)) do
-    local base=stock[id].home and base_of(stock[id])
-    if base then
-      lists[base.id]=lists[base.id] or {}
-      table.insert(lists[base.id],stock[id])
+    local record=stock[id]
+    local home=record.home
+    if home then
+      local nest=home.valid and home.unit_number
+      local base=homes[nest]
+      if base==nil then
+        base=base_of(record) or false
+        if nest then homes[nest]=base end
+      end
+      if base then
+        lists[base.id]=lists[base.id] or {}
+        table.insert(lists[base.id],record)
+      end
     end
   end
   return lists

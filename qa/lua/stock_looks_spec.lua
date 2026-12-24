@@ -69,17 +69,17 @@ local function update(tick,alone,pause)
 end
 
 -- The looks of clutches that wait on cost one pass over the stock, and so do those of
--- clutches that may all leave. They leave one in an update.
+-- clutches that may all leave, and that reads the base of a nest once for all its animals. They leave one in an update.
 for _,case in ipairs{{4,45},{12,60}} do
   local count,size=table.unpack(case)
   local rows,ids=colony(count,size)
   update(600)
   assert(#gone==0 and rows[ids[count]].clutch.ready==0,'a clutch left before its time')
-  assert(lookups==count*size,count..' waiting clutches read the base of a unit '..lookups..' times for '..count*size..' units')
+  assert(lookups==count,count..' waiting clutches read the base of a nest '..lookups..' times for '..count..' nests')
   for i=1,count do
     update(36000+60*(i-1))
     assert(#gone==i and gone[i]==ids[i],i..' updates let '..#gone..' of '..count..' clutches leave')
-    assert(lookups==count*size,count..' leaving clutches read the base of a unit '..lookups..' times for '..count*size..' units')
+    assert(lookups==count,count..' leaving clutches read the base of a nest '..lookups..' times for '..count..' nests')
   end
 end
 -- The same holds for three clutches that agree on a joint strike, which takes an update for the way of each.
@@ -89,7 +89,7 @@ do
   for tick=1200,1380,60 do
     assert(#gone==0,'a clutch left before all ways were known')
     update(tick,1200)
-    assert(lookups==135,'a joint strike read the base of a unit '..lookups..' times for 135 units')
+    assert(lookups==3,'a joint strike read the base of a nest '..lookups..' times for 3 nests')
   end
   assert(#gone==1 and storage.fed_director.blow==1320,'no joint strike')
 end
@@ -111,6 +111,14 @@ do
   assert(#parties==3)
 end
 print('PASS each clutch leaves with its own units')
+
+-- Animals whose nests fell belong to the bases they had, each to its own.
+do
+  local _,ids,records=colony(2,3)
+  for i=1,2 do records[i][1].home.valid=false end
+  for i=1,2 do assert(brood.clutch(ids[i])==3,'a base without its nest counts '..brood.clutch(ids[i])..' of its 3 animals') end
+end
+print('PASS the animals of fallen nests stay with their bases')
 
 -- A clutch that comes home while another one leaves in the same update is there for its base.
 do

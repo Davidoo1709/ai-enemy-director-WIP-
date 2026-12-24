@@ -78,9 +78,12 @@ local WOODED,WIDER=1.5,24
 
 local function dist2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
+-- Asked for every tile of a line and every turret, so the distance is worked out in place.
 local function clear(seen,p)
+  local x,y=p.x,p.y
   for _,t in ipairs(seen) do
-    if dist2(t.position,p)<(t.reach+STAND_OFF)^2 and turret_cover.aims(t,p,STAND_OFF) then return false end
+    local at=t.position
+    if (at.x-x)^2+(at.y-y)^2<(t.reach+STAND_OFF)^2 and turret_cover.aims(t,p,STAND_OFF) then return false end
   end
   return true
 end

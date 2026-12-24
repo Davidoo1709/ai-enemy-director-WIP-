@@ -1012,3 +1012,53 @@ do
   end
 end
 print('PASS a deaf wave never dies without a decision, and stands under no fire')
+
+-- What a wave asks of its members it asks each of them once: its numbers however they are sorted, the range of a kind
+-- however many there are of it, and where they stand however many guns it knows.
+do
+  local roster=require('campaign.wave_roster')
+  local reads
+  local function counted(u)
+    return setmetatable({},{__index=function(_,key) reads[key]=(reads[key] or 0)+1 return u[key] end,
+      __newindex=function(_,key,value) u[key]=value end})
+  end
+  local members,tracked={},{}
+  for i=1,40 do
+    local u=counted(unit(i%2==0 and 'small-spitter' or 'small-biter',0,0))
+    reads={}
+    members[41-i],tracked[u.unit_number]=u,u
+  end
+  local wave={group={valid=true,members=members,position={x=0,y=0}},members=tracked,base=base.id}
+  reads={}
+  local list=roster.units(wave)
+  for i=2,40 do assert(rawequal(list[i],members[41-i]),'the members are not in the order of their numbers') end
+  reads={}
+  roster.units(wave)
+  assert(reads.unit_number<=80,'40 members told their numbers '..reads.unit_number..' times')
+  reads={}
+  assert(roster.shortest(list)==1 and roster.shortest({list[2]})==13 and roster.shortest({})==math.huge,'not the shortest range')
+  assert(reads.prototype==3,'two kinds told their range '..reads.prototype..' times')
+
+  local steps=orders.break_in
+  local shown
+  orders.break_in=function(_,_,turrets) shown=turrets return {} end
+  local groups=require('campaign.wave_groups')
+  local pull=groups.pull_out
+  groups.pull_out=function() end
+  local function broken(known)
+    base.book.defenses=known
+    reads={}
+    wave_march.break_in(wave,0)
+    return reads.position
+  end
+  local near={id=2,name='gun-turret',type='ammo-turret',position={x=10,y=0},reach=18,seen=0}
+  local first={id=3,name='gun-turret',type='ammo-turret',position={x=0,y=5},reach=18,seen=0}
+  local once=broken{near}
+  assert(#shown==1 and shown[1]==near and once==40,'40 members told where they stand '..once..' times')
+  local far={near,first}
+  for i=1,30 do far[#far+1]={id=100+i,name='gun-turret',type='ammo-turret',position={x=200,y=10*i},reach=18,seen=0} end
+  assert(broken(far)==once,'each gun asks the members anew where they stand')
+  assert(#shown==2 and shown[1]==first and shown[2]==near,'the turrets that fire at it are not the nearest first')
+  orders.break_in,groups.pull_out=steps,pull
+end
+print('PASS a wave asks each of its members once')

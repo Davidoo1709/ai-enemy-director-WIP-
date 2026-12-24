@@ -149,9 +149,6 @@ end
 
 local function is_wall(kind) return kind=='wall' or kind=='gate' end
 
-local function in_view(unit,e,radius)
-  return dist(unit.position,e.position)<=(radius or units.sight(unit))^2 and contacts.hostile(unit,e)
-end
 local function away(outside_home,e) return not outside_home or dist(outside_home,e.position)>trip_caution.near_home^2 end
 
 -- The dated sighting of a turret with the profile, silent when it shows that it cannot fire (defences.silent).
@@ -190,7 +187,7 @@ local function turret_scan(unit,tick,notes)
   defenses.radius=notes and defenses.sight or units.sight(unit)
   local turrets=contacts.turrets(unit,defenses.radius,notes and far_defenses or trip_defenses)
   defenses.blind=turrets.blind
-  local view=units.sight(unit)^2
+  local look,view=contacts.look_from(unit,defenses.radius),units.sight(unit)^2
   for _,d in ipairs(notes and notes.defenses or {}) do
     if not (d.arc and dist(defenses.from,d.position)<=view) then held[d.id]=d end
   end
@@ -204,7 +201,7 @@ local function turret_scan(unit,tick,notes)
         defenses[#defenses+1]=row
       end
     else
-      local p=in_view(unit,e,defenses.radius) and weapons.of(e)
+      local p=contacts.in_look(look,e) and weapons.of(e)
       if p and p.offensive then defenses[#defenses+1]=sighted(e,p,tick) end
     end
   end
@@ -260,21 +257,22 @@ local function inspect(unit,tick,origin,wanted,observe_shift,outside_home,defens
   if not defenses then defenses,turrets=turret_scan(unit,tick) end
   -- Every card of the scan is judged against one cover list: the walls and
   -- gates in view and the turrets of the turret scan.
-  local found,productive={},false
-  local cover={saturated=seen.saturated or #seen>=48}
+  local look,found,cover,productive=contacts.look_from(unit,sight),{},{},false
   for _,e in ipairs(seen) do
-    if contacts.is_objective(e) and in_view(unit,e) then
-      if contacts.role_of(e)~='defense' then
-        if not contacts.helper(e) and away(outside_home,e) then
-          if industry[e.type] and e.status==defines.entity_status.working then productive=true end
-          found[#found+1]=e
-        end
-      elseif is_wall(defences.line_type(e)) then cover[#cover+1]=e end
+    local kind=contacts.kind_of(look,e)
+    if kind.objective and (kind.target or kind.wall) and contacts.in_look(look,e) then
+      if kind.wall then cover[#cover+1]=e
+      elseif away(outside_home,e) then
+        if industry[kind.type] and e.status==defines.entity_status.working then productive=true end
+        found[#found+1]=e
+      end
     end
   end
   for _,e in ipairs(turrets) do
-    if in_view(unit,e) then cover[#cover+1]=e end
+    if contacts.in_look(look,e) then cover[#cover+1]=e end
   end
+  local crowded=seen.saturated or #seen>=48
+  local rows,partial=found[1] and contacts.cover_rows(look,cover),crowded or #cover>=48
   -- Of those beyond it only the ones that reach into it.
   local beyond=found[1] and defenses.radius>sight and defences.avoidable(defenses,defences.wave_reach) or {}
   local reaching={}
@@ -290,12 +288,12 @@ local function inspect(unit,tick,origin,wanted,observe_shift,outside_home,defens
     for _,d in ipairs(reaching) do
       if turret_cover.fires_at(d,card.position) then covering[#covering+1]=d end
     end
-    card.front,card.risk,card.guns=contacts.front_key(unit,e,cover,covering)
+    card.front,card.risk,card.guns=contacts.front_in(look,e,rows,partial,covering)
     -- A full scan has room for the complete eight-tile patch around this radar.
     card.isolated=e.type=="radar" and not seen.saturated and #seen<48 and not productive and dist(unit.position,e.position)<=(sight-8)^2
     cards[#cards+1]=card
   end
-  defenses.crowded=cover.saturated
+  defenses.crowded=crowded
   return ranked(cards,unit.position),defenses,observe_shift and survey.shift_note(unit,seen,tick,wanted) or nil
 end
 
@@ -606,7 +604,7 @@ local function look_far(op,book,unit,tick,defenses,lures)
   local turrets=defences.felt(defences.avoidable(defenses,defences.wave_reach),book.reaches,notes.reaches)
   local home,origin,cards,held=op.nest.position,op.nest.unit_number,{},{}
   for _,card in ipairs(notes.cards) do held[card.id]=card end
-  local found,fresh=contacts.far_buildings(unit,radius),0
+  local look,found,fresh=contacts.look_from(unit,radius),contacts.far_buildings(unit,radius),0
   -- The next look begins with others, so that those a full trip lets go do not hide the rest.
   notes.looks=(notes.looks or 0)+1
   local first=(notes.looks-1)*far_cards
@@ -614,7 +612,7 @@ local function look_far(op,book,unit,tick,defenses,lures)
     local e=found[(first+i-1)%#found+1]
     local card=held[e.unit_number]
     if card and card.far then card.seen=tick
-    elseif not card and fresh<far_cards and in_view(unit,e,radius) and dist(unit.position,e.position)>units.sight(unit)^2
+    elseif not card and fresh<far_cards and contacts.in_look(look,e) and dist(unit.position,e.position)>units.sight(unit)^2
         and away(home,e) and not contacts.helper(e) then
       local known=get(book.cards,e.unit_number)
       card,fresh=card_of(e,unit,tick,origin),fresh+1

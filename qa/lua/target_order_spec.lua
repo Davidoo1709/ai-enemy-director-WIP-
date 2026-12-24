@@ -885,3 +885,15 @@ do
   assert(kinds=='direct' and #by.direct.set==1,'the ways are '..kinds)
 end
 print('PASS a way round no less exposed than the direct one is none')
+
+-- A plan reads what the wave knows once, also where it weighs a strike at another target.
+do
+  reset({panel(1,150,0),panel(2,-100,200)},{gun(1,150,0),gun(2,150,5),gun(3,150,-5),gun(4,150,10)})
+  local wave=wave_of(units(2),{kind='sector',card=book.cards[1],goal={x=150,y=0}})
+  local views,view=0,order.view
+  order.view=function(...) views=views+1 return view(...) end
+  local _,chosen=order.options(s,wave,0)
+  assert(chosen.kind=='peripheral' and views==1,'the plan of a wave reads what it knows '..views..' times, its default '..chosen.kind)
+  order.view=view
+end
+print('PASS the options of a plan share one reading')
