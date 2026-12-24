@@ -1,7 +1,7 @@
 {
 "game": "2.1.28",
-"mod": "0.35",
-"mod_sha256": "5bde085075c3a6c893c2c69d47530adf2b2ac81919d63db0f3a836c07e163fb0",
+"mod": "0.40",
+"mod_sha256": "1cbe0f7af99e1f1f5b089cb22f940e40f6fa57108b48712bbc7377c418638fc7",
 "scenario": "engine-calls/round",
 "nest": [0,0],
 "target": {

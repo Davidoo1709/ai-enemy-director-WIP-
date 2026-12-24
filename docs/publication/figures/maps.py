@@ -163,13 +163,15 @@ def scouting_loop(game, trace):
     path, rows, gap, objective, trip = (trace[key] for key in ("path", "turrets", "gap", "objective", "trip"))
     assert trip["ended"] == "objective" and not trip["entered_reach"] and objective["tied_to"] == gap["at"]
     home = next(index for index, row in enumerate(path) if row[3] != "out")
-    out, back = ([(x, y) for _, x, y, _ in part] for part in (path[:home], path[home:]))
+    # It turns where it sees the objective: both ways share that place.
+    out, back = ([(x, y) for _, x, y, _ in part] for part in (path[:home + 1], path[home:]))
+    assert math.dist(out[-1], objective["seen"]["at"]) < 2
     scout = game.roles.name("scout", 1)
     # Both ways end clear of the animal that stands between them.
     share = 1 - 2.6 / math.dist(*out[-2:]) if math.dist(*out[-2:]) > 2.6 else 0
     short = tuple(a + (b - a) * share for a, b in zip(*out[-2:]))
     # Where it walks along the line, for the nearer look.
-    beside = min(range(1, home), key=lambda index: abs(out[index][0] - 8) + (out[index][1] > -60) * 99)
+    beside = min(range(1, home), key=lambda index: abs(out[index][0] + 28) + (out[index][1] > -60) * 99)
 
     def view(west, north, east, size, width, every=0):
         world = World(game, west, north, east, size)
@@ -179,7 +181,7 @@ def scouting_loop(game, trace):
                 world.add(row["type"], x, y, "south")
         world.add(objective["name"], *objective["at"])
         world.add("biter-spawner", *trace["nest"])
-        for index in (10, beside, home - 1):
+        for index in (10, beside, home):
             world.unit(scout, *out[index], style.heading(out[index - 1], out[index]))
 
         def under(canvas, factor):
@@ -191,7 +193,7 @@ def scouting_loop(game, trace):
             return sheet.image
         return world, world.draw(under)
 
-    world, ground = view(-125, -178, 197, SIZE, 13, 420)
+    world, ground = view(-190, -178, 132, SIZE, 13, 420)
     sheet = Sheet(game, ground)
     at = world.at
     # What it sees: the panel through the gap.
@@ -208,19 +210,19 @@ def scouting_loop(game, trace):
         sheet.text(*at(x, y), name, LABEL - 4, anchor="ms", halo=4)
     sheet.title("The scouting loop", "One recorded scout walks along the line and finds its gap.")
     sheet.label(*at(6, -27), "Out along the pollution", "from its nest", number=1, anchor="right")
-    sheet.label(*at(-52, -72), "Along the line", f"{math.floor(min(trip['clear'].values()))} tiles clear of every reach", number=2)
-    sheet.label(*at(-32, -142.5), "Looks through the gap", "and sees a solar panel", number=3, anchor="right")
+    sheet.label(*at(-52, -70), "Along the line", f"{math.floor(min(trip['clear'].values()))} tiles clear of every reach", number=2)
+    sheet.label(*at(4, -164), "Looks through the gap", f"and sees a solar panel, {objective['seen']['distance']:.0f} tiles away", number=3)
     sheet.label(*at(6, -49), "Home by its own trail", "It reports the panel and the gap", number=4, anchor="right")
     near = 660, 400
-    box = (WIDTH - MARGIN - 14 - near[0], 560, WIDTH - MARGIN - 14, 560 + near[1])
+    box = (MARGIN + 14, 730, MARGIN + 14 + near[0], 730 + near[1])
     x, y = out[beside]
     close, picture = view(x - 3.6, y - 2.4, x + 3.6, near, 26)
     sheet.camera(box, picture)
     left, top = at(close.west, close.north)
     right, bottom = at(close.east, close.south)
     sheet.line([(left, top), (right, top), (right, bottom), (left, bottom), (left, top)], 4, INK, share=.9)
-    sheet.line([(right, (top + bottom) / 2), (box[0] - 14, (box[1] + box[3]) / 2)], 3, INK, share=.6)
-    sheet.note(f"Factorio {trace['game']}. The way is recorded, the red ground is the pollution by chunk.")
+    sheet.line([(left, (top + bottom) / 2), (box[2] + 14, (box[1] + box[3]) / 2)], 3, INK, share=.6)
+    sheet.note(f"Factorio {trace['game']}. The way is recorded, the red ground is the pollution by chunk.", x=MARGIN, anchor="ls")
     return sheet.image
 
 
@@ -255,19 +257,19 @@ def way_home(game, trace):
             return sheet.image
         return world, world.draw(under)
 
-    world, ground = view(-87.8, -104, 37.2, SIZE, 15, 470)
+    world, ground = view(-65, -98, 60, SIZE, 15, 470)
     sheet = Sheet(game, ground)
     sheet.title("The way home", "A new gun beside its trail: the scout goes round it.")
     gx, gy = world.at(*gun["at"])
     sheet.text(gx, gy + 100, f"reach {gun['reach']} tiles", LABEL, weight="SemiBold", anchor="ms", halo=5)
     far = margin * world.scale * .7071
     sheet.text(gx + far + 26, gy - far - 14, f"its margin, {margin} tiles", LABEL, halo=5)
-    px, py = world.at(*before[0])
+    px, py = world.at(*min(before, key=lambda point: abs(point[1] + 32)))
     sheet.text(px + 30, py + 30, "its trail", LABEL, color=SOFT, halo=5)
     left, top, right, bottom = sheet.label(1810, 250, "Sees a gun that was not there", f"{events['gun_seen_distance']:.1f} tiles away, too near", number=1)
     sheet.leader((left, (top + bottom) / 2), world.at(x + 1.6, y - 1))
-    sheet.label(1170, 660, "Goes round it", f"{nearest:.1f} tiles away or more", number=2, anchor="right")
-    sheet.label(1120, HEIGHT - 220, "Home", "to report", number=3, anchor="right")
+    sheet.label(870, 560, "Goes round it", f"{nearest:.1f} tiles away or more", number=2, anchor="right")
+    sheet.label(1000, HEIGHT - 220, "Home", "to report", number=3, anchor="right")
     near = 560, 380
     box = (MARGIN + 14, HEIGHT - MARGIN - 44 - near[1], MARGIN + 14 + near[0], HEIGHT - MARGIN - 44)
     _, picture = view(x - 2.9, y - 2.5, x + 2.9, near, 30)
