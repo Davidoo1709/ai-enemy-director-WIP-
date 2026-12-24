@@ -151,6 +151,16 @@ local function risk_of(counts,special,wet,approach,partial)
   return counts.G+counts.L+counts.F+counts.W+special+wet+math.min(3,approach)+(partial and 1 or 0)
 end
 
+-- The sightings of turrets that cover a building count in their classes. Returns the special weapons among them.
+local function count_covering(counts,covering)
+  local special=0
+  for _,turret in ipairs(covering) do
+    local class,alone=class_of(weapons.profile(prototypes.entity[turret.name],turret.name,turret.type),turret.type)
+    if alone then special=special+1 elseif class then counts[class]=math.min(3,counts[class]+1) end
+  end
+  return special
+end
+
 -- The three places on the straight way between two points at which a look reads it, and how many lie in water.
 local function samples(from,goal)
   local list={}
@@ -170,8 +180,9 @@ end
 -- fire a walking unit meets, so vanilla artillery covers nothing.
 -- A given list of visible buildings serves all targets of one look: its buildings are
 -- read from the game once, for the first target, because a dense line takes
--- milliseconds to read.
-function observations.front_key(observer,target,visible)
+-- milliseconds to read. The sightings given beside it are of turrets beyond the view that cover the target: they count
+-- for its risk and its guns, and not for the key, which tells what stands in view.
+function observations.front_key(observer,target,visible,covering)
   if not (observer and observer.valid and target and target.valid and observer.surface==target.surface) then
     return 'unknown',0
   end
@@ -251,10 +262,11 @@ function observations.front_key(observer,target,visible)
   table.sort(tags)
   local wet=wet_places(observer.surface,approach)
   local terrain=observer.surface.get_tile and 'T'..wet or ''
-  return string.format('G%dL%dF%dW%d%s%s%s%s%s',counts.G,counts.L,counts.F,counts.W,terrain,
-      route_layout>0 and string.format('R%x',route_layout) or '',
-      layout>0 and string.format('P%x',layout) or '',table.concat(tags),partial and '+' or ''),
-    risk_of(counts,extra,wet,approach_guns,partial),guns,approach_guns
+  local key=string.format('G%dL%dF%dW%d%s%s%s%s%s',counts.G,counts.L,counts.F,counts.W,terrain,
+    route_layout>0 and string.format('R%x',route_layout) or '',
+    layout>0 and string.format('P%x',layout) or '',table.concat(tags),partial and '+' or '')
+  if covering then extra,guns=extra+count_covering(counts,covering),guns+#covering end
+  return key,risk_of(counts,extra,wet,approach_guns,partial),guns,approach_guns
 end
 local objectives={radar=true}
 for _,types in ipairs{industries,line_types} do
@@ -452,11 +464,8 @@ end
 -- What a building seen from afar risks, by the sightings of the turrets that cover it and of the others on the
 -- straight way there, and by the look that shows it (far_buildings).
 function observations.far_risk(observer,goal,covering,approach,look)
-  local counts,special={G=0,L=0,F=0,W=0},0
-  for _,turret in ipairs(covering) do
-    local class,alone=class_of(weapons.profile(prototypes.entity[turret.name],turret.name,turret.type),turret.type)
-    if alone then special=special+1 elseif class then counts[class]=math.min(3,counts[class]+1) end
-  end
+  local counts={G=0,L=0,F=0,W=0}
+  local special=count_covering(counts,covering)
   if look.walls_of then counts.W=walls_around(observer.surface,goal,8,look.walls_of,1) end
   return risk_of(counts,special,wet_places(observer.surface,samples(observer.position,goal)),#approach,look.partial)
 end

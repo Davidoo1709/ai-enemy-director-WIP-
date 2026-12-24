@@ -14,7 +14,7 @@
 --              without the attack: nobody buys and nobody leaves
 --   day        with attacks at night only a wave large enough to leave waits at its nest by day. A character
 --              comes near and shoots at nobody: the wave goes for it, waits on once it is gone, in one
---              piece, and leaves when it gets dark
+--              piece, and leaves when it gets dark. The bank is empty: no bought clutch joins it meanwhile
 -- The shots of car, character and tank are damage by script with them as the cause, and so are those of the
 -- turret at a nest that it leaves alone. Everything the enemy does
 -- is the product's and the engine's.

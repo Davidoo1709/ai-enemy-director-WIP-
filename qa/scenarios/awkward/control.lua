@@ -51,12 +51,14 @@ local function finish(q)
   script.finish_test(true)
 end
 
--- Grass without anything on it.
+-- Grass without anything on it, far from any nest.
 local function clear(s,o,x1,y1,x2,y2)
   for x=o.x+x1,o.x+x2+32,32 do
     for y=o.y+y1,o.y+y2+32,32 do s.request_to_generate_chunks({x,y},1) end
   end
   s.force_generate_chunk_requests()
+  -- Nests and worms of the new chunks around it: their animals would come for the guns.
+  for _,e in ipairs(s.find_entities_filtered{type={'unit-spawner','turret'}}) do e.destroy() end
   for _,e in ipairs(s.find_entities_filtered{area={{o.x+x1,o.y+y1},{o.x+x2,o.y+y2}}}) do
     if e.valid and e.type~='character' then e.destroy() end
   end
@@ -83,7 +85,7 @@ function rocket.setup(q)
   clear(s,o,-16,-16,240,16)
   q.turret=s.create_entity{name='qa-rocket-launcher',position=o,force='player',direction=defines.direction.east}
   q.turret.insert{name='explosive-rocket',count=1}
-  q.walker=build(s,'qa-walker',at(o,22,0),'enemy')
+  q.walker=build(s,'qa-walker',at(o,27,0),'enemy')
   q.walker.commandable.set_command{type=defines.command.go_to_location,destination=at(o,230,0),distraction=defines.distraction.none}
   q.notes,q.m.hits={},{}
 end
@@ -162,7 +164,8 @@ function scout.update(q,tick)
   local director,trip=storage.fed_director,nil
   director.credits,director.grace_until=0,0
   for _,op in pairs(engagements.state().missions or {}) do if op.scout==q.scout then trip=op end end
-  director.recon_credits=(trip or q.trip) and 0 or 1
+  -- A trail leaves once the census has ranked the nest by its air; before that a short scout would take the credit.
+  director.recon_credits=(trip or q.trip or #director.scent==0) and 0 or 1
   q.trip=trip or q.trip
   if q.scout.valid then
     for _,gun in ipairs(q.guns) do
@@ -259,9 +262,10 @@ function turrets.setup(q)
   local panel=build(s,'solar-panel',at(o,14,0))
   local _,cards=intel.wave_scan({cards={},defenses={}},q.scout,game.tick,o)
   expect(q,#cards==1 and cards[1].id==panel.unit_number,'a unit sees '..#cards..' buildings behind the fence')
-  -- The healing wall gets back what it lost, and the prototype says so.
+  -- The healing wall gets back what it lost, and the prototype says so. On 2.0 only damage wakes it, not a health set.
   q.wall=build(s,'qa-mending-wall',at(o,-20,0))
-  q.wall.health=500
+  q.wall.damage(500,'enemy')
+  q.wall_health=q.wall.health
   expect(q,q.wall.prototype.healing_per_tick==1,'healing_per_tick is '..tostring(q.wall.prototype.healing_per_tick))
   -- A turret in a force without players is not seen until it hit a unit.
   local inner=game.create_force('qa-inner')
@@ -289,7 +293,7 @@ end
 
 function turrets.update(q,tick)
   if tick==q.start+60 then
-    q.m.wall_healed=q.wall.health-500
+    q.m.wall_healed=q.wall.health-q.wall_health
     expect(q,q.m.wall_healed>=50,'the wall healed '..q.m.wall_healed..' in 60 ticks')
     q.beam.die('enemy')
     expect(q,q.fell,'the death of a beam raises no event')
@@ -298,7 +302,7 @@ function turrets.update(q,tick)
   for _,row in pairs(q.rows) do
     local m,least=q.m.turrets[row.label],row.row[6]
     m.dealt,m.cause=round(row.total*60/WINDOW),row.cause
-    m.learned=row.notes.reaches and row.notes.reaches[row.row[1]]
+    m.learned=row.notes.reaches and row.notes.reaches[row.row[1]] and row.notes.reaches[row.row[1]].factor
     if not least or least==0 then expect(q,row.total<=0,row.label..' hurts the unit by '..m.dealt)
     else
       expect(q,row.expected>0 and m.dealt>=least*row.expected and m.dealt<=1.15*row.expected,row.label..' deals '..m.dealt..', not '..m.expected)
@@ -377,7 +381,9 @@ function silent.update(q,tick)
     expect(q,(m.sign_at~=nil)==row.row[5],label..' shows '..m.shows)
     if label=='laser cut off' then
       expect(q,not m.sign_before and m.hit_before,label..' showed a sign or did not fire before the cut')
-      expect(q,m.sign_at and OVER-math.max(m.last_hit,m.sign_at)>=600,label..' fires on with a sign')
+      -- A wave takes the guns that fall silent within 600 ticks for its doing (campaign/wave_notes).
+      expect(q,m.sign_at and m.sign_at-CUT<=600,label..' shows its sign too late')
+      expect(q,m.last_hit<=CUT+60,label..' fires on')
     else expect(q,(m.last_hit~=nil)==not row.row[5],label..(m.last_hit and ' hurts the unit' or ' does not fire')) end
   end
   finish(q)
@@ -447,7 +453,9 @@ function buildings.setup(q)
   q.m.helpers={}
   for name,e in pairs(helpers) do
     q.m.helpers[name]={selectable=e.prototype.selectable_in_game,helper=contacts.helper(e)}
-    expect(q,contacts.helper(e) and not by_id[e.unit_number],name..' is a target')
+    -- The engine reads the field and the box. The flag alone changes nothing: a player can select what has only that.
+    expect(q,contacts.helper(e)==(name~='qa-flag-helper') and (by_id[e.unit_number]==nil)==contacts.helper(e),
+      name..' is '..(contacts.helper(e) and 'a helper' or 'a target'))
   end
   expect(q,not contacts.helper(plant),'the wind plant is a helper')
   -- The product hears of a hit on it.
@@ -492,14 +500,15 @@ function buildings.setup(q)
   end
   expect(q,q.m.woods['qa-soft-tree']==0 and q.m.woods['tree-01']>woods.thick,'the woods count '..serpent.line(q.m.woods))
 
-  -- A river without an end, first without and then with a ford.
+  -- A river without an end, first without and then with a ford. It is 28 tiles wide: the search for ways looks at the
+  -- centres of cells of 16 tiles.
   o={x=1000,y=0}
   clear(s,o,-96,-160,128,160)
-  fill(s,'deepwater',o,20,-160,31,159)
+  fill(s,'deepwater',o,20,-160,47,159)
   local from,to=at(o,-10,0),at(o,60,0)
   local before=route.find(from,to,{},0)
-  fill(s,'water-shallow',o,20,-6,31,5)
-  local ford,river=within(o,21,-5,30,4),within(o,21,20,30,40)
+  fill(s,'water-shallow',o,20,-6,47,5)
+  local ford,river=within(o,21,-5,46,4),within(o,21,20,46,40)
   local function bars(area) return s.count_tiles_filtered{area=area,collision_mask=layers} end
   q.m.ford={before=before~=nil,after=route.find(from,to,{},0)~=nil,bars=bars(ford),river=bars(river),
     water=s.count_tiles_filtered{area=ford,collision_mask='water_tile'},tile=s.get_tile(o.x+25,o.y).name}

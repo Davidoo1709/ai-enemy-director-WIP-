@@ -657,13 +657,24 @@ function orders.plan_here(s,wave,tick)
   return orders.focus_steps(wave,corridor)
 end
 
+-- What is left of the plan of a wave on its march to a hole that no turret it knows covers: the turrets on its way from
+-- where it stands, the hole, then its target. Nil for any other wave.
+local function through_hole(s,wave,tick)
+  local c,p=wave.corridor,wave.group.position
+  local w=c and c.weak_point
+  if not w or turret_cover.covered(order.seen(s,wave),w.position) then return end
+  wave.corridor=order.refresh(s,wave,c,tick,nil,{x=p.x,y=p.y})
+  return orders.focus_steps(wave,wave.corridor)
+end
+
 -- The steps of a wave that gives up its way and breaks in where it stands: first the turrets of the list, which have
 -- it under fire, that its plan from here leaves out, then that plan, or for a wave at a breach what
--- it was to attack there.
+-- it was to attack there. One that met them before the hole of its plan goes on through that: the straight way to
+-- its target would lead it along the line, whose turrets draw it to them.
 function orders.break_in(s,wave,turrets,tick)
   local steps,rest,held={},{},{}
   local plans=not wave.breach and wave.target~=nil and wave.target.goal~=nil
-  if plans then rest=orders.plan_here(s,wave,tick)
+  if plans then rest=through_hole(s,wave,tick) or orders.plan_here(s,wave,tick)
   else
     for i=wave.step,#wave.steps do
       if wave.steps[i].type~='go_to' then rest[#rest+1]=wave.steps[i] end

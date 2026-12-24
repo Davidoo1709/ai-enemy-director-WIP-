@@ -255,7 +255,8 @@ end
 -- weapon becomes a dated defense sighting of the turret scan. Entities stay
 -- out of the notes. A scan too full to show every building is crowded. A
 -- building within 36 tiles of home is no card, nor is one that nobody can select.
--- Where the turrets were read in this update already (read_guns), that scan serves.
+-- Where the turrets were read in this update already (read_guns), that scan serves; those it shows beyond the view
+-- count for the buildings in it that they cover.
 local function inspect(unit,tick,origin,wanted,observe_shift,outside_home,defenses,turrets)
   local sight=units.sight(unit)
   local seen=contacts.scout_contacts(unit,sight)
@@ -277,11 +278,22 @@ local function inspect(unit,tick,origin,wanted,observe_shift,outside_home,defens
   for _,e in ipairs(turrets) do
     if in_view(unit,e) then cover[#cover+1]=e end
   end
+  -- Of those beyond it only the ones that reach into it.
+  local beyond=found[1] and defenses.radius>sight and defences.avoidable(defenses,defences.wave_reach) or {}
+  local reaching={}
+  for _,d in ipairs(beyond) do
+    local off=dist(unit.position,d.position)
+    if off>sight^2 and off<(sight+d.reach)^2 then reaching[#reaching+1]=d end
+  end
   local cards={}
   for _,e in ipairs(found) do
     local card=card_of(e,unit,tick,origin)
     card.productive=productive
-    card.front,card.risk,card.guns=contacts.front_key(unit,e,cover)
+    local covering={}
+    for _,d in ipairs(reaching) do
+      if turret_cover.fires_at(d,card.position) then covering[#covering+1]=d end
+    end
+    card.front,card.risk,card.guns=contacts.front_key(unit,e,cover,covering)
     -- A full scan has room for the complete eight-tile patch around this radar.
     card.isolated=e.type=="radar" and not seen.saturated and #seen<48 and not productive and dist(unit.position,e.position)<=(sight-8)^2
     cards[#cards+1]=card

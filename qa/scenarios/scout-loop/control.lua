@@ -62,6 +62,10 @@ end
 -- Fixture ground: generated, cleared of every entity and native enemy, grass only.
 local function prepare(o,x1,y1,x2,y2)
   local s=game.surfaces.nauvis
+  -- Nor does the map grow nests beyond it: a second base that the plume reaches sends scouts of its own.
+  local generation=s.map_gen_settings
+  generation.autoplace_controls['enemy-base']={frequency=0,size=0,richness=0}
+  s.map_gen_settings=generation
   for x=o.x+x1,o.x+x2+64,64 do
     for y=o.y+y1,o.y+y2+64,64 do s.request_to_generate_chunks({x,y},1) end
   end
@@ -375,7 +379,7 @@ function two_sightings.update(q,tick)
 end
 
 -- 4. Trail: a polluting factory 250 tiles from a polluted nest; the scout
--- follows the trail, sees the factory, returns and delivers.
+-- follows the trail until it sees the factory, returns and delivers.
 local trail_250={}
 function trail_250.setup(tick)
   local o={x=-1776,y=-1808}
@@ -404,7 +408,7 @@ function trail_250.update(q,tick)
     local route=q.op.field_notes.trail
     note('route',{legs=route and #route.legs,ended=route and route.ended,farthest=q.far})
     check(kind_count(status,'recon_returned','trail')==1,'the trail scout did not return home',status)
-    check((q.far or 0)>=200,'the scout did not follow the trail toward the factory',{farthest=q.far})
+    check((q.far or 0)>=250-units.far_sight.buildings,'the scout did not follow the trail toward the factory',{farthest=q.far})
     local book=bases.book(s,q.nest)
     local seen
     for _,e in ipairs(q.factory) do
@@ -500,6 +504,13 @@ local lost_routes={}
 function lost_routes.setup(tick)
   local o={x=-2800,y=2832}
   local s=prepare(o,-160,-160,160,160)
+  -- The nest's number says on which heading a short scout leaves first. On that of number 2 the first leg of the trail
+  -- ends in the cell the short scout goes to, which leaves out a cell where a scout was lost: it takes the next heading.
+  repeat
+    local chest=build(s,'wooden-chest',o)
+    local number=chest.unit_number
+    chest.destroy()
+  until number%4==0
   local nest,cluster=nest_with(s,o,0)
   -- The nest's own first frontier heading: the route both losses take.
   local d=directions[nest.unit_number%4]
@@ -597,8 +608,8 @@ end
 -- degrees of its way leads on, so it probes the line. The corner stands where the
 -- scout meets the line in sight of the first tested stretch and follows it west past the
 -- others to the gap. With
--- `aside` the objective stands that many tiles east of the gap's middle, and the base was
--- founded by a nest further east: its straight way to the objective leads through the
+-- `aside` the objective stands that many tiles east of the gap's middle and too far behind the
+-- line for the sight of any place in front of it, and the base was founded by a nest further east: its straight way to the objective leads through the
 -- reach of the laser beside the gap. That nest stands a chunk row south of the nest, so
 -- the air around it stays below the nest's: the nest is the most polluted, where the brood
 -- keeps its scouts and the trail leaves (rulings R1, R2).
@@ -632,17 +643,17 @@ local function defended_line(o,names,aside)
     tested[#tested+1]=segment(name,from,x)
     x=from-8
   end
-  -- Lasers draw from a hidden source behind the line.
-  local power=build(s,'electric-energy-interface',at(o,0,line-60))
+  -- Lasers draw from a hidden source behind the closed corner, out of sight of the gap.
+  local power=build(s,'electric-energy-interface',at(o,corner,line-60))
   power.power_production,power.electric_buffer_size=1e6,1e8
   for px=0,corner,16 do build(s,'substation',at(o,px,line-8)) end
-  for py=line-60,line-24,12 do build(s,'substation',at(o,0,py)) end
+  for py=line-60,line-24,12 do build(s,'substation',at(o,corner,py)) end
   local last=tested[#tested]
   local gap_to=last.from-last.reach-margin
   local gap_from=gap_to-30
   local resume=gap_from-reach('gun-turret')-margin
   segment('gun-turret',resume-120,resume)
-  local objective=build(s,'solar-panel',at(o,(gap_from+gap_to)/2+(aside or 0),line-(aside and 20 or 28)))
+  local objective=build(s,'solar-panel',at(o,(gap_from+gap_to)/2+(aside or 0),line-(aside and 56 or 28)))
   local cx,cy=math.floor(o.x/32),math.floor(o.y/32)
   local cells={}
   for i=-2,4 do
@@ -765,8 +776,8 @@ end
 
 -- 6e. The end of a line (finding of 2026-12-06): the walled gun line of 6b closes the east
 -- and the north, and west of its last turret the ground is open. The scout follows the line
--- west, goes round its end outside every reach, sees the panels behind the line, which no
--- place in front of it shows, and comes home: they are targets of its base.
+-- west, goes round its end outside every reach, sees the panels behind the line, which stand
+-- too far for the sight of any place in front of it, and comes home: they are targets of its base.
 local line_end={}
 function line_end.setup(tick)
   local o={x=3216,y=-3184}
@@ -783,7 +794,7 @@ function line_end.setup(tick)
   for y=line,-32,8 do gun(corner,y,defines.direction.west) end
   for x=last-2,corner-6 do build(s,'stone-wall',at(o,x,line+4)) end
   local goals={}
-  for i=0,2 do goals[#goals+1]=build(s,'solar-panel',at(o,last+14+i*6,line-46)) end
+  for i=0,2 do goals[#goals+1]=build(s,'solar-panel',at(o,last+14+i*6,line-86)) end
   local cx,cy=math.floor(o.x/32),math.floor(o.y/32)
   local cells={}
   for i=-2,4 do
@@ -833,7 +844,8 @@ function line_end.update(q,tick)
   end
   check(target,'nothing behind the line is a target of the base',book.cards)
   local row=storage.fed_trail_log[#storage.fed_trail_log]
-  check(row and row.line_ends==1 and (row.seen_out.left or row.seen_out.right),'the report does not show the end',row)
+  -- A scout that walks along the back of the line at last has that walk in its report (wave_log.trail).
+  check(row and row.line_ends==1 and (trip.perimeter or row.seen_out.left or row.seen_out.right),'the report does not show the end',row)
   pass{ended=trip.ended,legs=trip.out,seen_turrets=target.seen_turrets,log=row,ticks=tick-q.start,path=q.path}
 end
 
@@ -860,7 +872,8 @@ end
 
 -- 6g. A closed wall across the trail. The engine keeps the order of a group whose way leads
 -- through it while the scout bites at the wall, which it cannot break: no walk holds the
--- scout for much longer than 600 ticks, and it comes home before its time.
+-- scout for much longer than 600 ticks, and it comes home before its time. The mod's 600 ticks begin anew
+-- once it has come 4 tiles from its spot. The scene takes its own spot at another tick, so it counts within 3.
 local closed_wall={}
 function closed_wall.setup(tick)
   local o={x=3216,y=-3184}
@@ -887,7 +900,7 @@ function closed_wall.update(q,tick)
   if follow(q) then
     if not (q.scout.valid and op.group.valid) then return end
     local p,goal,still=q.scout.position,op.destination,q.still
-    if op.group.command and still and distance(still.at,p)<=4 and distance(still.goal,goal)<.01 then
+    if op.group.command and still and distance(still.at,p)<=3 and distance(still.goal,goal)<.01 then
       q.longest=math.max(q.longest,tick-still.tick)
     else q.still={at={x=p.x,y=p.y},goal={x=goal.x,y=goal.y},tick=tick} end
     return
@@ -1047,7 +1060,8 @@ function messenger.update(q,tick)
   if follow(q) then return end
   local report=card(there,q.panel.unit_number)
   q.trips[#q.trips+1]={ticks=tick-q.left,turrets=#notes.defenses,delivered=notes.delivered or false,strayed=#(notes.caution.strayed or {})}
-  check(report and report.seen==q.seen,'the report did not reach the other base',q.trips)
+  -- Another scout may have seen the panel again from afar meanwhile, and a book keeps the newest date.
+  check(notes.delivered and report and report.seen>=q.seen,'the report did not reach the other base',q.trips)
   check(q.scout.valid and distance(q.scout.position,q.o)<=16,'the messenger did not come home',q.trips)
   check(#book.defenses>0,'its base learned nothing of the turrets on the way',q.trips)
   if #q.trips<MESSENGERS then q.stage='recon' return end
@@ -1077,7 +1091,7 @@ function trail_home.setup(tick)
   return q
 end
 local function same_point(a,b) return a and b and distance(a,b)<0.01 end
--- The gun appears one tick before the mod's 15-tick read, so the scout has
+-- The gun appears one tick before the mod's read of guns, every 30 ticks, so the scout has
 -- not moved on before it sees the gun.
 local function lag_scene(q,tick)
   local op,unit=q.op,q.scout
@@ -1087,7 +1101,7 @@ local function lag_scene(q,tick)
   if not q.gun then
     local home=q.nest.position
     local d=distance(p,home)
-    if notes.stage~='back' or d>80 or tick%15~=14 then return end
+    if notes.stage~='back' or d>80 or tick%30~=29 then return end
     local u={x=(home.x-p.x)/d,y=(home.y-p.y)/d}
     local at={x=p.x+22*u.x+6*u.y,y=p.y+22*u.y-6*u.x}
     -- A turret within 36 tiles of home is no sighting; the gun's 2 tiles
