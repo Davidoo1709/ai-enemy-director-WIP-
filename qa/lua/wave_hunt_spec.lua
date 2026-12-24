@@ -613,3 +613,24 @@ do
   rest()
 end
 print('PASS the hunters are a part of their wave')
+
+-- A wave on its dispatch order (a walk, perhaps a weak point, the strike) strikes. Two friends are hunted one after the
+-- other: the walk behind it goes once, and no attack with it.
+for _,weak in ipairs{false,true} do
+  local wave=inside{biters=60}
+  wave.inside,wave.track=nil,{{x=12,y=0}}
+  local commands={{type='go_to',destination={x=100,y=0},radius=8,distraction='none'}}
+  if weak then commands[2]={type='attack_area',destination={x=14,y=0},radius=8,distraction='by_enemy'} end
+  commands[#commands+1]={type='attack_area',destination={x=0,y=0},radius=16,distraction='by_enemy',strike=true}
+  wave.steps,wave.step={{type='compound',plan=true,commands=commands}},1
+  wave_steps.give(wave,wave.steps[1],tick)
+  game.connected_players={person(1,7,3),person(2,7,-3)}
+  run(120,{speed=0})
+  assert(#records()==3,'not both are hunted')
+  for _,part in ipairs(records()) do
+    assert(#part.steps[#part.steps].commands==(weak and 2 or 1) and part.steps[#part.steps].commands[1].type=='attack_area',
+      'a hunt takes an attack from the order')
+  end
+  rest()
+end
+print('PASS two hunts leave the order of the wave whole')

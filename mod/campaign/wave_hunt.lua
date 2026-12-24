@@ -230,7 +230,7 @@ local function begin(wave,who,row,off,tick)
   local step={type='attack',hunt=row.index,target_id=body.unit_number,name=body.name,position=p,surface=body.surface.name,
     distraction='by_enemy'}
   local party=wave
-  if orders.walks(wave)==false and wave.steps[wave.step].type=='compound' then orders.take_over(wave) end
+  orders.take_over(wave)
   if who==true then
     table.insert(wave.steps,wave.step,step)
   else
