@@ -129,6 +129,20 @@ do
     assert(#wave.steps==1 and step.type=='go_to' and step.to.x==52 and step.to.y==0 and step.distraction=='by_damage',what..': it does not look inward')
   end
 end
+-- A gun beside the way: the wave is 10 tiles wide to each side, and its edge would walk into the reach. One it stands
+-- beside already holds it only where the way leads nearer to it.
+do
+  local function goes(x,y)
+    local wave=inside(50)
+    base.book.cards={card(building('furnace','stone-furnace',140,0))}
+    -- It has given the gun up.
+    wave.aside={{id=gun(x,y).unit_number}}
+    done(wave)
+    return last(wave).x==140
+  end
+  assert(not goes(80,18.1) and not goes(80,35.8) and goes(80,36),'a march leads its edge past a gun')
+  assert(goes(-2,0) and goes(15,24) and not goes(50,26),'a gun behind the wave holds it, or one before it does not')
+end
 print('PASS a wave inside goes for what its base knows, where the way there is open')
 
 do
@@ -163,7 +177,7 @@ do
   wave=inside()
   gun(62,0)
   step=done(wave)
-  assert(step.to and step.to.y>20 and step.to.x>40,'it looks where a gun fires')
+  assert(step.to and math.abs(step.to.x-20)<.01 and math.abs(step.to.y-32)<.01,'it looks where a gun fires')
   wave=inside()
   for _,p in ipairs{{62,0},{45,30},{45,-30},{20,38},{20,-38}} do gun(p[1],p[2]) end
   local further=orders.further

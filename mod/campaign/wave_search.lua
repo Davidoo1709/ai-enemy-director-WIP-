@@ -3,7 +3,7 @@
 -- A gap in a wall is rare and dear, and a wave used to walk home through it with most of its units past drills that it
 -- did not see. So while it has 8 slots and a quarter of what it left with:
 -- * It goes for what it or its base knows up to 160 tiles away, the nearest first, where no turret it knows fires on the straight
---   way there. What another wave is on its way to, or lies within 16 tiles of that, comes after everything else.
+--   way there, as wide as the wave walks (wave_orders.places_to). What another wave is on its way to, or lies within 16 tiles of that, comes after everything else.
 -- * Without that it looks: 32 tiles toward the farthest belt, pipe or pole that it saw, for a factory lies where they lead,
 --   else on inward, away from the hole it came through, or from the last corner of its way; 45 or 90 degrees aside where a known turret fires on the walk or nobody can
 --   stand. At the end of the walk it looks around like after any order (wave_steps). After three
@@ -12,6 +12,7 @@
 --
 -- wave.searched counts the looks in a row, nil after a find.
 local bases=require('field.bases')
+local route=require('field.route')
 local turret_cover=require('field.turret_cover')
 local orders=require('campaign.wave_orders')
 local order=require('campaign.target_order')
@@ -32,6 +33,19 @@ local function fit(s,wave,tick)
   return wave.slots>=math.max(SLOTS,(wave.dispatch_slots or wave.slots)/4) and order.within(s,wave,tick)
 end
 
+-- Whether no turret fires on any member on the straight walk to a place: the wave walks as wide as it stands, and none may
+-- come within 8 tiles of a reach. Of a turret nearer than that it must only not come nearer still.
+local function safe(s,wave)
+  local from,margin,rows=wave.group.position,roster.spread(wave)+route.edge,{}
+  for i,t in ipairs(order.seen(s,wave)) do rows[i]={turret={t},margin=math.min(margin,turret_cover.off(t,from)-1)} end
+  return function(p)
+    for _,row in ipairs(rows) do
+      if #turret_cover.near_walk(row.turret,{from,p},row.margin)>0 then return false end
+    end
+    return true
+  end
+end
+
 -- Another wave that is out goes for something within 16 tiles of the place.
 local function claimed(wave,p)
   for _,other in pairs(wave_registry.state().records) do
@@ -44,11 +58,11 @@ end
 -- The plan option for the target it goes to next, nil without one.
 function wave_search.option(s,wave,tick)
   if not fit(s,wave,tick) then return end
-  local from,seen,rows=wave.group.position,order.seen(s,wave),{}
+  local from,open,rows=wave.group.position,safe(s,wave),{}
   for _,card in ipairs((wave_cards.known(s,wave))) do
     local d=dist(card.position,from)
     if d<=FAR and card.seen<=tick and tick-card.seen<=bases.memory_ticks
-        and turret_cover.exposure(seen,{from,card.position})==0 then
+        and open(card.position) then
       rows[#rows+1]={card=card,d=d,claimed=claimed(wave,card.position)}
     end
   end
@@ -91,13 +105,13 @@ end
 function wave_search.leg(s,wave,tick)
   if not fit(s,wave,tick) or (wave.searched or 0)>=LOOKS then return end
   local surface,name=game.surfaces.nauvis,roster.largest(wave)
-  local from,seen,u=wave.group.position,order.seen(s,wave),heading(wave)
+  local from,open,u=wave.group.position,safe(s,wave),heading(wave)
   for _,degrees in ipairs(TURNS) do
     local r=math.rad(degrees)
     local p={x=from.x+(u.x*math.cos(r)-u.y*math.sin(r))*LEG,y=from.y+(u.x*math.sin(r)+u.y*math.cos(r))*LEG}
     local q=name and surface.is_chunk_generated{x=math.floor(p.x/32),y=math.floor(p.y/32)}
       and surface.find_non_colliding_position(name,p,GROUND,1)
-    if q and turret_cover.exposure(seen,{from,q})==0 then
+    if q and open(q) then
       wave.searched=(wave.searched or 0)+1
       return orders.leg(wave,q,'by_damage')
     end
