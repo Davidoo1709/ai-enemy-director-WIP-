@@ -19,18 +19,18 @@ Date: 2026-12-24
     - The enemy may found a nest where it destroyed an outpost, at most three on the map at a time.
       Needs enemy expansion. (Hard and Nightmare)
     - Bases tell each other of the turrets on the ways to their targets. (Hard and Nightmare)
-    - A base that saw machines without power twice at the same time of day sends its next wave there
-      at that time.
+    - A wave whose target was seen without power twice at the same time of day leaves so that it
+      arrives in the dark.
   Balancing:
     - Bases that strike together leave and wait so that they arrive at about the same time.
       (Nightmare)
     - On a new map, the first attack of the Director itself waits until you can build a turret, or
       until an hour after its scouts begin to roam.
-    - After its waves have destroyed many of your machines, the enemy rests for 6 minutes on Medium
-      and 10 on Easy.
+    - After its waves have destroyed many of your machines, the Director sends no new attack for 6
+      minutes on Medium and 10 on Easy.
     - Artillery that shells nests stays a target for ten minutes after its last shot. On Hard and
       Nightmare the bases around hear of it.
-    - Belts and pipes behind turrets are the last choice of a target.
+    - A wave goes for belts and pipes behind turrets only when its base knows nothing better.
     - A wave does not wait for its attack among machines its base knows of.
     - Parties that found new nests stay out of the range of artillery they know. A place where a
       nest fell to artillery rests for an hour.
@@ -80,18 +80,18 @@ Date: 2026-12-24
     - The enemy may found a nest where it destroyed an outpost, at most three on the map at a time.
       Needs enemy expansion. (Hard and Nightmare)
     - Bases tell each other of the turrets on the ways to their targets. (Hard and Nightmare)
-    - A base that saw machines without power twice at the same time of day sends its next wave there
-      at that time.
+    - A wave whose target was seen without power twice at the same time of day leaves so that it
+      arrives in the dark.
   Balancing:
     - Bases that strike together leave and wait so that they arrive at about the same time.
       (Nightmare)
     - On a new map, the first attack of the Director itself waits until you can build a turret, or
       until an hour after its scouts begin to roam.
-    - After its waves have destroyed many of your machines, the enemy rests for 6 minutes on Medium
-      and 10 on Easy.
+    - After its waves have destroyed many of your machines, the Director sends no new attack for 6
+      minutes on Medium and 10 on Easy.
     - Artillery that shells nests stays a target for ten minutes after its last shot. On Hard and
       Nightmare the bases around hear of it.
-    - Belts and pipes behind turrets are the last choice of a target.
+    - A wave goes for belts and pipes behind turrets only when its base knows nothing better.
     - A wave does not wait for its attack among machines its base knows of.
     - Parties that found new nests stay out of the range of artillery they know. A place where a
       nest fell to artillery rests for an hour.
