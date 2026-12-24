@@ -392,6 +392,33 @@ do
   guarded(0)
   rest()
 end
+-- However many stand among turrets, the wave works out what it knows of these once in a look.
+do
+  local order=require('campaign.target_order')
+  local seen,asked=order.seen,0
+  local function looks(people)
+    local wave=inside()
+    local guns={}
+    for i=1,16 do guns[i]=building('ammo-turret','gun-turret',28,-8-i*.1) end
+    for i,e in ipairs(guns) do notes.of(wave).defenses[i]=sighting(e) end
+    -- He stands farther off than the 6 tiles in which no turret saves him.
+    game.connected_players={}
+    for i=1,people do game.connected_players[i]=person(i,28,i-3) end
+    order.seen=function(...) asked=asked+1 return seen(...) end
+    asked=0
+    tick=tick+30
+    game.tick=tick
+    wave_hunt.poll({wave.id},tick)
+    wave_hunt.poll({wave.id},tick+15)
+    order.seen=seen
+    assert(not hunting(),'the case needs players whom nobody hunts')
+    for _,e in ipairs(guns) do e.valid=false end
+    rest()
+    return asked
+  end
+  local one,five=looks(1),looks(5)
+  assert(one>0 and five==one,'five players cost '..five..' looks at the turrets and one '..one)
+end
 print('PASS a wave does not hunt a player among turrets that fire')
 
 -- How long. He runs: 0.15 a tick is caught, 0.3 has got away after 180 to 240 ticks. The leash, the time, half of them dead.
