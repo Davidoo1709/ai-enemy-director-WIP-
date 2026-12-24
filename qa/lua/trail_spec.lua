@@ -473,6 +473,25 @@ do
     else assert(p and p.x>u.position.x+16 and t.heading==0 and not t.aside,"The trail did not go on past the lone turret") end
   end
 end
+-- A turret of a long reach takes more than one leg to get past. The smoke rises toward what stands behind it, so from the
+-- end of each leg the other side reads higher: the scout stays on the side it began on, else it walks to and fro.
+for _,side in ipairs{-1,1} do
+  local s,u,op=fixture(function(p) return 500+p.x-math.abs(p.y) end)
+  local notes=op.field_notes
+  local t=notes.trail
+  u.position=point(80,-side)
+  t.turrets={{id=1,position=point(150),reach=60}}
+  local legs=0
+  while u.position.x<150 or t.aside do
+    legs=legs+1
+    observer=u
+    local p=trail_legs.plan_leg(notes,u,32,true)
+    observer=nil
+    assert(p and p.y*side>0 and legs<=7,"The scout walks to and fro before a turret of a long reach")
+    assert(dist(p,point(150))>=68^2-1e-6,"It cuts through the reach")
+    u.position=p
+  end
+end
 -- A scout that leaves from inside a margin takes turned legs until it is out; the twelve legs
 -- are those that follow the pollution, without the ones to a place the trail was led to.
 do
