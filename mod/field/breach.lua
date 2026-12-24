@@ -315,7 +315,8 @@ function breach.record(event)
   return entry
 end
 
--- The place that went dark for the wave calls the others. A gun beside it that still fires does not close it.
+-- The place that went dark for the wave calls the others. A gun beside it that still fires does not close it. Where its
+-- base called lately, or the queue is full, it waits for up to 600 ticks.
 local function darken(s,st,wave,tick)
   local p=wave.dark.position
   beaten.open(s,p)
@@ -325,8 +326,9 @@ local function darken(s,st,wave,tick)
     if not d.silent and dist2(d.position,p)<=SPOT^2 then entry.near[d.id]=true end
   end
   entry.reaches=defences.reaches_of(entry.turrets,notes.of(wave).reaches)
-  if enqueue(st,wave,entry) then funnel.count('dark_calls') end
-  wave.dark=nil
+  local queued=enqueue(st,wave,entry)
+  if queued then funnel.count('dark_calls') end
+  if queued or tick-wave.dark.tick>=BASE_COOLDOWN then wave.dark=nil end
 end
 
 -- A turret seen standing at the breach spot after the breach that did not

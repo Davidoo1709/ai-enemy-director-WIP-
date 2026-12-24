@@ -333,7 +333,7 @@ function notes.observe(s,wave,tick)
       local da,db=distance(a.position,p),distance(b.position,p)
       return da<db or da==db and a.id<b.id
     end)
-    wave.cut,wave.dark=nil,{type=dark[1].type,position={x=dark[1].position.x,y=dark[1].position.y}}
+    wave.cut,wave.dark=nil,{type=dark[1].type,position={x=dark[1].position.x,y=dark[1].position.y},tick=tick}
   end
   if #defenses>0 then own.sightings_changed=true end
   if not defenses.blind then
