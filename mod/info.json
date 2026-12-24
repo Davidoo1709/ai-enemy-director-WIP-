@@ -1,6 +1,6 @@
 {
   "name": "factorio-enemy-director",
-  "version": "0.35.20",
+  "version": "0.40.20",
   "title": "AI Enemy Director (WIP)",
   "homepage": "https://github.com/Davidoo1709/ai-enemy-director-WIP-",
   "author": "Enemy Director contributors",
@@ -61,5 +61,5 @@
     "! bobenemies",
     "! factorioplus"
   ],
-  "description": "The aliens on Nauvis attack together. Scouts follow your pollution and search your walls to their end. Waves gather at home, go round the end of a line, strike one point with mass, and when a wall falls, others come through the same hole to your production and power. Nests help each other. They remember traps and weak spots. The mod works on its own. A small local AI model on a Windows host is optional. Built for clean vanilla Factorio. There is no support for other mods for now; other enemy-AI mods are incompatible. Mods that only add enemy types are not blocked. Joining players need only the mod. Back up your save before updating."
+  "description": "The aliens on Nauvis attack together. Scouts see your turrets from afar, follow your pollution and search your walls to their end. Waves gather at home, go round the end of a line, strike one point with mass, and when a wall falls, others come through the same hole to your production and power. They go after a player on foot beside them. Nests help each other. They remember traps and weak spots. The mod works on its own. A small local AI model on a Windows host is optional. Made for the base game and adapted to mods for industry, logistics, terrain and weapons: checked with synthetic tests, not played together with them. Mods with enemies or enemy AI of their own are not supported. Joining players need only the mod. Back up your save before updating."
 }

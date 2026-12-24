@@ -27,7 +27,7 @@ def reach_of(game, unit, frame):
 def role_units(game):
     roles = game.roles
     low, high = (roles.row("artillery", tier).range for tier in (1, 4))
-    rows = (("scout", "Scout", f"Sees {roles.row('scout', 1).vision} tiles, never attacks"), ("tank", "Tank", "Slow and tough, draws the fire"),
+    rows = (("scout", "Scout", f"Sees turrets at {game.far_sight.guns} tiles, buildings at {game.far_sight.buildings}"), ("tank", "Tank", "Slow and tough, draws the fire"),
             ("runner", "Runner", "Fast and fragile"), ("swarm", "Swarm", "Small, cheap, many"),
             ("artillery", "Artillery", f"Spits {low} to {high} tiles far"), ("mirror", "Laser-resistant", "Goes where lasers stand"),
             ("ceramic", "Fire-resistant", "Goes where flames burn"))

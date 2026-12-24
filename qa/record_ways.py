@@ -31,7 +31,7 @@ from compat20_scenarios import PRODUCT, ROOT, digest, native_server, stage, writ
 GALLERY = ROOT / 'docs/publication/gallery'
 WAYS = ROOT / 'qa/ways'
 # The picture's scenario and variant.
-SCENES = {'round-the-end': ('engine-calls', 'round'), 'scouting-loop': ('scout-loop', 'perimeter-gap'),
+SCENES = {'round-the-end': ('engine-calls', 'round'), 'scouting-loop': ('scout-loop', 'gap-wave'),
           'scout-way-home': ('scout-loop', 'trail-home')}
 BREAKTHROUGH = 'breakthrough'
 WAR_WAYS = 'war-map-ways'
