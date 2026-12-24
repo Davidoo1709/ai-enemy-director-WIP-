@@ -249,14 +249,13 @@ local function onward(wave,tick)
   end
   wave_steps.inside(wave,tick)
   local s=storage.fed_combat
-  local option,shut=orders.further(s,wave,tick)
+  local option=orders.further(s,wave,tick)
   local leg
   -- Where it could not get to several places from here it looks for no more far ones: the ground holds it.
-  local searches=not (wave_steps.caught(wave) and wave.blocked.several)
-  if not option and searches then option=wave_search.option(s,wave,tick,shut) end
-  -- What stands near by behind a line it found no way through comes after all that is open.
-  if not option and shut then option=orders.toward(s,wave,shut,tick) end
-  if not option and searches then leg=wave_search.leg(s,wave,tick) end
+  if not (option or wave_steps.caught(wave) and wave.blocked.several) then
+    option=wave_search.option(s,wave,tick)
+    leg=not option and wave_search.leg(s,wave,tick)
+  end
   if option or leg then wave.phase,wave.breach,wave.breach_sector='dispatched',nil,nil end
   if option then
     wave.searched=nil

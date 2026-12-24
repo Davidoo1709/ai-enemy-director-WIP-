@@ -697,7 +697,7 @@ do
   notes.of(wave).defenses[1]=sighting(gun)
   notes.of(wave).gone={[7]=tick}
   wave.march_loss={tick=tick,slots=45,left=45}
-  wave.aside,wave.barred={{id=5}},7
+  wave.aside={{id=5}}
   wave.razed={id=6,position={x=300,y=0},seen=tick}
   game.connected_players={person(1,7,3)}
   run(30)
@@ -705,7 +705,7 @@ do
   assert(party and not orders.worn(wave) and not wave.broke,'those who hunt count as lost on the march')
   local told=notes.of(party)
   assert(party.razed==wave.razed,'the hunters forget that they are in a factory')
-  assert(told.defenses[1].id==gun.unit_number and told.defenses[1]~=notes.of(wave).defenses[1] and told.gone[7] and party.aside[1].id==5 and party.barred==7,
+  assert(told.defenses[1].id==gun.unit_number and told.defenses[1]~=notes.of(wave).defenses[1] and told.gone[7] and party.aside[1].id==5,
     'the hunters forget what the wave knew')
   assert(wave.steps[wave.step].type=='go_to' and wave.group.valid)
   gun.valid=false

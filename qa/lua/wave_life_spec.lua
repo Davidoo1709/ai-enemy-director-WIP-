@@ -194,7 +194,8 @@ local function story(seed)
       end
       for _,w in pairs(storage.fed_waves.records) do
         reached[w.phase]=true
-        for _,name in ipairs{'leaves','support','inside','answers','barred','broke','dark'} do reached[name]=reached[name] or w[name] and true end
+        for _,name in ipairs{'leaves','support','inside','answers','broke','dark'} do reached[name]=reached[name] or w[name] and true end
+        reached.barred=reached.barred or w.breakin and w.breakin.barred
         one_meaning('wave',w)
         for _,part in ipairs(PARTS) do if type(w[part])=='table' then one_meaning(part,w[part]) end end
         for _,step in ipairs(w.steps) do one_meaning('step',step) end
