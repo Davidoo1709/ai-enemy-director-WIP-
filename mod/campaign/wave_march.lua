@@ -89,10 +89,11 @@ end
 -- The turrets the wave knows that fire at one of its members, the nearest to its group first, then by id.
 local function under_fire_of(wave)
   local p,list,off=wave.group.position,{},{}
-  local units=roster.units(wave)
+  local places=roster.units(wave)
+  for i,unit in ipairs(places) do places[i]=unit.position end
   for _,t in ipairs(order.seen(storage.fed_combat,wave)) do
-    for _,unit in ipairs(units) do
-      if turret_cover.fires_at(t,unit.position) then
+    for _,place in ipairs(places) do
+      if turret_cover.fires_at(t,place) then
         list[#list+1],off[t.id]=t,(t.position.x-p.x)^2+(t.position.y-p.y)^2
         break
       end

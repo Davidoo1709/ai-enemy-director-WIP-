@@ -270,10 +270,10 @@ end
 -- does not show is gone (ruling T37-4), with the tick of the first look, until it
 -- is seen again. The wave's own sightings carry their mark themselves.
 local function note_gone(own,book,unit,defenses,known,tick)
-  local gone=own.gone or {}
+  local gone,p,sight=own.gone or {},unit.position,units.sight(unit)
   for _,d in ipairs(book and book.defenses or {}) do
     if defenses.standing[d.id] then gone[d.id]=nil
-    elseif not (known[d.id] or gone[d.id]) and bases.standing(d) and distance(d.position,unit.position)<=units.sight(unit)^2 then
+    elseif not (known[d.id] or gone[d.id]) and bases.standing(d) and distance(d.position,p)<=sight^2 then
       gone[d.id]=tick
     end
   end
@@ -332,9 +332,9 @@ function notes.observe(s,wave,tick)
   if #defenses>0 then own.sightings_changed=true end
   if not defenses.blind then
     note_gone(own,base and base.book,unit,defenses,known,tick)
-    local sight=units.sight(unit)
+    local p,sight=unit.position,units.sight(unit)
     for _,d in ipairs(own.defenses) do
-      if not seen[d.id] and not d.destroyed and distance(d.position,unit.position)<=sight^2 then
+      if not seen[d.id] and not d.destroyed and distance(d.position,p)<=sight^2 then
         d.destroyed=tick
         own.sightings_changed=true
       end
