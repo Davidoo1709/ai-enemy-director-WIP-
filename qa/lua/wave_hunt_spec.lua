@@ -15,6 +15,7 @@ f.map.peaceful_mode=false
 local registered=0
 script.register_on_object_destroyed=function() registered=registered+1 return registered end
 prototypes.mod_data={['fed-turret-priors']=f.priors}
+prototypes.quality={normal={name='normal'}}
 prototypes.entity['small-spitter']=prototypes.entity['small-biter']
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
@@ -133,7 +134,7 @@ local function run(ticks,o)
     if o.act then o.act(tick-from) end
     local count=0
     for _,wave in ipairs(records()) do
-      if wave.hunt then
+      if wave.hunt and wave.group.valid then
         count=count+#wave.group.members
         chase(wave,o.speed or 3)
       end
@@ -760,3 +761,115 @@ do
   end
 end
 print('PASS only who gets away wins peace')
+
+-- He stands five tiles off among turrets, empty or just set down, and lives: they do not leave him while he is there, and
+-- the wave razes on. Then he dies.
+for _,fresh in ipairs{false,true} do
+  local wave=inside{biters=45}
+  local he=person(1,7,3)
+  game.connected_players={he}
+  local guns={}
+  for i=1,4 do
+    guns[i]=building('ammo-turret','gun-turret',7,3+i*2)
+    if fresh then built(guns[i],1) else base.book.defenses[i]=sighting(guns[i]) end
+  end
+  local first,hunted=nil,0
+  run(585,{act=function(t)
+    -- They bite at the drill meanwhile.
+    drill.health=100-t/10
+    if hunting() then first,hunted=first or t,hunted+15 end
+    assert(wave.steps[wave.step].dig and wave.group.command.target==drill,'he keeps the wave from its work')
+  end})
+  assert(first and first<=60 and hunted>=510,'he is hunted from '..tostring(first)..' on for '..hunted..' ticks')
+  drill.health=100
+  he.character.valid=false
+  run(30)
+  assert(not hunting() and #records()==1,'the hunters do not come back')
+  for _,e in ipairs(guns) do e.valid=false end
+  rest()
+end
+print('PASS a player beside a wave is hunted until he is dead, whatever turrets stand there')
+
+-- Two players do anything at any time, and so does the engine with the groups: no script error, and the bounds hold.
+do
+  local GAMES=10
+  local seed=1
+  local function chance(n)
+    seed=(seed*1103515245+12345)%2147483648
+    return math.floor(seed/65536)%n+1
+  end
+  local WALK=math.pi/4
+  local function complete(wave,group)
+    if group.valid and group.command then
+      group.command=nil
+      waves.on_command_completed{unit_number=group.unique_id,result=chance(4)==1 and 1 or 2,tick=tick}
+    end
+  end
+  for game_number=1,GAMES do
+    seed=game_number*7919
+    local wave=inside{biters=8+chance(60),spitters=chance(3)>1 and chance(20) or nil,raze=chance(2)==1,level=({'medium','hard','nightmare'})[chance(3)]}
+    local kind=chance(4)
+    if kind==1 then
+      wave.inside,wave.track=nil,{{x=12,y=0}}
+      local commands={{type='go_to',destination={x=100,y=0},radius=8,distraction='none'},
+        {type='attack_area',destination={x=0,y=0},radius=16,distraction='by_enemy',strike=true}}
+      wave.steps,wave.step={{type='compound',plan=true,commands=commands}},1
+      wave_steps.give(wave,wave.steps[1],tick)
+    elseif kind==2 then
+      wave.phase,wave.inside,wave.track='breach',nil,{{x=12,y=0}}
+      wave.breach={entry=1,point={x=0,y=0},from={x=100,y=0},type='wall',near={},done={}}
+    end
+    local people,guns={person(1,7,3),person(2,8,-4)},{}
+    run(1500,{speed=chance(4),act=function(t)
+      game.connected_players={}
+      for i,p in ipairs(people) do
+        local what,body=chance(60),p.character
+        if not body and what<=20 then
+          p.character=f.entity('character','character',chance(30),chance(30)-15,f.player)
+          p.physical_vehicle=nil
+          wave_hunt.appeared{player_index=i,tick=tick}
+        elseif body and what==1 then
+          body.valid=false
+          p.character=nil
+        elseif what==2 then p.physical_vehicle=not p.physical_vehicle and {valid=true} or nil
+        elseif what==3 then p.away=not p.away
+        elseif body and what<=6 then
+          local gun=building('ammo-turret','gun-turret',body.position.x+chance(3),body.position.y+chance(3))
+          guns[#guns+1]=gun
+          built(gun,chance(3)>1 and i or nil)
+        elseif body and what<=8 then wave_hunt.shot{type='character',valid=true,player=p}
+        elseif body and what<=50 then
+          local r=chance(8)*WALK
+          body.position={x=body.position.x+4*math.cos(r),y=body.position.y+4*math.sin(r)}
+        end
+        if not p.away then game.connected_players[#game.connected_players+1]=p end
+      end
+      if guns[1] and chance(20)==1 then table.remove(guns,1).valid=false end
+      if chance(200)==1 then drill.valid=false end
+      for _,w in ipairs(records()) do
+        local g=chance(3)==1 and w.support and w.support.group or w.group
+        local what=chance(40)
+        if what<=2 then complete(w,g)
+        elseif what==3 then w.fire={gun=tick}
+        elseif what==4 then g.state=chance(4)
+        elseif what<=8 and g.valid and g.members[1] then
+          local u=g.members[chance(#g.members)]
+          waves.entity_died{entity=u,damage_type={name='physical'},tick=tick}
+          for k,v in ipairs(g.members) do if v==u then table.remove(g.members,k) break end end
+          u.valid=false
+        elseif what==9 and chance(10)==1 and g.valid then g.destroy() g.valid=false
+        end
+      end
+      local on={}
+      for _,w in ipairs(records()) do
+        if w.hunt then on[w.hunt.player]=(on[w.hunt.player] or 0)+1 end
+      end
+      for i=1,2 do assert((on[i] or 0)<=1,'two parties of a wave on one player') end
+    end})
+    for _,w in ipairs(records()) do assert(not w.hunts or w.hunts.ticks<=1800,'the hunts lasted '..tostring(w.hunts and w.hunts.ticks)) end
+    for _,e in ipairs(guns) do e.valid=false end
+    for _,p in ipairs(people) do if p.character then p.character.valid=false end end
+    game.connected_players={}
+  end
+end
+print('PASS whatever two players do, the game goes on')
