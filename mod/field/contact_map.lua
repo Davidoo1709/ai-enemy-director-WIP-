@@ -268,6 +268,9 @@ function observations.front_key(observer,target,visible,covering)
   if covering then extra,guns=extra+count_covering(counts,covering),guns+#covering end
   return key,risk_of(counts,extra,wet,approach_guns,partial),guns,approach_guns
 end
+-- The rails on the ground, by their types.
+observations.rails={"straight-rail","curved-rail-a","curved-rail-b","half-diagonal-rail",
+  "legacy-straight-rail","legacy-curved-rail"}
 local objectives={radar=true}
 for _,types in ipairs{industries,line_types} do
   for _,kind in ipairs(types) do objectives[kind]=true end

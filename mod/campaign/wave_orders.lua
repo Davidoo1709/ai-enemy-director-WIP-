@@ -54,6 +54,8 @@ local orders={leg_ticks=3000,walk_radius=8,attack_radius=order.attack_radius,hol
 local COMMANDS={go_to='go_to_location',attack_area='attack_area',attack='attack',stop='stop',compound='compound'}
 local LEG_TICKS,WALK_RADIUS,ATTACK_RADIUS=orders.leg_ticks,orders.walk_radius,orders.attack_radius
 local RAZE_NEAR,BEFORE=orders.raze_near,orders.before
+local RAILS={}
+for _,kind in ipairs(contacts.rails) do RAILS[kind]=true end
 -- The search for ground.
 local LEG_SEARCH=roster.ground_search
 
@@ -428,13 +430,14 @@ function orders.by_area(step) return last_of(step).type=='attack_area' end
 -- The attacks on the sightings of the rows {card=} that a member sees standing, in their order. The
 -- members turn on a turret or a player that comes into their reach (by_enemy) as in a strike, and
 -- then on the building again; with no distraction they let a turret shoot them. They serve what the step
--- they are made from serves.
+-- they are made from serves. A rail is left to the attacks on an area: a group that is told to attack one it does not
+-- reach yet never sets out (2.1.28).
 local function attacks_on(wave,rows,plan,serves)
   local members,steps=roster.units(wave),{}
   for _,row in ipairs(rows) do
     for _,unit in ipairs(members) do
       local seen,e=contacts.look(unit,row.card)
-      if e and contacts.strikes(unit,e) then
+      if e and contacts.strikes(unit,e) and not RAILS[e.type] then
         steps[#steps+1]={type='attack',target_id=e.unit_number,name=e.name,position={x=e.position.x,y=e.position.y},
           surface=unit.surface.name,distraction='by_enemy',plan=plan,raze=true,serves=serves}
       end

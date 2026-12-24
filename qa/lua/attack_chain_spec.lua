@@ -2140,6 +2140,19 @@ do
   gun.valid=false
   print('PASS a strike that hits walls goes in at one place and razes what it came for')
 
+  -- What a strike left standing gets attacks of its own, but not a rail: a group that is told to attack one it does not
+  -- reach yet never sets out (2.1.28).
+  raise_walls()
+  wave,g=striking(180)
+  local rail,press=f.entity('straight-rail','straight-rail',200,3,f.player),f.entity('assembling-machine','assembling-machine-1',200,-4,f.player)
+  rail.prototype.is_building,press.prototype.is_building=true,true
+  base.book.cards={{id=rail.unit_number,position={x=200,y=3},kind='straight-rail',name='straight-rail',seen=0,purpose_rank=0},
+    {id=press.unit_number,position={x=200,y=-4},kind='assembling-machine',name='assembling-machine-1',seen=0,purpose_rank=2}}
+  complete(g,905)
+  assert(wave.group.command.target==press and #wave.steps==2,'what the strike left standing: '..#wave.steps..' steps')
+  rail.valid,press.valid=false,false
+  print('PASS a wave does not go for a single rail')
+
   -- A front that waits for its support group does not wait at a wall.
   raise_walls()
   wave,g=striking(180)

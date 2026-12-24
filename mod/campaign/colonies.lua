@@ -20,8 +20,6 @@ local HIGH=sites.founding
 local works={fortify=true,settle=true}
 -- The jobs a colony has. A save of 0.33 may still run a guard or a nest role, which end.
 local jobs={supply=true,["seek-supply"]=true,evacuate=true,fortify=true,settle=true}
-local rail_types={"straight-rail","curved-rail-a","curved-rail-b","half-diagonal-rail",
-  "legacy-straight-rail","legacy-curved-rail"}
 local rolling={"locomotive","cargo-wagon","fluid-wagon","artillery-wagon"}
 
 local function data(n)
@@ -379,7 +377,7 @@ local function crossing(m,u,tick)
   if m.rail_check and tick-m.rail_check<30 then return m.train_until~=nil end
   m.rail_check=tick
   local p=u.position
-  local rails=u.surface.find_entities_filtered{type=rail_types,position=p,radius=9,limit=12}
+  local rails=u.surface.find_entities_filtered{type=contacts.rails,position=p,radius=9,limit=12}
   if #rails>0 then
     local trains=u.surface.find_entities_filtered{type=rolling,position=p,radius=18,limit=12}
     for _,t in ipairs(trains) do
