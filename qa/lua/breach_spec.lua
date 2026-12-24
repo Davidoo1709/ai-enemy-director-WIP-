@@ -637,7 +637,7 @@ do
   base.book.defenses={sighting(n1)}
   assert(not orders.gone(a.steps[#a.steps],a))
   base.book.defenses[1].destroyed=410
-  assert(orders.gone(a.steps[#a.steps],a) and orders.fallen(a),'the wave walks on to a gun its base knows to be dead')
+  assert(orders.gone(a.steps[#a.steps],a) and orders.fallen(a,420),'the wave walks on to a gun its base knows to be dead')
   base.book.defenses={}
   gone[n1.unit_number]=true
   waves.poll(420,rules())
@@ -646,13 +646,13 @@ do
   local at={type='attack',target_id=n1.unit_number,name='gun-turret',position={x=10,y=8},surface='nauvis'}
   local wall={type='attack',target_id=1,dig=true}
   a.steps,a.step={wall,wall,at},1
-  assert(orders.fallen(a)==3,'the wave tears down the walls before a dead gun')
+  assert(orders.fallen(a,420)==3,'the wave tears down the walls before a dead gun')
   a.steps={wall,{type='go_to',destination={x=0,y=0}},at}
-  assert(not orders.fallen(a),'the wave leaves its way for a dead gun behind it')
+  assert(not orders.fallen(a,420),'the wave leaves its way for a dead gun behind it')
   a.steps={at}
-  assert(not orders.fallen(a))
+  assert(not orders.fallen(a,420))
   a.steps,notes.of(a).defenses[1].destroyed={wall,at},nil
-  assert(not orders.fallen(a),'the wave leaves a gun that stands')
+  assert(not orders.fallen(a,420),'the wave leaves a gun that stands')
 end
 print('PASS nobody widens a hole at a gun that is known to be dead')
 
@@ -687,7 +687,7 @@ do
       end
       -- A gun that falls meanwhile ends all of it.
       for _,d in ipairs(notes.of(a).defenses) do d.destroyed=500 end
-      assert(orders.fallen(a)==#a.steps)
+      assert(orders.fallen(a,420)==#a.steps)
     end
   end
   -- The next gun as well, when it still stands far off as it takes it.
@@ -1103,12 +1103,12 @@ print('PASS the turret a wave came for is no goal behind the line')
 -- A wave that was sent and finds nothing more to attack does not go home from an open hole
 -- within 24 tiles: it goes in through it once, 32 tiles. So does one that got no move
 -- because its base had just called. Not a wave that is inside, that has just pushed, that
--- stands farther off, or before a trap.
+-- stands farther off, or before a trap. (Seven slots: with eight it would search on inside, wave_search.)
 do
   local function done(o)
     reset()
     wave_registry.state().looked=nil
-    local w,g=wave_at(0,0,8,not o.baseless and base.id or nil,{target={kind='trail',goal={x=10,y=0},sector='x'},staging={x=-30,y=0}})
+    local w,g=wave_at(0,0,7,not o.baseless and base.id or nil,{target={kind='trail',goal={x=10,y=0},sector='x'},staging={x=-30,y=0}})
     if not o.called then breach.state().called[base.id],w.called=90,90 end
     if o.called or not o.known then kill(turret(10,0),100,g.members[1]) end
     if o.known then base.book.breaches={{position={x=10,y=0},tick=100,type='ammo-turret',near={}}} end

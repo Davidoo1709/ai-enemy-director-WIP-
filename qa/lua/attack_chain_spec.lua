@@ -33,7 +33,7 @@ local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
 for _,name in ipairs{'medium-biter','big-biter','medium-spitter','big-spitter','small-spitter'} do prototypes.entity[name]=prototypes.entity[name] or prototypes.entity['small-biter'] end
-prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 480 end,
+prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',tile_width=2,tile_height=2,get_max_health=function() return 480 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 
 -- The turrets standing in this world, by unit number.
@@ -1820,6 +1820,40 @@ do
   assert(breach.callable(wave,{},915),'a wave whose plan is over is not called')
   print('PASS a wave that stands before a closed line goes in at one place')
 
+  -- A way three tiles wide has pieces side by side: the spitters take the next one meanwhile and stay at it, but none that
+  -- stands behind another.
+  do
+    local wave,g,support=before_walls(180,181)
+    local function wall_at(x,y)
+      for _,e in ipairs(placed) do if e.valid and e.position.x==x+.5 and e.position.y==y+.5 then return e end end
+    end
+    local ways={wall_at(180,0),wall_at(180,1),wall_at(181,0),wall_at(181,1)}
+    local steps=orders.through(ways,wave.steps[wave.step])
+    for i,step in ipairs(steps) do table.insert(wave.steps,wave.step+i-1,step) end
+    require('campaign.wave_steps').advance(wave,320)
+    move(g,176)
+    local function follows(tick)
+      wave.group.state=G.attacking_target
+      chain.follow(wave_registry.state(),wave,tick)
+      return digging(wave.support.group)
+    end
+    assert(digging(wave.group)==ways[1] and follows(330)==ways[2],'the spitters do not take the piece beside')
+    assert(wave.support.group.command.distraction==D.by_enemy)
+    -- The front stands differently for a moment: they do not run to and fro.
+    g.position={x=178,y=-6}
+    assert(follows(450)==ways[2],'the spitters leave a piece that stands')
+    move(g,176)
+    -- Their piece is gone first: what is left stands behind the front's.
+    ways[2].valid=false
+    assert(follows(570)==ways[1],'the spitters go at a piece behind another')
+    fall(ways[1],wave.group,600)
+    assert(digging(wave.group)==ways[3] and follows(700)==ways[4])
+    -- The front comes to theirs: all at one.
+    fall(ways[3],wave.group,710)
+    assert(digging(wave.group)==ways[4] and follows(830)==ways[4])
+  end
+  print('PASS the support group tears down the piece beside that of the front')
+
   -- What holds it back: a tile of way, a hit by the front. A hit by the support group does not.
   for _,how in ipairs{'moves','front','support'} do
     wave,g,support=before_walls(180)
@@ -2981,4 +3015,51 @@ do
   end
   raise_walls()
   print('PASS the turns of a barred wave end like any fight without headway')
+
+  -- What a barred wave goes for next: one search tells what it gets to from where it stands, and that comes before the
+  -- better building behind the line. One that is not barred goes for the better one, and where everything is shut so does this one.
+  do
+    local reachable=require('field.reachable')
+    local searches,reached=0,reachable.reached
+    reachable.reached=function(...) searches=searches+1 return reached(...) end
+    local function next_of(case)
+      live={}
+      raise_walls(185)
+      local wave=striking(180)
+      local cards,works={},{}
+      for i,at in ipairs{{200,20,3},{case.shut and 200 or 165,30,1}} do
+        local e=f.entity('assembling-machine','assembling-machine-1',at[1],at[2],f.player)
+        e.prototype.is_building=true
+        prototypes.entity[e.name]=e.prototype
+        works[i],cards[i]=e,{id=e.unit_number,name=e.name,kind=e.type,position={x=at[1],y=at[2]},seen=900,purpose_rank=at[3]}
+      end
+      base.book.cards,wave.target.card=cards,nil
+      wave.breakin={goal={x=200,y=0},shut={},failed=2,open={},barred=case.barred}
+      wave.step=#wave.steps+1
+      -- One wave looks around in a tick, and the cases use the same.
+      searches,wave_registry.state().looked=0,nil
+      wave_steps.advance(wave,915)
+      for _,e in ipairs(works) do e.valid=false end
+      local id=wave.target.card and wave.target.card.id
+      return id==cards[2].id and 'near' or id==cards[1].id and 'behind',searches
+    end
+    local near,n=next_of{barred=true}
+    assert(near=='near' and n==1,'a barred wave goes for what stands behind the line, '..n..' searches')
+    near,n=next_of{}
+    assert(near=='behind' and n==0,'a wave with a way in goes for the lesser building')
+    assert(next_of{barred=true,shut=true}=='behind','where all is shut it goes for the lesser one, or home')
+    reachable.reached=reached
+    -- A hole of three tiles is a way, one of a single tile is none; the end of the line is one where the box holds it.
+    raise_walls(185)
+    local about={layers={player=true},forces={f.player}}
+    local function gets(y) return reached(f.map,{x=184.6,y=0},{{position={x=200,y=y or 0},size=3},{position={x=170,y=0},size=3}},about) end
+    assert(not gets()[1] and gets()[2] and not gets(60)[1] and gets(66)[1],'the end of the line')
+    placed[71].valid=false
+    assert(not gets()[1],'one missing wall is a way for a group')
+    placed[70].valid=false
+    placed[72].valid=false
+    assert(gets()[1],'a hole of three walls is none')
+    raise_walls()
+  end
+  print('PASS a barred wave goes next for what it gets to')
 end

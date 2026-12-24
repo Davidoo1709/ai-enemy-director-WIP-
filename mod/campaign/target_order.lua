@@ -457,6 +457,14 @@ end
 -- The turrets that the wave plans its ways by: of those it counts as standing the ones it can keep out of (defences).
 function order.seen(s,wave) return defences.avoidable(wave_cards.turrets(s,wave),defences.wave_reach) end
 
+-- Whether the wave stands in a factory: it came through a hole of its line, or where it last razed something (wave.razed)
+-- is no outpost. Who comes round the open end of a line crosses none, and nothing else tells that it is in.
+function order.within(s,wave,tick)
+  if wave.inside then return true end
+  local base=wave.razed and bases.get(s,wave.base)
+  return base~=nil and not targets.outpost(base.book,wave.razed,tick,order.seen(s,wave))
+end
+
 -- The ticks the wave needs to kill each turret of the set by its id, none for
 -- one that repair keeps up: its health as seen over the members' damage less
 -- the repair observed. Second whether it can kill them all.
@@ -901,7 +909,7 @@ function order.peripheral(s,wave,tick)
 end
 
 -- The turn of a row in order.further.
-local function rank(row) return row.held and 3 or row.turret and 2 or 1 end
+local function rank(row) return (row.held and 3 or row.turret and 2 or 1)+(row.shut and 3 or 0) end
 
 -- The next target of a wave that is done with its plan (point 5, rulings T37-10 and
 -- T37-11), among the rows {target=, turret=, held=} in razing order: the first whose
@@ -909,7 +917,7 @@ local function rank(row) return row.held and 3 or row.turret and 2 or 1 end
 -- the one with the best win chance for the slots the wave has left, also a low one (ruling
 -- WS-1). Ties go to the first row. A turret comes only when no building is left, since
 -- those that shoot at the wave are answered on the way, and a row marked held only when
--- nothing else is. At most 6 places are estimated: a target within 16 tiles of one shares
+-- nothing else is. Those marked shut, to which a barred wave found no way, come after all of these in the same order. At most 6 places are estimated: a target within 16 tiles of one shares
 -- its chance, and beyond them the chance counts as low. So it does where more than 48 seen
 -- turrets stand on one way: they are not weighed one by one, and the plan is the strike.
 -- Returns {target, corridor, held} or nil.
@@ -946,7 +954,7 @@ function order.further(s,wave,rows,tick)
     places[#places+1]=plan(row)
     return places[#places].corridor.estimate.band
   end
-  for turn=1,3 do
+  for turn=1,6 do
     local best,band
     for _,row in ipairs(rows) do
       if rank(row)==turn and open_way(row) then return plan(row) end

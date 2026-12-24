@@ -23,7 +23,7 @@ surface.find_non_colliding_position=function(_,p) return {x=p.x+3,y=p.y} end
 surface.is_chunk_generated=function() return true end
 surface.entity_prototype_collides=function() return false end
 surface.get_pollution=function() return 0 end
-game={tick=0,forces={enemy={name='enemy'}},surfaces={nauvis=surface},map_settings={unit_group={max_unit_group_size=200}}}
+game={tick=0,connected_players={},forces={enemy={name='enemy'}},surfaces={nauvis=surface},map_settings={unit_group={max_unit_group_size=200}}}
 local enemy=game.forces.enemy
 enemy.get_evolution_factor=function() return 0 end
 local nest={valid=true,name='biter-spawner',type='unit-spawner',unit_number=1,active=true,force=enemy,surface=surface,

@@ -15,6 +15,7 @@ local nest_help = require("campaign.nest_help")
 local cycle = require("campaign.wave_cycle")
 local away_strike = require("campaign.away_strike")
 local waves = require("campaign.waves")
+local wave_hunt = require("campaign.wave_hunt")
 local wave_watch = require("campaign.wave_watch")
 local wave_log = require("campaign.wave_log")
 local wave_notes = require("campaign.wave_notes")
@@ -149,7 +150,9 @@ end
 on_event({defines.events.on_player_created, defines.events.on_player_joined_game}, function(event)
   sync_player(event)
   player_notice.show(game.get_player(event.player_index))
+  wave_hunt.appeared(event)
 end)
+on_event(defines.events.on_player_respawned,wave_hunt.appeared)
 on_event({defines.events.on_player_promoted, defines.events.on_player_demoted,
   defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed}, sync_player)
 
@@ -208,7 +211,10 @@ end
 on_event({defines.events.on_entity_spawned,defines.events.on_biter_base_built,defines.events.script_raised_built,
   defines.events.script_raised_revive},registration)
 on_event({defines.events.on_built_entity,defines.events.on_robot_built_entity,defines.events.on_entity_cloned},
-  function(e) watch.built(e.destination or e.entity) end)
+  function(e)
+    watch.built(e.destination or e.entity)
+    wave_hunt.built(e)
+  end)
 on_event(defines.events.on_build_base_arrived,function(e)
   local o=map_rules.get()
   if o and o.enabled and not o.reference and o.recruitment=="free-units" and not game.simulation then colonies.on_build_arrived(e) end
@@ -250,6 +256,7 @@ on_event(defines.events.on_entity_damaged, function(event)
       contacts.fired(s,event.cause)
       missions.wounded(s,event)
       wave_notes.hit(event)
+      wave_hunt.shot(event.cause)
     else wave_watch.hit(event) end
     local trip=missions.attacker(s,event.cause)
     if not trip then

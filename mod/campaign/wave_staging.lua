@@ -59,6 +59,7 @@ local bases=require('field.bases')
 local defences=require('compat.defences')
 local turret_cover=require('field.turret_cover')
 local traps=require('field.traps')
+local wall_notes=require('field.wall_notes')
 local exposure=require('field.walk_exposure')
 local route=require('field.route')
 local woods=require('field.woods')
@@ -239,7 +240,7 @@ function staging.round(base,from,goal,unit_name,seen,spread,limit)
   local circles={}
   for i,t in ipairs(seen) do circles[i]=t end
   for _,c in ipairs(base and traps.circles(base.book) or {}) do circles[#circles+1]=c end
-  local found=route.find(from,goal,circles,spread,limit)
+  local found=route.find(from,goal,circles,spread,limit,wall_notes.known(base and base.book,game.tick))
   if not found or #found.way<3 then return end
   local way=found.way
   local surface=game.surfaces.nauvis

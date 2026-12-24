@@ -12,7 +12,8 @@
 -- plan from its compound dispatch or its focus fire on, which a re-plan
 -- replaces. strike marks the attack_area that goes at targets, not at a place on
 -- the way, and raze the attack on a building it left standing (orders.left_standing).
--- gun is the id of the turret an attack_area widens a hole at.
+-- gun is the id of the turret an attack_area widens a hole at. hunt is the index of the player whose character an
+-- attack goes for (wave_hunt), position where he was last seen. blind marks the strike of a push that goes in to look, at nothing it knows of.
 -- dig marks the attack on a building of the way in (wave_dig), and serves is the step it is made for; the turns of a
 -- wave that finds no way in have it as well (orders.around).
 --
@@ -39,6 +40,7 @@ local exposure=require('field.walk_exposure')
 local notes=require('campaign.wave_notes')
 local contacts=require('field.contact_map')
 local seen_turret=require('field.seen_turret')
+local reachable=require('field.reachable')
 local staging=require('campaign.wave_staging')
 local targets=require('campaign.wave_targets')
 local order=require('campaign.target_order')
@@ -350,10 +352,12 @@ function orders.gone(step,wave)
 end
 
 -- The step that has lost what the wave is on its way to, nil while that stands: a widening at a turret it
--- knows to be dead, however far it has come, and an attack on one it still tears its way in to.
-function orders.fallen(wave)
+-- knows to be dead, however far it has come, and an attack on one it still tears its way in to. A strike at no building
+-- (blind) has done its work once the wave is in the factory.
+function orders.fallen(wave,tick)
   local i,last=wave.step,wave.steps[#wave.steps]
   if last and last.gun then return dead(wave,last.gun) and #wave.steps or nil end
+  if wave.steps[i] and wave.steps[i].blind and order.within(storage.fed_combat,wave,tick) then return i+1 end
   while wave.steps[i] and wave.steps[i].dig do i=i+1 end
   local step=wave.steps[i]
   return i>wave.step and step~=nil and step.type=='attack' and dead(wave,step.target_id) and i or nil
@@ -491,6 +495,39 @@ function orders.through(way,after)
   return steps
 end
 
+-- The target of a wave that goes on to the card.
+function orders.onward_to(card)
+  return {kind='further',card=card,sector=contacts.sector(card.position),goal={x=card.position.x,y=card.position.y}}
+end
+
+-- A wave that found no way in (wave_dig) goes next for what it gets to from where it stands: the rows it does not reach
+-- are marked shut. It would stand before the same line at one target after another.
+local function mark_shut(wave,rows)
+  if not (wave.breakin and wave.breakin.barred) or #rows<2 then return end
+  local members=roster.among(wave,{wave.group})
+  local places={}
+  for i,row in ipairs(rows) do
+    local proto=prototypes.entity[row.card.name]
+    places[i]={position=row.card.position,size=proto and math.max(proto.tile_width,proto.tile_height) or 1}
+  end
+  local unit=members[1]
+  local reached=unit and reachable.reached(unit.surface,roster.room(members),places,
+    {layers=unit.prototype.collision_mask.layers,forces=contacts.hostile_forces(unit)})
+  for i,row in ipairs(reached and rows or {}) do row.shut=not reached[i] end
+end
+
+-- The plan option for the best of the rows (target_order.further), which is the goal of the wave once; nil without one.
+function orders.toward(s,wave,rows,tick)
+  local option=order.further(s,wave,rows,tick)
+  if not option then return end
+  if option.held then wave_cards.take_back(wave,rows) end
+  option.kind,option.corridor.avoided='peripheral',order.avoided(wave) or nil
+  if option.corridor.estimate.band=='low' then option.steps={planned(wave,option.target.goal,option.target.card)}
+  else option.steps=orders.plan_steps(wave,option) end
+  wave_cards.set_aside(wave,{id=option.target.card.id})
+  return option
+end
+
 -- Where a wave goes on once its steps are done (5.2.14 point 5, rulings T37-10 and
 -- T37-11, WS-1): it looks around, and the cards and turrets it knows within 64 tiles,
 -- seen within 36,000 ticks, are its next targets in the razing order, the turrets after
@@ -508,18 +545,11 @@ function orders.further(s,wave,tick)
   for _,card in ipairs(cards) do
     local d=dist(card.position,from)
     if d<=RAZE_NEAR and card.seen<=tick and tick-card.seen<=targets.card_ticks then
-      rows[#rows+1]={card=card,d=d,held=again[card.id],turret=card.reach~=nil,target={kind='further',card=card,
-        sector=contacts.sector(card.position),goal={x=card.position.x,y=card.position.y}}}
+      rows[#rows+1]={card=card,d=d,held=again[card.id],turret=card.reach~=nil,target=orders.onward_to(card)}
     end
   end
-  local option=order.further(s,wave,wave_cards.raze_order(rows),tick)
-  if not option then return end
-  if option.held then wave_cards.take_back(wave,rows) end
-  option.kind,option.corridor.avoided='peripheral',order.avoided(wave) or nil
-  if option.corridor.estimate.band=='low' then option.steps={planned(wave,option.target.goal,option.target.card)}
-  else option.steps=orders.plan_steps(wave,option) end
-  wave_cards.set_aside(wave,{id=option.target.card.id})
-  return option
+  mark_shut(wave,rows)
+  return orders.toward(s,wave,wave_cards.raze_order(rows),tick)
 end
 
 -- The attack of the plan on the one seen turret.
@@ -732,10 +762,10 @@ function orders.refit(wave)
 end
 
 -- The wave's current step for a group that takes it over on the way: the
--- compound dispatch without the walk to the staging point behind it.
+-- compound dispatch without the walk to the staging point behind it. One that lost that walk before keeps its attacks.
 function orders.take_over(wave)
   local step=wave.steps[wave.step]
-  if step.type~='compound' or not past_staging(wave,wave.corridor) then return end
+  if step.type~='compound' or step.commands[1].type~='go_to' or not past_staging(wave,wave.corridor) then return end
   local commands={}
   for i=2,#step.commands do commands[i-1]=step.commands[i] end
   wave.steps[wave.step]={type='compound',commands=commands,plan=true}
@@ -863,37 +893,44 @@ function orders.merge(host,donor,tick)
   return moved
 end
 
--- A wave above 150 slots, or of more units than max_unit_group_size, splits: a
--- new group at its position takes the highest-numbered tracked units until it
--- holds half the slots. The new wave (registered through register(group, base,
--- tick), the wave layer's service) shares the target, staging point and
--- dispatch, and waits 60 ticks before its first step. Each half plans again with
--- the units it has. slots(unit) counts a unit's slots. Returns the new wave, or
--- nil when the wave is not above either.
-function orders.split(wave,tick,register,slots)
-  local most=game.map_settings.unit_group.max_unit_group_size
-  if wave.slots<=orders.split_slots and table_size(wave.members)<=most then return end
-  local units={}
-  for _,unit in ipairs(wave.group.members) do
-    if unit.valid and wave.members[unit.unit_number] then units[#units+1]=unit end
-  end
-  table.sort(units,function(a,b) return a.unit_number>b.unit_number end)
-  local group=game.surfaces.nauvis.create_unit_group{position=wave.group.position,force=wave.group.force}
-  local moved=0
+-- The units leave the wave for a new wave of the same base, registered through register(group, base, tick), the wave
+-- layer's service. It shares the target, staging point and corridor, and gets the given steps before those the wave
+-- still has. The group stands where the first of them does, or at the given place. Returns the new wave.
+function orders.detach(wave,units,first,tick,register,place)
+  local group=game.surfaces.nauvis.create_unit_group{position=place or units[1].position,force=wave.group.force}
   for _,unit in ipairs(units) do
-    if moved>=wave.slots/2 then break end
     wave.members[unit.unit_number]=nil
     group.add_member(unit)
-    moved=moved+slots(unit)
   end
   local second=register(group,wave.base,tick)
   second.target,second.staging,second.corridor,second.hold_from=wave.target,wave.staging,wave.corridor,wave.hold_from
   second.aim=wave.aim
   second.plan,wave.planned=wave.plan,nil
   second.phase='dispatched'
-  second.steps,second.step={{type='stop',ticks=orders.split_delay,distraction='by_enemy'}},1
+  second.steps,second.step={first},1
   for i=wave.step,#wave.steps do second.steps[#second.steps+1]=wave.steps[i] end
   return second
+end
+
+-- A wave above 150 slots, or of more units than max_unit_group_size, splits: a
+-- new group at its position takes the highest-numbered tracked units until it
+-- holds half the slots (orders.detach), and waits 60 ticks before its first step. Each half plans again with
+-- the units it has. slots(unit) counts a unit's slots. Returns the new wave, or
+-- nil when the wave is not above either.
+function orders.split(wave,tick,register,slots)
+  local most=game.map_settings.unit_group.max_unit_group_size
+  if wave.slots<=orders.split_slots and table_size(wave.members)<=most then return end
+  local units,leaving,moved={},{},0
+  for _,unit in ipairs(wave.group.members) do
+    if unit.valid and wave.members[unit.unit_number] then units[#units+1]=unit end
+  end
+  table.sort(units,function(a,b) return a.unit_number>b.unit_number end)
+  for _,unit in ipairs(units) do
+    if moved>=wave.slots/2 then break end
+    leaving[#leaving+1]=unit
+    moved=moved+slots(unit)
+  end
+  return orders.detach(wave,leaving,{type='stop',ticks=orders.split_delay,distraction='by_enemy'},tick,register,wave.group.position)
 end
 
 return orders

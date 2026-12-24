@@ -52,6 +52,22 @@ local function send_through(wave,points,tick)
   wave.way=p and {position=p}
 end
 
+-- What a part that left the wave takes along: it is on the same way, at the same breach and inside by the same hole. It
+-- is that wave for the clutch it buys now. The front the mix was chosen for (mix_front) stays with the wave
+-- alone, so one purchase records one composition outcome.
+function wave_dispatch.share(wave,part)
+  part.dispatch_slots,part.mix,part.half_of,part.razed=part.slots,wave.mix,wave.half_of or wave.id,wave.razed
+  if wave.breach then
+    part.phase,part.redirected,part.breach=wave.phase,wave.redirected,breach.copy(wave.breach)
+    part.breach_sector=wave.breach_sector
+  end
+  if wave.way then part.way={position=wave.way.position,slots=part.slots} end
+  part.track=wave.track and crossing.copy(wave.track)
+  local hole=wave.inside
+  part.inside=hole and {position=hole.position,tick=hole.tick,slots=part.slots,beside=hole.beside,razed=hole.razed,
+    known=hole.known,told=hole.told}
+end
+
 -- The wave leaves with what it has on its current steps and counts as
 -- dispatched: a wave too large for one group splits (wave_orders), the second
 -- group 60 ticks behind on the same steps and the same breach. The base's next cycle
@@ -69,16 +85,7 @@ local function launch(wave,tick,rules)
   local second=orders.split(wave,tick,wave_registry.register,wave_registry.slots)
   if second then
     wave_registry.recount(wave)
-    -- The split half of a wave is that wave for the clutch it buys now. The
-    -- front its mix was chosen for (mix_front) stays with the wave alone, so
-    -- one purchase records one composition outcome.
-    second.dispatch_slots,second.mix,second.half_of=second.slots,wave.mix,wave.id
-    if wave.breach then
-      second.phase,second.redirected,second.breach=wave.phase,wave.redirected,breach.copy(wave.breach)
-      second.breach_sector=wave.breach_sector
-    end
-    if wave.way then second.way={position=wave.way.position,slots=second.slots} end
-    second.track=wave.track and crossing.copy(wave.track)
+    wave_dispatch.share(wave,second)
     wave_steps.leave(second,tick)
   end
   wave.dispatch_slots=wave.slots

@@ -56,6 +56,7 @@ local industry=weapons.facility_roles
 local purpose=require('field.target_purpose')
 local arrival=require('field.arrival')
 local traps=require('field.traps')
+local wall_notes=require('field.wall_notes')
 local work=require('campaign.work_phases')
 local walker=require('field.walker')
 
@@ -439,6 +440,7 @@ local function confirm_defenses(notes,t,book,unit,tick,defenses)
   end
   intel.note_closed(notes,book,unit,tick)
   intel.note_open_traps(notes,book,unit,tick,defenses)
+  wall_notes.look(notes,book,unit,tick)
 end
 
 -- The traps a party saw without a turret leave the book, unless one it knows covers them.
@@ -1614,6 +1616,7 @@ local function deliver_field(s,op,book,cards,from,tick,learn,held)
   bound_defenses(book,from)
   intel.file_water(book,notes.water)
   defences.learn(book,notes.reaches)
+  wall_notes.tell(book,notes,tick)
 end
 
 -- A commanded wave's scan (spec 5.7.1): the scout's card and defense rules

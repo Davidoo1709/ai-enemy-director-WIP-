@@ -36,6 +36,7 @@
 --                                 -- what it found where its target's card sent it (judge)
 --     lures={{position, seen, company}}|nil, -- lures of earlier spots and merged waves,
 --                                 -- until the base is told of them
+--     walls, walls_seen           -- field/wall_notes
 --     scanned=tick}               -- the last scan (one scan per tick)
 --   wave.fire = {gun=tick, support=tick, nowhere=tick, foe=tick, unknown=unit}|nil -- when a turret it can keep out of
 --                                 -- hit a member last, one of its support group, and one where nothing it knew fires,
@@ -91,8 +92,10 @@ local ordered=require('field.ordered')
 local weapons=require('compat.weapons')
 local defences=require('compat.defences')
 local traps=require('field.traps')
+local wall_notes=require('field.wall_notes')
 local beaten=require('field.beaten_places')
 local won_places=require('campaign.won_places')
+local wave_registry=require('campaign.wave_registry')
 local notes={call_radius={easy=96,medium=128,hard=160,nightmare=192}}
 local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
 -- A turret fires on while it hits again within its cooldown and a second. Its
@@ -314,6 +317,7 @@ function notes.observe(s,wave,tick)
   intel.confirm(own,base and base.book,unit,tick)
   intel.note_closed(own,base and base.book,unit,tick)
   intel.note_open_traps(own,base and base.book,unit,tick,defenses)
+  wall_notes.look(own,base and base.book,unit,tick)
   judge(wave,own,unit,cards,defenses,tick)
   local seen,fresh,dark={},{},{}
   for _,d in ipairs(defenses) do
@@ -391,7 +395,7 @@ local function pending(own,book)
     if not (book.water and book.water[sector]) then return true end
   end
   return own.sightings_changed or own.gone or own.missing or own.closed or own.open_traps or own.unreachable or own.lures or lure(own)
-    or #own.cards>0 or next(own.deaths)~=nil or #own.breaches>0 or next(own.repair)~=nil or #fired(own)>0 or own.reaches
+    or #own.cards>0 or next(own.deaths)~=nil or #own.breaches>0 or next(own.repair)~=nil or #fired(own)>0 or own.reaches or own.walls
 end
 
 -- The base learns what the wave lost at the nests it defended.
@@ -471,6 +475,7 @@ function notes.deliver(s,wave,tick,ending)
     own.fire[key]=nil
   end
   defences.learn(book,own.reaches)
+  wall_notes.tell(book,own,tick)
   own.reaches=nil
   keep_lure(own)
   for _,row in ipairs(own.lures or {}) do bases.note_lure(book,row.position,row.seen,row.company) end
@@ -569,14 +574,24 @@ function notes.absorb(s,into,from)
   end
   defences.bound_rates(a.fire or {})
   defences.learn(a,b.reaches)
+  wall_notes.absorb(a,b)
   for _,name in ipairs(ordered.keys(b.far)) do defences.note_far(a,name,b.far[name]) end
+end
+
+-- Another part of the wave is out.
+local function fights_on(wave)
+  local root=wave.half_of or wave.id
+  for id,other in pairs(wave_registry.state().records) do
+    if other~=wave and (other.half_of or id)==root and wave_registry.sent_phases[other.phase] then return true end
+  end
+  return false
 end
 
 -- A wave that never came back, sent out or not, or that was dissolved on its way:
 -- the slots the base has not been told are dead count as deaths in the sector it was
 -- sent to, those lost at a nest it defended also as helpers' deaths, and the base knows
 -- which way it sent it (ruling T37-12). The place that beat a wave called to a breach calls no
--- more (beaten_places). Nothing else reaches the base, not even how they
+-- more (beaten_places), but not while another part of that wave is out: its second half, or those whom hunters left. Nothing else reaches the base, not even how they
 -- died.
 function notes.file_loss(s,wave,tick)
   local base,way=bases.get(s,wave.base),wave.way
@@ -585,7 +600,7 @@ function notes.file_loss(s,wave,tick)
     traps.lose(base.book,way.position,wave.half_of or wave.id,way.slots,tick)
   end
   local called=wave.breach and wave.breach.entry and not wave.breach.own
-  if base and called and not came then
+  if base and called and not came and not fights_on(wave) then
     beaten.file(s,base,wave.breach.point,notes.call_radius[settings.global['fed-difficulty'].value],tick)
   end
   local sector,slots=sent_to(wave),0

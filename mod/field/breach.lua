@@ -113,7 +113,7 @@
 -- id]=true}, pushed, own=true for the witness, dark=true
 -- where the place went dark}; wave.breach_sector is the sector of the
 -- breach it was called to, none once it pushes at its own goal (wave_notes); an order
--- is {kind="widen"|"push", position, gun=the id of the turret it widens at, way=the points it
+-- is {kind="widen"|"push", position, blind=true for a push at nothing that is known, gun=the id of the turret it widens at, way=the points it
 -- walks to the passage first, and for a push through it}.
 local defences=require('compat.defences')
 local notes=require('campaign.wave_notes')
@@ -619,7 +619,7 @@ end
 -- Where the wave pushes: its goal, which for a called wave must lie behind the
 -- line, else a building it or its base knows within 64 tiles behind it: the first in the order of the razing among
 -- those that stand open, or without one the nearest. Else inward. A scout sees far, and the most valuable of what it
--- saw may lie behind many guns. The second value is true for its own goal.
+-- saw may lie behind many guns. The second value is true for its own goal, the third where nothing is known.
 local function push_point(wave,b,tick)
   local goal=goal_of(wave)
   if goal and b.own then return point(goal),true end
@@ -634,7 +634,8 @@ local function push_point(wave,b,tick)
     end
   end
   local best=open[1] and wave_cards.raze_order(open)[1].card or by_distance(cards,b.point)[1]
-  return best and point(best.position) or inward(b)
+  if best then return point(best.position) end
+  return inward(b),nil,true
 end
 
 -- The spot within 4 tiles of the point, on generated ground, where the unit can stand; nil
@@ -696,9 +697,9 @@ end
 local function push(wave,tick)
   local b=wave.breach
   b.pushed=true
-  local p,own=push_point(wave,b,tick)
+  local p,own,blind=push_point(wave,b,tick)
   if own then wave.breach_sector=nil end
-  return {kind='push',position=p,way=not wave.inside and behind(b,p) and way_to(wave,b) or nil}
+  return {kind='push',position=p,blind=blind,way=not wave.inside and behind(b,p) and way_to(wave,b) or nil}
 end
 
 -- The order to widen the hole at the turret, which counts as attacked from now on. A wave from farther off walks to
@@ -764,7 +765,11 @@ end
 function breach.next(s,wave,tick)
   local b=wave.breach
   if b.pushed then return end
-  if wave.inside then return push(wave,tick) end
+  if wave.inside then
+    -- Where it knows of nothing it searches on (wave_search), and tears at no walls that stand about.
+    local order=push(wave,tick)
+    return not order.blind and order or nil
+  end
   if notes.of(wave).scanned~=tick then notes.observe(s,wave,tick) end
   local t=widen_order(wave,b)[1]
   if t then return widen(wave,t) end
@@ -970,7 +975,7 @@ function breach.enter(s,wave,tick)
   local hole=not (wave.inside or wave.breach) and hole_at(s,wave,tick)
   if not hole then return end
   wave.breach={point=point(hole.position),from=point(wave.staging or wave.origin),type=hole.type,near=hole.near,done={},pushed=true}
-  return {kind='push',position=inward(wave.breach)}
+  return {kind='push',position=inward(wave.breach),blind=true}
 end
 
 -- The wave can take an order of the breach entry now: waiting at its base or defending a
