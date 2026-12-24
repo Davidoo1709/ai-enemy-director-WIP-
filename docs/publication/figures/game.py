@@ -1,7 +1,7 @@
 """The installed game as a source of pictures: its prototypes, its sprites and its way to blend them.
 
 The data stage of core and base runs in lupa, so every size, shift, tint and direction comes from the game's own
-prototypes, and the role units come from the mod's own generator. Nothing is written to the installation.
+prototypes, and the role units and what a scout sees come from the mod's own files. Nothing is written to the installation.
 """
 from collections import namedtuple
 from functools import lru_cache
@@ -60,6 +60,7 @@ folders[1]="mod/campaign"
 local generator=load(read_generator(),"@campaign.role_prototypes")()
 data:extend(generator.units(data.raw))
 roles=package.loaded["campaign.roles"]
+far_sight=load(read_units(),"@campaign.brood_units")().far_sight
 '''
 
 
@@ -165,8 +166,11 @@ class Game:
         lua.globals().read_file = lambda path: read(self.folder / path)
         lua.globals().read_roles = lambda: read(ROOT / "mod/campaign/roles.lua")
         lua.globals().read_generator = lambda: read(ROOT / "mod/campaign/role_prototypes.lua")
+        lua.globals().read_units = lambda: read(ROOT / "mod/campaign/brood_units.lua")
         lua.execute(STAGE)
         self.raw, self.roles = lua.globals().data.raw, lua.globals().roles
+        # How far a scout makes out turrets and important buildings: farther than the vision of its prototype.
+        self.far_sight = lua.globals().far_sight
 
     @lru_cache(None)
     def prototype(self, kind, name):
