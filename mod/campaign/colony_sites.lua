@@ -83,7 +83,8 @@ function sites.usable(n)
 end
 
 function sites.expanding()
-  return game.map_settings and game.map_settings.enemy_expansion and game.map_settings.enemy_expansion.enabled
+  local expansion=game.map_settings and game.map_settings.enemy_expansion
+  return expansion and expansion.enabled
 end
 
 -- The place lies within the distances of the map's own expansion from the nest.
