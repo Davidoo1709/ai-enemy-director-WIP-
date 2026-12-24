@@ -221,20 +221,11 @@ do
   local plain=intel.propose
   intel.propose=function(_,n)
     local list=plain(_,n)
-    for _,kind in ipairs{'round','line'} do
-      table.insert(list,1,{source='intel',nest=n,kind=kind,position={x=32,y=0},id=kind..':'..n.unit_number,limit=1})
-    end
+    table.insert(list,1,{source='intel',nest=n,kind='round',position={x=32,y=0},id='round:'..n.unit_number,limit=1})
     return list
   end
-  held.round,held.line=true,true
+  held.round=true
   assert(first()==trail(3),'a tour goes before a trail')
-  local three=intel.propose
-  intel.propose=function(_,n)
-    local list=three(_,n)
-    table.remove(list)
-    return list
-  end
-  assert(first()=='round:'..nests[3].unit_number,'a trip along a line goes before a round')
   intel.propose=plain
   mixed=true
   local order={}

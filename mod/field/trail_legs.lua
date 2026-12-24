@@ -5,7 +5,6 @@ local plane=require('field.plane')
 local exposure=require('field.walk_exposure')
 local footing=require('field.footing')
 local trip_caution=require('field.trip_caution')
-local power_line=require('field.power_line')
 local trail_legs={}
 
 local point,dist2,dot,gap,bearing,toward=plane.point,plane.dist2,plane.dot,plane.gap,plane.bearing,plane.toward
@@ -239,16 +238,14 @@ end
 
 -- The next leg of a tour (t.tour): a trip with places to see one after the other, whatever the air reads. Each is
 -- seen once the scout stands near it. One no leg leads nearer to is left out, so a line in the way ends no tour and
--- starts no walk along it. A tour along a power line goes on from pole to pole. Nil at the end of the tour.
-local function tour_leg(notes,unit,length)
-  local t=notes.trail
-  local tour,places=t.tour,t.tour.places
+-- starts no walk along it. Nil at the end of the tour.
+local function tour_leg(t,unit,length)
+  local places=t.tour.places
   while places[1] do
     local place=outside(t,places[1])
     local p=place and dist2(unit.position,place)>look_range^2 and trail_legs.led_leg(t,unit,{position=place},length)
     if p then return p end
-    tour.at=table.remove(places,1)
-    if tour.line and not places[1] then places[1]=power_line.onward(tour,notes.cards) end
+    table.remove(places,1)
   end
 end
 
@@ -287,7 +284,7 @@ function trail_legs.plan_leg(notes,unit,length,probing)
   length=length or leg
   local t=notes.trail
   if t.tour then
-    local p=tour_leg(notes,unit,length)
+    local p=tour_leg(t,unit,length)
     if p then return p end
     return nil,'toured'
   end
