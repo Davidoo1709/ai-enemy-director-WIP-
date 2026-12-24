@@ -13,8 +13,9 @@
 --     turret fells a tenth in seconds, about as long as a wave takes to leave its reach. Its spitters, which walk
 --     behind it, must get out as well where they were hit, and nobody gets out of the fire of a turret that hits
 --     them from beyond all they know;
---   - else it breaks in where it stands: the turrets that have it under fire, then what it came for
---     (wave_orders.break_in). Once: after that it is an attack like any other, and its walks fight back.
+--   - else it breaks in where it stands: the turrets that have it under fire, then what it came for,
+--     through the hole of its plan if it has one (wave_orders.break_in). Once: after that it is an attack like any
+--     other, and its walks fight back.
 --   One that stands under fire breaks in at once (wave_dig), and so nobody stands deaf before a turret.
 -- * Somebody who follows it. A player on foot or in a vehicle holds no place that a way could keep out of. Once such
 --   fire has cost the wave a tenth it turns on him: its walks fight back until nobody hit it for 200 ticks, or a turret did.
@@ -110,9 +111,9 @@ function wave_march.break_in(wave,tick)
   local turrets=under_fire_of(wave)
   wave.broke,wave.answers,wave.met,wave.dug=tick,nil,tick,nil
   wave_log.event(wave,'breaks_in',wave.group.position,#turrets,tick)
-  -- The hole its base sent it through is not what it dies at.
-  if not wave.breach then wave.way=nil end
   wave.steps,wave.step=orders.break_in(storage.fed_combat,wave,turrets,tick),1
+  -- Where its plan leads through no hole any more, the one its base sent it through is not what it dies at.
+  if not (wave.breach or wave.corridor and wave.corridor.weak_point) then wave.way=nil end
   wave_groups.pull_out(wave,function() wave_steps.advance(wave,tick) end)
   if wave.support then chain.turn(wave_registry.state(),wave,tick) end
 end

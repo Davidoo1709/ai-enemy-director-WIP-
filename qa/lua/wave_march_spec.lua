@@ -316,6 +316,47 @@ do
 end
 print('PASS a wave that lost a tenth under fire breaks in once, with one order, unless it is nearly out')
 
+-- A wave whose plan leads through a hole breaks in at a gun it meets before that, and goes on through the hole: the
+-- straight way to its target would lead it along the line. The guns on its way there come first, from where it stands.
+-- Where a gun it knows covers the hole it is none any more.
+do
+  local function broken(covered)
+    local wave=marching()
+    local staging,hole={x=2,y=-78},{x=-1,y=-96}
+    local c={kind='weak',weak_point={position=hole,radius=16},staging=staging,path={{x=128,y=-70},staging,hole,wave.target.goal},
+      near={},exposure=0,set={},estimate={focus={}}}
+    wave.plan,wave.corridor,wave.way='breach',c,{position=hole,slots=wave.slots}
+    wave.steps=orders.plan_steps(wave,{kind='breach',corridor=c})
+    wave.step=#wave.steps
+    local behind=sighting(gun(-12,-72))
+    base.book.defenses[4]=behind
+    if covered then base.book.defenses[5]=sighting(gun(-1,-112)) end
+    move(wave.group,20,-66)
+    slots(wave,15,15)
+    shoot(wave,guns[1],20)
+    lose(wave,4,20)
+    slots(wave,30,60)
+    shoot(wave,guns[1],70)
+    slots(wave,75,90)
+    assert(wave.broke,'a wave that stands in the fire waits for its end')
+    local rows,at={},{}
+    for i,step in ipairs(wave.steps) do
+      rows[i]=step.type..(step.target_id and '' or ' '..step.destination.x)
+      at[step.target_id or 0]=i
+    end
+    return wave,rows,at[guns[2].unit_number],at[behind.id]
+  end
+  local wave,rows,near,behind=broken()
+  assert(rows[1]=='attack' and rows[#rows-1]=='attack_area -1' and rows[#rows]=='attack_area -18.5',
+    'it forgets the hole it was sent through: '..table.concat(rows,', '))
+  assert(near and behind and near<behind,'it leaves out a gun on its way, or goes for the far one first')
+  assert(wave.corridor.weak_point and wave.way,'its plan does not lead through the hole any more')
+  wave,rows=broken(true)
+  assert(rows[1]=='attack' and rows[#rows-1]=='attack' and not (wave.corridor.weak_point or wave.way),
+    'it goes through a hole that a gun covers: '..table.concat(rows,', '))
+end
+print('PASS a wave that breaks in before the hole of its plan goes on through that')
+
 -- Its spitters in the fire alone, while the front walks on far from there: the same two questions are asked for them.
 do
   -- They walk that far in a slot from their place, on an order to go there, and lose one in every fourth slot.
