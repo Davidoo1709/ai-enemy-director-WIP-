@@ -226,6 +226,14 @@ do
   local panel=building('solar-panel','solar-panel',22,0)
   wave_watch.hit{entity=panel,cause=wave.group.members[1],final_health=0,final_damage_amount=10,tick=tick}
   assert(not wave.razed,'a panel in the way in is the factory')
+  -- It could not get to two places from here: a third far one is not tried. From elsewhere it is.
+  for _,x in ipairs{20,60} do
+    wave=inside()
+    wave.blocked={x=x,y=0,goal={x=140,y=0},notes={},several=true}
+    base.book.cards={card(building('furnace','stone-furnace',-20,120))}
+    done(wave)
+    assert(wave.phase==(x==20 and 'home' or 'dispatched'),'caught at '..x..' it is '..wave.phase)
+  end
   wave=inside(7)
   done(wave)
   assert(wave.phase=='home','seven slots search')

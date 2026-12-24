@@ -288,12 +288,15 @@ local function look(wave,tick,players,limits)
   local at,rows,members=wave.group.position,{}
   for _,row in ipairs(players) do
     local p=row.character.position
-    if dist2(at,p)<=ASKED^2 then
+    -- Whom it leaves alone beside it, it leaves alone anywhere: that asks no member.
+    local count,may=0,dist2(at,p)<=ASKED^2 and not spared(wave,row.index,0,limits,tick)
+    if may then count,may=hunted(wave,row.index) end
+    if may and count<limits.most then
       members=members or roster.units(wave)
       local unit,off=nearest(members,p)
       if unit and off<=math.min(units.sight(unit),notice(wave,row.index,limits,tick)) and contacts.hostile(unit,row.character)
           and not spared(wave,row.index,off,limits,tick) then
-        rows[#rows+1]={row=row,unit=unit,off=off}
+        rows[#rows+1]={row=row,unit=unit,off=off,room=limits.most-count}
       end
     end
   end
@@ -303,8 +306,7 @@ local function look(wave,tick,players,limits)
   end)
   for _,found in ipairs(rows) do
     local row,p=found.row,found.row.character.position
-    local count,may=hunted(wave,row.index)
-    local who=may and hunters(wave,p,limits.most-count,limits)
+    local who=hunters(wave,p,found.room,limits)
     if who and not guarded(wave,found.unit,p,found.off,who==true and wave.slots or slots_of(who),tick) then
       local open=reachable(found.unit,p,tick)
       if open==nil then return false end
