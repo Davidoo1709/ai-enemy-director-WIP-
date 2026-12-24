@@ -220,10 +220,30 @@ do
     local wave
     n,whole,wave=party(o)
     assert(n==o.biters and not whole,'of a front of '..o.biters..' go '..tostring(n))
-    assert(not wave.support and #wave.group.members==o.spitters and wave.slots==o.spitters and wave.group.command.target==drill,
+    assert(#wave.group.members==o.spitters and wave.slots==o.spitters and wave.group.command.target==drill,
       'the spitters do not raze on')
   end
   assert(party{biters=8,spitters=20}==4)
+  -- The spitters have the order as soon as their front is gone.
+  local small=inside{biters=7,spitters=20}
+  game.connected_players={person(1,7,3)}
+  run(60,{stop=hunting})
+  assert(hunting()~=small and not small.support and small.group.command,'the wave has an empty front')
+  -- Another wave hunts him with 20 already: there is room for 4.
+  hunting().hunt=nil
+  local g=f.map.create_unit_group{position={x=12,y=0},force=f.enemy}
+  for _=1,20 do g.add_member(unit('small-biter',12,0)) end
+  local other=wave_registry.register(g,base.id,tick)
+  wave_steps.dissolve_all('disabled')
+  small=inside{biters=7,spitters=20}
+  other.id=-1
+  other.hunt={player=1}
+  wave_registry.state().records[-1]=other
+  wave_hunt.poll({small.id},tick)
+  wave_hunt.poll({small.id},tick+15)
+  assert(#small.support.group.members==20 and #small.group.members==7,'27 hunt him')
+  wave_registry.state().records[-1]=nil
+  rest()
 end
 print('PASS a wave sends as many as its size and the difficulty say')
 
@@ -244,6 +264,16 @@ do
     assert(not hunts(function(wave) wave.phase=phase wave.defense={} end),phase..' hunts')
   end
   assert(not hunts(function(wave) wave.steps,wave.step={{type='stop',ticks=600}},1 end),'a front that waits hunts')
+  for _,where in ipairs{'inside','outside'} do
+    assert(hunts(function(wave)
+      table.insert(wave.steps,1,{type='stop',ticks=600,distraction='by_damage',head=true})
+      wave.support={id=0,group=f.map.create_unit_group{position={x=30,y=0},force=f.enemy},from={x=30,y=0}}
+      wave.support.group.add_member(unit('small-spitter',30,0))
+      wave.members[wave.support.group.members[1].unit_number]=wave.support.group.members[1]
+      wave.support.followed=tick
+      if where=='outside' then wave.inside=nil end
+    end)==(where=='inside'),where..' a front that waits for its spitters')
+  end
   assert(not hunts(function(_,he) he.physical_vehicle={valid=true} end),'a car is hunted')
   assert(not hunts(function(_,he) he.character.surface={name='vulcanus'} end),'somebody on another planet is hunted')
   assert(not hunts(function(_,he) he.character=nil end))
@@ -394,7 +424,7 @@ do
   local took,got,left=away{act=function(he,t) he.character.position={x=7-t*.3,y=3} end}
   assert(took<=240 and not got and left=='away','who runs is hunted for '..took..' ticks')
   -- Nobody gets nearer than 8 tiles, over a ditch or whatever holds them.
-  took=away{speed=0,act=function(he) he.character.position={x=4,y=3} end}
+  took=away{speed=0,act=function(he) he.character.position={x=1,y=3} end}
   assert(took>=150 and took<=210,'hunters that get no nearer hunt for '..took..' ticks')
   took=away{act=function(he,t) he.character.position={x=7-math.min(t*.12,31.5),y=3} end}
   assert(took>=585 and took<=630,'a hunt lasts '..took..' ticks')
@@ -641,11 +671,13 @@ do
   notes.of(wave).gone={[7]=tick}
   wave.march_loss={tick=tick,slots=45,left=45}
   wave.aside={{id=5}}
+  wave.razed={id=6,position={x=300,y=0},seen=tick}
   game.connected_players={person(1,7,3)}
   run(30)
   local party=hunting()
   assert(party and not orders.worn(wave) and not wave.broke,'those who hunt count as lost on the march')
   local told=notes.of(party)
+  assert(party.razed==wave.razed,'the hunters forget that they are in a factory')
   assert(told.defenses[1].id==gun.unit_number and told.defenses[1]~=notes.of(wave).defenses[1] and told.gone[7] and party.aside[1].id==5,
     'the hunters forget what the wave knew')
   assert(wave.steps[wave.step].type=='go_to' and wave.group.valid)
@@ -743,7 +775,7 @@ do
   local starts=beside{act=function(he) he.physical_vehicle={valid=true} end}
   assert(#starts>=10 and starts[#starts]>=4000,'by stepping into a car he is rid of them after '..#starts..' hunts')
   -- Parties that die after 290 ticks each: 1,200 are gone with the fifth.
-  starts=beside{biters=130,lasts=290,act=kills}
+  starts=beside{biters=190,lasts=290,act=kills}
   assert(#starts==4 or #starts==5,'the time of dead hunters is not counted: '..#starts..' hunts')
   -- He ran away three times and is left alone; his friend is not.
   for _,o in ipairs{{'nightmare',3},{'medium',1}} do

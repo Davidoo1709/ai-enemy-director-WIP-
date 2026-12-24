@@ -5,7 +5,7 @@
 --
 -- * Whom. The character of a connected player whose force the wave fights, alive and on foot on Nauvis
 --   (field/prey). For 600 ticks after he came to life or into the game he is left alone, unless he shoots or builds.
--- * When. The wave was sent. One that gathers, stages, holds or waits for its support group hunts nobody. A member
+-- * When. The wave was sent. One that gathers, stages, holds or, not yet inside, waits for its support group hunts nobody. A member
 --   sees him within 16 tiles, or within 30 for 300 ticks after he set down a turret in view of a member. On a leg of its way
 --   before it is in a factory (order.within), a wave takes notice of him only within 10 tiles, and not under the fire of a
 --   turret: he would lure it off, and what that fire asks for is decided by its march (wave_march).
@@ -165,10 +165,10 @@ local function reachable(unit,p,tick)
     forces=contacts.hostile_forces(unit),price=function() end})~=nil
 end
 
--- The step the wave is on lets it hunt: no wait, and no march under fire.
+-- The step the wave is on lets it hunt: no wait, unless inside for its support group, and no march under fire.
 local function free(wave,tick)
   local step=wave.steps[wave.step]
-  if not (SENT[wave.phase] and step) or step.type=='stop' or wave.release_due then return false end
+  if not (SENT[wave.phase] and step) or step.type=='stop' and not (step.head and wave.inside) or wave.release_due then return false end
   local gun=wave.fire and wave.fire.gun
   return not (gun and tick-gun<=LULL and orders.marches(wave)) or order.within(storage.fed_combat,wave,tick)
 end

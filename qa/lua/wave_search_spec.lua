@@ -226,6 +226,9 @@ do
   local panel=building('solar-panel','solar-panel',22,0)
   wave_watch.hit{entity=panel,cause=wave.group.members[1],final_health=0,final_damage_amount=10,tick=tick}
   assert(not wave.razed,'a panel in the way in is the factory')
+  wave.focus=nil
+  wave_watch.hit{entity=gun(-20,40),cause=wave.group.members[1],final_health=0,final_damage_amount=10,tick=tick}
+  assert(not wave.razed,'a gun is the factory')
   -- It could not get to two places from here: a third far one is not tried. From elsewhere it is.
   for _,x in ipairs{20,60} do
     wave=inside()
