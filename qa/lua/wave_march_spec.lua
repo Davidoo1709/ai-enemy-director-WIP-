@@ -639,8 +639,25 @@ do
     assert((wave.steps[wave.step].to.x==-108)==shut,'the way round comes after the straight one')
     by.valid=false
   end
-  -- Near by there is nothing to march to, and a gun it means to kill on the way comes before the target.
+  -- The way may lead into a known trap: no gun stands on it, but it is no open way. The gun nobody knew ends no game there.
   local wave=marching()
+  move(wave.group,60,0)
+  base.book.cards,base.book.defenses,wave.notes,wave.inside,wave.track={rank,beside},{},nil,nil,nil
+  base.book.traps={{position={x=-140,y=0},seen=0,lost=1}}
+  wave.target={kind='sector',card=rank,sector='r',goal={x=60,y=600}}
+  local strike=order.peripheral(s,wave,0)
+  assert(strike.target.card==beside and #strike.corridor.set==0 and strike.corridor.estimate.trapped>0,'the case needs a way into a trap')
+  wave.steps,wave.step=orders.take(wave,{kind='peripheral',corridor=strike.corridor,target=strike.target}),1
+  wave_steps.advance(wave,0)
+  assert(orders.marches(wave))
+  polls(wave,15,30,-3)
+  local by=gun(40,10)
+  shoot(wave,by,40)
+  polls(wave,45,60,-3)
+  assert(orders.marches(wave) and not wave.broke,'one hit turns a strike into a trap from its way')
+  by.valid,base.book.traps=false,nil
+  -- Near by there is nothing to march to, and a gun it means to kill on the way comes before the target.
+  wave=marching()
   move(wave.group,60,0)
   local function first(x,set)
     local way={kind='peripheral',set=set or {},near={},estimate={focus=set and {guns[1].unit_number} or {}},path={{x=60,y=0},{x=60,y=0},{x=x,y=0}}}

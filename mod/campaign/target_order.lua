@@ -897,14 +897,16 @@ function order.peripheral(s,wave,tick,view)
         break
       end
       local c=order.refresh(s,wave,straight(wave,t),tick,view)
-      if open_way(base,wave,c) then
+      -- The wave marches there and looks on the way for a better one, whichever of the two it is.
+      local function strike()
         c.near=staging.near(view.planned,c.path,roster.spread(wave))
         return {target=t,corridor=c}
       end
+      if open_way(base,wave,c) then return strike() end
       local round=not turret_cover.in_reach(view.planned,t.goal)
         and order.way_round(s,wave,tick,route.detour*dist(wave.group.position,t.goal),t,view)
       if round and open_way(base,wave,round) then return {target=t,corridor=round} end
-      if not beaten and c.estimate.band~='low' then beaten={target=t,corridor=c} end
+      if not beaten and c.estimate.band~='low' then beaten=strike() end
     end
   end
   return beaten
