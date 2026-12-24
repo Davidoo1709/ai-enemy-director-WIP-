@@ -301,10 +301,10 @@ local function repair_rate(held,key,tick)
   return row and row.rate or 0
 end
 
--- What one piece of work reads of the wave once, and no longer than that: the seen
+-- What one piece of work reads of the wave once, and no longer than that: its steps hand it on to one another. The seen
 -- turrets, those of them it plans by, the current cards of its base, its members by prototype name, and for each
 -- turret name what it deals and takes (gun_of).
-local function view_of(s,wave,tick)
+function order.view(s,wave,tick)
   local base=bases.get(s,wave.base)
   local view={tick=tick,base=base,book=base and base.book or {},own=wave.notes or {},seen=wave_cards.turrets(s,wave),
     members=roster.units(wave),kinds={},slots=0,cards={},guns={},health={},ways={}}
@@ -534,7 +534,7 @@ end
 -- turret of the set fires until the whole set is dead. The objective is
 -- the corridor's (a peripheral strike's card), else the wave target's card.
 function order.estimate(s,wave,corridor,set,tick,unfocused,view)
-  view=view or view_of(s,wave,tick)
+  view=view or order.view(s,wave,tick)
   local way,pace=way_of(view,corridor),view.pace
   local ttk,killable=times_to_kill(view,set)
   local from,goal=turns_at(corridor,set),corridor.path[#corridor.path]
@@ -702,7 +702,7 @@ function order.weakest(s,wave,tick)
     if own[t.id] then set[#set+1]=t end
   end
   if not set[1] then return end
-  local view=view_of(s,wave,tick)
+  local view=order.view(s,wave,tick)
   return in_focus_order(set,(times_to_kill(view,set)),wave.group.position,view.pace)[1]
 end
 
@@ -739,7 +739,7 @@ local function plan(s,wave,tick)
   local base=bases.get(s,wave.base)
   local target=wave.target
   if not (base and target and target.goal) then return {} end
-  local view=view_of(s,wave,tick)
+  local view=order.view(s,wave,tick)
   local seen=view.planned
   local name,spread=roster.largest(wave),roster.spread(wave)
   local found,points=order.approaches(s,wave,seen,tick)
@@ -778,7 +778,7 @@ local function plan(s,wave,tick)
     return a.index<b.index
   end)
   for i,row in ipairs(rows) do list[i]=row.corridor end
-  return list
+  return list,view
 end
 
 -- The base's seen turrets in order, each by its id and its reach as felt, the holes the wave saw closed and
@@ -804,7 +804,7 @@ end
 -- The wave's candidate corridors to its target, killable first by
 -- what they cost: worked out again at once for another target or other
 -- repair rates in its notes, and for a changed set of seen turrets once 120
--- ticks have passed.
+-- ticks have passed. Second the view of the wave, if it was read for them.
 function order.corridors(s,wave,tick)
   local planned=wave.planned
   local seen,repair=sightings(s,wave),repairs(wave)
@@ -812,9 +812,9 @@ function order.corridors(s,wave,tick)
       and (planned.seen==seen or tick-planned.tick<REPLAN) then
     return planned.corridors
   end
-  local list=plan(s,wave,tick)
+  local list,view=plan(s,wave,tick)
   wave.planned={tick=tick,target=wave.target,seen=seen,repair=repair,corridors=list}
-  return list
+  return list,view
 end
 
 -- Drops the wave's corridors when it counts other turrets now than they
@@ -830,7 +830,7 @@ end
 -- share, stays as it is. from is where the wave turns on the set when its staging
 -- point lies behind it.
 function order.refresh(s,wave,corridor,tick,view,from)
-  view=view or view_of(s,wave,tick)
+  view=view or order.view(s,wave,tick)
   local way=way_of(view,corridor)
   local fresh={}
   for k,v in pairs(corridor) do fresh[k]=v end
@@ -852,7 +852,7 @@ end
 function order.way_round(s,wave,tick,limit,target,view)
   local goal=(target or wave.target or {}).goal
   if not goal then return end
-  view=view or view_of(s,wave,tick)
+  view=view or order.view(s,wave,tick)
   local c=staging.way_round(view.base,wave.group.position,goal,roster.largest(wave),view.planned,roster.spread(wave),limit)
   if not c then return end
   c.kind,c.objective='around',target and target.card
@@ -881,10 +881,10 @@ local function open_way(base,wave,corridor) return #corridor.set==0 and trapped(
 -- card, which the candidates hold last, only when it wins nowhere else, and a sector no
 -- wave could walk to never. nil when none. Returns {target, corridor}. How many waves found no open way to the three and
 -- had a fourth candidate is counted (fourth_targets).
-function order.peripheral(s,wave,tick)
+function order.peripheral(s,wave,tick,view)
   local base=bases.get(s,wave.base)
   if not base then return end
-  local view=view_of(s,wave,tick)
+  view=view or order.view(s,wave,tick)
   local own=wave.target and wave.target.card
   local tried,beaten=0
   for _,t in ipairs(targets.weighed(s,wave,tick)) do
@@ -924,7 +924,7 @@ local function rank(row) return row.held and 3 or row.turret and 2 or 1 end
 -- turrets stand on one way: they are not weighed one by one, and the plan is the strike.
 -- Returns {target, corridor, held} or nil.
 function order.further(s,wave,rows,tick)
-  local view=view_of(s,wave,tick)
+  local view=order.view(s,wave,tick)
   local function plan(row)
     local way=straight(wave,row.target)
     if way_of(view,way,CROWD) then way=order.refresh(s,wave,way,tick,view)
@@ -1023,7 +1023,7 @@ end
 -- estimate}, a peripheral strike's also target; an unkillable estimate has no
 -- time under fire. No corridor leads to the target: no options and no default.
 function order.options(s,wave,tick,leaving,sent)
-  local list=order.corridors(s,wave,tick)
+  local list,view=order.corridors(s,wave,tick)
   local approach,weak
   for _,c in ipairs(list) do
     if c.kind=='weak' then weak=weak or c else approach=approach or c end
@@ -1033,7 +1033,7 @@ function order.options(s,wave,tick,leaving,sent)
   if #approach.set>0 then
     options[#options+1]=option('suppress',approach,approach.estimate)
   end
-  local unfocused=#approach.set>0 and order.estimate(s,wave,approach,approach.set,tick,true) or approach.estimate
+  local unfocused=#approach.set>0 and order.estimate(s,wave,approach,approach.set,tick,true,view) or approach.estimate
   options[#options+1]=option('direct',approach,unfocused)
   if weak then options[#options+1]=option('breach',weak,weak.estimate) end
   if not leaving and wave.hold_deadline and tick<wave.hold_deadline and order.coming(wave) then
@@ -1041,7 +1041,7 @@ function order.options(s,wave,tick,leaving,sent)
   end
   local chosen=default(options)
   if not chosen then
-    local strike=not sent and order.peripheral(s,wave,tick)
+    local strike=not sent and order.peripheral(s,wave,tick,view)
     if strike then
       chosen=option('peripheral',strike.corridor,strike.corridor.estimate)
       chosen.target=strike.target

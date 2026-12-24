@@ -847,13 +847,13 @@ function orders.replan(s,wave,step,tick)
   local rest=ahead(s,wave)
   local walks=round and not wave.inside
   local back=(step.type=='compound' or step.type=='go_to' and not step.through) and not past_staging(wave,old)
-  local p=wave.group.position
-  local corridor=order.refresh(s,wave,round and rest or old,tick,nil,not (walks or back) and {x=p.x,y=p.y} or nil)
+  local p,view=wave.group.position,order.view(s,wave,tick)
+  local corridor=order.refresh(s,wave,round and rest or old,tick,view,not (walks or back) and {x=p.x,y=p.y} or nil)
   wave.corridor=corridor
   if turns(s,wave,step,walks) and closer(old,rest) then
     corridor.near=rest.near
-    local other=order.way_round(s,wave,tick,rest.limit)
-    if other and order.ahead(other,round and corridor or order.refresh(s,wave,rest,tick)) then
+    local other=order.way_round(s,wave,tick,rest.limit,nil,view)
+    if other and order.ahead(other,round and corridor or order.refresh(s,wave,rest,tick,view)) then
       wave.corridor=other
       return orders.plan_steps(wave,{kind='suppress',corridor=other})
     end
