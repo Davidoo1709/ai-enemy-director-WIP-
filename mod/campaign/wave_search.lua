@@ -55,13 +55,15 @@ local function claimed(wave,p)
   return false
 end
 
--- The plan option for the target it goes to next, nil without one.
-function wave_search.option(s,wave,tick)
+-- The plan option for the target it goes to next, nil without one. The rows {card=} of the list left out, if there is one,
+-- are none.
+function wave_search.option(s,wave,tick,out)
   if not fit(s,wave,tick) then return end
-  local from,open,rows=wave.group.position,safe(s,wave),{}
+  local from,open,rows,none=wave.group.position,safe(s,wave),{},{}
+  for _,row in ipairs(out or {}) do none[row.card.id]=true end
   for _,card in ipairs((wave_cards.known(s,wave))) do
     local d=dist(card.position,from)
-    if d<=FAR and card.seen<=tick and tick-card.seen<=bases.memory_ticks
+    if d<=FAR and not none[card.id] and card.seen<=tick and tick-card.seen<=bases.memory_ticks
         and open(card.position) then
       rows[#rows+1]={card=card,d=d,claimed=claimed(wave,card.position)}
     end

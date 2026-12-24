@@ -23,6 +23,7 @@ local wave_steps=require('campaign.wave_steps')
 local waves=require('campaign.waves')
 local breach=require('field.breach')
 local wave_watch=require('campaign.wave_watch')
+local wave_dig=require('campaign.wave_dig')
 local orders=require('campaign.wave_orders')
 local engagements=require('field.engagements')
 local bases=require('field.bases')
@@ -259,6 +260,36 @@ do
   assert(wave.phase=='dispatched','a quarter goes home')
 end
 print('PASS a wave outside, and what is left of a beaten one, goes home')
+
+-- A wave that found no way in before, inside with an inner line before it from (35,-60) to (35,60): what stands behind that
+-- comes after what stands open farther off, and before the looks around.
+local function behind_line()
+  local wave=inside()
+  for y=-60,60 do building('stone-wall','stone-wall',35,y).prototype.is_building=true end
+  -- The first line it stood before; wave_dig gives it up as a way in that fails.
+  wave.steps,wave.step={{type='attack',dig=true,position={x=60,y=0}},orders.strike_at(wave,{x=60,y=0})},1
+  wave_dig.fail(wave,tick,true)
+  return wave
+end
+do
+  local wave=behind_line()
+  local hidden,open=building('furnace','stone-furnace',50,10),building('furnace','stone-furnace',-90,0)
+  base.book.cards={card(hidden),card(open)}
+  done(wave)
+  assert(wave.target.card.id==open.unit_number,'it goes for what it cannot reach before what stands open farther off')
+  done(wave)
+  assert(wave.target.card.id==hidden.unit_number and wave.phase=='dispatched' and not wave.searched,'what it cannot reach is no target at all')
+  done(wave)
+  assert(wave.searched==1,'it does not look around after that')
+  -- The ground holds it where it stands: no far ones, but what is near by.
+  wave=behind_line()
+  hidden,open=building('furnace','stone-furnace',50,10),building('furnace','stone-furnace',-90,0)
+  base.book.cards={card(hidden),card(open)}
+  wave.blocked={x=20,y=0,goal={x=140,y=0},notes={},several=true}
+  done(wave)
+  assert(wave.target.card.id==hidden.unit_number,'one that is caught goes home past what stands near by')
+end
+print('PASS a wave that found no way in goes far for an open target before it stands at a line again')
 
 -- A push at nothing that is known goes in to look. Once the wave is inside it looks, and attacks no area full of walls.
 do

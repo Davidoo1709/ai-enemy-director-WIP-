@@ -519,9 +519,9 @@ function orders.onward_to(card)
 end
 
 -- A wave that found no way in (wave_dig) goes next for what it gets to from where it stands: the rows it does not reach
--- are marked shut. It would stand before the same line at one target after another.
-local function mark_shut(wave,rows)
-  if not (wave.breakin and wave.breakin.barred) or #rows<2 then return end
+-- are second, nil where there are none. It would stand before the same line at one target after another.
+local function by_way(wave,rows)
+  if not (wave.breakin and wave.breakin.barred) or not rows[1] then return rows end
   local members=roster.among(wave,{wave.group})
   local places={}
   for i,row in ipairs(rows) do
@@ -531,7 +531,10 @@ local function mark_shut(wave,rows)
   local unit=members[1]
   local reached=unit and reachable.reached(unit.surface,roster.room(members),places,
     {layers=unit.prototype.collision_mask.layers,forces=contacts.hostile_forces(unit)})
-  for i,row in ipairs(reached and rows or {}) do row.shut=not reached[i] end
+  if not reached then return rows end
+  local open,shut={},{}
+  for i,row in ipairs(rows) do table.insert(reached[i] and open or shut,row) end
+  return open,shut[1] and shut
 end
 
 -- The plan option for the best of the rows (target_order.further), which is the goal of the wave once; nil without one.
@@ -554,7 +557,8 @@ end
 -- the buildings (target_order.further chooses). It takes the way there like a
 -- peripheral strike; with a low chance it does not stop for the turrets. Each is its
 -- goal once, but with nothing else left it goes again for what it sees and gave up
--- without headway. Returns a plan option (orders.take), or nil when nothing is left.
+-- without headway. Returns a plan option (orders.take), or nil when nothing is left, and second the rows, in the
+-- same order, that a wave which found no way in does not get to from here: they are for when it finds no other target (orders.toward).
 function orders.further(s,wave,tick)
   local own=notes.of(wave)
   if own.scanned~=tick then notes.observe(s,wave,tick) end
@@ -568,8 +572,8 @@ function orders.further(s,wave,tick)
       rows[#rows+1]={card=card,d=d,held=again[card.id],turret=card.reach~=nil,target=orders.onward_to(card)}
     end
   end
-  mark_shut(wave,rows)
-  return orders.toward(s,wave,wave_cards.raze_order(rows),tick)
+  local open,shut=by_way(wave,rows)
+  return orders.toward(s,wave,wave_cards.raze_order(open),tick),shut and wave_cards.raze_order(shut)
 end
 
 -- The attack of the plan on the one seen turret.
