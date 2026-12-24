@@ -405,14 +405,14 @@ end
 -- list, for the decisions of the same tick and the support report's row (wave_log), which
 -- drops it: wave.weighed={tick, slots, list}. Where even the best has guns on the way or cost
 -- lives lately the base first asks its neighbours for one that stands open (intel.ask). Of a gun that shells a nest of
--- theirs it hears before (intel.hear_shelling), and of the turrets they know on its ways, also to the targets that
--- they tell it of (warned).
+-- theirs it hears before (intel.hear_shelling), and of the turrets they know on its ways (warned): of those on the ways to a
+-- target they tell it of now at the next question, or one step would work out the list four times.
 function targets.weigh(s,wave,tick)
   local radius=budget.rules(map_rules.get()).relay_radius
   intel.hear_shelling(s,wave.base,radius,tick)
   local list=warned(s,wave,tick,radius,targets.candidates(s,wave.base,tick,wave.slots))
   if list[1] and list[1].score>0 and intel.ask(s,wave.base,radius,tick) then
-    list=warned(s,wave,tick,radius,targets.candidates(s,wave.base,tick,wave.slots))
+    list=targets.candidates(s,wave.base,tick,wave.slots)
   end
   wave.weighed={tick=tick,slots=wave.slots,list=list}
   return list
