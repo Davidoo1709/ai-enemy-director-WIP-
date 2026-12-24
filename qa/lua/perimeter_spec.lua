@@ -1917,6 +1917,19 @@ for _,case in ipairs{{"hit",1},{"blind",1},{"budget",0}} do
   home(s,op,u,12)
   equal(#bases.book(s,n).stops,case[2],"places after a trip that ended "..case[1])
 end
+-- On its way round the end the scout came too near to a turret and left that way for a walk along the line. Behind
+-- the line it has been round all the same, before it nobody knows.
+for _,case in ipairs{{60,1},{-60,0}} do
+  local s,u,op,tick=at_end()
+  reach(s,op,u,tick+1)
+  local notes=op.field_notes
+  assert(notes.trail.round,"The scout is not on its way round the end")
+  notes.trail.round=nil
+  u.position=point(line_x+case[1],60)
+  notes.cards={{id=77,name="lab",kind="lab",position=point(line_x+60,90),seen=tick}}
+  way_home.return_home(s,op,u,"objective")
+  equal(#ends(op),case[2],"ends of a trip that turned home "..case[1].." tiles beside the line")
+end
 -- The way round an end the budget ended, before or after the scout got behind it: the next
 -- trail walks to the place beside the end, without following the line, and goes round. Sent
 -- there itself and ended by the budget again, it files the place no more.
