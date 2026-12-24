@@ -47,6 +47,7 @@
 --   attack on one thing). At a wall of the way in (wave_dig) it helps, and shoots at the
 --   turrets in its range first. A way of three tiles leads through pieces that stand side by side, and only some of the
 --   front finds room at one: so it takes the next piece meanwhile, unless that stands behind the front's, and stays at it.
+-- * Razing. Where the front takes one building after another the support group begins at the last of them (other_end).
 -- * Completions (5.2.2): each gives the next order in the same event: the one
 --   that follows the front now, or, when that is the order just done or
 --   failed, a stop of 60 ticks, before a reach only until the front enters
@@ -319,6 +320,22 @@ local function piece(wave)
   return beside or focus
 end
 
+-- What the support group razes while the front razes its focus (orders.left_standing): the building it is at, else the
+-- last of the plan that stands and that no seen turret covers. The front begins at the other end, and what it is at falls
+-- before the spitters are there: a group whose target is gone goes at what stands beside it, a wall as a rule.
+local function other_end(wave)
+  local running,seen,last=wave.support.step
+  for i=#wave.steps,wave.step+1,-1 do
+    local step=wave.steps[i]
+    if step.raze and seen_turret.find(step.target_id,step) then
+      if running and running.target_id==step.target_id then return step end
+      seen=seen or order.seen(storage.fed_combat,wave)
+      last=last or not turret_cover.in_reach(seen,step.position) and step or nil
+    end
+  end
+  return last or wave.focus
+end
+
 -- The order that follows the front as it stands now; nil when either group
 -- is gone. The point is ground the wave's largest unit can stand on, else
 -- the front's own position. Also returns the ticks until the front opens the
@@ -329,7 +346,7 @@ local function follow_up(wave,ranged)
   local ahead,opens=lead(wave,ranged)
   local focus=wave.focus
   if focus then
-    local at=focus.dig and piece(wave) or focus
+    local at=focus.dig and piece(wave) or focus.raze and other_end(wave) or focus
     local id=at.target_id or at.id
     local running=support.step and support.step.target_id==id
     local attack={type='attack',target_id=id,name=at.name,position=at.position,surface=at.surface,
