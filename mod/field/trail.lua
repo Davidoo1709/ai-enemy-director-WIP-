@@ -65,6 +65,8 @@ local margin,wide_margin=turret_cover.margin,turret_cover.wide_margin
 local leg,max_legs,look_range=trail_legs.leg,trail_legs.max_legs,trail_legs.look_range
 -- An escort takes up to four ordinary units.
 trail.escorts=4
+-- A leg that ends within 4 tiles of where it began led nowhere.
+local stood=4
 -- The planned route: twelve legs out and the same trail back.
 trail.route=2*max_legs*leg
 local reserve,return_slack,return_margin=600,1.25,300
@@ -321,7 +323,9 @@ end
 -- forgets the first side, so the return does not walk it again; the other
 -- side starts from where the scout stands. A walk that reached its point
 -- leaves its station as the start of the next one. A leg that was given up
--- leaves its end among the failed ones, at most one per leg of the trip. A walk
+-- leaves its end among the failed ones, at most one per leg of the trip. So does one that
+-- the engine called done while the scout still stood where it began: a group ends its walk up to 10
+-- tiles short of its point, and the same leg would be given again until the trip is over. A walk
 -- cancelled by the re-check counts for nothing.
 local function settle(t,arrived,position,reached)
   local walk,probe=t.walk,t.perimeter
@@ -329,7 +333,8 @@ local function settle(t,arrived,position,reached)
   if not walk then return end
   if probe then probe.at=reached and point(t.goal) or nil end
   if arrived then
-    if walk.kind=='leg' and not reached then
+    local start=t.legs[#t.legs]
+    if walk.kind=='leg' and (not reached or start and dist2(start,position)<=stood^2) then
       t.failed=t.failed or {}
       t.failed[#t.failed+1]=point(t.goal)
     elseif walk.kind=='look' then probe.looked=true

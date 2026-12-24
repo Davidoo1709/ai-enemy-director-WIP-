@@ -700,7 +700,8 @@ print("PASS a far look leaves out what is near, near home or hidden")
 -- centre move out of every reach the trip knows, also of a turret it sees on the way. One it cannot come nearer to is
 -- left out, and no line on the way makes it look for a gap.
 do
-  local function tour(places,centre,build)
+  -- held(place): the engine calls a walk there done where the scout stands.
+  local function tour(places,centre,build,held)
     local f=field(100)
     f.air=function() return 0 end
     if build then build(f) end
@@ -715,7 +716,7 @@ do
       for _,turret in ipairs(op.field_notes.trail.turrets) do
         assert(f.dist2(ends[tick],turret.position)>=(turret.reach+8)^2-1e-6,'a leg ends in the margin of a turret')
       end
-      f.reach(op,tick)
+      if held and held(ends[tick]) then f.step(op,tick,true) else f.reach(op,tick) end
     end
     local function near(x,y,room)
       for _,p in ipairs(ends) do if f.dist2(p,{x=x,y=y})<=(room or 14)^2 then return true end end
@@ -758,6 +759,9 @@ do
   assert(near(60,0) and near(60,60) and t.ended=='toured','a place behind a line ended the tour')
   t,near=tour({at(60,0),at(200,0),at(60,60)},nil,function(f) f.wet=function(p) return p.x>95 end end)
   assert(near(60,60),'a place behind water ended the tour')
+  -- A leg that leaves the scout where it stood is not given again and again.
+  t,near=tour({at(80,0),at(80,90)},nil,nil,function(p) return f.dist2(p,at(80,0))<=20^2 end)
+  assert(near(80,90) and t.ended=='toured' and #t.legs<=12,'the scout stands before a place it does not get to: '..#t.legs..' legs')
 end
 print("PASS a tour leads from place to place and stays out of every reach")
 
