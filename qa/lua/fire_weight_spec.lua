@@ -11,17 +11,11 @@ f.enemy.get_evolution_factor=function() return 0 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
 
--- The turrets of the base game: the prior of the first two comes from the data stage, that of a
--- gun turret from the first magazine, 50 a second.
-prototypes.mod_data={['fed-turret-priors']={data={turrets={
+-- The turrets of the base game: a gun turret fires its first magazine, 50 a second.
+f.priors.data.turrets={
   ['flamethrower-turret']={hits={{amount=17.7,type='fire'}},cooldown=4,category='flamethrower'},
   ['laser-turret']={hits={{amount=20,type='laser'}},cooldown=40,category='laser'},
-  ['odd-turret']={hits={{amount=500,type='laser'}},cooldown=40,uncertain=true}}}}}
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},get_ammo_type=function()
-  return {action={{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=5,type='physical'}}}}}}},
-    range_modifier=1}
-end}}
-prototypes.get_item_filtered=function() return prototypes.item end
+  ['odd-turret']={hits={{amount=500,type='laser'}},cooldown=40,uncertain=true}}
 for name,kind in pairs{['gun-turret']='ammo-turret',['flamethrower-turret']='fluid-turret',['laser-turret']='electric-turret',
     ['odd-turret']='electric-turret'} do
   prototypes.entity[name]={name=name,type=kind,
@@ -81,11 +75,11 @@ do
 end
 print('PASS a sector is as strong as the fire of its turrets')
 
--- A turret whose fire nobody knows counts as a gun turret, and so does every one where no gun
--- turret is there to measure by.
+-- A turret whose fire nobody can read counts as two gun turrets, one that a removed mod took along as
+-- one, and so does every one where no gun turret is there to measure by.
 do
   local function weight(name) return fire.weight(book,name,0) end
-  assert(weight('gun-turret')==1 and weight('odd-turret')==1 and weight('gone-turret')==1,'an unknown turret is no gun turret')
+  assert(weight('gun-turret')==1 and weight('odd-turret')==2 and weight('gone-turret')==1,'an unknown turret is no gun turret')
   assert(weight('flamethrower-turret')==4 and weight('laser-turret')==0.625,weight('laser-turret'))
   book.fire={[class('gun-turret')]={rate=0,tick=0}}
   assert(weight('laser-turret')==1,'a gun turret without fire is a measure')

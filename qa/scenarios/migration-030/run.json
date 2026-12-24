@@ -8,5 +8,9 @@
   {"name":"save-034","inMod":true,"phases":["before","after"],"previousPackage":"0.34","savedPlayer":true,"ticks":30000,"seconds":600,
     "runtimeGlobalSettings":{"fed-difficulty":"nightmare","fed-dynamic-pauses":false}},
   {"name":"save-034-wall","inMod":true,"phases":["before-wall","after-wall"],"previousPackage":"0.34","ticks":30000,"seconds":600,
+    "runtimeGlobalSettings":{"fed-difficulty":"nightmare","fed-dynamic-pauses":false}},
+  {"name":"save-035","inMod":true,"phases":["before","after"],"previousPackage":"0.35","savedPlayer":true,"ticks":30000,"seconds":600,
+    "runtimeGlobalSettings":{"fed-difficulty":"nightmare","fed-dynamic-pauses":false}},
+  {"name":"save-035-wall","inMod":true,"phases":["before-wall","after-wall"],"previousPackage":"0.35","ticks":30000,"seconds":600,
     "runtimeGlobalSettings":{"fed-difficulty":"nightmare","fed-dynamic-pauses":false}}
 ]

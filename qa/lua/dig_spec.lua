@@ -5,10 +5,11 @@ local f=dofile('qa/lua/front_fixture.lua')()
 local dig=require('field.dig')
 
 -- A map of the rows, a character for a tile: # a wall of the player, G a gate, H a hard wall, S a building of 3
--- by 3 tiles by its upper left one, F one of 2 by 2, X what nobody can hurt, ~ water, C a cliff, T a tree, a the start
+-- by 3 tiles by its upper left one, F one of 2 by 2, X what nobody can hurt, P a wall
+-- that a script protects, M a machine of 3 by 3 that it protects, ~ water, C a cliff, T a tree, a the start
 -- and b the goal. The first tile lies at (100, -40).
 local X,Y=100,-40
-local KINDS={['#']={'wall',1,40},G={'gate',1,40},H={'wall',1,120},S={'solar-panel',3,30},F={'furnace',2,20},X={'wall',1}}
+local KINDS={['#']={'wall',1,40},G={'gate',1,40},H={'wall',1,120},S={'solar-panel',3,30},F={'furnace',2,20},X={'wall',1},P={'wall',1,40},M={'machine',3,20}}
 local LAYERS,FORCES={player=true},{f.player}
 local NORMAL={name='normal'}
 local function whole() return 1 end
@@ -20,7 +21,7 @@ local function surface_of(rows)
       local kind=KINDS[c]
       if kind then
         local off=(kind[2]-1)/2
-        built[#built+1]={valid=true,quality=NORMAL,get_health_ratio=whole,unit_number=j*1000+i,type=kind[1],name=kind[1]..(kind[3] or ''),position={x=p.x+off,y=p.y+off},
+        built[#built+1]={valid=true,quality=NORMAL,get_health_ratio=c~='P' and c~='M' and whole or nil,destructible=c~='P' and c~='M',unit_number=j*1000+i,type=kind[1],name=kind[1]..(kind[3] or ''),position={x=p.x+off,y=p.y+off},
           prototype={is_building=true,tile_width=kind[2],tile_height=kind[2],price=kind[3]}}
       elseif c=='~' then water[#water+1]={position={x=X+i-1,y=Y+j-1}}
       elseif c=='C' then
@@ -44,14 +45,14 @@ local function surface_of(rows)
   local surface={find_entities_filtered=function(q)
       if q.type=='cliff' then return within(cliffs,q.area) end
       if q.type then
-        assert(q.type[1]=='tree' and q.type[2]=='simple-entity' and #q.type==2)
+        assert(q.type[1]=='tree' and q.type[2]=='simple-entity' and #q.type==2 and q.collision_mask==LAYERS,'it asks for other things than the wood in the way')
         return within(trees,q.area)
       end
       assert(q.collision_mask==LAYERS and q.force==FORCES and not q.type,'it asks for other things than what stands in the way')
       return within(built,q.area)
     end,
-    count_tiles_filtered=function(q) return #within(water,q.area)>0 and 1 or 0 end,
-    find_tiles_filtered=function(q) assert(q.collision_mask=='water_tile') return within(water,q.area) end}
+    count_tiles_filtered=function(q) assert(q.collision_mask==LAYERS) return #within(water,q.area)>0 and 1 or 0 end,
+    find_tiles_filtered=function(q) assert(q.collision_mask==LAYERS,'it asks for tiles that do not bar the units') return within(water,q.area) end}
   return surface,from,to,function() return asked end
 end
 local function price(proto) return proto.price end
@@ -176,6 +177,54 @@ proof[44]='.#.'
 assert(way(proof)=='2,44' and way(proof,true)==nil,'one wall between what nobody can hurt')
 for y=44,46 do proof[y]='.#.' end
 assert(way(proof,true)=='2,45 2,44 2,46','three walls between what nobody can hurt: '..tostring(way(proof,true)))
+-- So is what a script protects, whatever it would cost: one part of a line, and one that lies over a building
+-- which can be torn down, in either order the game names them.
+local kept=line({'.P.'},84)
+kept[42]='aPb'
+assert(way(kept)==nil,'a way through what a script protects')
+kept[50]='.#.'
+assert(way(kept)=='2,50' and way(kept,true)==nil,'one wall between what a script protects: '..tostring(way(kept)))
+for _,first in ipairs{true,false} do
+  local surface,from,to=surface_of(tall{'.#.','a#b','.#.'})
+  local find=surface.find_entities_filtered
+  surface.find_entities_filtered=function(q)
+    local found=find(q)
+    if not q.type then
+      for i=#found,1,-1 do
+        local e=found[i]
+        if math.abs(e.position.y-from.y)==1 then
+          table.insert(found,first and i or i+1,setmetatable({destructible=false,unit_number=1},{__index=e}))
+        end
+      end
+    end
+    return found
+  end
+  local function look(wide) return dig.way(surface,from,to,{layers=LAYERS,forces=FORCES,price=price,wide=wide}) end
+  assert(#look()==1,'the case')
+  for _,e in ipairs(look(true) or {}) do
+    assert(math.abs(e.position.y-from.y)>1,'a group makes room beside its way where a protected part stays')
+  end
+end
+-- A small unit pressed to a protected machine stands in its outer tile. Nothing falls on open ground, and in a line
+-- it goes through a wall beside the machine, not through the machine.
+local function pressed(rows,wide)
+  local surface=surface_of(rows)
+  return dig.way(surface,{x=X+2.05,y=Y+42.5},{x=X+16.5,y=Y+42.5},{layers=LAYERS,forces=FORCES,price=price,wide=wide})
+end
+for _,wide in ipairs{false,true} do
+  local open,line_up=line({'......'},84),line({'...#..'},84)
+  open[42],line_up[42],line_up[43],line_up[44]='..M...','..M...','......','......'
+  assert(#assert(pressed(open,wide),'no way off a protected machine')==0,'a unit pressed to a protected machine attacks it')
+  local list=pressed(line_up,wide)
+  assert(list and #list==(wide and 3 or 1) and list[1].type=='wall','a line with a protected machine in it: '..(list and #list or 'no way'))
+end
+-- Nor is its other side open to a unit pressed to a closed line that stays: a way from there would lead through it.
+for _,off in ipairs{{2.05,nil},{2.95,0}} do
+  local line_up=line({'..X...'},84)
+  local surface=surface_of(line_up)
+  local list=dig.way(surface,{x=X+off[1],y=Y+42.5},{x=X+16.5,y=Y+42.5},{layers=LAYERS,forces=FORCES,price=price})
+  assert((list and #list)==off[2],'a unit pressed to a closed line at '..off[1]..' has '..(list and 'a' or 'no')..' way in')
+end
 -- Two furnaces leave room for four tiles, one of them and the gap beside it for three.
 local furnaces=line({'.F..','....'},84)
 furnaces[42]='a..b'
@@ -191,7 +240,7 @@ do
   local surface,from,to=surface_of(pumps)
   local list={}
   for y=1,84 do
-    list[y]={valid=true,quality=NORMAL,get_health_ratio=whole,unit_number=y,type='pump',name='pump',position={x=X+1.5,y=Y+y},tile_width=1,tile_height=2,
+    list[y]={valid=true,quality=NORMAL,get_health_ratio=whole,destructible=true,unit_number=y,type='pump',name='pump',position={x=X+1.5,y=Y+y},tile_width=1,tile_height=2,
       prototype={is_building=true,tile_width=2,tile_height=1,price=40}}
   end
   for y=84,1,-1 do if y%2==0 then table.remove(list,y) end end
@@ -213,7 +262,7 @@ local function field(size,cost,ring)
   local list={}
   for y=-24,23,size do for x=-10,19,size do
     local hard=ring and math.max(math.abs(x-16),math.abs(y))==1
-    list[#list+1]={valid=true,quality=NORMAL,get_health_ratio=whole,unit_number=#list+1,name=hard and 'hard' or 'field',position={x=x+size/2,y=y+size/2},
+    list[#list+1]={valid=true,quality=NORMAL,get_health_ratio=whole,destructible=true,unit_number=#list+1,name=hard and 'hard' or 'field',position={x=x+size/2,y=y+size/2},
       prototype={is_building=true,tile_width=size,tile_height=size,price=not hard and cost or nil}}
   end end
   local tolls=0
@@ -253,6 +302,21 @@ do
   local surface,from=surface_of(inside)
   local list=dig.way(surface,from,{x=from.x+4,y=from.y+1},{layers=LAYERS,forces=FORCES,price=price})
   assert(#list==1 and list[1].type=='wall','it tears down what it goes to')
+end
+-- Whatever lies over the goal is not in the way, in either order the game names it: a machine too dear to fell with
+-- a protected part in it, as a part of a line. The unit reaches it on its own side of the line.
+for _,first in ipairs{1,2} do
+  local function part(size,destructible,x,y,cost)
+    return {valid=true,quality=NORMAL,get_health_ratio=whole,destructible=destructible,name='part'..size,position={x=X+x+.5,y=Y+y+.5},
+      prototype={is_building=true,tile_width=size,tile_height=size,price=cost}}
+  end
+  local parts={part(9,true,16,16,300),part(3,false,16,16,1)}
+  local built={parts[first],parts[3-first]}
+  for x=-20,52 do if x<12 or x>20 then built[#built+1]=part(1,true,x,14,40) end end
+  local ground=surface_of{'a'}
+  ground.find_entities_filtered=function(q) return q.type and {} or built end
+  local list=dig.way(ground,{x=X+.5,y=Y+16.5},parts[1].position,{layers=LAYERS,forces=FORCES,price=price})
+  assert(list and #list==0,'a goal in two buildings, number '..first..' first')
 end
 for _,tile in ipairs{'~','C'} do
   local shore=tall{'.#....','a#.'..tile:rep(3),'.#....'}

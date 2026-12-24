@@ -1,6 +1,8 @@
 local observations = {}
 local weapons=require('compat.weapons')
+local defences=require('compat.defences')
 local units=require('campaign.brood_units')
+local walker=require('field.walker')
 local origin_sight = 36
 local families=require("compat.enemy_families")
 
@@ -76,7 +78,7 @@ end
 -- its loss is a breach (spec 5.2.6).
 local line={turret=true,['ammo-turret']=true,['electric-turret']=true,['fluid-turret']=true,wall=true,gate=true}
 function observations.player_defense(e)
-  return line[e.type] and fights(game.forces.enemy,e.force) or false
+  return line[defences.line_type(e)] and fights(game.forces.enemy,e.force) or false
 end
 
 function observations.at_nest(nest, target)
@@ -114,128 +116,220 @@ local function visible_entities(observer,radius,types,limit,forces)
 end
 
 local industries=weapons.facilities
-local defenses=weapons.defenses
+local line_types=weapons.defenses
 local weapon_class={["ammo-turret"]="G",["electric-turret"]="L",["fluid-turret"]="F"}
 local cover_code={G=1,L=2,F=3,W=4}
 
--- What the front key needs of a building.
-local function row_of(e)
-  local p=weapons.of(e)
-  return {id=e.unit_number or e,type=e.type,position=e.position,profile=p,wall=e.type=='wall' or e.type=='gate',
-    facing=e.direction,quality=e.quality and e.quality.range_multiplier}
+-- One look: where the observer stands, and what it finds out once about all it sees: which forces it fights, by
+-- their index, and what each kind of building is, by its name. A dense base shows a hundred buildings of a few kinds to
+-- every look, and each question to the game takes its time. It holds for the look alone.
+function observations.look_from(observer,sight)
+  local p=observer.position
+  return {x=p.x,y=p.y,far=sight^2,surface=observer.surface,force=observer.force,foes={},kinds={}}
 end
 
--- The hostile buildings of the list within the sight of the observer.
-local function rows_of(observer,visible,sight)
-  local rows,origin={},observer.position
-  for _,e in ipairs(visible) do
-    if observations.hostile(observer,e) and distance2(origin,e.position)<=sight^2 then rows[#rows+1]=row_of(e) end
+-- The look shows the building as one of a force the observer fights (observations.hostile). A search of the
+-- observer's own surface found it in this tick.
+function observations.in_look(look,e)
+  local p=e.position
+  if (look.x-p.x)^2+(look.y-p.y)^2>look.far or not (e.valid and e.destructible) then return false end
+  local health,force=e.health,e.force
+  if not health or health<=0 then return false end
+  local index=force.index
+  if look.foes[index]==nil then look.foes[index]=fights(look.force,force) end
+  return look.foes[index]
+end
+
+-- What a kind of building is. objective: is_objective; target: one that is no part of a defence and that a player can
+-- select. fires: it is a turret that has to do with units, and not one that covers all the country alike.
+-- special: a turret whose weapon counts by itself, a foreign emplacement for example. idle: neither a turret nor a
+-- part of a wall.
+function observations.kind_of(look,e)
+  local name=e.name
+  local kind=look.kinds[name]
+  if not kind then
+    local p,line=weapons.of(e),defences.line_type(e)
+    local wall=line=='wall' or line=='gate'
+    kind={type=e.type,profile=p,wall=wall,idle=not (p.stationary or wall),
+      objective=observations.is_objective(e),target=observations.role(line)~='defense' and not observations.helper(e),
+      fires=p.offensive and defences.reaches_units(name) and not defences.beyond(name,defences.wave_reach),
+      special=not wall and p.class~='gun' and p.class~='laser' and p.class~='flame',near=p.min_range^2,round=p.turn_range>=1}
+    look.kinds[name]=kind
+  end
+  return kind
+end
+
+-- A building as the front key reads it: far is the square of its reach.
+local function row_of(look,e)
+  local kind,p=observations.kind_of(look,e),e.position
+  local row={kind=kind,position=p,x=p.x,y=p.y,id=e.unit_number or e}
+  if kind.fires then
+    row.quality=e.quality and e.quality.range_multiplier
+    local reach=weapons.walker_reach(kind.profile,row.quality)
+    row.far=reach*reach
+  end
+  if not kind.round then row.facing=e.direction end
+  return row
+end
+
+-- The turrets and walls of the list, each once.
+function observations.cover_rows(look,list)
+  local rows,seen={},{}
+  for _,e in ipairs(list) do
+    if not observations.kind_of(look,e).idle then
+      local row=row_of(look,e)
+      if not seen[row.id] then rows[#rows+1],seen[row.id]=row,true end
+    end
   end
   return rows
+end
+
+-- Whether a unit at the point stands in the fire of the turret (weapons.arc). Asked for every turret of a look and every
+-- building in it, so the distance is worked out in place.
+local function fires_at(row,p)
+  local kind,dx,dy=row.kind,p.x-row.x,p.y-row.y
+  local d=dx*dx+dy*dy
+  if row.far<=0 or d>row.far or d<kind.near then return false end
+  return kind.round or weapons.arc(kind.profile,row.position,row.facing,p,row.quality)
+end
+
+-- The class in which a gun over a building counts, or none and true for a special weapon, which counts alone.
+local function class_of(profile,kind)
+  local plain=profile.class=='gun' or profile.class=='laser' or profile.class=='flame'
+  if not plain and (profile.known or not weapon_class[kind]) then return nil,true end
+  return weapon_class[kind],false
+end
+
+-- The one scale of risk, for what stands near and for what a scout makes out from afar: up to three guns of each class and
+-- every special weapon over the building, a wall beside it, the water and up to three guns on the way, and one more
+-- where the look may not show everything.
+local function risk_of(counts,special,wet,approach,partial)
+  return counts.G+counts.L+counts.F+counts.W+special+wet+math.min(3,approach)+(partial and 1 or 0)
+end
+
+-- The sightings of turrets that cover a building count in their classes. Returns the special weapons among them.
+local function count_covering(counts,covering)
+  local special=0
+  for _,turret in ipairs(covering) do
+    local class,alone=class_of(weapons.profile(prototypes.entity[turret.name],turret.name,turret.type),turret.type)
+    if alone then special=special+1 elseif class then counts[class]=math.min(3,counts[class]+1) end
+  end
+  return special
+end
+
+-- The three places on the straight way between two points at which a look reads it, and how many lie in water.
+local function samples(from,goal)
+  local list={}
+  for i=1,3 do list[i]={x=from.x+(goal.x-from.x)*i/4,y=from.y+(goal.y-from.y)*i/4} end
+  return list
+end
+local function wet_places(surface,places)
+  local wet=0
+  for _,p in ipairs(surface.get_tile and places or {}) do
+    if walker.barred(surface.get_tile(math.floor(p.x),math.floor(p.y))) then wet=wet+1 end
+  end
+  return wet
 end
 
 -- Estimate nominal coverage from a direct sighting. Magazine contents, power
 -- and targets beyond the observer's view are not queried. Coverage is the
 -- fire a walking unit meets, so vanilla artillery covers nothing.
--- A given list of visible buildings serves all targets of one look: its buildings are
--- read from the game once, for the first target, because a dense line takes
--- milliseconds to read.
-function observations.front_key(observer,target,visible)
-  if not (observer and observer.valid and target and target.valid and observer.surface==target.surface) then
-    return 'unknown',0
-  end
-  local sight=observer.type=='unit' and observer.prototype and units.sight(observer) or origin_sight
-  if distance2(observer.position,target.position)>sight^2 then return 'unknown',0 end
-  local rows=visible and visible.rows
-  if not rows then
-    local shared=visible
-    visible=visible or visible_entities(observer,sight,defenses,48)
-    rows=rows_of(observer,visible,sight)
-    if shared then shared.rows=rows end
-  end
-  local from,goal=observer.position,row_of(target)
+-- The rows of the turrets and walls in view serve all targets of one look (cover_rows): a dense line takes
+-- milliseconds to read. partial: the look may not show everything. The sightings given beside them are of turrets beyond
+-- the view that cover the target: they count for its risk and its guns, and not for the key, which tells what stands in view.
+function observations.front_in(look,target,rows,partial,covering)
+  local goal=row_of(look,target)
   local counts={G=0,L=0,F=0,W=0}
   local layout,route_layout,extra,guns,approach_guns=0,0,0,0,0
-  local approach={}
-  for i=1,3 do
-    approach[i]={x=from.x+(goal.position.x-from.x)*i/4,y=from.y+(goal.position.y-from.y)*i/4}
-  end
-  local seen,details={},{}
-  local function record(row)
-    if seen[row.id] then return end
-    seen[row.id]=true
-    local p,wall=row.profile,row.wall
-    if not p.stationary and not wall then return end
-    local detailed=p.class~='gun' and p.class~='laser' and p.class~='flame' and p.class~='wall' and p.class~='gate'
-    -- A foreign emplacement with an unknown weapon is named only by its
-    -- delivery platform. Never interpret its supply as a firing mechanism.
-    if detailed then
-      local detail=details[p.class] or {count=0,mask=0}
-      details[p.class]=detail
-      detail.count=detail.count+1
-      if p.turn_range<1 then
-        local bit=2^(row.facing or 0)
-        if math.floor(detail.mask/bit)%2==0 then detail.mask=detail.mask+bit end
-      end
-    end
-    local goal_covered=p.offensive and weapons.arc(p,row.position,row.facing,goal.position,row.quality)
-    local class
-    if wall and distance2(row.position,goal.position)<=8^2 then class='W'
-    elseif goal_covered then
-      guns=guns+1
-      if detailed and (p.known or not weapon_class[row.type]) then extra=extra+1
-      else class=weapon_class[row.type] end
-    end
-    local covers_route=false
-    if p.offensive and not goal_covered then
-      for _,sample in ipairs(approach) do
-        if weapons.arc(p,row.position,row.facing,sample,row.quality) then
-          approach_guns=approach_guns+1
-          covers_route=true
-          break
+  local at=goal.position
+  local approach=samples(look,at)
+  local details={}
+  for i=goal.kind.idle and 1 or 0,#rows do
+    local row=i==0 and goal or rows[i]
+    local kind=row.kind
+    local dx,dy=row.x-goal.x,row.y-goal.y
+    local detailed,beside=kind.special,kind.wall and dx*dx+dy*dy<=8^2
+    if (kind.fires or detailed or beside) and (i==0 or row.id~=goal.id) then
+      local p=kind.profile
+      -- A foreign emplacement with an unknown weapon is named only by its
+      -- delivery platform. Never interpret its supply as a firing mechanism.
+      if detailed then
+        local detail=details[p.class] or {count=0,mask=0}
+        details[p.class]=detail
+        detail.count=detail.count+1
+        if not kind.round then
+          local bit=2^(row.facing or 0)
+          if math.floor(detail.mask/bit)%2==0 then detail.mask=detail.mask+bit end
         end
       end
-    end
-    if class then
-      counts[class]=class=='W' and 1 or math.min(3,counts[class]+1)
-    end
-    if row~=goal and (class or detailed or covers_route) then
-      -- Coarse relative positions allow a repaired replacement in the same
-      -- layout to be compared. Moving a covering turret can start a new trial.
-      local x=math.floor((row.position.x-goal.position.x)/6+.5)+16
-      local y=math.floor((row.position.y-goal.position.y)/6+.5)+16
-      local facing=p.turn_range<1 and row.facing or 0
-      local code=cover_code[class] or (not detailed and cover_code[weapon_class[row.type]]) or 5
-      if detailed then for i=1,#p.class do code=(code*31+p.class:byte(i))%251 end end
-      local cell=((code*32+x)*32+y)*16+(facing or 0)
-      if class or detailed then layout=(layout+cell*cell)%16777213 end
-      if covers_route then route_layout=(route_layout+cell*cell)%16777213 end
+      local goal_covered=kind.fires and fires_at(row,at)
+      local class
+      if beside then class='W'
+      elseif goal_covered then
+        guns=guns+1
+        local special
+        class,special=class_of(p,kind.type)
+        if special then extra=extra+1 end
+      end
+      local covers_route=false
+      if kind.fires and not goal_covered then
+        for _,sample in ipairs(approach) do
+          if fires_at(row,sample) then
+            approach_guns=approach_guns+1
+            covers_route=true
+            break
+          end
+        end
+      end
+      if class then
+        counts[class]=class=='W' and 1 or math.min(3,counts[class]+1)
+      end
+      if row~=goal and (class or detailed or covers_route) then
+        -- Coarse relative positions allow a repaired replacement in the same
+        -- layout to be compared. Moving a covering turret can start a new trial.
+        local x=math.floor(dx/6+.5)+16
+        local y=math.floor(dy/6+.5)+16
+        local code=cover_code[class] or (not detailed and cover_code[weapon_class[kind.type]]) or 5
+        if detailed then for i=1,#p.class do code=(code*31+p.class:byte(i))%251 end end
+        local cell=((code*32+x)*32+y)*16+(row.facing or 0)
+        if class or detailed then layout=(layout+cell*cell)%16777213 end
+        if covers_route then route_layout=(route_layout+cell*cell)%16777213 end
+      end
     end
   end
-  record(goal)
-  for _,row in ipairs(rows) do record(row) end
-  local partial=visible.saturated or #visible>=48
   local tags={}
   for class,row in pairs(details) do
     tags[#tags+1]='|'..class..'='..row.count..(row.mask~=0 and string.format('@%x',row.mask) or '')
   end
   table.sort(tags)
-  local terrain,wet='',0
-  if observer.surface.get_tile then
-    for i=1,3 do
-      local sample=approach[i]
-      local tile=observer.surface.get_tile(math.floor(sample.x),math.floor(sample.y))
-      if tile and tile.collides_with and tile.collides_with('water_tile') then wet=wet+1 end
-    end
-    terrain='T'..wet
-  end
-  return string.format('G%dL%dF%dW%d%s%s%s%s%s',counts.G,counts.L,counts.F,counts.W,terrain,
-      route_layout>0 and string.format('R%x',route_layout) or '',
-      layout>0 and string.format('P%x',layout) or '',table.concat(tags),partial and '+' or ''),
-    counts.G+counts.L+counts.F+counts.W+extra+wet+math.min(3,approach_guns)+(partial and 1 or 0),guns,approach_guns
+  local wet=wet_places(look.surface,approach)
+  local terrain=look.surface.get_tile and 'T'..wet or ''
+  local key=string.format('G%dL%dF%dW%d%s%s%s%s%s',counts.G,counts.L,counts.F,counts.W,terrain,
+    route_layout>0 and string.format('R%x',route_layout) or '',
+    layout>0 and string.format('P%x',layout) or '',table.concat(tags),partial and '+' or '')
+  if covering then extra,guns=extra+count_covering(counts,covering),guns+#covering end
+  return key,risk_of(counts,extra,wet,approach_guns,partial),guns,approach_guns
 end
+
+-- The front key of one target by itself, from all that the observer sees.
+function observations.front_key(observer,target)
+  if not (observer and observer.valid and target and target.valid and observer.surface==target.surface) then
+    return 'unknown',0
+  end
+  local sight=observer.type=='unit' and observer.prototype and units.sight(observer) or origin_sight
+  if distance2(observer.position,target.position)>sight^2 then return 'unknown',0 end
+  local visible=visible_entities(observer,sight,line_types,48)
+  local look,shown=observations.look_from(observer,sight),{}
+  for _,e in ipairs(visible) do
+    if observations.in_look(look,e) then shown[#shown+1]=e end
+  end
+  return observations.front_in(look,target,observations.cover_rows(look,shown),visible.saturated or #visible>=48)
+end
+-- The rails on the ground, by their types.
+observations.rails={"straight-rail","curved-rail-a","curved-rail-b","half-diagonal-rail",
+  "legacy-straight-rail","legacy-curved-rail"}
 local objectives={radar=true}
-for _,types in ipairs{industries,defenses} do
+for _,types in ipairs{industries,line_types} do
   for _,kind in ipairs(types) do objectives[kind]=true end
 end
 
@@ -256,6 +350,22 @@ function observations.role(kind)
   return objectives[kind] and 'defense' or 'infrastructure'
 end
 
+local helpers={}
+-- A building nobody can select. Mods hide such helpers in their machines, for power or an effect: what a
+-- player cannot point at is no target, the machine around it is one.
+function observations.helper(e)
+  local known=helpers[e.name]
+  if known==nil then
+    local p=e.prototype
+    known=p~=nil and weapons.hidden(p)
+    helpers[e.name]=known
+  end
+  return known
+end
+
+-- The role of the building: a fence is a defence like a wall.
+function observations.role_of(e) return observations.role(defences.line_type(e)) end
+
 -- The forces that the unit fights.
 local function hostile_forces(observer)
   local forces={}
@@ -267,20 +377,76 @@ local function hostile_forces(observer)
 end
 
 observations.hostile_forces=hostile_forces
+-- The parts of a fence that a look counts at most, and the power plants of mods that it finds.
+local fences_read,plants_read=48,12
 
+-- The types that come last among them: a factory has more belts than anything else, and they hide the rest.
+local belts={['transport-belt']=true,['underground-belt']=true,splitter=true,['lane-splitter']=true,loader=true,
+  ['loader-1x1']=true,['linked-belt']=true}
+local belt_types,sparse_types
+
+-- The other building types without the belts, and the belts. Prototypes never change while a map runs.
+local function other_types()
+  local types,plants=weapons.other_building_types()
+  if not sparse_types and #types>0 then
+    belt_types,sparse_types={},{}
+    for _,kind in ipairs(types) do table.insert(belts[kind] and belt_types or sparse_types,kind) end
+  end
+  return sparse_types,belt_types,plants
+end
+
+-- The other buildings in view, twelve at most, the belts last, and on top of them the fences there and the
+-- power plants of mods: those do not take the places of the others. The plants are looked for by their names,
+-- else a mod's wind turbine drowns among belts and pipes.
 function observations.infrastructure(observer,radius)
-  local types=weapons.other_building_types()
-  if #types==0 then return {} end
+  local types,last,plants=other_types()
+  if not types then return {} end
   local forces=hostile_forces(observer)
   if #forces==0 then return {} end
-  return visible_entities(observer,radius,types,12,forces)
+  local fences,beside=defences.fences(),0
+  if fences[1] then
+    beside=observer.surface.count_entities_filtered{position=observer.position,radius=radius,name=fences,force=forces,limit=fences_read}
+  end
+  local found=plants[1] and observer.surface.find_entities_filtered{position=observer.position,radius=radius,name=plants,force=forces,limit=plants_read} or {}
+  local listed,left={},12+beside+#found
+  for _,e in ipairs(found) do listed[e.unit_number]=true end
+  for _,kinds in ipairs{types,last} do
+    if left>0 and kinds[1] then
+      local others=visible_entities(observer,radius,kinds,left,forces)
+      left=left-#others
+      found.saturated=others.saturated
+      for _,e in ipairs(others) do
+        if not listed[e.unit_number] then found[#found+1]=e end
+      end
+    end
+  end
+  return found
+end
+
+-- Whether the force defends itself: one with players, away or not, the player force, or one whose
+-- turret hit a unit once (storage.fed_combat.fought). Mods keep turrets that are only part of a machine in
+-- forces of their own.
+local function defends(force)
+  local fought=storage.fed_combat and storage.fed_combat.fought
+  return force==game.forces.player or fought and fought[force.index] or #force.players>0
+end
+
+-- A turret hit a unit: from now on its force counts as one that defends itself.
+function observations.fired(s,turret)
+  if s and turret and turret.valid and observations.player_defense(turret) and not defends(turret.force) then
+    s.fought=s.fought or {}
+    s.fought[turret.force.index]=true
+  end
 end
 
 -- Turrets are read by their own query of hostile turrets, so a view crowded
 -- with walls, poles and machines cannot hide them. A query that fills its
 -- limit is blind: it cannot show that no other turret stands in view.
 function observations.turrets(observer,radius,limit)
-  local forces=hostile_forces(observer)
+  local forces={}
+  for _,force in ipairs(hostile_forces(observer)) do
+    if defends(force) then forces[#forces+1]=force end
+  end
   if #forces==0 then return {} end
   local found=observer.surface.find_entities_filtered{position=observer.position,radius=radius,
     type=weapons.turrets,force=forces,limit=limit}
@@ -288,12 +454,66 @@ function observations.turrets(observer,radius,limit)
   return found
 end
 
+local wall_types,standing_types={'wall','gate'},{}
+for _,kind in ipairs(weapons.targets) do
+  if kind~='wall' and kind~='gate' then standing_types[#standing_types+1]=kind end
+end
+
+-- What a look shows: machines, poles, guns and radar, 48 at most, as many walls and gates, and the other
+-- buildings. The walls have a search of their own, else a double wall takes all places and hides the drills
+-- behind it from everyone who stands there. It is saturated once one of the searches may not show everything.
 function observations.scout_contacts(unit,sight)
-  local seen=visible_entities(unit,sight,weapons.targets,48)
-  local infrastructure=observations.infrastructure(unit,sight)
-  for _,e in ipairs(infrastructure) do seen[#seen+1]=e end
-  seen.saturated=seen.saturated or infrastructure.saturated
+  local seen=visible_entities(unit,sight,standing_types,48)
+  for _,list in ipairs{visible_entities(unit,sight,wall_types,48),observations.infrastructure(unit,sight)} do
+    for _,e in ipairs(list) do seen[#seen+1]=e end
+    seen.saturated=seen.saturated or list.saturated
+  end
   return seen
+end
+
+local works={}
+for _,kind in ipairs(weapons.facilities) do
+  if kind~='electric-pole' then works[#works+1]=kind end
+end
+-- The poles of a power line that a far look counts at most.
+local poles_read=16
+
+-- How many walls, gates and fences of the forces stand around the place, the limit at most.
+local function walls_around(surface,p,radius,forces,limit)
+  local count=surface.count_entities_filtered{position=p,radius=radius,type=wall_types,force=forces,limit=limit}
+  local fences=defences.fences()
+  if fences[1] and count<limit then
+    count=count+surface.count_entities_filtered{position=p,radius=radius,name=fences,force=forces,limit=limit-count}
+  end
+  return count
+end
+
+-- The buildings a scout makes out from afar: machines, power, labs and roboports, 48 at most, with the power
+-- plants of mods and the poles of a power line on top of them. No belts, small poles or walls: of those it tells
+-- whose it saw, if any (walls_of). Like a look at what is near it is partial once it holds 48 things.
+function observations.far_buildings(observer,radius)
+  local forces=hostile_forces(observer)
+  if #forces==0 then return {} end
+  local found=visible_entities(observer,radius,works,48,forces)
+  local _,_,plants=other_types()
+  for _,row in ipairs{{plants or {},plants_read},{weapons.line_poles(),poles_read}} do
+    local names,limit=row[1],row[2]
+    for _,e in ipairs(names[1] and observer.surface.find_entities_filtered{position=observer.position,radius=radius,name=names,force=forces,limit=limit} or {}) do
+      found[#found+1]=e
+    end
+  end
+  local walls=found[1] and walls_around(observer.surface,observer.position,radius,forces,48) or 0
+  found.walls_of,found.partial=walls>0 and forces or nil,#found+walls>=48
+  return found
+end
+
+-- What a building seen from afar risks, by the sightings of the turrets that cover it and of the others on the
+-- straight way there, and by the look that shows it (far_buildings).
+function observations.far_risk(observer,goal,covering,approach,look)
+  local counts={G=0,L=0,F=0,W=0}
+  local special=count_covering(counts,covering)
+  if look.walls_of then counts.W=walls_around(observer.surface,goal,8,look.walls_of,1) end
+  return risk_of(counts,special,wet_places(observer.surface,samples(observer.position,goal)),#approach,look.partial)
 end
 
 -- A building stands on a card's spot within a tile of its position.
@@ -316,11 +536,18 @@ function observations.vanished(unit,card)
   return seen and not building
 end
 
+-- What stands of the types around the place, and of the fences.
+function observations.line_at(surface,p,radius,types)
+  local found,fences=surface.find_entities_filtered{position=p,radius=radius,type=types},defences.fences()
+  for _,e in ipairs(fences[1] and surface.find_entities_filtered{position=p,radius=radius,name=fences} or {}) do found[#found+1]=e end
+  return found
+end
+
 -- The unit sees a wall or gate of a player stand in the hole again.
 local in_hole=.75
 function observations.closed(unit,p)
   if distance2(p,unit.position)>units.sight(unit)^2 then return false end
-  for _,e in ipairs(unit.surface.find_entities_filtered{position=p,radius=in_hole,type={'wall','gate'}}) do
+  for _,e in ipairs(observations.line_at(unit.surface,p,in_hole,{'wall','gate'})) do
     if observations.player_defense(e) then return true end
   end
   return false

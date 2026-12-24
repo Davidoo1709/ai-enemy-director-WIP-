@@ -1,5 +1,6 @@
 -- Compile final prototype relations into a portable positive supply graph.
 -- Unknown scripted effects and production loops without a source grant no reach.
+local priors=require('campaign.turret_priors')
 local catalog={}
 local function product(p) return (p.type=='fluid' and 'fluid:' or 'item:')..p.name end
 local function yields(o)
@@ -14,15 +15,16 @@ local function yields(o)
   end
   return result
 end
+-- What a burner takes, each by itself.
+local function burns(burner)
+  local options={}
+  for _,name in ipairs(burner.fuel_categories or {burner.fuel_category or 'chemical'}) do options[#options+1]='fuel:'..name end
+  return options
+end
 local function fuel(e)
   if not e or e.type=='void' then return {false} end
   if e.type=='electric' then return {'power'} end
-  if e.type=='burner' then
-    local options={}
-    for _,name in ipairs(e.fuel_categories or {e.fuel_category or 'chemical'}) do options[#options+1]='fuel:'..name end
-    return options
-  end
-  return {}
+  return e.type=='burner' and burns(e) or {}
 end
 local function keys(t)
   local sorted={}
@@ -32,10 +34,6 @@ local function keys(t)
 end
 -- A counter must have a positive damage path to ground units. In particular,
 -- negative healing, decorative entities and unknown script triggers do not qualify.
-local function hits(mask,ground)
-  for _,name in ipairs(mask or {}) do if ground[name] then return true end end
-  return false
-end
 local function damage_reach(raw,node,resist,depth,ground)
   if type(node)~='table' or depth>15 then return 0 end
   local best=0
@@ -44,7 +42,7 @@ local function damage_reach(raw,node,resist,depth,ground)
     return best
   end
   if node.force=='same' or node.force=='ally' or node.force=='friend' or (node.probability or 1)<=0 then return 0 end
-  if node.trigger_target_mask and not hits(node.trigger_target_mask,ground) then return 0 end
+  if node.trigger_target_mask and not priors.aims(node.trigger_target_mask,ground) then return 0 end
   if node.type=='damage' then
     local d=node.damage
     return d and d.amount>0 and (resist[d.type] or 0)<100 and 1000000 or 0
@@ -105,13 +103,7 @@ local function compile_counters(raw,target,prototype,graph,add,building)
   local rounds={}
   for _,name in ipairs(keys(raw.ammo)) do
     local ammo=raw.ammo[name]
-    local modes=ammo.ammo_type and (ammo.ammo_type[1] and ammo.ammo_type or {ammo.ammo_type}) or {}
-    local selected
-    for _,mode in ipairs(modes) do
-      if mode.source_type=='turret' then selected=mode;break end
-      if not mode.source_type or mode.source_type=='default' then selected=mode end
-    end
-    local round=usable_round(raw,selected,resist,ground,target)
+    local round=usable_round(raw,priors.turret_mode(ammo),resist,ground,target)
     local cat=ammo.ammo_category
     if round and cat then
       round.requirement='round:'..target..':'..cat..':'..round.factor..':'..round.limit
@@ -124,7 +116,7 @@ local function compile_counters(raw,target,prototype,graph,add,building)
     for _,name in ipairs(keys(raw[kind])) do
       local p=raw[kind][name];local a=p.attack_parameters
       if a and a.range and a.range>(a.min_range or 0) and (a.turn_range or 1)>0 and
-          (not p.attack_target_mask or hits(p.attack_target_mask,ground)) and not hits(p.ignore_target_mask,ground) then
+          (not p.attack_target_mask or priors.aims(p.attack_target_mask,ground)) and not priors.aims(p.ignore_target_mask,ground) then
         local function register(round,input)
           local range=math.min(a.range*round.factor,round.limit)
           if range<=(a.min_range or 0) then return end
@@ -176,8 +168,13 @@ function catalog.build(raw)
   for _,k in ipairs(character.mining_categories or {}) do add({},{'mining:'..k}) end
   for _,name in ipairs(keys(raw.recipe)) do
     local r=raw.recipe[name]
-    -- 2.1 lists a recipe's categories; 2.0 names one.
-    for _,category in ipairs(r.categories or {r.category or 'crafting'}) do
+    -- 2.1 lists a recipe's categories; 2.0 names one, and others beside it.
+    local categories=r.categories
+    if not categories then
+      categories={r.category or 'crafting'}
+      for _,category in ipairs(r.additional_categories or {}) do categories[#categories+1]=category end
+    end
+    for _,category in ipairs(categories) do
       local ingredients={'craft:'..category}
       for _,i in ipairs(r.ingredients or {}) do ingredients[#ingredients+1]=product(i) end
       add(ingredients,yields(r),{recipe=name,conditions=r.surface_conditions})
@@ -204,7 +201,7 @@ function catalog.build(raw)
       add(req,outputs,{conditions=p.surface_conditions})
     end
   end
-  for _,kind in ipairs{'assembling-machine','furnace','mining-drill','offshore-pump','boiler','solar-panel','generator','electric-pole'} do
+  for _,kind in ipairs{'assembling-machine','furnace','mining-drill','offshore-pump','boiler','solar-panel','generator','burner-generator','electric-pole'} do
     for _,name in ipairs(keys(raw[kind])) do
       local p=raw[kind][name]
       if kind=='solar-panel' then add({'place:'..name},{'generation'},{conditions=p.surface_conditions})
@@ -212,6 +209,8 @@ function catalog.build(raw)
       elseif kind=='generator' then
         local input=p.fluid_box and p.fluid_box.filter
         if input then add({'place:'..name,'hot:'..input},{'generation'},{conditions=p.surface_conditions}) end
+      elseif kind=='burner-generator' then
+        for _,energy in ipairs(burns(p.burner)) do add({'place:'..name,energy},{'generation'},{conditions=p.surface_conditions}) end
       elseif kind=='boiler' then
         local input,output=p.fluid_box and p.fluid_box.filter,p.output_fluid_box and p.output_fluid_box.filter
         if input and output and p.target_temperature and p.target_temperature>=100 then building(p,{'fluid:'..input},{'hot:'..output,'fluid:'..output}) end

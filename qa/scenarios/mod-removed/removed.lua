@@ -11,8 +11,12 @@ local NAME='mod-removed'
 local WINDOW=600
 -- The ground of the fixture, where its six nests and four boilers stand.
 local FIXTURE={{3936,3936},{4064,4064}}
--- Long enough for a group that still takes down a boiler to end its order.
-local RUN=27000
+-- Long enough for a group that still takes buildings down to end its order: on 2.0.77 three
+-- small spitters needed 31,493 ticks for the last walls beside a breach. An order that never
+-- ends does not end in this time either.
+local RUN=60000
+-- Farther than a group shoots, with its spread.
+local NEAR=32
 
 local state_names={}
 for name,value in pairs(defines.group_state) do state_names[value]=name end
@@ -121,6 +125,15 @@ local function judge(q,row,tick)
     dissolved=row.gone and row.gone-q.start,tick=tick-q.start})
 end
 
+-- The health of the buildings near a group: while it falls, the group is at work.
+local function health_near(position)
+  local health=0
+  for _,e in ipairs(game.surfaces.nauvis.find_entities_filtered{force='player',position=position,radius=NEAR}) do
+    health=health+(e.health or 0)
+  end
+  return math.floor(health)
+end
+
 local function trace(q,tick)
   local gathering,idle=0,0
   for _,unit in ipairs(game.surfaces.nauvis.find_entities_filtered{force='enemy',type='unit'}) do
@@ -133,7 +146,7 @@ local function trace(q,tick)
     local row=q.groups[id]
     if not row.judged and row.handle.valid then
       former[#former+1]={id=id,command=command_of(row.handle),state=state_names[row.handle.state],members=#row.handle.members,
-        x=math.floor(row.handle.position.x),y=math.floor(row.handle.position.y)}
+        near=health_near(row.handle.position),x=math.floor(row.handle.position.x),y=math.floor(row.handle.position.y)}
     end
   end
   local boilers=game.surfaces.nauvis.find_entities_filtered{name='boiler'}

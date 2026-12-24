@@ -1,0 +1,2 @@
+[{"name":"won","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard","fed-dynamic-pauses":false,"fed-native-map-pacing":false},"ticks":50000,"seconds":400},
+ {"name":"fallen","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard","fed-native-map-pacing":false}}]

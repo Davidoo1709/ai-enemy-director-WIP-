@@ -5,12 +5,15 @@
 -- (surface.find_entity with a name finds the normal quality only) and reads nothing
 -- but that one place. Another unit number there is another building, built in place
 -- of the seen one: a scan files it as new.
+-- A player who is hunted (campaign/wave_hunt) moves: his row names him (hunt), and he is found by that.
+local prey=require('field.prey')
 local seen_turret={}
 
 -- The turret with the unit number at the place ({name, position, surface},
 -- surface by name), or nil when it no longer stands. A step or focus of an
 -- older save without its place, and a name no loaded mod defines, find none.
 function seen_turret.find(id,place)
+  if place.hunt then return prey.find(place.hunt,id) end
   local surface=place.surface and game.surfaces[place.surface]
   if not (surface and place.position and prototypes.entity[place.name]) then return end
   for _,e in ipairs(surface.find_entities_filtered{name=place.name,position=place.position}) do

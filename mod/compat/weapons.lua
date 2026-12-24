@@ -19,19 +19,53 @@ weapons.targets={'radar'}
 for _,list in ipairs{weapons.facilities,weapons.defenses} do
   for _,kind in ipairs(list) do weapons.targets[#weapons.targets+1]=kind end
 end
-local primary_types,other_buildings={},nil
+-- Nobody can select what is built from the prototype: mods hide such helpers in their machines.
+function weapons.hidden(p)
+  local box=p.selection_box
+  return p.selectable_in_game==false
+    or box~=nil and (box.right_bottom.x<=box.left_top.x or box.right_bottom.y<=box.left_top.y)
+end
+
+-- An energy interface is a power plant of a mod, a wind turbine for example, or a thing that only uses power, or a
+-- helper. Its energy source tells whether it can give power: as one of a plant, an accumulator or a solar panel.
+local function gives_power(p)
+  local source=p.type=='electric-energy-interface' and not weapons.hidden(p) and p.electric_energy_source_prototype
+  local priority=source and source.usage_priority
+  return priority and priority~='lamp' and not priority:find('input',1,true)
+end
+
+local primary_types,other_buildings,plants={},nil,nil
 for _,kind in ipairs(weapons.targets) do primary_types[kind]=true end
+-- The types of the other buildings, and the names of the energy interfaces among them that are plants.
 function weapons.other_building_types()
-  if other_buildings then return other_buildings end
-  if not prototypes or not prototypes.get_entity_filtered then return {} end
+  if other_buildings then return other_buildings,plants end
+  if not prototypes or not prototypes.get_entity_filtered then return {},{} end
   local kinds={}
+  other_buildings,plants={},{}
   for _,p in pairs(prototypes.get_entity_filtered{{filter='building'}}) do
-    if p.is_building and not primary_types[p.type] then kinds[p.type]=true end
+    if p.is_building and not primary_types[p.type] then
+      kinds[p.type]=true
+      if gives_power(p) then plants[#plants+1]=p.name end
+    end
   end
-  other_buildings={}
   for kind in pairs(kinds) do other_buildings[#other_buildings+1]=kind end
   table.sort(other_buildings)
-  return other_buildings
+  table.sort(plants)
+  return other_buildings,plants
+end
+
+-- The names of the poles whose wire spans 24 tiles or more: they carry a power line across the land, and stand
+-- out from the small ones of a factory.
+local line_poles
+function weapons.line_poles()
+  if line_poles then return line_poles end
+  if not prototypes or not prototypes.get_entity_filtered then return {} end
+  line_poles={}
+  for _,p in pairs(prototypes.get_entity_filtered{{filter='type',type='electric-pole'}}) do
+    if p.type=='electric-pole' and p.get_max_wire_distance()>=24 and not weapons.hidden(p) then line_poles[#line_poles+1]=p.name end
+  end
+  table.sort(line_poles)
+  return line_poles
 end
 
 local base={['gun-turret']='gun',['laser-turret']='laser',['flamethrower-turret']='flame',
@@ -85,30 +119,6 @@ local function attack_for(p,kind)
   end
 end
 local profiles={}
-local ammunition
-local function ammo_index()
-  if ammunition then return ammunition end
-  local catalog={}
-  if not prototypes or not prototypes.get_item_filtered then return catalog end
-  for name,item in pairs(prototypes.get_item_filtered{{filter='type',type='ammo'}}) do
-    local category=item.ammo_category
-    local typ=item.get_ammo_type('turret')
-    if category and typ then
-      local profile={name=name,visited={},range_modifier=typ.range_modifier or 1}
-      inspect(typ.action,profile,0)
-      profile.visited=nil
-      local row=catalog[category.name] or {}
-      catalog[category.name]=row
-      row[#row+1]=profile
-    end
-  end
-  for _,row in pairs(catalog) do table.sort(row,function(a,b)return a.name<b.name end) end
-  ammunition=catalog
-  return catalog
-end
--- The turret ammunition of the category, sorted by name; empty when the
--- category has none.
-function weapons.ammo(category) return ammo_index()[category] or {} end
 local function describe(p,name,kind)
   local class,known=identify(name,kind)
   local a=attack_for(p,kind)
@@ -194,7 +204,12 @@ function weapons.summary()
       for _ in pairs(p.guns or {}) do result.mobile_weapons=result.mobile_weapons+1 end
     end
     for _ in pairs(prototypes.get_entity_filtered{{filter='type',type='land-mine'}}) do result.mines=result.mines+1 end
-    for category,row in pairs(ammo_index()) do result.ammunition_categories[category]=#row end
+    for _,item in pairs(prototypes.get_item_filtered and prototypes.get_item_filtered{{filter='type',type='ammo'}} or {}) do
+      local category=item.ammo_category
+      if category and item.get_ammo_type('turret') then
+        result.ammunition_categories[category.name]=(result.ammunition_categories[category.name] or 0)+1
+      end
+    end
     if prototypes.get_equipment_filtered then
       for _,equipment in pairs(prototypes.get_equipment_filtered{{filter='type',type='active-defense-equipment'}}) do
         if equipment.attack_parameters then result.active_defense_equipment=result.active_defense_equipment+1 end

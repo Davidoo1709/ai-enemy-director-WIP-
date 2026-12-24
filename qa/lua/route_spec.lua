@@ -41,10 +41,11 @@ local function shuffled(list)
   for i=1,#list do table.insert(other,i%3==0 and 1 or #other+1,list[#list+1-i]) end
   return other
 end
-local wet=function() return false end
+local wet,shallow=function() return false end,false
 f.map.get_tile=function(x,y)
   local water=wet(x,y)
-  return {collides_with=function(layer) return water and layer=='water_tile' end}
+  return {name=not water and 'grass-1' or shallow and 'water-shallow' or 'water',
+    collides_with=function(layer) return water and (layer=='water_tile' or layer=='player' and not shallow) end}
 end
 
 local home={x=0,y=0}
@@ -194,6 +195,10 @@ do
   assert(math.abs(before.y-40)<=16,'a line between two lakes is not crossed at its single turret: '..text(way))
   wet=function(x,y) return dist({x=x,y=y},goal)>20 and dist({x=x,y=y},goal)<60 end
   assert(route.find(home,goal,{},9)==nil,'a way leads over water to an island')
+  -- Water that units wade through, as the game's shallow water is, is land.
+  shallow=true
+  assert(text(route.find(home,goal,{},9).way)=='0,0 > 330,0','no way leads through a ford')
+  shallow=false
   -- Ground nobody generated yet is none.
   wet=function() return false end
   f.map.is_chunk_generated=function(c) return c.y<=1 end

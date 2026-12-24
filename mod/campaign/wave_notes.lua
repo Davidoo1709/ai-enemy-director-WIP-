@@ -7,7 +7,8 @@
 --   wave.notes = {
 --     cards={card},               -- the scout's card shape (intelligence); a
 --                                 -- wave card names no origin nest
---     defenses={sighting},        -- {id, name, type, position, reach, quality=name, seen, destroyed=tick|nil}
+--     defenses={sighting},        -- {id, name, type, position, reach, quality=name, seen, destroyed=tick|nil,
+--                                 -- silent=tick|nil: it showed that it cannot fire (defences)}
 --     sightings_changed=true|nil, -- defenses changed since the last delivery
 --     gone={[turret id]=tick}|nil, -- turrets of the book alone whose spot a member
 --                                 -- saw empty: mined or replaced
@@ -22,10 +23,12 @@
 --                                 -- the sector the wave was sent to, else where
 --                                 -- they died
 --     help_deaths={[sector]=slots}|nil, -- those of them that died defending a nest
---     repair={[class]={rate, tick}},            -- Task 20 writes it
---     fire={[class]={damage, ticks, hits, tick}}|nil, -- what seen turrets dealt the
+--     repair={[key]={rate, tick}},              -- by kind of turret (defences.key), 24 at most
+--     fire={[key]={damage, ticks, hits, tick}}|nil, -- what seen turrets dealt the
 --                                 -- wave, over the ticks they fired and in how many
 --                                 -- hits (notes.hit); no hits in a note of a 0.33 save
+--     reaches={[name]={factor, tick}}|nil, -- the kinds of turrets that hit the wave from beyond
+--                                 -- their reach, and far those of one such hit, with its tick (defences)
 --     water={[sector]={seen=tick}}|nil, -- as in the book, below
 --     unreachable={[sector]={seen=tick}}|nil, -- as in the book, below
 --     firing={[turret id]={from, last, till}}|nil, -- the turrets firing on it now
@@ -34,6 +37,10 @@
 --     lures={{position, seen, company}}|nil, -- lures of earlier spots and merged waves,
 --                                 -- until the base is told of them
 --     scanned=tick}               -- the last scan (one scan per tick)
+--   wave.fire = {gun=tick, support=tick, nowhere=tick, foe=tick, unknown=unit}|nil -- when a turret it can keep out of
+--                                 -- hit a member last, one of its support group, and one where nothing it knew fires,
+--                                 -- and when anybody who is no building did; the member that sees one that
+--                                 -- fires on it and that neither its notes nor its book hold
 --   book.defenses[i].destroyed = tick  -- a survivor saw the turret gone;
 --                                      -- a later sighting replaces the record
 --   book.defenses[i].unconfirmed = tick -- a unit saw its spot empty; a later
@@ -42,15 +49,18 @@
 --     of walls and gates and 16 of turrets, from waves and reconnaissance
 --     parties (intelligence.file_breaches); near={[turret id]=true} stood at
 --     the spot when it opened
---   book.repair = {[class]={rate, tick}}  -- health per second regained by
+--   book.repair = {[key]={rate, tick}}    -- health per second regained by
 --                                         -- attacked defenses; Task 19 reads
 --                                         -- it, 0 when absent
---   book.fire = {[class]={rate, hit, tick}} -- damage per second, before the
+--   book.fire = {[key]={rate, hit, tick}}   -- damage per second, before the
 --                                         -- victims' resistances, that one
---                                         -- turret of the class deals while it
+--                                         -- turret of the kind deals while it
 --                                         -- fires, and the mean damage of one of
 --                                         -- its hits (nil in a row of a 0.33
 --                                         -- save); target_order reads it
+--   book.reaches = {[name]={factor, tick}} -- how many times as far as its prototype says
+--                                         -- a kind of turret was felt to fire, and when that
+--                                         -- was proven last, 24 at most
 --   book.water = {[sector]={seen=tick}}   -- keyed by the target sector whose
 --                                         -- approach witnesses saw cross water
 --                                         -- (bases.note_water), the 32 newest;
@@ -78,13 +88,18 @@ local bases=require('field.bases')
 local registry=require('field.nest_registry')
 local ordered=require('field.ordered')
 local weapons=require('compat.weapons')
+local defences=require('compat.defences')
 local traps=require('field.traps')
+local won_places=require('campaign.won_places')
 local notes={call_radius={easy=96,medium=128,hard=160,nightmare=192}}
 local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
 -- A turret fires on while it hits again within its cooldown and a second. Its
--- class has a rate from 300 ticks of fire on, all its turrets together. The
+-- kind has a rate from 300 ticks of fire on, all its turrets together. The
 -- notes follow at most 64 turrets at once.
 local FIRE_PAUSE,FIRE_TICKS,FIRING=60,300,64
+-- So long after it felled what gives or carries power a wave takes guns that fall silent for its doing: a laser shows
+-- its sign three seconds after its line is cut (defences).
+local DARKENS=600
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
@@ -128,28 +143,69 @@ local function follow(own,id,tick,till)
   if count<FIRING then own.firing[id]={from=tick,last=tick,till=till} end
 end
 
+-- A turret that the wave has not felt for a while hit it: one that it had for silent is not, and it plans anew.
+local function awake(wave,own,book,turret,tick)
+  local bout=own.firing and own.firing[turret.unit_number]
+  if bout and bout.till>=tick or not intel.fires(own,book,turret,tick) then return end
+  if wave.plan or wave.phase=='staging' then wave.replan=true end
+end
+
+local function holds(defenses,id)
+  for _,d in ipairs(defenses or {}) do
+    if d.id==id then return true end
+  end
+  return false
+end
+
 -- A turret of a player hit a tracked member that sees it (on_entity_damaged):
--- the observed fire rate of its class (spec 5.2.14, point 4) is the damage over
--- the ticks between its hits. The first volley only starts the clock. wave.hurt is the tick a
--- member was hit last.
+-- the observed fire rate of its kind (spec 5.2.14, point 4) is the damage over
+-- the ticks between its hits. The first volley only starts the clock. One that hits it from beyond
+-- the reach known shows that also where the member does not see it (defences.hit). wave.hurt is the tick a
+-- member was hit last, wave.fire says by what (wave_march).
 function notes.hit(event)
   local unit,turret=event.entity,event.cause
   local wave=turret and turret.valid and roster.of(unit)
-  if wave then wave.hurt=event.tick end
-  if not (wave and contacts.player_defense(turret)
-      and distance(unit.position,turret.position)<=units.sight(unit)^2) then return end
-  local own,profile,tick=notes.of(wave),weapons.of(turret),event.tick
+  if not wave then return end
+  wave.hurt=event.tick
+  -- Nobody turns on artillery that covers all the country.
+  local gun,far=contacts.player_defense(turret),defences.covers_country(turret.type,turret.name)
+  wave.fire=wave.fire or {}
+  if not gun then
+    if turret.force~=unit.force and not far then wave.fire.foe=event.tick end
+    return
+  end
+  if not far then
+    wave.fire.gun=event.tick
+    if wave.support and unit.commandable.parent_group.unique_id==wave.support.id then wave.fire.support=event.tick end
+  end
+  local own,base=notes.of(wave),bases.get(storage.fed_combat,wave.base)
+  defences.hit(own,base and base.book.reaches,event)
+  awake(wave,own,base and base.book,turret,event.tick)
+  if distance(unit.position,turret.position)>units.sight(unit)^2 then return end
+  local profile,tick=weapons.of(turret),event.tick
   local id,till=turret.unit_number,tick+FIRE_PAUSE+(profile.cooldown or 0)
   own.firing=own.firing or {}
   local bout=own.firing[id]
-  if not bout or bout.till<tick then return follow(own,id,tick,till) end
+  if not bout or bout.till<tick then
+    if not (holds(own.defenses,id) or base and holds(base.book.defenses,id)) then wave.fire.unknown=unit end
+    return follow(own,id,tick,till)
+  end
   if tick==bout.from then return end
   own.fire=own.fire or {}
-  local row=own.fire[profile.class] or {damage=0,ticks=0,hits=0}
-  own.fire[profile.class]=row
+  local key=defences.key(turret.name,turret.prototype)
+  local row=own.fire[key] or {damage=0,ticks=0,hits=0}
+  own.fire[key]=row
   row.damage,row.ticks,row.tick=row.damage+event.original_damage_amount,row.ticks+tick-bout.last,tick
   row.hits=row.hits and row.hits+1
+  defences.bound_rates(own.fire)
   bout.last,bout.till=tick,till
+end
+
+-- The health a turret of the key was given back a second while the wave attacked it.
+function notes.note_repair(wave,key,rate,tick)
+  local rates=notes.of(wave).repair
+  rates[key]={rate=rate,tick=tick}
+  defences.bound_rates(rates)
 end
 
 -- The tracked member nearest the group position (ties to the lower unit
@@ -214,28 +270,41 @@ end
 -- does not show is gone (ruling T37-4), with the tick of the first look, until it
 -- is seen again. The wave's own sightings carry their mark themselves.
 local function note_gone(own,book,unit,defenses,known,tick)
-  local gone=own.gone or {}
+  local gone,p,sight=own.gone or {},unit.position,units.sight(unit)
   for _,d in ipairs(book and book.defenses or {}) do
     if defenses.standing[d.id] then gone[d.id]=nil
-    elseif not (known[d.id] or gone[d.id]) and bases.standing(d) and distance(d.position,unit.position)<=units.sight(unit)^2 then
+    elseif not (known[d.id] or gone[d.id]) and bases.standing(d) and distance(d.position,p)<=sight^2 then
       gone[d.id]=tick
     end
   end
   own.gone=next(gone) and gone
 end
 
--- One scan per poll visit from the observing member, within its own sight.
+-- The member that a turret nobody knew has hit since the last scan, once: it stands where the turret is seen.
+local function hit_by_unknown(wave)
+  local unit=wave.fire and wave.fire.unknown
+  if not unit then return end
+  wave.fire.unknown=nil
+  return unit.valid and wave.members[unit.unit_number] and unit or nil
+end
+
+-- One scan per poll visit from the member hit by an unknown turret, else from the observing one, within its own sight.
 -- A turret the notes hold inside that sight which a full scan no longer shows
--- is marked destroyed, one only the book holds is gone. Returns the defense
--- sightings new to the notes.
+-- is marked destroyed, one only the book holds is gone. A turret that hits the wave is not silent, whatever sign it
+-- shows. When turrets fell silent since the wave cut their power (wave.cut, its tick), the nearest of them is the place that
+-- went dark (wave.dark), which calls the others (field/breach).
+-- Returns the defense sightings new to the notes, and those of turrets that were silent and are no more.
 function notes.observe(s,wave,tick)
-  local unit=notes.observer(wave)
+  local unit=hit_by_unknown(wave) or notes.observer(wave)
   if not unit then return {} end
   local own=notes.of(wave)
   own.scanned=tick
-  local known={}
-  for _,d in ipairs(own.defenses) do known[d.id]=true end
-  local base=bases.get(s,wave.base)
+  local base,known,last=bases.get(s,wave.base),{},{}
+  for _,d in ipairs(own.defenses) do known[d.id],last[d.id]=true,d end
+  -- Of two sightings the wave goes by the newer (wave_cards.turrets).
+  for _,held in ipairs(base and base.book.defenses or {}) do
+    if not last[held.id] or held.seen>last[held.id].seen then last[held.id]=held end
+  end
   -- From staging on, the wave walks the approach to its target sector.
   local goal=wave.phase=='dispatched' and wave.target and wave.target.sector
   local defenses,cards=intel.wave_scan(own,unit,tick,base and base.anchor or wave.group.position,goal,
@@ -244,17 +313,28 @@ function notes.observe(s,wave,tick)
   intel.note_closed(own,base and base.book,unit,tick)
   intel.note_open_traps(own,base and base.book,unit,tick,defenses)
   judge(wave,own,unit,cards,defenses,tick)
-  local seen,fresh={},{}
+  local seen,fresh,dark={},{},{}
   for _,d in ipairs(defenses) do
     seen[d.id]=true
-    if not known[d.id] then fresh[#fresh+1]=d end
+    local bout=own.firing and own.firing[d.id]
+    if bout and bout.till>=tick then d.silent=nil end
+    if not known[d.id] or last[d.id].silent and not d.silent then fresh[#fresh+1]=d end
+    if d.silent and last[d.id] and not last[d.id].silent then dark[#dark+1]=d end
+  end
+  if dark[1] and wave.cut and tick-wave.cut<=DARKENS then
+    local p=unit.position
+    table.sort(dark,function(a,b)
+      local da,db=distance(a.position,p),distance(b.position,p)
+      return da<db or da==db and a.id<b.id
+    end)
+    wave.cut,wave.dark=nil,{type=dark[1].type,position={x=dark[1].position.x,y=dark[1].position.y},tick=tick}
   end
   if #defenses>0 then own.sightings_changed=true end
   if not defenses.blind then
     note_gone(own,base and base.book,unit,defenses,known,tick)
-    local sight=units.sight(unit)
+    local p,sight=unit.position,units.sight(unit)
     for _,d in ipairs(own.defenses) do
-      if not seen[d.id] and not d.destroyed and distance(d.position,unit.position)<=sight^2 then
+      if not seen[d.id] and not d.destroyed and distance(d.position,p)<=sight^2 then
         d.destroyed=tick
         own.sightings_changed=true
       end
@@ -287,19 +367,20 @@ local function copy(t)
   return c
 end
 
--- The classes the wave saw fire long enough for a rate, in order.
+-- The kinds of turrets the wave saw fire long enough for a rate, in order.
 local function fired(own)
-  local classes={}
-  for _,class in ipairs(ordered.keys(own.fire)) do
-    if own.fire[class].ticks>=FIRE_TICKS then classes[#classes+1]=class end
+  local keys={}
+  for _,key in ipairs(ordered.keys(own.fire)) do
+    if own.fire[key].ticks>=FIRE_TICKS then keys[#keys+1]=key end
   end
-  return classes
+  return keys
 end
 
--- The newer rate of a class replaces the older, with the mean hit of a fire rate.
-local function file_rate(rates,class,rate,tick,hit)
-  local old=rates[class]
-  if not old or old.tick<=tick then rates[class]={rate=rate,hit=hit,tick=tick} end
+-- The newer rate of a kind of turret replaces the older, with the mean hit of a fire rate.
+local function file_rate(rates,key,rate,tick,hit)
+  local old=rates[key]
+  if not old or old.tick<=tick then rates[key]={rate=rate,hit=hit,tick=tick} end
+  defences.bound_rates(rates)
 end
 
 -- Something the base has not been told yet. Water its book knows is no news.
@@ -308,7 +389,7 @@ local function pending(own,book)
     if not (book.water and book.water[sector]) then return true end
   end
   return own.sightings_changed or own.gone or own.missing or own.closed or own.open_traps or own.unreachable or own.lures or lure(own)
-    or #own.cards>0 or next(own.deaths)~=nil or #own.breaches>0 or next(own.repair)~=nil or #fired(own)>0
+    or #own.cards>0 or next(own.deaths)~=nil or #own.breaches>0 or next(own.repair)~=nil or #fired(own)>0 or own.reaches
 end
 
 -- The base learns what the wave lost at the nests it defended.
@@ -346,6 +427,7 @@ end
 function notes.deliver(s,wave,tick,ending)
   local own=notes.of(wave)
   local base=bases.get(s,wave.base)
+  won_places.report(s,wave,function() return receiver(s,wave) end,tick)
   local judged,lost=verdict(wave,ending)
   if not (base and (judged or pending(own,base.book))) then return false end
   local nest=receiver(s,wave)
@@ -377,15 +459,17 @@ function notes.deliver(s,wave,tick,ending)
   end
   file_help(s,base.id,own,tick)
   book.repair=book.repair or {}
-  for _,class in ipairs(ordered.keys(own.repair)) do
-    file_rate(book.repair,class,own.repair[class].rate,own.repair[class].tick)
+  for _,key in ipairs(ordered.keys(own.repair)) do
+    file_rate(book.repair,key,own.repair[key].rate,own.repair[key].tick)
   end
   book.fire=book.fire or {}
-  for _,class in ipairs(fired(own)) do
-    local row=own.fire[class]
-    file_rate(book.fire,class,row.damage*60/row.ticks,row.tick,row.hits and row.damage/row.hits)
-    own.fire[class]=nil
+  for _,key in ipairs(fired(own)) do
+    local row=own.fire[key]
+    file_rate(book.fire,key,row.damage*60/row.ticks,row.tick,row.hits and row.damage/row.hits)
+    own.fire[key]=nil
   end
+  defences.learn(book,own.reaches)
+  own.reaches=nil
   keep_lure(own)
   for _,row in ipairs(own.lures or {}) do bases.note_lure(book,row.position,row.seen,row.company) end
   registry.witness(s,nest.unit_number,tick)
@@ -425,8 +509,9 @@ end
 -- turret standing after it, and so does the spot one of them saw empty. Deaths
 -- and fire are summed, breaches joined within the book's bounds without those either
 -- saw closed since, the newer
--- water note per sector and repair rate per class kept, and the sectors neither
--- could walk to. The lures its base was not told of go along.
+-- water note per sector and repair rate per kind of turret kept, and the sectors neither
+-- could walk to. The lures its base was not told of go along, and so do the longer reaches of turrets
+-- they felt: a first such hit on each makes two.
 function notes.absorb(s,into,from)
   local a,b=notes.of(into),notes.of(from)
   local function id(row) return row.id end
@@ -465,20 +550,24 @@ function notes.absorb(s,into,from)
     end
   end
   intel.close_breaches(a,a)
-  for _,class in ipairs(ordered.keys(b.repair)) do
-    local rep,old=b.repair[class],a.repair[class]
-    if not old or old.tick<rep.tick then a.repair[class]=rep end
+  for _,key in ipairs(ordered.keys(b.repair)) do
+    local rep,old=b.repair[key],a.repair[key]
+    if not old or old.tick<rep.tick then a.repair[key]=rep end
   end
+  defences.bound_rates(a.repair)
   keep_lure(b)
   for _,row in ipairs(b.lures or {}) do bases.note_lure(a,row.position,row.seen,row.company) end
   intel.file_water(a,b.water)
   join_unreachable(a,b.unreachable)
-  for _,class in ipairs(ordered.keys(b.fire)) do
+  for _,key in ipairs(ordered.keys(b.fire)) do
     a.fire=a.fire or {}
-    local row,more=a.fire[class],b.fire[class]
-    a.fire[class]=row and {damage=row.damage+more.damage,ticks=row.ticks+more.ticks,
+    local row,more=a.fire[key],b.fire[key]
+    a.fire[key]=row and {damage=row.damage+more.damage,ticks=row.ticks+more.ticks,
       hits=row.hits and more.hits and row.hits+more.hits,tick=math.max(row.tick,more.tick)} or more
   end
+  defences.bound_rates(a.fire or {})
+  defences.learn(a,b.reaches)
+  for _,name in ipairs(ordered.keys(b.far)) do defences.note_far(a,name,b.far[name]) end
 end
 
 -- A wave that never came back, sent out or not, or that was dissolved on its way:

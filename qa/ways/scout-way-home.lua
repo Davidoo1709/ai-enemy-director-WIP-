@@ -1,5 +1,5 @@
 -- Stands behind qa/scenarios/scout-loop/control.lua in its copy for qa/record_ways.py and
--- writes the way home of `trail-home`: the scout every 5 ticks, in tiles from the nest.
+-- writes the trip of `trail-home`: the scout every 5 ticks, in tiles from the nest.
 local STEP=5
 local scene_update=trail_home.update
 
@@ -11,7 +11,7 @@ function trail_home.update(q,tick)
   q.ways=ways
   if not op then return end
   local stage=op.field_notes.stage
-  if q.scout.valid and not q.done and (stage=='back' or stage=='home') then
+  if q.scout.valid and not q.done then
     local at=tiles(q,q.scout.position)
     if q.gun and q.gun.seen and not ways.seen_at then ways.seen_at=at end
     if (tick-q.start)%STEP==0 then ways.path[#ways.path+1]={tick-q.start,at[1],at[2],stage} end

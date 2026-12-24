@@ -18,7 +18,8 @@ local function scene(nests,difficulty)
   defines.group_state={gathering=0,moving=1,attacking_distraction=2,attacking_target=3,finished=4}
   f.enemy.get_evolution_factor=function() return 0 end
   prototypes=dofile('qa/lua/roles_fixture.lua').install{item={},get_entity_filtered=function() return {} end,
-    entity={['small-biter']={collision_mask={layers={player=true}}}}}
+    -- The laser artillery of Krastorio 2 (2.1.5).
+    entity={['small-biter']={collision_mask={layers={player=true}}},['kr-laser-artillery-turret']={attack_parameters={range=224}}}}
   settings={global={['fed-difficulty']={value=difficulty}}}
   storage.fed_compatibility=require('compat.rules').describe(script.active_mods,{})
   local rules=budget.rules{difficulty=difficulty,experience=false,economy={start_credits=40,credit_cap=40,recruit_max=30}}
@@ -153,6 +154,11 @@ do
   equal((sent(row(65,-18,{unconfirmed=600}),row(65,-18,{seen=700}))),0,'units through guns seen standing again')
   equal((sent(row(65,-18,{destroyed=500}),row(65,-18))),17,'units through guns seen and destroyed in one tick')
   equal((sent(row(65,-18),row(65,-18,{destroyed=500}))),17,'units through guns destroyed in the tick they were seen')
+  -- Nobody can keep out of a gun that covers the country, and it is not what the fight is about.
+  equal((sent({gun(9000,65,-150,{name='kr-laser-artillery-turret',reach=224}),gun(9001,400,20)},{})),17,'units under artillery of a mod')
+  local held=row(65,-18)
+  held[13]=gun(9000,20,-150,{name='kr-laser-artillery-turret',reach=224})
+  equal((sent(held,{})),0,'units through guns that the artillery reaches')
   -- Guns that reach the fight are what they come for.
   equal((sent({gun(9000,20,0)},{})),17,'units to a fight under guns')
   -- Another nest whose way is free comes instead, in the same decision.

@@ -77,9 +77,10 @@ end
 -- The first walk of the length, straight along the heading or turned by 30,
 -- 60 or 90 degrees, that is allowed, has ground and stays clear: its end and
 -- its heading. Of two sides open to the same turn it takes the one whose end
--- reads the higher pollution (tie: the left one). With retreat a walk that
+-- reads the higher pollution (tie: the left one). side (-1 left, 1 right) is the one it
+-- stays on as long as a turn to it is open. With retreat a walk that
 -- starts inside a margin may lead out.
-function trail_legs.turned(t,unit,heading,length,allowed,retreat)
+function trail_legs.turned(t,unit,heading,length,allowed,retreat,side)
   local function walk(turn)
     local h=(heading+turn)%360
     local p=footing.at(unit,toward(unit.position,h,length),function(p)
@@ -89,6 +90,10 @@ function trail_legs.turned(t,unit,heading,length,allowed,retreat)
   end
   local p,h=walk(0)
   if p then return p,h end
+  for turn=30,side and 90 or 0,30 do
+    p,h=walk(side*turn)
+    if p then return p,h end
+  end
   local pollution=unit.surface.get_pollution
   for turn=30,90,30 do
     local left,left_heading=walk(-turn)
@@ -229,7 +234,8 @@ end
 -- of a line, or to the place where the walk along one stopped, does the same.
 -- With probing, which the caller gives when it can follow a line, a leg that turrets turn
 -- aside by 60 degrees or more is a detour: it leaves the course as it is, and from its end
--- the trail goes on past a turret that stood alone. Does another turret close the way there,
+-- the trail goes on past a turret that stood alone. One of a long reach takes more than one such leg, all
+-- to the same side: the air would lead the scout to and fro before it. Does another turret close the way there,
 -- or is no turn open at all, it is a line: the trail is blocked, whatever the air reads, and the
 -- probe looks for gaps and for the end. Without a gain, where the leg would end in water,
 -- the trail follows the shore: a detour leg is judged by
@@ -241,7 +247,11 @@ end
 function trail_legs.plan_leg(notes,unit,length,probing)
   length=length or leg
   local t=notes.trail
-  if t.aside then t.heading,t.mean=t.aside.heading,t.aside.mean end
+  local side
+  if t.aside then
+    t.heading,t.mean=t.aside.heading,t.aside.mean
+    side=(t.aside.way-t.aside.heading)%360<180 and 1 or -1
+  end
   local mean=course(t)
   local function ahead(heading,p) return gap(heading,mean)<=90 and not failed(t,p) end
   if t.round then
@@ -291,7 +301,7 @@ function trail_legs.plan_leg(notes,unit,length,probing)
   else
     flat=t.flat+1
   end
-  local p,h=trail_legs.turned(t,unit,heading,length,ahead)
+  local p,h=trail_legs.turned(t,unit,heading,length,ahead,nil,side)
   local straight=toward(unit.position,heading,length)
   local closed=probing and not t.leaving and not (p and gap(h,heading)<=45) and not trip_caution.keeps_off(t,unit.position,straight)
   if flat>=2 and not (closed or t.roam) then return nil,'no_gain' end

@@ -1,7 +1,7 @@
 -- How a wave leaves its base and its staging point: the target it starts for, the walk to the
 -- staging point, the hold there and its decision, the change to another point, and the
 -- dispatch, also onto a pollution trail or into a breach. In front of the defence a wave waits
--- only while another of its base is on its way to it.
+-- only while another of its base is on its way to it, or for those of a joint strike.
 local bases=require('field.bases')
 local turret_cover=require('field.turret_cover')
 local breach=require('field.breach')
@@ -16,6 +16,9 @@ local decisions=require('campaign.wave_decisions')
 local cycle=require('campaign.wave_cycle')
 local order=require('campaign.target_order')
 local wave_log=require('campaign.wave_log')
+local wave_cards=require('campaign.wave_cards')
+local staging=require('campaign.wave_staging')
+local roster=require('campaign.wave_roster')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_meeting=require('campaign.wave_meeting')
@@ -49,12 +52,29 @@ local function send_through(wave,points,tick)
   wave.way=p and {position=p}
 end
 
+-- What a part that left the wave takes along: it is on the same way, at the same breach and inside by the same hole. It
+-- is that wave for the clutch it buys now. The front the mix was chosen for (mix_front) stays with the wave
+-- alone, so one purchase records one composition outcome.
+function wave_dispatch.share(wave,part)
+  part.dispatch_slots,part.mix,part.half_of,part.razed=part.slots,wave.mix,wave.half_of or wave.id,wave.razed
+  if wave.breach then
+    part.phase,part.redirected,part.breach=wave.phase,wave.redirected,breach.copy(wave.breach)
+    part.breach_sector=wave.breach_sector
+  end
+  if wave.way then part.way={position=wave.way.position,slots=part.slots} end
+  part.track=wave.track and crossing.copy(wave.track)
+  local hole=wave.inside
+  part.inside=hole and {position=hole.position,tick=hole.tick,slots=part.slots,beside=hole.beside,razed=hole.razed,
+    known=hole.known,told=hole.told}
+end
+
 -- The wave leaves with what it has on its current steps and counts as
 -- dispatched: a wave too large for one group splits (wave_orders), the second
 -- group 60 ticks behind on the same steps and the same breach. The base's next cycle
 -- starts under the rules.
 local function launch(wave,tick,rules)
   wave_steps.log_sent(wave,tick)
+  wave_meeting.sets_out(wave,tick)
   local w=wave.corridor and wave.corridor.weak_point
   if w and not wave.breach then wave.way={position={x=w.position.x,y=w.position.y}}
   elseif wave.corridor and not wave.breach then
@@ -65,16 +85,7 @@ local function launch(wave,tick,rules)
   local second=orders.split(wave,tick,wave_registry.register,wave_registry.slots)
   if second then
     wave_registry.recount(wave)
-    -- The split half of a wave is that wave for the clutch it buys now. The
-    -- front its mix was chosen for (mix_front) stays with the wave alone, so
-    -- one purchase records one composition outcome.
-    second.dispatch_slots,second.mix,second.half_of=second.slots,wave.mix,wave.id
-    if wave.breach then
-      second.phase,second.redirected,second.breach=wave.phase,wave.redirected,breach.copy(wave.breach)
-      second.breach_sector=wave.breach_sector
-    end
-    if wave.way then second.way={position=wave.way.position,slots=second.slots} end
-    second.track=wave.track and crossing.copy(wave.track)
+    wave_dispatch.share(wave,second)
     wave_steps.leave(second,tick)
   end
   wave.dispatch_slots=wave.slots
@@ -102,20 +113,22 @@ end
 -- The wave's own staging point: for the given target, else for the base's
 -- next candidates in the default order, at most three targets in all. The
 -- wave keeps the target it found one for; nil when none has one. A clutch that went alone
--- notes those without one as out of reach: its base would send the next one there as well.
+-- notes those without one as out of reach: its base would send the next one there as well. It does not
+-- wait among buildings it knows of (wave_staging.apart).
 local function own_staging(wave,target,tick)
   local tried,taken=0,{}
-  local base=wave.alone and bases.get(storage.fed_combat,wave.base)
+  local s=storage.fed_combat
+  local base=bases.get(s,wave.base)
   local function try(t)
     if t.card then taken[t.card.id]=true end
     tried,wave.target=tried+1,t
-    local corridor=orders.approach(storage.fed_combat,wave,tick)
-    if not corridor and base then bases.note_unreachable(base.book,t.sector,tick) end
-    return corridor and corridor.staging
+    local corridor=orders.approach(s,wave,tick)
+    if corridor then return staging.apart(base,corridor,wave_cards.known(s,wave),roster.largest(wave),order.seen(s,wave)) end
+    if wave.alone and base then bases.note_unreachable(base.book,t.sector,tick) end
   end
   local point=try(target)
   if point then return point end
-  for _,c in ipairs(targets.weighed(storage.fed_combat,wave,tick)) do
+  for _,c in ipairs(targets.weighed(s,wave,tick)) do
     if tried>=STAGING_TARGETS then return end
     if not taken[c.card.id] then
       point=try(c)

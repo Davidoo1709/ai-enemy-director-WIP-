@@ -94,6 +94,7 @@ local fed_roles=setmetatable({},{__index=function(_,key)
 end})
 prototypes={entity={["small-worm-turret"]={attack_parameters={range=20}}},
   mod_data={["fed-roles"]=fed_roles,["fed-nauvis-counter-supply"]={data=graph}}}
+dofile("qa/lua/roles_fixture.lua").walkers(prototypes.entity)
 local evolution=0.92
 local enemy={index=2,name="enemy",get_evolution_factor=function() return evolution end,
   get_friend=function() return false end,get_cease_fire=function() return false end}
@@ -159,6 +160,16 @@ player.recipes["laser-turret"]={enabled=true}
 a=allowed()
 for tier=1,4 do assert(a["artillery-"..tier],"lasers counter artillery tier "..tier) end
 player.recipes["laser-turret"]=nil
+
+-- The result holds for 300 ticks; with the recipes of large mods, each time a long step, for a tick each three rules.
+do
+  local function holds() allowed() return storage.fed_counter_supply.forces[1].expires-game.tick end
+  equal(holds(),300,"ticks the result holds")
+  local rules=#graph.rules
+  for i=rules+1,3000 do graph.rules[i]=graph.rules[1] end
+  equal(holds(),1000,"ticks the result holds with 3,000 rules")
+  for i=rules+1,3000 do graph.rules[i]=nil end
+end
 
 -- A flamethrower (30, minimum range 6) does as well; artillery stands beyond 6. The
 -- force needs the machine that makes it.
@@ -264,6 +275,45 @@ do
 end
 print("PASS a clutch takes only a preset the swarm may field now")
 
+-- Two ways of mods to a laser: 2.0 names further categories of a recipe beside the first, and a
+-- burner generator gives power for what it burns.
+do
+  local catalog,supply=require("campaign.brood_catalog"),require("campaign.brood_supply")
+  local laser,made=raw["electric-turret"]["laser-turret"],raw.recipe["laser-turret"]
+  local source,categories=laser.energy_source,made.categories
+  local function thing(kind,name,fields)
+    raw[kind]=raw[kind] or {}
+    raw[kind][name]=fields
+    fields.type,fields.name=kind,name
+    raw.item[name]=raw.item[name] or {type="item",name=name,stack_size=50,place_result=name}
+    raw.recipe[name]={type="recipe",name=name,ingredients={},results={{type="item",name=name,amount=1}}}
+  end
+  local function lasers()
+    local known=supply.known(catalog.build(raw),human(7,"laser-turret","pole","turbine","coal"),nauvis)
+    for key in pairs(known) do if key:find("^counter:.*:laser%-turret:") then return true end end
+    return false
+  end
+  assert(lasers(),"the case")
+  made.categories,made.category=nil,"sealed"
+  assert(not lasers(),"a laser that no machine makes")
+  made.additional_categories={"crafting"}
+  assert(lasers(),"a recipe is made in its additional categories too")
+  made.categories={"sealed"}
+  assert(not lasers(),"2.1 has no categories beside the list")
+  made.categories,made.category,made.additional_categories=categories,nil,nil
+
+  laser.energy_source={type="electric"}
+  thing("electric-pole","pole",{})
+  assert(not lasers(),"a laser without power")
+  thing("burner-generator","turbine",{energy_source={type="electric"},burner={type="burner",fuel_categories={"tar","chemical"}}})
+  assert(not lasers(),"a burner generator without fuel gives power")
+  raw.item.coal={type="item",name="coal",stack_size=50,fuel_value="4MJ",fuel_category="chemical"}
+  raw.recipe.coal={type="recipe",name="coal",ingredients={},results={{type="item",name="coal",amount=1}}}
+  assert(lasers(),"a burner generator with coal gives no power")
+  laser.energy_source=source
+end
+print("PASS the supply graph reads additional categories and burner generators")
+
 -- Scouts: the tier of the current evolution, tier 5 only on Nightmare; never
 -- recruited for raids, leads, defense or colony jobs, at any tier.
 equal(units.scout_name(0),"fed-scout-biter-1","scout at evolution 0")
@@ -301,7 +351,7 @@ local brood=require("campaign.brood")
 local budget=require("campaign.wave_budget")
 local births={}
 local surface={name="nauvis",find_non_colliding_position=function() return {x=4,y=0} end,
-  get_tile=function() return {collides_with=function() return false end} end,
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   create_entity=function(args)
     local u={valid=true,unit_number=500+#births,name=args.name,position=args.position,force=args.force}
     u.commandable={set_command=function(c) u.commandable.command=c end}

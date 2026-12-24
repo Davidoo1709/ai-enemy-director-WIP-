@@ -16,14 +16,14 @@ script.register_on_object_destroyed=function(object)
   registered=registered+1
   return registered,object.unique_id,1
 end
-prototypes={entity={},mod_data={['fed-roles']={data={units={
+prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={['fed-roles']={data={units={
   ['small-biter']={slots=1},['fed-tank-biter-3']={slots=3},['fed-swarm-biter-1']={slots=0.5}}}}}}
 local surface={name='nauvis',index=1,peaceful_mode=false}
 surface.find_non_colliding_position=function(_,p) return {x=p.x+3,y=p.y} end
 surface.is_chunk_generated=function() return true end
 surface.entity_prototype_collides=function() return false end
 surface.get_pollution=function() return 0 end
-game={tick=0,forces={enemy={name='enemy'}},surfaces={nauvis=surface},map_settings={unit_group={max_unit_group_size=200}}}
+game={tick=0,connected_players={},forces={enemy={name='enemy'}},surfaces={nauvis=surface},map_settings={unit_group={max_unit_group_size=200}}}
 local enemy=game.forces.enemy
 enemy.get_evolution_factor=function() return 0 end
 local nest={valid=true,name='biter-spawner',type='unit-spawner',unit_number=1,active=true,force=enemy,surface=surface,
@@ -77,6 +77,23 @@ local function group(id,units)
   return proxy
 end
 
+-- Every group the Director makes, oldest first.
+local made={}
+surface.create_unit_group=function(q)
+  registered=registered+1
+  local g=group(10000+registered,{})
+  g.start_moving=function() assert(g.command,'a new group started without an order') g.started=(g.started or 0)+1 end
+  g.add_member=function(u)
+    local old=u.commandable.parent_group
+    for i,e in ipairs(old and old.list or {}) do if e==u then table.remove(old.list,i) break end end
+    u.commandable.parent_group=g
+    g.list[#g.list+1]=u
+    waves.unit_added{group=g,unit=u}
+  end
+  assert(q.force==enemy and q.position)
+  made[#made+1]=g
+  return g
+end
 -- The engine clears the group's command, then reports the completion.
 local function complete(g,result,tick)
   game.tick=tick
@@ -134,6 +151,9 @@ do
   assert(complete(g,'success',50)==true and wave.step==2 and g.command.type==defines.command.attack_area)
   assert(g.command.destination.x==-120 and g.command.radius==16 and g.command.distraction==defines.distraction.by_enemy)
   complete(g,'fail',100)
+  -- After the first failure of an order the wave goes on in a new group.
+  assert(wave.group~=g and not g.valid,'a wave whose order failed did not form anew')
+  g=wave.group
   assert(wave.step==2 and g.command.type==defines.command.stop and g.command.ticks_to_wait==60,'a failed order did not wait')
   complete(g,'success',130)
   assert(g.command.type==defines.command.stop and g.command.ticks_to_wait==30,'a re-issue came before 60 ticks')
@@ -149,7 +169,7 @@ do
   assert(storage.fed_funnel.by_kind.command_failures.wave==3 and storage.fed_funnel.by_kind.command_reissues.wave==2)
   -- A group that already holds a newer command reports an order it replaced.
   local before=g.orders
-  assert(waves.on_command_completed{unit_number=20,result=R.deleted,tick=310,was_distracted=false}==false)
+  assert(waves.on_command_completed{unit_number=g.unique_id,result=R.deleted,tick=310,was_distracted=false}==false)
   assert(g.orders==before,'a replaced order was answered')
   assert(waves.on_command_completed{unit_number=999,result=R.success,tick=310}==false,'an unknown group was handled')
 end
@@ -182,6 +202,8 @@ do
         wave_steps.advance(wave,0)
         local orders=g.orders
         assert(complete(g,result,1000)==true)
+        -- A new group for an order that failed, or its own.
+        if wave.group~=g then g,orders=wave.group,0 end
         local given=g.orders-orders+g.destroyed
         local label=phase..'/'..result..'/'..variant
         assert(given==1,label..': '..given..' orders instead of one')
@@ -343,8 +365,9 @@ print('PASS a wave stale twice in a row is released')
 do
   fresh()
   local g=group(32)
-  wave_registry.register(g,1,0)
+  local wave=wave_registry.register(g,1,0)
   complete(g,'fail',10)
+  g=wave.group
   assert(g.command.type==defines.command.stop and g.command.ticks_to_wait==60)
   local orders=g.orders
   complete(g,'success',70)
@@ -376,6 +399,7 @@ do
   wave=wave_registry.register(g,1,0)
   wave_steps.release(wave,'stale')
   complete(g,'fail',100)
+  g=wave.group
   assert(g.valid and g.command.type==defines.command.stop and g.command.ticks_to_wait==60)
   complete(g,'success',160)
   assert(g.command.type==defines.command.go_to_location,'the failed walk home was not given again')
@@ -383,6 +407,12 @@ do
   assert(not g.valid and s.released.home_unreachable==1 and not s.records[42],'two failed walks home did not dissolve')
 end
 print('PASS a released wave walks home and dissolves there, or in place when home is out of reach')
+
+-- The group and its units stand at x.
+local function moves(g,x)
+  rawset(g,'position',{x=x,y=0})
+  for _,u in ipairs(g.list) do u.position={x=x,y=0} end
+end
 
 -- A walk home under way for 3,600 ticks goes on while the wave came at least 16
 -- tiles nearer to its home since the last verdict; else its home is out of reach.
@@ -393,7 +423,7 @@ do
   local wave=wave_registry.register(g,1,0)
   wave_steps.release(wave,'stale')
   local function waits(to,tick)
-    rawset(g,'position',{x=to,y=0})
+    moves(g,to)
     for t=tick-3585,tick,15 do waves.poll(t,{}) end
   end
   waits(137,3600)
@@ -415,7 +445,7 @@ do
   local wave=wave_registry.register(g,1,0)
   wave_steps.release(wave,'stale')
   assert(#wave.steps==3,'the way home is not three legs')
-  rawset(g,'position',{x=500,y=0})
+  moves(g,500)
   complete(g,'success',2000)
   for t=2010,5595,15 do waves.poll(t,{}) end
   assert(s.records[45] and wave.step==2)
@@ -429,21 +459,6 @@ print('PASS a walk home that came no nearer since its last leg ends')
 -- a script that destroys it reports nothing of the order, and every member as removed
 -- from a group that is gone on 2.0, nothing on 2.1. The members form a new group under
 -- the same record, and go on with the order they had.
-local made
-surface.create_unit_group=function(q)
-  registered=registered+1
-  local g=group(10000+registered,{})
-  g.start_moving=function() assert(g.command,'a new group started without an order') g.started=(g.started or 0)+1 end
-  g.add_member=function(u)
-    assert(not u.commandable.parent_group,'a unit was taken out of another group')
-    u.commandable.parent_group=g
-    g.list[#g.list+1]=u
-    waves.unit_added{group=g,unit=u}
-  end
-  assert(q.force==enemy and q.position)
-  made[#made+1]=g
-  return g
-end
 do
   local losses=0
   wave_notes.file_loss=function(...) losses=losses+1 return file_loss(...) end
@@ -532,11 +547,11 @@ do
   do
     local _,wave,g,units=sent(43)
     complete(g,'fail',20)
-    gone(g,units)
+    gone(wave.group,units)
     waves.poll(45,{})
-    assert(made[1].command.type==defines.command.stop and made[1].command.ticks_to_wait==35,'the wait began anew')
-    complete(made[1],'success',80)
-    assert(made[1].command.destination.x==-120 and made[1].orders==2)
+    assert(#made==2 and made[2].command.type==defines.command.stop and made[2].command.ticks_to_wait==35,'the wait began anew')
+    complete(made[2],'success',80)
+    assert(made[2].command.destination.x==-120 and made[2].orders==2)
   end
 
   -- The second time within 600 ticks the wave walks home, and one on its way home is
@@ -668,7 +683,9 @@ do
       wave.steps=phase=='holding' and {{type='stop',ticks=600}} or {walk(-60)}
       wave_steps.advance(wave,0)
     end
+    local failing=wave_registry.state().records[72]
     complete(groups[2],'fail',100)
+    groups[2]=failing.group
     assert(groups[2].command.type==defines.command.stop,'no wave waited for a re-issue')
     assert(waves.switch(options)==true and table_size(s.records)==5,'an enabled map dissolved waves')
     case.set()
@@ -810,12 +827,14 @@ do
   wave_home.defend_home(base,{base},fight(40,1000),0,1000)
   for i=1,3 do
     complete(g,'fail',1000+100*i)
+    g=wave.group
     if i<3 then complete(g,'success',1060+100*i) end
   end
   assert(wave.phase=='defending' and not wave.defense.base and g.command.type==defines.command.go_to_location,
     'a wave that cannot get to the fight did not turn back')
   for i=1,3 do
     complete(g,'fail',1400+100*i)
+    g=wave.group
     if i<3 then complete(g,'success',1460+100*i) end
   end
   assert(wave.phase=='gathering' and g.command.type==defines.command.stop and wave_registry.state().records[103],'the wave was lost on its way back')

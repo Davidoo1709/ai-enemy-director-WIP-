@@ -97,10 +97,50 @@ do
 end
 print('PASS only what lies in the arc is under fire')
 
+-- Too near to it a turret cannot fire (0.40). The rocket turret of Krastorio 2 (2.1.5) reaches 80 tiles and
+-- none within 35, in an arc of a seventh; the same without the arc stands beside it.
+do
+  local ROCKET={range=80,min_range=35,turn_range=1/7,class='ammo-emplacement'}
+  local arc={id=1,name='kr-rocket-turret',position=at(0,0),reach=80,dead=35,arc=weapons.edges(ROCKET,0),seen=0}
+  local round=plain(arc)
+  round.dead=35
+  for _,case in ipairs{{at(0,-36),true},{at(0,-34),false},{at(0,-81),false},{at(0,0),false}} do
+    for _,t in ipairs{arc,round} do
+      assert(cover.fires_at(t,case[1])==case[2] and cover.in_reach({t},case[1])==case[2],'fire at '..case[1].y)
+    end
+    -- A scout keeps out of it all: its way in leads through the fire.
+    assert(cover.covers({round},case[1],0)==(case[1].y>-80))
+  end
+  local walks={{at(-100,-20),at(100,-20)},{at(0,-100),at(0,100)},{at(0,-100),at(0,-20)},{at(0,-20),at(0,-100)},{at(-10,-20),at(10,-20)},
+    {at(-100,-50),at(100,-50)},{at(-90,-60),at(-20,-30),at(5,-45),at(0,0)},{at(0,-50),at(0,-60)}}
+  for i,path in ipairs(walks) do
+    for _,t in ipairs{arc,round} do
+      local length,first,walked=0,nil,0
+      for k=1,#path-1 do
+        local a,b=path[k],path[k+1]
+        local d=math.sqrt((a.x-b.x)^2+(a.y-b.y)^2)
+        local n=math.floor(d*100+.5)
+        for j=0,n-1 do
+          if cover.fires_at(t,at(a.x+(b.x-a.x)*(j+.5)/n,a.y+(b.y-a.y)*(j+.5)/n)) then length,first=length+d/n,first or walked+d*j/n end
+        end
+        walked=walked+d
+      end
+      assert(math.abs(exposure.within(t,path)-length)<.05 and math.abs(exposure.length({t},path)-length)<.05,
+        'walk '..i..': '..exposure.within(t,path)..' tiles under fire, not '..length)
+      local entry=exposure.entry(t,path)
+      assert(first==nil and entry==nil or math.abs(entry-first)<.05,'walk '..i..' enters the fire after '..tostring(entry))
+    end
+  end
+  -- Another turret fires where the first cannot.
+  local gun={id=2,name='gun-turret',position=at(0,0),reach=18,seen=0}
+  near(exposure.length({round,gun},{at(0,-100),at(0,0)}),45+18,'the walk in under both')
+end
+print('PASS too near to a turret nothing is under its fire')
+
 -- A way round: behind a row of flamethrowers a wave is safe, before it not, and beside its end it
 -- needs no more room than from any fire.
 do
-  f.map.get_tile=function() return {collides_with=function() return false end} end
+  f.map.get_tile=function() return {name='grass-1',collides_with=function() return false end} end
   local row,old={},{}
   for i=1,5 do
     row[i]=flame(200,-96+32*i,4)
@@ -124,7 +164,7 @@ do
   local function west(turret,left,right)
     f.map.get_tile=function(x,y)
       local land=math.abs(y)>150 or x>=180 and x<=188 or x>=left and x<=right
-      return {collides_with=function(layer) return not land and layer=='water_tile' end}
+      return {name=land and 'grass-1' or 'water',collides_with=function(layer) return not land and layer=='player' end}
     end
     local least=math.huge
     for _,p in ipairs(route.find(at(230,-200),at(230,200),{turret},0).way) do least=math.min(least,p.x) end
@@ -133,7 +173,7 @@ do
   assert(west(flame(208,0,4),100,125)>160,'the way keeps from the back of a turret')
   assert(west(plain(flame(208,0,4)),100,125)<130,'the strip lies in no circle')
   assert(west(flame(192,0,4),60,75)>160,'ground beside the arc costs as much as ground under fire')
-  f.map.get_tile=function() return {collides_with=function() return false end} end
+  f.map.get_tile=function() return {name='grass-1',collides_with=function() return false end} end
   -- The corners are cut in the back of a turret as well.
   local straight=route.find(at(170,-250),at(170,250),{flame(208,0,4),flame(208,40,4)},0)
   assert(#straight.way==2,'the straight way behind the turrets has '..#straight.way..' points')
@@ -177,5 +217,10 @@ do
   assert(sighting and sighting.arc and #sighting.arc==2,'nobody saw which way it faces')
   assert(cover.fires_at(sighting,at(-10,0)) and not cover.fires_at(sighting,at(30,0)),'it was seen to face the other way')
   assert(seen[gun.unit_number] and seen[gun.unit_number].arc==nil,'a gun turret has an arc')
+  -- The few tiles at the foot of a flamethrower are not worth knowing; the 15 of the rocket turret of
+  -- Space Age are.
+  local rocket=build('rocket-turret','ammo-turret',14,{range=36,min_range=15,turn_range=1},0)
+  for _,d in ipairs((intel.wave_scan({cards={},defenses={}},unit,6,at(0,0)))) do seen[d.id]=d end
+  assert(seen[rocket.unit_number].dead==15 and not seen[fire.unit_number].dead and not seen[gun.unit_number].dead,'the dead zones seen')
 end
 print('PASS a sighting holds the arc')

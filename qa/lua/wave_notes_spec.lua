@@ -8,7 +8,7 @@ local player={name='player',index=1}
 game={tick=0,forces={enemy=enemy,player=player,neutral={}}}
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},
   mod_data={['fed-roles']={data={units={['fed-tank-biter-3']={slots=3},['fed-swarm-biter-1']={slots=.5}}}}}}
-defines={entity_status={working=1,no_power=2},
+defines={entity_status={working=1,no_power=2,no_ammo=3},
   command={attack=1,go_to_location=2,compound=3,group=4,attack_area=5,wander=6,build_base=7,flee=8,stop=9},
   distraction={none=0,by_enemy=1,by_anything=3,by_damage=4},compound_command={return_last=2},
   behavior_result={fail=1,success=2,deleted=3},group_state={moving=1,finished=4}}
@@ -18,7 +18,7 @@ script.register_on_object_destroyed=function(object) return object.unique_id end
 storage={}
 local world,observer={},nil
 local surface={name='nauvis',index=1,count_tiles_filtered=function() return 0 end,peaceful_mode=false,is_chunk_generated=function() return true end,
-  get_tile=function() return {collides_with=function() return false end} end}
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end}
 surface.find_non_colliding_position=function(_,p) return {x=p.x+3,y=p.y} end
 -- Every read lies inside the observing member's own sight: a circle within
 -- it, or, for a crowded view, a quadrant box whose results the scan filters
@@ -50,6 +50,15 @@ surface.find_entities_filtered=function(q)
     end
   end
   return found
+end
+-- A wave whose order failed goes on in a new group.
+surface.create_unit_group=function(q)
+  local g={unique_id=900,valid=true,position=q.position,surface=surface,state=defines.group_state.moving,members={}}
+  g.set_command=function(c) g.command=c end
+  g.destroy=function() g.valid=false end
+  g.start_moving=function() end
+  g.add_member=function(u) u.commandable.parent_group,g.members[#g.members+1]=g,u end
+  return g
 end
 game.surfaces={nauvis=surface}
 local next_id=100
@@ -165,6 +174,33 @@ do
 end
 print('PASS a lost wave files only its dispatch slots in its target sector')
 
+-- An outpost that a wave razed is a clearing of its base once the wave is in call of it, though it has nothing else to
+-- tell (won_places); a wave that dies tells nobody of it.
+do
+  local map_rules=require('campaign.map_rules')
+  local get=map_rules.get
+  map_rules.get=function() return {outpost_nests=true,difficulty='hard'} end
+  game.map_settings={enemy_expansion={enabled=true}}
+  local lost,far,list=wave_at(3,600)
+  lost.ruins={{p={x=600,y=0},tick=60}}
+  assert(not notes.deliver(s,lost,60))
+  for _,u in ipairs(list) do
+    u.valid=false
+    waves.entity_died{entity=u,tick=65}
+  end
+  far.members={}
+  waves.poll(75,{})
+  assert(lost.phase=='dead' and not storage.fed_colonies,'a wave that died told of the place it razed')
+  local wave=wave_at(4,100)
+  wave.ruins={{p={x=140,y=0},tick=70}}
+  assert(not notes.deliver(s,wave,80),'the wave had something else to tell')
+  local clearing=storage.fed_colonies.sites[nest.unit_number].clearings[1]
+  assert(clearing.p.x==140 and clearing.won and not wave.ruins,'the base did not hear of the place its wave won')
+  storage.fed_waves,storage.fed_colonies,game.map_settings,map_rules.get=nil,nil,nil,get
+  base.book.deaths={}
+end
+print('PASS a wave that comes back tells of the outpost it razed')
+
 -- T37-3: the losses count for the sector the wave was sent to, not where the units
 -- fell; a wave that marches a trail keeps the place. A wave wiped out on its walk
 -- to its staging point or while it holds is a loss too, and what it delivered
@@ -251,9 +287,10 @@ do
       wave_steps.release(wave,'stale')
       for tick=800,860,60 do
         g.command,game.tick=nil,tick
-        waves.on_command_completed{unit_number=20,result=defines.behavior_result.fail,tick=tick}
+        waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.fail,tick=tick}
+        g=wave.group
         g.command,game.tick=nil,tick+59
-        if g.valid then waves.on_command_completed{unit_number=20,result=defines.behavior_result.success,tick=tick+60} end
+        if g.valid then waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.success,tick=tick+60} end
       end
     end
     assert(wave.phase=='released' and not g.valid)
@@ -549,6 +586,93 @@ do
 end
 print('PASS a turret whose spot a member sees empty leaves the book on delivery')
 
+-- A silent gun wakes up: the first hit of a bout tells the wave, its base's sighting or its own, and it plans anew.
+-- While it is hit a scan calls the gun not silent whatever sign it shows (a laser fires on from its store). One that is
+-- seen loaded again is news without a shot.
+do
+  local wave,g,list=wave_at(41,800)
+  local unit=list[1]
+  local dark=gun(805)
+  dark.status=2
+  local function own() return wave.notes.defenses[1] end
+  local function hit(tick)
+    notes.hit{entity=unit,cause=dark,tick=tick,damage_type={name='laser'},original_damage_amount=5,final_damage_amount=5}
+  end
+  base.book.defenses={{id=dark.unit_number,name=dark.name,type=dark.type,position={x=805,y=0},reach=9,seen=900,silent=900}}
+  hit(1000)
+  assert(own().id==dark.unit_number and own().seen==1000 and not own().silent,'the wave takes the gun that hits it for silent')
+  assert(not wave.replan and wave.notes.sightings_changed,'a wave without a plan plans anew')
+  observer=unit
+  assert(#notes.observe(s,wave,1010)==0 and not own().silent,'a scan called the gun that fires silent')
+  assert(#notes.observe(s,wave,2000)==0 and own().silent==2000,'the gun fell silent, and the wave does not see it')
+  wave.plan='direct'
+  hit(2000)
+  assert(not own().silent and wave.replan,'the gun wakes up, and the wave goes on by its plan')
+  wave.replan=nil
+  hit(2006)
+  assert(not wave.replan,'every shot makes a new plan')
+  notes.observe(s,wave,3000)
+  assert(own().silent==3000)
+  dark.status=1
+  assert(#notes.observe(s,wave,3010)==1 and not own().silent,'a gun loaded again is no news')
+  assert(#notes.observe(s,wave,3020)==0,'it is news at every scan')
+  -- The wave goes by the newer sighting: a scout of its base saw the gun silent after the wave saw it loaded.
+  local function told(seen)
+    base.book.defenses={{id=dark.unit_number,name=dark.name,type=dark.type,position={x=805,y=0},reach=9,seen=seen,silent=seen}}
+    wave.replan=nil
+  end
+  dark.status=2
+  told(3100)
+  hit(3200)
+  assert(wave.replan and own().seen==3200 and not own().silent,'the gun that a scout saw silent wakes up, and the wave does not see it')
+  told(3150)
+  hit(3300)
+  assert(not wave.replan,'an older sighting of the base makes a gun that fires silent')
+  dark.status=1
+  told(3400)
+  assert(#notes.observe(s,wave,3500)==1 and #notes.observe(s,wave,3510)==0,'a gun loaded since the scout saw it is no news')
+  -- The base learns it.
+  move(g,100)
+  assert(notes.deliver(s,wave,3530) and not base.book.defenses[1].silent,'the base takes the gun for silent')
+  observer,dark.valid,base.book.defenses=nil,false,{}
+end
+print('PASS a silent gun that fires or is loaded again counts at once')
+
+-- A wave that felled what carries power sees guns fall silent within 600 ticks: the nearest is the place that went dark.
+do
+  local cases={
+    ['the nearest of two']={at=815},
+    ['one that its base alone knew']={book=true,at=815},
+    ['at the last tick']={cut=400,at=815},
+    ['too late']={cut=399},
+    ['no power cut']={cut=false},
+    ['silent before']={silent=true},
+    ['never seen before']={unknown=true},
+    ['still loaded']={status=1},
+  }
+  for what,case in pairs(cases) do
+    local wave,g,list=wave_at(41,800)
+    local far,near=gun(818),gun(815)
+    for _,e in ipairs{far,near} do
+      e.status=case.status or 2
+      local row={id=e.unit_number,name=e.name,type=e.type,position={x=e.position.x,y=e.position.y},reach=9,seen=900,silent=case.silent and 900}
+      if not case.unknown then table.insert(case.book and base.book.defenses or notes.of(wave).defenses,row) end
+    end
+    if case.cut~=false then wave.cut=case.cut or 900 end
+    observer=list[1]
+    notes.observe(s,wave,1000)
+    assert((wave.dark and wave.dark.position.x)==case.at,what..': the dark place is '..tostring(wave.dark and wave.dark.position.x))
+    if case.at then
+      assert(wave.dark.type==near.type and not wave.cut,what)
+      wave.dark=nil
+      notes.observe(s,wave,1010)
+      assert(not wave.dark,'one cut darkens the place twice')
+    end
+    observer,far.valid,near.valid,base.book.defenses=nil,false,false,{}
+  end
+end
+print('PASS a wave notes the place that went dark when it cut the power')
+
 -- The observed fire rate (T19 c1): the damage per second, before the victims'
 -- resistances, that a seen turret of a class deals the wave while it fires.
 -- target_order (lane D) reads it as book.fire[class].rate.
@@ -559,7 +683,7 @@ do
     return entity(kind,x,force or player,{name=name,prototype={is_building=true,attack_parameters={range=18,cooldown=cooldown}}})
   end
   local function hit(cause,tick,damage,victim)
-    notes.hit{entity=victim or unit,cause=cause,tick=tick,original_damage_amount=damage,final_damage_amount=damage/2}
+    notes.hit{entity=victim or unit,cause=cause,tick=tick,damage_type={name='physical'},original_damage_amount=damage,final_damage_amount=damage/2}
   end
   local left,right=turret('ammo-turret','gun-turret',810,6),turret('ammo-turret','gun-turret',812,6)
   -- Two guns fire 5 raw damage every 6 ticks: 50 per second each, whoever of
@@ -635,6 +759,40 @@ do
   assert(fire.gun.damage==400 and fire.gun.ticks==400 and fire.gun.tick==3000 and fire.flame.ticks==20,'the merge lost fire')
   assert(notes.deliver(s,host,3100) and base.book.fire.gun.rate==60,'the merged rate')
   assert(fire==notes.of(host).fire and not fire.gun and fire.flame.ticks==20,'too little fire was not kept for later')
+  -- A turret that fires farther than its prototype says, from where the member does not see it:
+  -- two shots tell, at one wave or at two that merge, and the base learns it. One that hits both is one.
+  local long=entity('ammo-turret',750,player,{name='long-cannon',prototype={is_building=true,attack_parameters={range=36,cooldown=120}}})
+  local shots=require('compat.defences').shots()
+  shots.lengths,shots.stray={['long-cannon']={1.5}},{['long-cannon']={}}
+  local one,two,three=wave_at(31,800),wave_at(32,800),wave_at(33,800)
+  hit(long,4000,200,one.group.members[1])
+  hit(long,4000,200,three.group.members[1])
+  notes.absorb(s,one,three)
+  assert(one.notes.far['long-cannon'].factor==1.5 and not one.notes.reaches and not one.notes.fire,'a hit from out of sight counts for a rate')
+  hit(long,3880,200,two.group.members[1])
+  notes.absorb(s,one,two)
+  assert(one.notes.reaches['long-cannon'].factor==1.5 and not one.notes.far,'two waves with a hit each know nothing')
+  move(one.group,100)
+  assert(notes.deliver(s,one,4100) and base.book.reaches['long-cannon'].factor==1.5 and not one.notes.reaches,'the base did not learn the reach')
+  base.book.reaches=nil
+  -- 24 kinds of turrets at most, in the notes, after a merge and in the book: the oldest goes.
+  local function kinds(from,tick)
+    local rows={}
+    for i=from,from+23 do rows[string.format('t%02d',i)]={damage=100,ticks=300,rate=1,tick=tick+i} end
+    return rows
+  end
+  local many=wave_at(10,100)
+  notes.of(many).fire,notes.of(many).repair=kinds(1,4000),kinds(1,4000)
+  notes.note_repair(many,'t25',1,4100)
+  assert(table_size(many.notes.repair)==24 and many.notes.repair.t25 and not many.notes.repair.t01,'the notes hold every repair')
+  local more=wave_at(10,100)
+  notes.of(more).fire,notes.of(more).repair=kinds(20,4000),kinds(20,4000)
+  notes.absorb(s,many,more)
+  assert(table_size(many.notes.fire)==24 and many.notes.fire.t43 and not many.notes.fire.t19
+    and table_size(many.notes.repair)==24 and not many.notes.repair.t19,'a merged wave holds every kind')
+  base.book.fire=kinds(1,3500)
+  assert(notes.deliver(s,many,4200) and table_size(base.book.fire)==24 and base.book.fire.t43 and not base.book.fire.t19,'the book holds every kind')
+  base.book.fire,base.book.repair=nil,nil
   -- The notes follow at most 64 turrets at once and forget those that rest.
   local crowd={}
   for i=1,70 do crowd[i]=turret('ammo-turret','gun-turret',110,6) end
@@ -658,4 +816,4 @@ do
   storage.fed_waves=crowd
   observer=nil
 end
-print('PASS a wave files the observed fire rate of each turret class')
+print('PASS a wave files the observed fire rate of each kind of turret')

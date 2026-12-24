@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from mod_cost import made_for_both, slots, updates
+from mod_cost import made_for_both, scouting, slots, updates
+import scout_reads
 
 
 def slot_log(ticks, handlers=True):
@@ -33,16 +34,50 @@ class SlotTests(unittest.TestCase):
         after = '  12.345 Script @__factorio-enemy-director-qa__/control.lua:8: PHASES-FINISHED\n'
         self.assertEqual(slots(f'{slot_log(120)}\n{after}{slot_log(90)}', 120), slots(slot_log(120), 120))
 
+    def test_the_slots_while_scouts_are_out_are_told_apart(self):
+        out = '  12.345 Script @__factorio-enemy-director-qa__/control.lua:7: SCOUTS-OUT {} {}'
+        log = '\n'.join([out.format(0, 0), slot_log(120), out.format(60, 2), out.format(120, 0)])
+        self.assertEqual(scouting(log, 120), [.6, .75, .9, 1.05])
+        self.assertEqual(scouting(slot_log(120) + '\n' + '\n'.join(out.format(tick, 0) for tick in (0, 60, 120)), 120), [])
+        with self.assertRaises(ValueError):
+            scouting(slot_log(120), 120)
+
     def test_a_log_with_gaps_is_refused(self):
         with self.assertRaises(ValueError):
             slots(slot_log(60), 120)
         with self.assertRaises(ValueError):
             slots(slot_log(120, handlers=False), 120)
 
+    def test_a_clock_that_was_set_back_is_refused(self):
+        for time in ('0.600000ms', '0.250000ms'):
+            with self.subTest(time), self.assertRaisesRegex(ValueError, 'jumped during the run'):
+                slots(slot_log(120).replace(time, '18446744071442.252313ms', 1), 120)
+
+
+class ReadTests(unittest.TestCase):
+    LINE = '  9.1 Script @__scout-reads__/control.lua:55: SCOUT-READ {} {} 25 {} 70 Duration: 0.125000ms'
+
+    def test_each_search_has_the_time_of_one_place(self):
+        log = '\n'.join(self.LINE.format(kind, radius, 33.44) for kind in scout_reads.KINDS for radius in scout_reads.RADII)
+        found = scout_reads.rows(log)
+        self.assertEqual(found[0], dict(kind='turrets', radius=40, places=25, found=33.4, most=70, ms=.125))
+        self.assertEqual(len(found), 12)
+        with self.assertRaises(ValueError):
+            scout_reads.rows(log.partition('\n')[2])
+
 
 class UpdateTests(unittest.TestCase):
     def test_times_are_in_milliseconds(self):
         self.assertEqual(updates(update_log([1500000, 250000]), 2, ['war-map', 'base']), ([1.5, .25], '987'))
+
+    def test_a_clock_that_was_set_back_is_refused(self):
+        # As the engine wrote it under WSL.
+        with self.assertRaisesRegex(ValueError, 'jumped during the run: 1 of 2 times'):
+            updates(update_log([1500000, 18446744071442252313]), 2, ['war-map', 'base'])
+
+    def test_a_clock_that_was_set_forward_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'jumped during the run: 1 of 2 times'):
+            updates(update_log([1500000, 90_000_000_000]), 2, ['war-map', 'base'])
 
     def test_a_missing_update_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'every update'):

@@ -5,8 +5,7 @@
 --   it fails its order, and so can a script. The members no other group took form a new
 --   group under the same record in the tick the Director learns of it, and get the
 --   wave's order again. The second time within 600 ticks the wave walks home.
--- * A group whose order fails, with members of several sizes, goes on in a new one made where its
---   largest have room (failed).
+-- * A group whose order fails goes on in a new one made where its largest have room (failed).
 local breach=require('field.breach')
 local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
@@ -51,12 +50,13 @@ local function anew(wave,units,place,command)
   if wave.group.valid then wave.group.start_moving() end
 end
 
--- An order of the wave failed. The first time, unless what it attacked is gone, a wave with members of several
--- sizes goes on from it in a group made where there is room for its largest: from beside a cliff every order may
--- fail, the way home too, and it would end under the guns.
+-- An order of the wave failed. The first time, unless what it attacked is gone, the wave goes on from it in a group
+-- made where there is room for its largest: from beside a cliff every order may fail, the way home too, and it
+-- would end under the guns. A group made in the middle of units of one size may stand there as well: the second
+-- half of a wave that was split, or a support group that took over.
 function wave_groups.failed(wave,command)
   local step=wave.steps[wave.step]
-  local units=not wave.retry and not (step and orders.gone(step)) and roster.among(wave,{wave.group}) or {}
+  local units=not wave.retry and not (step and orders.gone(step,wave)) and roster.among(wave,{wave.group}) or {}
   local place=roster.room(units)
   if place then return anew(wave,units,place,command) end
   command()
@@ -71,6 +71,11 @@ function wave_groups.pull_out(wave,command)
   if not roster.fights(wave.group) then return command() end
   anew(wave,roster.among(wave,{wave.group}),nil,command)
 end
+
+-- The front stands in a wood or behind a rock while its group's centre has gone ahead: the engine never brings the
+-- two together again (as with a scout, field/missions). It gets its order in a new group made where the member nearest to
+-- the centre stands.
+function wave_groups.left_behind(wave,unit,command) return anew(wave,roster.among(wave,{wave.group}),unit.position,command) end
 
 -- The new group of a wave gets its order: the one the wave has, or the second time
 -- within 600 ticks the way home. A group the engine has deleted twice on its way home

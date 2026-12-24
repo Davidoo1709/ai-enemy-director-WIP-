@@ -10,7 +10,7 @@ game={forces={enemy=enemy,neutral={}},tick=0}
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
 defines={command={attack=1,go_to_location=2,wander=3,stop=9},distraction={none=0,by_enemy=1}}
 storage={}
-local surface={name='nauvis',index=1,peaceful_mode=false,get_tile=function() return {collides_with=function() return false end} end,
+local surface={name='nauvis',index=1,peaceful_mode=false,get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end,get_random_chunk=function() end}
 game.surfaces={nauvis=surface}
 local function entity(id,kind,x,y,force)

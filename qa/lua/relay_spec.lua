@@ -178,6 +178,19 @@ do
   assert(relay(s,nests[1],3210).receiver==nests[3],'a lost messenger left no trace')
 end
 
+-- What a messenger was told of the guns on its way out counts only under the rules it left by: another weapon has another
+-- reach.
+for _,legacy in ipairs{false,true} do
+  local f,s,nests=world{point(0),point(200)}
+  local book,there=bases.book(s,nests[1]),bases.book(s,nests[2])
+  book.cards,book.defenses={card(500,point(100,300),1000)},{gun(600,point(100,290),1000)}
+  book.reaches={['gun-turret']={factor=1.25,tick=900}}
+  local op=leave(f,s,relay(s,nests[1],1100),1100)
+  op.legacy_profile=legacy or nil
+  assert(deliver(s,op,point(200),1300).outcome=='success' and #there.cards==1)
+  assert((there.reaches~=nil)==not legacy and (there.defenses[1]~=nil)==not legacy,'the guns told, rules changed: '..tostring(legacy))
+end
+
 -- A full book holds the report of a messenger that is tied to a gap.
 do
   local f,s,nests=world{point(0),point(200)}

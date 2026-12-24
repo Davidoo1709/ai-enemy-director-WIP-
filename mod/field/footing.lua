@@ -3,6 +3,7 @@
 -- that are generated.
 local plane=require('field.plane')
 local units=require('campaign.brood_units')
+local walker=require('field.walker')
 local footing={}
 
 local dist2,dot,slack=plane.dist2,plane.dot,plane.slack
@@ -15,10 +16,10 @@ function footing.ground(unit,p)
     and not surface.entity_prototype_collides(unit.name,p,false)
 end
 
--- Water the unit cannot stand in.
+-- Water the unit cannot stand in. What stands in water that it wades through is no water.
 function footing.water(unit,p)
   return unit.surface.is_chunk_generated{x=math.floor(p.x/32),y=math.floor(p.y/32)} and not footing.ground(unit,p)
-    and unit.surface.get_tile(math.floor(p.x),math.floor(p.y)).collides_with('water_tile')
+    and walker.barred(unit.surface.get_tile(math.floor(p.x),math.floor(p.y)),unit.name)
 end
 
 -- A point the scout sees from where it stands, and one it can stand on as well.

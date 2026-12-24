@@ -18,8 +18,7 @@ f.map.peaceful_mode=false
 f.map.get_pollution=function() return 0 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
-prototypes.mod_data,prototypes.item={},{}
-prototypes.get_item_filtered=function() return {} end
+prototypes.mod_data={['fed-turret-priors']=f.priors}
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 480 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 
@@ -539,14 +538,15 @@ do
   for _,w in pairs(wave_registry.state().records) do half=w.half_of==wave.id and w or half end
   assert(came_in(wave,4) and came_in(half,4) and half.inside~=wave.inside,'half a wave that held behind the hole is not inside')
 
-  -- It leaves for a turret: it stands behind the line, not at it.
+  -- It leaves for a turret that no way promises a win against: it stands behind the line, not at it.
   known()
-  book.defenses={gun(50,200,10)}
+  book.defenses,book.fire={gun(50,200,10)},{gun={rate=1e6,tick=tick}}
   local turret=f.entity('ammo-turret','gun-turret',200,10,f.player)
   turret.unit_number=50
   g,wave=holds()
   leaves(wave)
   assert(wave.plan=='suppress' and came_in(wave,8),'a wave that leaves from behind the hole for a turret is not inside')
+  book.fire=nil
 
   -- What walks back out of the hole is outside.
   known()
@@ -952,6 +952,8 @@ do
     local step=wave.steps[wave.step]
     local from=wave.completed+wave.patience
     assert(wave.patience>3600 and wave.patience<=18000)
+    -- Near its goal an attack that hits nothing would end sooner (wave_dig).
+    wave.struck=from-1
     waves.poll(from-1,{})
     assert(wave.steps[wave.step]==step)
     waves.poll(from,{})
@@ -1011,7 +1013,9 @@ do
     return traps.exposure(book,path)+turret_cover.exposure(order.seen(s,wave),path)
   end
   local function trap() traps.file(book,{x=120,y=0},6,0) end
-  local function fails(g,tick)
+  -- After its first failed order the wave goes on in a new group.
+  local function fails(wave,tick)
+    local g=wave.group
     g.command,game.tick=nil,tick
     waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.fail,tick=tick}
   end
@@ -1054,13 +1058,13 @@ do
   assert(#wave.steps>3 and exposed(wave)==0 and wave.left<400,#wave.steps..' legs of '..wave.left..' tiles lead through the trap')
   -- Blocked, it goes straight from where it stands, without another search; then it ends.
   g,wave=out(trap)
-  fails(g,200)
-  fails(g,260)
-  fails(g,320)
+  fails(wave,200)
+  fails(wave,260)
+  fails(wave,320)
   assert(wave.phase=='home' and searches==1 and #wave.steps==1 and not wave.steps[1].around,'blocked on its way round the wave is '..wave.phase)
-  fails(g,400)
-  fails(g,460)
-  fails(g,520)
+  fails(wave,400)
+  fails(wave,460)
+  fails(wave,520)
   assert(wave.phase=='released' and searches==1,'blocked twice the wave is '..wave.phase)
   -- Without getting on, too; a wave that gets on keeps its way.
   g,wave=out(trap)

@@ -15,14 +15,11 @@ f.map.peaceful_mode=false
 f.enemy.get_evolution_factor=function() return 0 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
-prototypes.mod_data={}
+prototypes.mod_data={['fed-turret-priors']=f.priors}
 
 local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
-  get_ammo_type=function() return {action=damage(5,'physical'),range_modifier=1} end}}
-prototypes.get_item_filtered=function() return prototypes.item end
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 
@@ -82,6 +79,60 @@ do
   assert(chosen.kind=='peripheral' and chosen.target.card.id==3,'the wave did not take the target whose way is open')
 end
 print('PASS a weak wave leaves its plan only for a target whose way is open or that it wins')
+
+-- The factory stands between the wave and an outlying target: the wave goes round it, by the corners of that way.
+do
+  local staging=require('campaign.wave_staging')
+  local search,searches=staging.way_round,0
+  staging.way_round=function(...)
+    searches=searches+1
+    return search(...)
+  end
+  local guns,id={},100
+  for x=360,440,20 do for y=-40,40,20 do id=id+1 guns[#guns+1]=gun(id,x,y) end end
+  local own,far=panel(1,400,0,1),panel(2,550,0)
+  -- The wave stands west of the factory, before its base.
+  local function strike(cards,x)
+    book.cards,book.defenses,book.fire=cards,guns,{gun={rate=420,tick=0}}
+    local wave=wave_at(x or 250,0,24,own)
+    searches=0
+    return order.peripheral(s,wave,0),wave
+  end
+  local found,wave=strike{own,far}
+  assert(found and found.target.card==far and found.corridor.kind=='around' and #found.corridor.set==0,'the wave finds no way round the factory')
+  assert(searches==1 and found.corridor.objective==far,'the way leads to something else')
+  local options,chosen=order.options(s,wave,0,true)
+  assert(options[1].band=='low' and chosen.kind=='peripheral' and chosen.corridor.kind=='around','the plan of the wave is '..chosen.kind)
+  local steps=require('campaign.wave_orders').take(wave,chosen)
+  local sideways,last=0,steps[#steps]
+  for _,step in ipairs(steps) do sideways=math.max(sideways,math.abs(step.destination.y)) end
+  assert(#steps>2 and sideways>66 and last.type=='attack_area' and last.destination.x==550 and wave.target.card==far,'the wave does not walk round')
+  -- One that lies in the reach of a gun has no open way, and none is searched. Nor does one farther than twice the
+  -- straight way.
+  found=strike{own,panel(3,455,0)}
+  assert(not found and searches==0,'a way to a guarded target was searched')
+  found=strike({own,panel(4,475,0)},325)
+  assert(not found and searches==1,'the way round is longer than it may be')
+  -- Round a trap on the straight way as well.
+  local all=guns
+  guns,book.traps={},{{position={x=400,y=0},seen=0,lost=9}}
+  found=strike{own,far}
+  assert(found.corridor.kind=='around' and require('field.traps').exposure(book,found.corridor.path)==0,'the strike leads through a trap')
+  guns=all
+  book.traps=nil
+  -- A fourth candidate beside its own target is counted, once for a wave, and only when none of the three is open.
+  local guarded={own,panel(5,440,40,1),panel(6,360,40,1),panel(7,440,-40,1),panel(8,360,-40,1)}
+  storage.fed_funnel=nil
+  _,wave=strike{guarded[1],guarded[2],guarded[3],guarded[4]}
+  assert(not storage.fed_funnel,'a third candidate was counted')
+  found,wave=strike(guarded)
+  order.peripheral(s,wave,0)
+  assert(not found and storage.fed_funnel.fourth_targets==1,'the fourth candidate was not counted once')
+  strike{own,far,guarded[2],guarded[3],guarded[4]}
+  assert(storage.fed_funnel.fourth_targets==1,'a wave with an open target was counted')
+  staging.way_round=search
+end
+print('PASS a peripheral strike goes round the factory that stands before its target')
 
 -- The plan and the question of a wave at its staging point ask for the same candidates.
 do

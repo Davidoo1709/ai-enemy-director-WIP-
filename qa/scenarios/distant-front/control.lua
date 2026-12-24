@@ -36,6 +36,8 @@ local function arrange(tick)
   local map=game.surfaces.nauvis
   map.peaceful_mode=true
   game.map_settings.enemy_expansion.enabled=false
+  -- The Director's first attack waits for nobody to learn how turrets are made.
+  game.forces.player.recipes['gun-turret'].enabled=true
   -- The plume buys no native attacks: the nests' defenders stay at home.
   game.map_settings.pollution.enemy_attack_pollution_consumption_modifier=1000
   game.forces.enemy.set_evolution_factor(.8,map)

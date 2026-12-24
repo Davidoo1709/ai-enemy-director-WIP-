@@ -1,23 +1,26 @@
 -- A nest at 0,0 and its trail scout on open ground, for specs that send the scout along
 -- lines of turrets. f.wet(p) and f.blocked(p) put water and obstacles on it: a tree, a
--- rock, a cliff or a building. Every read of the scout lies within its sight.
+-- rock, a cliff or a building. Every read of the scout lies within its sight, of turrets alone and
+-- of machines without walls within the ones it has for them: 40 tiles, or as many as the fixture is given.
 local intel=require("field.intelligence")
 local trail=require("field.trail")
 local deadlines=require("field.deadlines")
 local bases=require("field.bases")
+local units=require("campaign.brood_units")
 local contacts=require("field.contact_map")
 local live=dofile("qa/lua/live_object.lua")
 local rules=dofile("qa/lua/engine_rules.lua")
 
-return function()
+return function(guns,buildings)
+  units.far_sight={guns=guns or 40,buildings=buildings or 40}
   local f={rules={difficulty="medium",alternate_route=true,experience=false}}
   local observer
   local enemy={index=2,get_friend=function() return false end,get_cease_fire=function() return false end}
   local player={index=1}
   local function point(x,y) return {x=x,y=y or 0} end
   local function dist2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
-  local function watched(p,radius)
-    assert(not observer or math.sqrt(dist2(p,observer.position))+(radius or 0)<=40+1e-9,"The scout read beyond its vision")
+  local function watched(p,radius,sight)
+    assert(not observer or math.sqrt(dist2(p,observer.position))+(radius or 0)<=(sight or 40)+1e-9,"The scout read beyond its vision")
   end
   -- The nest reads the air it stands in itself (contacts.air_source).
   local nest_air=contacts.air_source
@@ -29,17 +32,43 @@ return function()
     return source,value
   end
   local surface={name="nauvis",index=1,is_chunk_generated=function() return true end,count_tiles_filtered=function() return 0 end}
-  surface.get_tile=function(x,y) return {collides_with=function(layer) return layer=='water_tile' and f.wet(point(x,y)) end} end
+  surface.get_tile=function(x,y)
+    local wet=f.wet(point(x,y))
+    return {name=wet and 'water' or 'grass-1',collides_with=function(layer) return wet and (layer=='player' or layer=='water_tile') end}
+  end
   surface.get_pollution=function(p) watched(p) return f.air(p) end
   surface.entity_prototype_collides=function(_,p) watched(p) return f.blocked(p) or f.wet(point(math.floor(p.x),math.floor(p.y))) end
+  -- The walls that a far look counts: in its view, and the 8 tiles around a building in it.
+  surface.count_entities_filtered=function(q)
+    rules.search(q)
+    watched(q.position,q.radius<=8 and 0 or q.radius,units.far_sight.buildings)
+    local count=0
+    for _,e in ipairs(f.units) do
+      if e.valid and (e.type=='wall' or e.type=='gate') and dist2(e.position,q.position)<=q.radius^2 then count=count+1 end
+    end
+    return math.min(count,q.limit or count)
+  end
   surface.find_entities_filtered=function(q)
     rules.search(q)
-    watched(q.position,q.radius)
-    local kinds,result={},{}
-    for _,k in ipairs(type(q.type)=="table" and q.type or {q.type}) do kinds[k]=true end
+    local kinds,result,turrets={},{},true
+    for _,k in ipairs(type(q.type)=="table" and q.type or {q.type}) do
+      kinds[k]=true
+      turrets=turrets and k:sub(-6)=='turret'
+    end
+    -- An area is a quarter of the view (contact_map).
+    local sight=turrets and units.far_sight.guns or not (kinds.wall or kinds.radar) and kinds.lab and units.far_sight.buildings
+      or q.name and units.far_sight.buildings
+    if not q.area then watched(q.position,q.radius,sight or nil) end
+    local names={}
+    for _,name in ipairs(q.name or {}) do names[name]=true end
+    local function within(p)
+      local a=q.area
+      if a then return p.x>=a[1][1] and p.x<=a[2][1] and p.y>=a[1][2] and p.y<=a[2][2] end
+      return dist2(p,q.position)<=q.radius^2
+    end
     for _,e in ipairs(f.units) do
       if q.limit and #result>=q.limit then break end
-      if e.valid and kinds[e.type] and dist2(e.position,q.position)<=q.radius^2 then result[#result+1]=e end
+      if e.valid and (kinds[e.type] or names[e.name]) and within(e.position) then result[#result+1]=e end
     end
     return result
   end
@@ -48,7 +77,7 @@ return function()
   game={surfaces={nauvis=surface},forces={enemy=enemy,player=player,neutral={}}}
   prototypes=dofile('qa/lua/roles_fixture.lua').install{entity={['small-biter']={collision_mask={layers={player=true}}}},
     item={['firearm-magazine']={type='ammo'}}}
-  defines={entity_status={working=1},command={attack=1,go_to_location=2}}
+  defines={entity_status={working=1,no_power=2,low_power=3,no_ammo=4,no_fuel=5,no_input_fluid=6,not_plugged_in_electric_network=7},command={attack=1,go_to_location=2}}
   storage={}
   f.point,f.dist2,f.units,f.nest,f.surface=point,dist2,{},nest,surface
   f.air=function(p) return math.max(0,p.x)+0.01*p.y end

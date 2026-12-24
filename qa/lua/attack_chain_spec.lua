@@ -21,7 +21,7 @@ f.map.get_pollution=function() return 1 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local registered=0
 script.register_on_object_destroyed=function() registered=registered+1 return registered end
-prototypes.mod_data={['fed-roles']={data={units={
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={
   ['fed-artillery-spitter-1']={role='artillery',tier=1,chassis='spitter',slots=1},
   ['fed-artillery-spitter-3']={role='artillery',tier=3,chassis='spitter',slots=1},
   ['fed-artillery-spitter-4']={role='artillery',tier=4,chassis='spitter',slots=1},
@@ -32,9 +32,7 @@ prototypes.mod_data={['fed-roles']={data={units={
 local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
-  get_ammo_type=function() return {action=damage(5,'physical'),range_modifier=1} end}}
-prototypes.get_item_filtered=function() return prototypes.item end
+for _,name in ipairs{'medium-biter','big-biter','medium-spitter','big-spitter','small-spitter'} do prototypes.entity[name]=prototypes.entity[name] or prototypes.entity['small-biter'] end
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 480 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
 
@@ -492,7 +490,7 @@ do
   local wave=gathered(g,10)
   local support=wave.support.group
   assert(support.command.type==C.go_to_location and support.command.radius==1 and at(support.command,130)
-    and support.command.distraction==D.by_damage,'the support group does not go to the first reach')
+    and support.command.distraction==D.none,'the support group does not go to the first reach')
   for _,row in ipairs{{60,60},{128,40},{131.95,15}} do
     move(g,row[1])
     if support.command.type==C.go_to_location then arrive(support,100) else complete(support,200) end
@@ -523,6 +521,8 @@ do
   live[10]=nil
   chain.follow(wave_registry.state(),wave,600)
   move(wave.group,180)
+  -- It has its staging point behind it.
+  wave.step=#wave.steps-1
   chain.follow(wave_registry.state(),wave,700)
   assert(at(wave.support.group.command,189),'a fallen turret ends the way')
 end
@@ -543,7 +543,8 @@ do
     book({},seen)
     breach.state().queue[1]={id=1,position={x=180,y=0},tick=0,type='wall',base=base.id,turrets={seen[2]},near={},waves=0,assigned={},called=0}
     f.map.find_non_colliding_position=function(_,p,radius)
-      assert(radius==8)
+      -- The place before the hole, where the front goes first, is free (radius 4).
+      if radius~=8 then return {x=p.x,y=p.y} end
       return ground(p)
     end
     local wave=gathered(squad(60,0,{{'biter',1,8},{'spitter',1,4}}),10)
@@ -660,7 +661,7 @@ do
   assert(#support.log==before,'a follow step came before 120 ticks')
   field(420)
   local c=support.command
-  assert(#support.log==before+1 and c.type==C.go_to_location and at(c,174) and c.distraction==D.by_damage,
+  assert(#support.log==before+1 and c.type==C.go_to_location and at(c,174) and c.distraction==D.none,
     'the support group does not follow 11 tiles behind the front')
   move(g,198)
   field(480)
@@ -856,6 +857,7 @@ do
   -- A failed order waits 60 ticks, whatever the follow step says, and is
   -- given again.
   complete(support,580,'fail')
+  support=wave.support.group
   assert(support.command.type==C.stop and support.command.ticks_to_wait==60,'a failed order did not wait')
   local before=#support.log
   chain.follow(wave_registry.state(),wave,639)
@@ -902,6 +904,99 @@ do
   assert(not wave.support and wave.slots==8 and #g.log==orders)
 end
 print('PASS every completion of the support group gives its next order in the same event')
+
+-- The support group is made in the middle of another group, where perhaps none of its units has room, and there every
+-- order it gets may fail. So when one fails it goes on in a new group, made where one of its largest members stands,
+-- the nearest to the middle of all. Another one would not help: only after an order that succeeded a failure forms it
+-- once more.
+do
+  local function spread(group,x)
+    for i,u in ipairs(group.members) do
+      u.position={x=x+i,y=i}
+      local size=i==4 and .4 or .2
+      u.prototype.collision_box={left_top={x=-size,y=-size},right_bottom={x=size,y=size}}
+    end
+    group.position={x=x+2.5,y=2.5}
+  end
+  local wave,g,support=marching()
+  spread(support,150)
+  local front,old=wave.group,support.unique_id
+  chain.follow(wave_registry.state(),wave,400)
+  complete(support,410,'fail')
+  local new=wave.support.group
+  assert(new~=support and not support.valid and wave.group==front,'a support group whose order failed stays where it is')
+  assert(new.position.x==154 and new.position.y==4 and #new.members==4 and new.started==1,'the new group is not made at its largest, or does not set out')
+  assert(wave.support.id==new.unique_id and waves.is_wave(new) and wave_registry.state().groups[old]==nil and count(wave.members)==12,
+    'the wave does not know its new support group')
+  assert(new.command.type==C.stop and new.command.ticks_to_wait==60,'it does not wait before it tries again')
+  complete(new,470)
+  assert(wave.support.group==new and new.command.type==C.go_to_location,'it does not get its order again')
+  -- However long it goes on, and wherever the engine sees the middle of the group.
+  local before=#made
+  for tick=480,6000,120 do
+    new=wave.support.group
+    new.position={x=150+tick%50,y=0}
+    complete(new,tick,'fail')
+    complete(wave.support.group,tick+60)
+  end
+  assert(#made==before and wave.support.group==new,'a support group whose orders all fail made '..#made-before..' more groups')
+  -- It got somewhere, and may stand at another cliff now.
+  complete(new,6100)
+  spread(new,170)
+  move(g,240)
+  chain.follow(wave_registry.state(),wave,6200)
+  complete(new,6210,'fail')
+  assert(wave.support.group~=new and wave.support.group.position.x==174,'after an order that succeeded it does not form anew')
+  -- On the march each order replaces the last before that is done. When the next one takes the group out of a fight,
+  -- its new group stands where it was made again, so it has its way out again: one, however many orders fail there.
+  wave,g,support=marching()
+  spread(support,150)
+  chain.follow(wave_registry.state(),wave,400)
+  complete(support,410,'fail')
+  support=wave.support.group
+  complete(support,470)
+  for i=1,3 do
+    move(g,170+i*12)
+    chain.follow(wave_registry.state(),wave,600+i*120)
+  end
+  support.state,wave.support.torn=G.attacking_distraction,960
+  move(g,300)
+  chain.follow(wave_registry.state(),wave,1020)
+  new=wave.support.group
+  assert(new~=support,'the support group does not leave the fight')
+  spread(new,190)
+  before=#made
+  for tick=1080,6000,120 do
+    complete(wave.support.group,tick,'fail')
+    complete(wave.support.group,tick+60)
+  end
+  assert(#made==before+1 and made[#made].position.x==194,'after a fight that it left, orders that all fail made '..#made-before..' groups instead of one')
+  -- Where the front went on meanwhile, the next order follows at once, in the new group too.
+  wave,g,support=marching()
+  spread(support,150)
+  chain.follow(wave_registry.state(),wave,400)
+  move(g,198)
+  complete(support,410,'fail')
+  new=wave.support.group
+  assert(new~=support and new.command.type==C.go_to_location and new.started==1,'the new group does not set out on the next order')
+  -- An attack that failed since its turret fell, and an order the engine replaced, need no other group.
+  wave,g,support=marching(true)
+  move(g,175)
+  g.state=G.attacking_target
+  field(420)
+  if support.command.type~=C.attack then
+    support.state=G.moving
+    chain.follow(wave_registry.state(),wave,540)
+  end
+  assert(support.command.type==C.attack,'the support group does not attack with the front')
+  live[wave.focus.id].valid=false
+  complete(support,550,'fail')
+  assert(wave.support.group==support,'an attack whose turret fell forms the support group anew')
+  support.command={type=C.wander}
+  assert(waves.on_command_completed{unit_number=support.unique_id,result=defines.behavior_result.fail,tick=560})
+  assert(wave.support.group==support,'an order the engine replaced forms the support group anew')
+end
+print('PASS a support group whose order failed goes on from where it has room')
 
 -- The support group's losses are the wave's: slots and notes. The wave fights on with
 -- what is left, whatever it lost (ruling WS-1).
@@ -1257,6 +1352,13 @@ do
   field(780)
   -- 11 tiles back along the leg from 166,-20 to 186,0.
   assert(support.command.type==C.attack_area and at(support.command,176-11/math.sqrt(2),-10-11/math.sqrt(2)),'the support group fights off the way through the passage')
+  -- The same on the way to widen the hole, whose legs end at the place before it.
+  wave.steps,wave.step,wave.breach.pushed={wave.steps[1],kept[#kept]},2,nil
+  move(g,180,-6)
+  field(900)
+  assert(at(support.command,180-11/math.sqrt(2),-6-11/math.sqrt(2)),'the support group fights off the way to the gun beside the hole')
+  move(g,176,-10)
+  wave.breach.pushed=true
   wave.steps,wave.step=kept,1
   move(g,186,-20)
   -- Behind the hole the way goes on to the push point, also at an angle.
@@ -1264,10 +1366,10 @@ do
   wave.steps[#wave.steps].destination={x=226,y=30}
   wave.steps[#wave.steps+1]={type='attack',target_id=1,distraction='by_enemy',raze=true}
   move(g,226,30)
-  field(900)
+  field(1020)
   assert(at(support.command,217.2,23.4),'the follow point leaves the way through the hole')
   move(g,190,3)
-  field(1020)
+  field(1140)
   assert(at(support.command,186,-6),'the follow point does not go back through the hole')
   for _,u in ipairs{table.unpack(g.members)} do die(u,550) end
   waves.poll(555,{})
@@ -1467,6 +1569,78 @@ do
 end
 print('PASS a support group cuts no corner through the reach its way ends in')
 
+-- The way round the north end of the live game of 2026-12-23: from (128,-70) over the corners to the guns behind the line. The
+-- straight walk of the spitters to their place passed two guns at 0.1 and 1.3 tiles from their reach, and they drew the first
+-- shot; and with the front drawn off its way to the wall, nearest to the last stretch, they were sent there alone.
+do
+  local wave,g,support=marching(true)
+  book({},{turret(10,6,-57,true),turret(11,9,-55,true),turret(12,6,-54,true)})
+  local function guns_way(step)
+    wave.steps={}
+    for i,p in ipairs{{72,-72},{40,-104},{24,-104},{8,-104},{-1,-96}} do
+      wave.steps[i]={type='go_to',destination={x=p[1],y=p[2]},to={x=p[1],y=p[2]},radius=8,distraction='by_damage',through=true}
+    end
+    wave.steps[6]={type='attack',target_id=10,name='gun-turret',position={x=6,y=-57},surface='nauvis',distraction='none'}
+    wave.step=step
+    g.state,support.state,wave.focus,wave.support.passed=G.moving,G.moving,nil,nil
+    wave.support.from,wave.support.step={x=128,y=-70},nil
+    -- Slower than the front, they go ahead of it.
+    for _,u in ipairs(support.members) do u.prototype.speed=.1 end
+    chain.follow(wave_registry.state(),wave,500)
+    return wave.support.step
+  end
+  move(support,60,-62)
+  move(g,120,-70)
+  local step=guns_way(1)
+  assert(step.to and step.to.x==-1 and step.to.y==-96,'the spitters pass the guns beside their place, to '..step.destination.x..','..step.destination.y)
+  -- The front has left its way for the wall: the spitters that wait before the reach stay there.
+  move(support,2.5,-77)
+  move(g,19,-64)
+  step=guns_way(2)
+  local to=step.destination
+  assert((to.x-6)^2+(to.y+57)^2>=18^2,'the spitters go in ahead of a front that left its way, to '..to.x..','..to.y)
+end
+-- In a compound order the front has its staging point before it, and then behind it: only then the spitters go past that.
+do
+  reset()
+  book({{id=50,name='assembling-machine-1',kind='assembling-machine',position={x=200,y=0},seen=0,purpose_rank=3}})
+  local g=mixed(5,0,8,4)
+  local wave=gathered(g,0)
+  while wave.phase=='staging' do arrive(g,game.tick+10) end
+  while wave.steps[wave.step].head do complete(g,game.tick+10) end
+  local staging=wave.corridor.staging.x
+  assert(wave.steps[wave.step].type=='compound' and wave.support,'the wave takes no compound order')
+  move(g,staging+20)
+  move(wave.support.group,staging)
+  chain.follow(wave_registry.state(),wave,2000)
+  assert(near(wave.support.step.aim.x,staging+20),'the spitters stay at the staging point, at '..wave.support.step.aim.x)
+end
+
+-- From (0,0) to a place at (80,10), straight or over the corners (0,40) and (80,40), with one gun. Whether they go straight.
+do
+  local wave,g,support=marching(true)
+  local function straight(x,y)
+    book({},{turret(10,x,y,true)})
+    turret(11,80,0,true)
+    wave.steps={{type='go_to',destination={x=0,y=40},radius=8,through=true},{type='go_to',destination={x=80,y=40},radius=8,through=true},
+      {type='attack',target_id=11,name='gun-turret',position={x=80,y=0},surface='nauvis',distraction='none'}}
+    wave.step=3
+    move(support,0,0)
+    move(g,80,6)
+    g.state,support.state,wave.focus,wave.support.passed=G.attacking_target,G.moving,nil,nil
+    wave.support.from,wave.support.step={x=0,y=0},nil
+    f.map.find_non_colliding_position=function(_,p) return {x=80,y=10} end
+    chain.follow(wave_registry.state(),wave,500)
+    f.map.find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end
+    return wave.support.step.to==nil
+  end
+  assert(not straight(60,-15),'they pass a gun nearer than they will stand')
+  assert(straight(75,-12.45),'they go round a gun that is as near to their place')
+  assert(straight(40,23),'they go round over corners that lie nearer to the gun')
+  assert(not straight(74.5,-1.8),'they walk long through the fire that reaches their place')
+end
+print('PASS the spitters keep the margin on a walk of their own, and count no stretch the front has not begun')
+
 -- The front came in through a hole and died behind the line; the support group never did.
 -- The wave is inside no more, and goes through that hole, in place of the order that leads
 -- straight across the wall. What its front did there stays known for the base. A support
@@ -1646,6 +1820,39 @@ do
   assert(breach.callable(wave,{},915),'a wave whose plan is over is not called')
   print('PASS a wave that stands before a closed line goes in at one place')
 
+  -- The front razes one building after another, and each is gone before the spitters are there: so they begin at the other
+  -- end of the plan and stay at theirs. Not at one that a gun covers, and at the front's once no other is left.
+  do
+    local wave=before_walls(180,181)
+    local works,steps={},{}
+    for i,y in ipairs{0,10,20,30} do
+      local e=f.entity('assembling-machine','assembling-machine-1',170,y,f.player)
+      e.prototype.is_building=true
+      prototypes.entity[e.name]=e.prototype
+      works[i],steps[i]=e,{type='attack',target_id=e.unit_number,name=e.name,position={x=170,y=y},surface='nauvis',distraction='by_enemy',raze=true}
+    end
+    wave.steps,wave.step=steps,1
+    require('campaign.wave_steps').advance(wave,320)
+    local tick=330
+    local function razing(g) return g.command.type==C.attack and g.command.target end
+    local function follows()
+      tick,wave.group.state=tick+120,G.attacking_target
+      chain.follow(wave_registry.state(),wave,tick)
+      return razing(wave.support.group)
+    end
+    assert(razing(wave.group)==works[1] and follows()==works[4],'the spitters do not begin at the other end')
+    works[4].valid=false
+    assert(follows()==works[3] and follows()==works[3],'the spitters leave a building that stands')
+    works[3].valid=false
+    wave.notes={cards={},defenses={{id=9001,name='gun-turret',type='ammo-turret',position={x=170,y=20},reach=12,seen=tick}},breaches={},deaths={},repair={}}
+    assert(follows()==works[1],'the spitters go alone at what a gun covers')
+    wave.notes.defenses={}
+    works[2].valid=false
+    assert(follows()==works[1],'the spitters raze nothing')
+    works[1].valid=false
+  end
+  print('PASS the support group razes from the other end of the plan')
+
   -- What holds it back: a tile of way, a hit by the front. A hit by the support group does not.
   for _,how in ipairs{'moves','front','support'} do
     wave,g,support=before_walls(180)
@@ -1738,6 +1945,7 @@ do
   -- Not for ever under fire: something holds it that it does not know, and it attacks the area.
   wave,g=before_walls()
   base.book.defenses={}
+  move(g,150)
   assert(count_searches(wave,315,990)=='375 675 975' and wave.group==g,'searches at '..table.concat(asked,' '))
   wave,g=before_walls()
   assert(count_searches(wave,315,570)=='375' and wave.group==g)
@@ -1795,6 +2003,101 @@ do
   assert(wave.group==g,'an attack of an older save, which does not say where')
   require('field.dig').way=search
   print('PASS it looks for the way in only where it stands still, and seldom')
+
+  -- The way is open, and nobody fires: an attack that does not come on for 300 ticks, 1,200 toward a far goal, is over, and
+  -- the next one begins in a new group. A strike ends like one that the engine ended: what stands there is next.
+  live={}
+  local mill=f.entity('assembling-machine','assembling-machine-1',200,0,f.player)
+  mill.prototype.is_building=true
+  local function idle(case)
+    raise_walls()
+    local wave,g=marching(false)
+    wave_registry.state().dug=nil
+    move(g,case.x or 185)
+    move(wave.support.group,170)
+    base.book.defenses={}
+    base.book.cards={{id=mill.unit_number,position={x=200,y=0},kind='assembling-machine',name='assembling-machine-1',seen=0,purpose_rank=2}}
+    wave.target.card={id=mill.unit_number,position={x=200,y=0}}
+    local strike=orders.strike_at(wave,{x=200,y=0})
+    wave.steps,wave.step={case.one and {type='attack',target_id=mill.unit_number,name=mill.name,position={x=200,y=0},surface='nauvis',
+      distraction='by_enemy',raze=true} or case.walk and {type='go_to',destination={x=200,y=0},radius=8,distraction='none'} or strike,
+      orders.strike_at(wave,{x=260,y=0})},1
+    wave.hurt=nil
+    wave_steps.advance(wave,900)
+    for tick=915,1200,15 do
+      wave.group.state=G.attacking_target
+      if case.bites and tick==1005 then hit(g.members[1],mill.unit_number,'assembling-machine',tick) end
+      if case.walks and tick==1005 then move(g,180) end
+      wave_dig.watch(wave,tick)
+    end
+    assert(wave.group==g and wave.step==1,(next(case) or 'strike')..': it did not get its 300 ticks')
+    for tick=1215,1290,15 do
+      wave.group.state=G.attacking_target
+      wave_dig.watch(wave,tick)
+    end
+    return wave,g
+  end
+  wave,g=idle{}
+  assert(wave.group~=g and wave.step==2 and wave.group.command.target==mill,'a strike that hits nothing goes on')
+  assert(#wave.steps==3 and at(wave.steps[3],260),'its plan is lost')
+  wave,g=idle{one=true}
+  assert(wave.group~=g and wave.step==2 and at(wave.group.command,260),'an attack on one thing that does not come on goes on')
+  assert(orders.gave_up(wave,{id=mill.unit_number,position=mill.position}),'what it could not attack is not given up')
+  -- One that bit or walked meanwhile goes on; so does a walk, and an attack on what is far: the engine may look for its way.
+  for _,case in ipairs{{bites=true},{walks=true},{walk=true},{x=165}} do
+    wave,g=idle(case)
+    assert(wave.group==g and wave.step==1,(next(case))..': its attack ends')
+    if case.x then
+      for tick=1305,2475,15 do
+        wave.group.state=G.attacking_target
+        wave_dig.watch(wave,tick)
+        assert(wave.group==g or tick>=2100,'its far attack ends at '..tick)
+      end
+      assert(wave.group~=g,'its far attack does not end')
+    end
+  end
+  mill.valid=false
+  print('PASS an attack that nothing holds and that does not come on is over')
+
+  -- The front stands in a wood while the centre of its group has gone ahead: after 1,800 ticks it walks on in a new group,
+  -- once at a place. pace: the tiles a tick at which it squeezes on.
+  local function in_wood(off,step,pace)
+    raise_walls()
+    local wave,g=marching(false)
+    wave_registry.state().dug,base.book.defenses,wave.hurt=nil,{},nil
+    move(g,175)
+    move(wave.support.group,165)
+    for _,u in ipairs(g.members) do u.position={x=175-off,y=0} end
+    wave.steps,wave.step={step or {type='go_to',destination={x=260,y=0},radius=8,distraction='none'}},1
+    wave_steps.advance(wave,900)
+    for tick=915,2790,15 do
+      for _,u in ipairs(pace and g.members or {}) do u.position={x=u.position.x+15*pace,y=0} end
+      assert(wave.group==g or tick>2700,'it did not get its 1,800 ticks')
+      -- It may look in every slot.
+      wave.dug=nil
+      wave_dig.watch(wave,tick)
+    end
+    return wave,g
+  end
+  wave,g=in_wood(8)
+  local fresh=wave.group
+  assert(fresh~=g and not g.valid and fresh.started==1 and at(fresh.command,260) and #wave.steps==1,'its group has left it behind')
+  assert(fresh.position.x==167,'the new group is made at '..fresh.position.x)
+  move(fresh,175)
+  for _,u in ipairs(fresh.members) do u.position={x=167,y=0} end
+  for tick=2805,6000,15 do wave_dig.watch(wave,tick) end
+  assert(wave.group==fresh,'it gets one new group after another at one place')
+  move(fresh,195)
+  for _,u in ipairs(fresh.members) do u.position={x=185,y=0} end
+  for tick=6015,8400,15 do wave_dig.watch(wave,tick) end
+  assert(wave.group~=fresh,'it is left behind at the next wood')
+  wave,g=in_wood(30,nil,.012)
+  assert(wave.group==g,'a front that squeezes through a wood gets a new group')
+  wave,g=in_wood(3)
+  assert(wave.group==g,'a front that looks for its way loses its group')
+  wave,g=in_wood(8,{type='stop',ticks=600,distraction='by_damage'})
+  assert(wave.group==g,'a front that waits gets a new group')
+  print('PASS a front that its group left behind walks on in a new one')
 
   -- The spitters of a front that is no chain do not count for its biters, only for themselves.
   for _,melee in ipairs{4,0} do
@@ -1899,6 +2202,19 @@ do
   gun.valid=false
   print('PASS a strike that hits walls goes in at one place and razes what it came for')
 
+  -- What a strike left standing gets attacks of its own, but not a rail: a group that is told to attack one it does not
+  -- reach yet never sets out (2.1.28).
+  raise_walls()
+  wave,g=striking(180)
+  local rail,press=f.entity('straight-rail','straight-rail',200,3,f.player),f.entity('assembling-machine','assembling-machine-1',200,-4,f.player)
+  rail.prototype.is_building,press.prototype.is_building=true,true
+  base.book.cards={{id=rail.unit_number,position={x=200,y=3},kind='straight-rail',name='straight-rail',seen=0,purpose_rank=0},
+    {id=press.unit_number,position={x=200,y=-4},kind='assembling-machine',name='assembling-machine-1',seen=0,purpose_rank=2}}
+  complete(g,905)
+  assert(wave.group.command.target==press and #wave.steps==2,'what the strike left standing: '..#wave.steps..' steps')
+  rail.valid,press.valid=false,false
+  print('PASS a wave does not go for a single rail')
+
   -- A front that waits for its support group does not wait at a wall.
   raise_walls()
   wave,g=striking(180)
@@ -1957,9 +2273,9 @@ do
   -- The engine looks for the way of a group from where that was made, with the body of its largest member: where a
   -- smaller one stands close to a cliff there may be none for that, and every order fails. So a wave whose order
   -- failed goes on in a group made where one of its largest members stands, the nearest to the middle of all, and gets
-  -- the order again after its wait. Once for each order, on the way home as well, not where all are of one size,
-  -- and not for an attack that fails since its turret fell.
-  for _,row in ipairs{{{[1]=true,[6]=true},6},{{[4]=true,[5]=true},4},{{[8]=true},8},{{},nil},{{[6]=true},nil,true},{{[6]=true},6,nil,true}} do
+  -- the order again after its wait. Once for each order, on the way home as well, and where all are of one size, for
+  -- their middle may lie on the cliff; not for an attack that fails since its turret fell.
+  for _,row in ipairs{{{[1]=true,[6]=true},6},{{[4]=true,[5]=true},4},{{[8]=true},8},{{},4},{{[6]=true},nil,true},{{[6]=true},6,nil,true}} do
     local large,at,fallen,home=row[1],row[2],row[3],row[4]
     wave,g,support=marching(true,8,8,0)
     if home then wave_steps.release(wave,'stale') end
@@ -1986,6 +2302,26 @@ do
       if home then assert(not after.valid and not waves.is_wave(after),'a way home that is shut does not end the wave')
       else assert(wave.group==after and after.command.type==C.stop,'the same order fails again, and it forms once more') end
     end
+  end
+  -- Where every order fails for good, the wave of one size comes to its end all the same: a new group for each of its
+  -- orders at most, never two in one tick, and a wait after each failure.
+  for _,home in ipairs{false,true} do
+    wave,g=marching(true,8,8,0)
+    if home then wave_steps.release(wave,'stale') end
+    local before,failures,orders,tick,last,same=#made,0,0,400,nil,nil
+    while waves.is_wave(wave.group) and failures<100 do
+      local group=wave.group
+      if group.command.type==C.stop then tick=tick+group.command.ticks_to_wait complete(group,tick)
+      else
+        local step=wave.steps[wave.step]
+        if step~=last then last,orders=step,orders+1 end
+        tick,failures,same=tick+1,failures+1,#made
+        complete(group,tick,'fail')
+        assert(#made<=same+1,'one failure made '..#made-same..' groups')
+        assert(not wave.group.valid or wave.group.command.type==C.stop or wave.steps[wave.step]~=step,'a failed order came again at once')
+      end
+    end
+    assert(failures<100 and #made-before<=orders,'after '..failures..' failures of '..orders..' orders the wave made '..#made-before..' groups')
   end
   -- A called wave takes the order out of the fight it is in, at once and again with the next waves.
   for _,later in ipairs{false,true} do
@@ -2101,7 +2437,7 @@ do
   for tick=15,75,15 do wave_dig.watch(wave,tick) end
   assert(wave.phase=='dispatched' and not wave.clutch,'a clutch waits before the wall')
   -- The window tells a wave under fire by the last hit on a member.
-  notes.hit{entity=wave.group.members[1],cause={valid=true,type='ammo-turret',force=f.player,position={x=500,y=0}},tick=77}
+  notes.hit{entity=wave.group.members[1],cause={valid=true,type='ammo-turret',name='gun-turret',force=f.player,position={x=500,y=0}},tick=77}
   assert(wave.hurt==77,'the wave does not know that it is shot at')
   -- A wave whose march found a line, or that starts in the reach of a turret, stages nowhere.
   raise_walls()
@@ -2468,7 +2804,11 @@ do
   -- It counts the trees once in 60 ticks.
   wave,g=before_walls(180)
   local count_trees,counted=f.map.count_entities_filtered,0
-  f.map.count_entities_filtered=function(q) counted=counted+1 return count_trees(q) end
+  f.map.count_entities_filtered=function(q)
+    counted=counted+1
+    assert(q.collision_mask==prototypes.entity['small-biter'].collision_mask.layers,'it counts trees that units walk through')
+    return count_trees(q)
+  end
   for tick=315,555,15 do wave_dig.watch(wave,tick) end
   f.map.count_entities_filtered=count_trees
   assert(counted>=4 and counted<=6,'it counts trees '..counted..' times in 240 ticks')
@@ -2783,4 +3123,22 @@ do
   end
   raise_walls()
   print('PASS the turns of a barred wave end like any fight without headway')
+
+  -- At its next target a wave looks for a way in at once: the ticks between two looks do not run on from the last.
+  do
+    live={}
+    raise_walls(185)
+    local wave=striking(180)
+    local mill=f.entity('assembling-machine','assembling-machine-1',200,20,f.player)
+    mill.prototype.is_building=true
+    prototypes.entity[mill.name]=mill.prototype
+    base.book.cards,wave.target.card={{id=mill.unit_number,name=mill.name,kind=mill.type,position={x=200,y=20},seen=900,purpose_rank=3}},nil
+    wave.step,wave.dug=#wave.steps+1,910
+    wave_registry.state().looked=nil
+    wave_steps.advance(wave,915)
+    assert(wave.target.card and wave.target.card.id==mill.unit_number and not wave.dug,'at its next target it waits for as long as at the last before it looks for a way')
+    mill.valid=false
+    raise_walls()
+  end
+  print('PASS a wave looks for a way in at once at its next target')
 end

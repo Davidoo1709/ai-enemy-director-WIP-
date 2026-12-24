@@ -7,7 +7,9 @@
 -- the whole saved state every 600 ticks and reached what the run came to, so
 -- replicas can be compared. Expects module_dir and qa_dir; loads(tick) is how
 -- often this machine loads the game anew at the tick, as a client that joins does.
--- before_slot, where a spec gives it, runs before every slot with the nests of the scene.
+-- before_slot, where a spec gives it, runs before every slot with the nests of the scene. A spec with a story of its own
+-- gives scene_of: that gets the services of this engine and plays instead of the two bases. barred(from, to), where it is given,
+-- tells that a group does not get from the one place to the other.
 package.path=module_dir..'/?.lua;'..package.path
 local f=dofile(qa_dir..'/front_fixture.lua')()
 local canonical=dofile(qa_dir..'/canonical.lua')
@@ -26,7 +28,7 @@ settings={global={},startup={['fed-role-units']={value='off'}}}
 data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
 dofile(module_dir..'/settings.lua')
 helpers.send_udp,helpers.recv_udp=function() end,function() end
-game.connected_players={}
+game.connected_players,game.players={},{}
 game.get_player=function() end
 game.is_multiplayer=function() return true end
 f.enemy.name,f.enemy.index,f.player.name='enemy',2,'player'
@@ -42,10 +44,9 @@ local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
 end
 dofile(qa_dir..'/roles_fixture.lua').install(prototypes)
-prototypes.item={['firearm-magazine']={ammo_category={name='bullet'},
-  get_ammo_type=function() return {action=damage(5,'physical'),range_modifier=1} end}}
-prototypes.get_item_filtered=function() return prototypes.item end
 prototypes.get_entity_filtered=function() return {} end
+-- Nobody makes a turret: the first attack leaves once a base has heard of one.
+prototypes.get_recipe_filtered=function() return {} end
 local BOX={left_top={x=-0.2,y=-0.2},right_bottom={x=0.2,y=0.2}}
 local function unit_prototype(name)
   if not prototypes.entity[name] then
@@ -57,9 +58,8 @@ local function unit_prototype(name)
   end
   return prototypes.entity[name]
 end
-prototypes.entity['small-biter']=nil
-for _,name in ipairs{'small-biter','small-spitter'} do unit_prototype(name) end
-for name in pairs(prototypes.mod_data['fed-roles'].data.units) do unit_prototype(name) end
+for _,name in ipairs{'small-biter','small-spitter'} do prototypes.entity[name]=nil unit_prototype(name) end
+for name in pairs(prototypes.mod_data['fed-roles'].data.units) do prototypes.entity[name]=nil unit_prototype(name) end
 prototypes.entity['assembling-machine-1']={name='assembling-machine-1'}
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
@@ -230,7 +230,9 @@ local function walk(g,to,reach)
   local pace=math.huge
   for _,u in ipairs(g.members) do pace=math.min(pace,u.prototype.speed) end
   local share=math.min(1,15*pace/left)
-  g.position=at(g.position.x+(to.x-g.position.x)*share,g.position.y+(to.y-g.position.y)*share)
+  local there=at(g.position.x+(to.x-g.position.x)*share,g.position.y+(to.y-g.position.y)*share)
+  if barred and barred(g.position,there) then return false end
+  g.position=there
   for _,u in ipairs(g.members) do u.position=at(g.position.x,g.position.y) end
   return gap(g.position,to)<=reach
 end
@@ -316,6 +318,8 @@ local function watch()
   end
   if next(storage.fed_breaches.called) then reached.called=true end
   if storage.fed_director.peak_tick then reached.pause=true end
+  local raids=storage.fed_combat.raids
+  if raids then reached[raids[1] and 'raid' or 'raid over']=true end
   for _,trip in pairs(storage.fed_combat.missions or {}) do reached['trip '..trip.spec.kind]=true end
   for _,party in pairs(storage.fed_combat.helpers or {}) do reached['help '..party.phase]=true end
   for _,row in pairs(storage.fed_cycle.bases) do
@@ -364,10 +368,6 @@ local function gather(x,y,melee,ranged)
   return g
 end
 
--- The map: two bases, and to the east of the first a factory behind a line of
--- three turrets, to the north and to the west one each behind a single turret, so that a
--- wave for one of these two has the other to choose. The second base knows a factory of its
--- own.
 local function nest(x,y)
   local n=f.entity('unit-spawner','biter-spawner',x,y,f.enemy)
   n.prototype.result_units={{unit='small-biter',spawn_points={{evolution_factor=0,weight=1}}}}
@@ -375,6 +375,23 @@ local function nest(x,y)
   built_nests[#built_nests+1]=n
   return n
 end
+-- The mod starts on the map as it stands, with a host that answers.
+local function start()
+  load_mod()
+  configure()
+  storage.fed_link.roles={operation='ready',tactic='ready'}
+  storage.fed_link.session,storage.fed_link.world,storage.fed_link.host_port,storage.fed_link.status='s','w',10,'ready'
+end
+
+if scene_of then
+  return scene_of{fixture=f,start=start,play=play,gather=gather,raise=raise,build=build,gun=gun,built=built,turrets=turrets,
+    groups=groups,unit=unit,die=die,leave=leave,nest=nest}
+end
+
+-- The map: two bases, and to the east of the first a factory behind a line of
+-- three turrets, to the north and to the west one each behind a single turret, so that a
+-- wave for one of these two has the other to choose. The second base knows a factory of its
+-- own.
 local west,side,south=nest(0,0),nest(10,4),nest(0,600)
 local east=build('assembling-machine','assembling-machine-1',250,0,300)
 local north=build('assembling-machine','assembling-machine-1',0,-219,300)
@@ -386,10 +403,7 @@ local distant=build('assembling-machine','assembling-machine-1',-250,0,300)
 local guns={gun(236,-14),gun(234,0),gun(236,14),gun(0,-216),gun(190,594),gun(190,606),gun(-236,0)}
 for _,e in ipairs{east,north,far,distant,guns[1],guns[2],guns[3],guns[4],guns[5],guns[6],guns[7]} do built[#built+1]=e end
 
-load_mod()
-configure()
-storage.fed_link.roles={operation='ready',tactic='ready'}
-storage.fed_link.session,storage.fed_link.world,storage.fed_link.host_port,storage.fed_link.status='s','w',10,'ready'
+start()
 for _,n in ipairs{west,side,south} do
   for i=1,8 do raise('on_entity_spawned',{spawner=n,entity=unit('small-biter',n.position.x+2,n.position.y-i,n)}) end
 end
@@ -425,11 +439,11 @@ play(9300)
 gather(-3,3,12,0)
 play(12000)
 gather(2,602,155,0)
-play(14400)
+play(13200)
 -- A nest of the first base is attacked while a small wave waits there.
 gather(-3,3,5,0)
 attack={nest=west,cause=f.entity('character','character',20,0,f.player)}
-play(15000)
+play(13800)
 attack=nil
 play(17400)
 -- On Nightmare a base that never had a wave starts its own cycle once it knows a target, and
@@ -441,7 +455,7 @@ for i=1,8 do raise('on_entity_spawned',{spawner=lone,entity=unit('small-biter',2
 local shed=build('assembling-machine','assembling-machine-1',100,1200,30000)
 built[#built+1]=shed
 local shed_facts=facts(shed)
-for tick=17700,27000,300 do
+for tick=17700,30000,300 do
   -- The books see their factories standing and in reach, whatever the waves told them.
   local first,second,third=bases.book(storage.fed_combat,west),bases.book(storage.fed_combat,south),bases.book(storage.fed_combat,lone)
   second.cards,third.cards={card(far_facts)},{card(shed_facts)}

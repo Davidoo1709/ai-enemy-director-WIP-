@@ -2,16 +2,20 @@ local map_rules = require("campaign.map_rules")
 local native_economy = require("campaign.native_economy")
 local compatibility=require('compat.rules')
 local weapons=require('compat.weapons')
+local defences=require('compat.defences')
 local priorities=require('compat.turret_priorities')
 local technology=require('campaign.brood_technology')
 local panel = require("interface.director_panel")
 local player_notice = require("interface.player_notice")
 local budget = require("campaign.wave_budget")
+local first_attack = require("campaign.first_attack")
 local brood = require("campaign.brood")
 local planner = require("campaign.operation_planner")
 local nest_help = require("campaign.nest_help")
 local cycle = require("campaign.wave_cycle")
+local away_strike = require("campaign.away_strike")
 local waves = require("campaign.waves")
+local wave_hunt = require("campaign.wave_hunt")
 local wave_watch = require("campaign.wave_watch")
 local wave_log = require("campaign.wave_log")
 local wave_notes = require("campaign.wave_notes")
@@ -19,9 +23,11 @@ local engagements = require("field.engagements")
 local session = require("inference.map_session")
 local intelligence = require("field.intelligence")
 local bases = require("field.bases")
+local contacts = require("field.contact_map")
 local missions = require("field.missions")
 local funnel = require("field.funnel")
 local colonies = require("campaign.colonies")
+local won_places = require("campaign.won_places")
 local recovery = require("campaign.local_recovery")
 local watch = require("interface.front_watch")
 local battle = require("field.battle")
@@ -59,7 +65,10 @@ local function initialize()
   missions.migrate(storage.fed_combat)
   battle.migrate(storage.fed_combat)
   engagements.migrate(storage.fed_combat)
-  if not storage.fed_director then storage.fed_director = budget.new(game.tick,budget.rules(options)) end
+  if not storage.fed_director then
+    storage.fed_director = budget.new(game.tick,budget.rules(options))
+    first_attack.begin(storage.fed_director)
+  end
   budget.migrate(storage.fed_director)
   brood.migrate()
   if not storage.fed_generation then storage.fed_generation = 1 end
@@ -141,7 +150,9 @@ end
 on_event({defines.events.on_player_created, defines.events.on_player_joined_game}, function(event)
   sync_player(event)
   player_notice.show(game.get_player(event.player_index))
+  wave_hunt.appeared(event)
 end)
+on_event(defines.events.on_player_respawned,wave_hunt.appeared)
 on_event({defines.events.on_player_promoted, defines.events.on_player_demoted,
   defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed}, sync_player)
 
@@ -157,6 +168,7 @@ on_event(defines.events.on_gui_selected_tab_changed, function(event) panel.selec
 local live_settings = {
   ["fed-native-map-pacing"] = true, ["fed-native-pathing"] = true,
   ["fed-difficulty"] = true, ["fed-dynamic-pauses"] = true, ["fed-exploring"] = true,
+  ["fed-first-attack"] = true, ["fed-night-attacks"] = true, ["fed-outpost-nests"] = true,
   ["fed-experience"] = true, ["fed-reference-mode"] = true,
   ["fed-host-port"]=true,["fed-game-port"]=true
 }
@@ -192,14 +204,17 @@ local function registration(event)
   local o=map_rules.get()
   watch.built(event.destination or event.entity)
   if o and o.enabled and o.recruitment=="free-units" and not game.simulation then
-    if event.name==defines.events.on_biter_base_built and not o.reference then colonies.on_built(event) end
     engagements.on_spawned(event)
+    if event.name==defines.events.on_biter_base_built and not o.reference then colonies.on_built(event) end
   end
 end
 on_event({defines.events.on_entity_spawned,defines.events.on_biter_base_built,defines.events.script_raised_built,
   defines.events.script_raised_revive},registration)
 on_event({defines.events.on_built_entity,defines.events.on_robot_built_entity,defines.events.on_entity_cloned},
-  function(e) watch.built(e.destination or e.entity) end)
+  function(e)
+    watch.built(e.destination or e.entity)
+    wave_hunt.built(e)
+  end)
 on_event(defines.events.on_build_base_arrived,function(e)
   local o=map_rules.get()
   if o and o.enabled and not o.reference and o.recruitment=="free-units" and not game.simulation then colonies.on_build_arrived(e) end
@@ -231,26 +246,45 @@ on_event(defines.events.on_entity_damaged, function(event)
   end
   if event.entity.type == "unit-spawner" then
     if engagements.on_damage(event) then
-      if not o.reference then intelligence.alarm(engagements.state(),event.entity,event.tick,o) end
+      if not o.reference then
+        intelligence.alarm(engagements.state(),event.entity,event.tick,o)
+        away_strike.note(engagements.state(),event.entity,event.cause,event.tick)
+      end
     elseif not o.reference and budget.defends(o.difficulty) then intelligence.shelled(engagements.state(),event) end
   else
     if event.entity.type=='unit' then
-      missions.wounded(s,event.entity)
+      contacts.fired(s,event.cause)
+      missions.wounded(s,event)
       wave_notes.hit(event)
+      wave_hunt.shot(event.cause)
     else wave_watch.hit(event) end
     local trip=missions.attacker(s,event.cause)
     if not trip then
       if not o.reference then engagements.report_contact(event) end
       engagements.hit(event.cause,event.entity,event.final_damage_amount,event.final_health)
     end
-    -- The Director's own attacks bring the rest after a heavy attack.
-    if cycle.strikes(event.cause,event.entity) then
+    -- The Director's own attacks bring the rest after a heavy attack, what any wave razes a longer one.
+    local bought,raids=cycle.strikes(event.cause,event.entity)
+    if bought then
       budget.pressure(storage.fed_director,event.tick,budget.rules(o),
         recovery.impact(event.entity,event.final_damage_amount,event.final_health))
+    end
+    if raids and event.final_health<=0 and recovery.facility(event.entity) then
+      budget.razed(storage.fed_director,event.tick,budget.rules(o))
+      won_places.razed(event)
     end
   end
 end, damage_filters)
 
+local death_filters={{filter="type",type="unit"},{filter="type",type="unit-spawner"},{filter="type",type="turret"},
+  {filter="type",type="ammo-turret"},{filter="type",type="electric-turret"},{filter="type",type="fluid-turret"},
+  {filter="type",type="wall"},{filter="type",type="gate"}}
+-- What gives or carries power: guns may fall silent.
+for _,kind in ipairs(weapons.facilities) do
+  if weapons.facility_roles[kind]=='power' then death_filters[#death_filters+1]={filter="type",type=kind} end
+end
+-- The walls that a mod built of other parts.
+for _,name in ipairs(defences.fences()) do death_filters[#death_filters+1]={filter="name",name=name} end
 on_event(defines.events.on_entity_died,function(event)
   missions.defense_died(storage.fed_combat,event)
   if event.entity.type=="unit-spawner" then
@@ -258,15 +292,14 @@ on_event(defines.events.on_entity_died,function(event)
     local o=map_rules.get()
     if o and o.enabled and o.recruitment=="free-units" and not game.simulation then
       budget.nest_lost(storage.fed_director,storage.fed_combat,event.entity,event.tick,budget.rules(o))
+      colonies.on_nest_died(event)
     end
   else
-    -- A unit may be a wave member; a turret, wall or gate may be a breach.
+    -- A unit may be a wave member; a turret, wall or gate may be a breach, and without power guns fall silent.
     waves.entity_died(event)
     if event.entity.type=="unit" then engagements.death(event.entity) end
   end
-end,{{filter="type",type="unit"},{filter="type",type="unit-spawner"},{filter="type",type="turret"},
-  {filter="type",type="ammo-turret"},{filter="type",type="electric-turret"},{filter="type",type="fluid-turret"},
-  {filter="type",type="wall"},{filter="type",type="gate"}})
+end,death_filters)
 
 on_event(defines.events.on_ai_command_completed,function(event)
   if waves.on_command_completed(event) then return end
@@ -312,7 +345,10 @@ local function update(event)
   local rules = budget.rules(options)
   rules.model_missions=not options.reference
   -- The bank earns whether or not a host is there to ask for an offer.
-  if phase==0 then budget.advance(state,rules,event.tick,storage.fed_combat) end
+  if phase==0 then
+    budget.advance(state,rules,event.tick,storage.fed_combat)
+    first_attack.update(state,storage.fed_combat,event.tick,rules)
+  end
   -- The wave layer decides under the budget's pause (defense_only).
   local wave_rules=commanding and budget.wave_rules(state,rules,event.tick)
   if commanding then
@@ -330,7 +366,10 @@ local function update(event)
     brood.update(event.tick,rules,planner.scout_nursery(event.tick,rules))
   end
   -- Ready Director clutches leave their nests after the brood's work.
-  if commanding and phase==0 then cycle.update(engagements.state(),event.tick,wave_rules) end
+  if commanding and phase==0 then
+    away_strike.update(engagements.state(),event.tick,wave_rules)
+    cycle.update(engagements.state(),event.tick,wave_rules)
+  end
   local live,live_recon = engagements.update(event.tick, rules),{}
   nest_help.tend(event.tick)
   if rules.model_missions then

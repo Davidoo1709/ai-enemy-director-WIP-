@@ -2,7 +2,7 @@
 -- steps of the take-over (spec 5.2.4, 5.2.5, 5.2.7, 5.2.14). A step is
 -- {type="go_to"|"attack_area"|"attack"|"stop"|"compound", destination=,
 -- radius=, target_id=, name=, position=, surface=, distraction=, ticks=,
--- commands=, plan=, strike=, raze=}: distraction names a defines.distraction ("none",
+-- commands=, plan=, strike=, raze=, gun=}: distraction names a defines.distraction ("none",
 -- "by_enemy", "by_damage", "by_anything"), target_id is the unit number of
 -- the seen turret an attack step kills and name, position and surface (its
 -- name) the place it was seen at (seen_turret finds the entity there when
@@ -12,6 +12,8 @@
 -- plan from its compound dispatch or its focus fire on, which a re-plan
 -- replaces. strike marks the attack_area that goes at targets, not at a place on
 -- the way, and raze the attack on a building it left standing (orders.left_standing).
+-- gun is the id of the turret an attack_area widens a hole at. hunt is the index of the player whose character an
+-- attack goes for (wave_hunt), position where he was last seen. blind marks the strike of a push that goes in to look, at nothing it knows of.
 -- dig marks the attack on a building of the way in (wave_dig), and serves is the step it is made for; the turns of a
 -- wave that finds no way in have it as well (orders.around).
 --
@@ -20,10 +22,16 @@
 -- attack or a dispatch with a longer way gets more time (waves). A leg's end point is a
 -- standable tile in a generated chunk; where there is none, the next leg is longer.
 --
+-- A wave that was sent is deaf on its walks (orders.walk_distraction): its members carry the walk out whoever
+-- shoots at them. With by_damage every animal decided for itself, and the first bullet ended the plan for
+-- all. What it does about the fire is one decision for the whole wave (campaign/wave_march). A walk to a
+-- staging point, a hold and the legs of a trail march fight back.
+--
 -- A walk to a staging point and the way of an attack plan go round the turrets the wave
 -- knows of (wave_staging.round), corner by corner: the group's centre comes to each corner,
 -- so its members round it outside their reach. The engine would lead a group sent straight
 -- at the last place of such a way along the wall, or through it.
+local defences=require('compat.defences')
 local deadlines=require('field.deadlines')
 local bases=require('field.bases')
 local turret_cover=require('field.turret_cover')
@@ -36,14 +44,17 @@ local staging=require('campaign.wave_staging')
 local targets=require('campaign.wave_targets')
 local order=require('campaign.target_order')
 local units=require('campaign.brood_units')
+local wave_cards=require('campaign.wave_cards')
 local roster=require('campaign.wave_roster')
 local native_economy=require('campaign.native_economy')
 local orders={leg_ticks=3000,walk_radius=8,attack_radius=order.attack_radius,hold_ticks=600,split_slots=150,split_delay=60,
-  raze_near=64,aside_limit=64}
+  raze_near=64,before=32}
 
 local COMMANDS={go_to='go_to_location',attack_area='attack_area',attack='attack',stop='stop',compound='compound'}
 local LEG_TICKS,WALK_RADIUS,ATTACK_RADIUS=orders.leg_ticks,orders.walk_radius,orders.attack_radius
-local RAZE_NEAR,ASIDE=orders.raze_near,orders.aside_limit
+local RAZE_NEAR,BEFORE=orders.raze_near,orders.before
+local RAILS={}
+for _,kind in ipairs(contacts.rails) do RAILS[kind]=true end
 -- The search for ground.
 local LEG_SEARCH=roster.ground_search
 
@@ -174,7 +185,7 @@ end
 function orders.met(s,wave)
   local path,held,found={wave.group.position},{},{}
   for i=wave.step,#wave.steps do path[#path+1]=wave.steps[i].to or wave.steps[i].destination end
-  local line=targets.seen(s,wave.base)
+  local line=defences.avoidable(targets.seen(s,wave.base),defences.wave_reach)
   for _,t in ipairs(line) do held[t.id]=true end
   for _,t in ipairs(order.seen(s,wave)) do
     if not held[t.id] then found[#found+1]=t end
@@ -216,6 +227,10 @@ function orders.left(wave,from)
   return deadlines.length(way)
 end
 
+-- What draws the members of a wave that was sent off its walks: nothing, but whoever hits them for one that has given up
+-- its way (wave.broke), or that turns on somebody who follows it (wave.answers).
+function orders.walk_distraction(wave) return (wave.broke or wave.answers) and 'by_damage' or 'none' end
+
 -- The legs over the places in their order, marked through: a wave that is inside by then
 -- skips them. Places at the start that the group stands at already are left out. Second the
 -- place they end at.
@@ -224,7 +239,7 @@ local function legs_through(wave,way)
   for _,p in ipairs(way) do
     if places[1] or dist(from,p)>WALK_RADIUS then places[#places+1]=p end
   end
-  local steps=legs_over(wave,places,'by_damage')
+  local steps=legs_over(wave,places,orders.walk_distraction(wave))
   for _,step in ipairs(steps) do step.through=true end
   return steps,places[#places] or from
 end
@@ -233,7 +248,7 @@ end
 -- places in their order (legs_through), the last leg replaced by the attack_area there.
 function orders.strike(wave,attack,way)
   local steps,from=legs_through(wave,way or {})
-  for _,step in ipairs(legs_to(wave,from,attack.destination,'by_damage')) do steps[#steps+1]=step end
+  for _,step in ipairs(legs_to(wave,from,attack.destination,orders.walk_distraction(wave))) do steps[#steps+1]=step end
   steps[#steps]=attack
   return steps
 end
@@ -255,16 +270,35 @@ local function planned(wave,goal,card)
   return step
 end
 
+-- The walk before a strike straight at a goal. Where no turret is to be killed on the way (open), or the wave leaves those it stands
+-- at for a far target inside, and the goal lies more than
+-- 64 tiles off, it is a march to 32 tiles before it: an attack over the whole way would let everything beside it draw the
+-- members off. Else the legs of the walk but for the last, which is the attack.
+local function march_to(wave,goal,open)
+  local from=wave.group.position
+  local d=dist(from,goal)
+  if not open or d<=RAZE_NEAR then
+    local legs=legs_to(wave,from,goal,orders.walk_distraction(wave))
+    legs[#legs]=nil
+    return legs
+  end
+  local place={x=goal.x+(from.x-goal.x)*BEFORE/d,y=goal.y+(from.y-goal.y)*BEFORE/d}
+  local steps=legs_over(wave,{place},orders.walk_distraction(wave))
+  for _,step in ipairs(steps) do step.plan=true end
+  return steps
+end
+
 -- The walk to the corridor's staging point: the legs to the corners before it, where it
--- goes round something, and the step to it (by_damage, radius 8). All of it is part of the
+-- goes round something, and the step to it (radius 8). All of it is part of the
 -- plan.
 local function to_staging(wave,corridor)
   local corners=places_to(wave,corridor.staging)
   corners[#corners]=nil
-  local steps=legs_over(wave,corners,'by_damage')
+  local distraction=orders.walk_distraction(wave)
+  local steps=legs_over(wave,corners,distraction)
   for _,step in ipairs(steps) do step.plan=true end
   return steps,
-    {type='go_to',destination={x=corridor.staging.x,y=corridor.staging.y},radius=WALK_RADIUS,distraction='by_damage',plan=true}
+    {type='go_to',destination={x=corridor.staging.x,y=corridor.staging.y},radius=WALK_RADIUS,distraction=distraction,plan=true}
 end
 
 -- The dispatch: one compound return_last order, a go_to the corridor's
@@ -317,9 +351,35 @@ function orders.approach(s,wave,tick)
   return corridor
 end
 
--- True for an attack step whose turret no longer stands: it is skipped.
-function orders.gone(step)
+-- The members saw the turret fall, or its spot without it, or the base knows of it by others. Nothing comes back under
+-- the same number.
+local function dead(wave,id)
+  local base=bases.get(storage.fed_combat,wave.base)
+  for _,defenses in ipairs{wave.notes and wave.notes.defenses or {},base and base.book.defenses or {}} do
+    for _,d in ipairs(defenses) do
+      if d.id==id and d.destroyed then return true end
+    end
+  end
+  return false
+end
+
+-- True for an attack step whose turret no longer stands, and for an attack on the area at a turret
+-- (gun) that the wave knows to be dead: it is skipped.
+function orders.gone(step,wave)
+  if step.gun then return dead(wave,step.gun) end
   return step.type=='attack' and not seen_turret.find(step.target_id,step)
+end
+
+-- The step that has lost what the wave is on its way to, nil while that stands: a widening at a turret it
+-- knows to be dead, however far it has come, and an attack on one it still tears its way in to. A strike at no building
+-- (blind) has done its work once the wave is in the factory.
+function orders.fallen(wave,tick)
+  local i,last=wave.step,wave.steps[#wave.steps]
+  if last and last.gun then return dead(wave,last.gun) and #wave.steps or nil end
+  if wave.steps[i] and wave.steps[i].blind and order.within(storage.fed_combat,wave,tick) then return i+1 end
+  while wave.steps[i] and wave.steps[i].dig do i=i+1 end
+  local step=wave.steps[i]
+  return i>wave.step and step~=nil and step.type=='attack' and dead(wave,step.target_id) and i or nil
 end
 
 -- True for an order that attacks: a step of any kind with an attack in it.
@@ -330,35 +390,13 @@ function orders.strikes(step)
   return false
 end
 
--- The targets a wave does not go for again (wave.aside, the 64 newest): {id=} of a
--- building that was its goal or that it gave up, {position=} of a strike that could not
--- reach its place or had no end, with everything within 16 tiles of it. A turret seen is a
--- target like a building once the wave goes on. gave marks what it gave up: its goal is set aside as it
--- sets out for it.
-local function set_aside(wave,row)
-  wave.aside=wave.aside or {}
-  table.insert(wave.aside,row)
-  if #wave.aside>ASIDE then table.remove(wave.aside,1) end
-end
-
-local function means(row,card) return row.id==card.id or row.position and dist(row.position,card.position)<=ATTACK_RADIUS end
-
--- Whether the wave has set the card aside, and whether only for lack of headway.
-local function aside(wave,card)
-  local any,held=false,true
-  for _,row in ipairs(wave.aside or {}) do
-    if means(row,card) then any,held=true,held and row.held end
-  end
-  return any,any and held
-end
-
 -- Whether the wave has given the card up: never what it attacks now, and its target only by itself, not with
 -- a place near by.
 function orders.gave_up(wave,card)
   local step,own=wave.steps[wave.step],wave.target and wave.target.card
   if step and step.target_id==card.id then return false end
   for _,row in ipairs(wave.aside or {}) do
-    if row.gave and (row.id==card.id or not (own and own.id==card.id) and means(row,card)) then return true end
+    if row.gave and (row.id==card.id or not (own and own.id==card.id) and wave_cards.means(row,card)) then return true end
   end
   return false
 end
@@ -369,58 +407,11 @@ end
 function orders.give_up(wave,step,held)
   local last=step and step.commands and step.commands[#step.commands] or step
   if not (last and (last.raze or last.strike)) then return end
-  set_aside(wave,{id=last.target_id,position=last.destination,held=held,gave=true})
+  wave_cards.set_aside(wave,{id=last.target_id,position=last.destination,held=held,gave=true})
   local goal=wave.target and wave.target.card
   for _,row in ipairs(held and wave.aside or {}) do
     if row.id and row.id==(last.target_id or goal and goal.id) then row.held=true end
   end
-end
-
--- What the wave gave up without headway among the rows {card=, held=} is a target again.
-local function take_back(wave,rows)
-  for i=#wave.aside,1,-1 do
-    for _,row in ipairs(rows) do
-      if means(wave.aside[i],row.card) then
-        table.remove(wave.aside,i)
-        break
-      end
-    end
-  end
-end
-
--- The cards a wave knows, once each: those in its own notes, then those in its
--- base's book, less those it saw missing and those it has set aside. With a tick the
--- turrets its members saw standing are in the list too, and what it sees then and gave up
--- only for lack of headway; second the ids of the latter.
-local function known_cards(s,wave,tick)
-  local base,own=bases.get(s,wave.base),wave.notes or {}
-  local list,known,again={},{},{}
-  for _,cards in ipairs{own.cards or {},base and base.book.cards or {},tick and own.defenses or {}} do
-    for _,card in ipairs(cards) do
-      if not (known[card.id] or card.destroyed or own.missing and own.missing[card.id]) then
-        local out,held=aside(wave,card)
-        if not out or held and card.seen==tick then
-          known[card.id]=true
-          again[card.id]=out or nil
-          list[#list+1]=card
-        end
-      end
-    end
-  end
-  return list,again
-end
-
--- The order in which a wave razes: the rows {card=, d=} at its goal first, then by
--- purpose rank, distance, lower id.
-local function in_raze_order(rows)
-  table.sort(rows,function(a,b)
-    if a.goal~=b.goal then return a.goal==true end
-    local ra,rb=a.card.purpose_rank or 0,b.card.purpose_rank or 0
-    if ra~=rb then return ra>rb end
-    if a.d~=b.d then return a.d<b.d end
-    return a.card.id<b.card.id
-  end)
-  return rows
 end
 
 -- The part of the step that comes last: what a compound order is given for.
@@ -438,13 +429,14 @@ function orders.by_area(step) return last_of(step).type=='attack_area' end
 -- The attacks on the sightings of the rows {card=} that a member sees standing, in their order. The
 -- members turn on a turret or a player that comes into their reach (by_enemy) as in a strike, and
 -- then on the building again; with no distraction they let a turret shoot them. They serve what the step
--- they are made from serves.
+-- they are made from serves. A rail is left to the attacks on an area: a group that is told to attack one it does not
+-- reach yet never sets out (2.1.28).
 local function attacks_on(wave,rows,plan,serves)
   local members,steps=roster.units(wave),{}
   for _,row in ipairs(rows) do
     for _,unit in ipairs(members) do
       local seen,e=contacts.look(unit,row.card)
-      if e and contacts.strikes(unit,e) then
+      if e and contacts.strikes(unit,e) and not RAILS[e.type] then
         steps[#steps+1]={type='attack',target_id=e.unit_number,name=e.name,position={x=e.position.x,y=e.position.y},
           surface=unit.surface.name,distraction='by_enemy',plan=plan,raze=true,serves=serves}
       end
@@ -473,12 +465,12 @@ function orders.left_standing(s,wave,step)
     end
   end
   if wave.target and wave.target.card then add(wave.target.card) end
-  for _,card in ipairs(known_cards(s,wave)) do add(card) end
+  for _,card in ipairs(wave_cards.known(s,wave)) do add(card) end
   -- A march without a card ends at a turret.
   for _,d in ipairs(wave.notes and wave.notes.defenses or {}) do
     if goal and contacts.on_spot(d.position,goal) then add(d) end
   end
-  return attacks_on(wave,in_raze_order(rows),step.plan,strike.serves)
+  return attacks_on(wave,wave_cards.raze_order(rows),step.plan,strike.serves)
 end
 
 -- The steps that take the place of an attack on an area in which the wave tears at walls: for
@@ -523,6 +515,25 @@ function orders.through(way,after)
   return steps
 end
 
+-- The target of a wave that goes on to the card.
+function orders.onward_to(card)
+  return {kind='further',card=card,sector=contacts.sector(card.position),goal={x=card.position.x,y=card.position.y}}
+end
+
+-- The plan option for the best of the rows (target_order.further), which is the goal of the wave once; nil without one.
+function orders.toward(s,wave,rows,tick)
+  local option=order.further(s,wave,rows,tick)
+  if not option then return end
+  if option.held then wave_cards.take_back(wave,rows) end
+  option.kind,option.corridor.avoided='peripheral',order.avoided(wave) or nil
+  if option.corridor.estimate.band=='low' then
+    option.steps=march_to(wave,option.target.goal,true)
+    option.steps[#option.steps+1]=planned(wave,option.target.goal,option.target.card)
+  else option.steps=orders.plan_steps(wave,option) end
+  wave_cards.set_aside(wave,{id=option.target.card.id})
+  return option
+end
+
 -- Where a wave goes on once its steps are done (5.2.14 point 5, rulings T37-10 and
 -- T37-11, WS-1): it looks around, and the cards and turrets it knows within 64 tiles,
 -- seen within 36,000 ticks, are its next targets in the razing order, the turrets after
@@ -536,22 +547,20 @@ function orders.further(s,wave,tick)
   -- Without a member nobody looked.
   if own.scanned~=tick then return end
   local from,rows=wave.group.position,{}
-  local cards,again=known_cards(s,wave,tick)
+  local cards,again=wave_cards.known(s,wave,tick)
   for _,card in ipairs(cards) do
     local d=dist(card.position,from)
     if d<=RAZE_NEAR and card.seen<=tick and tick-card.seen<=targets.card_ticks then
-      rows[#rows+1]={card=card,d=d,held=again[card.id],turret=card.reach~=nil,target={kind='further',card=card,
-        sector=contacts.sector(card.position),goal={x=card.position.x,y=card.position.y}}}
+      rows[#rows+1]={card=card,d=d,held=again[card.id],turret=card.reach~=nil,target=orders.onward_to(card)}
     end
   end
-  local option=order.further(s,wave,in_raze_order(rows),tick)
-  if not option then return end
-  if option.held then take_back(wave,rows) end
-  option.kind,option.corridor.avoided='peripheral',order.avoided(wave) or nil
-  if option.corridor.estimate.band=='low' then option.steps={planned(wave,option.target.goal,option.target.card)}
-  else option.steps=orders.plan_steps(wave,option) end
-  set_aside(wave,{id=option.target.card.id})
-  return option
+  return orders.toward(s,wave,wave_cards.raze_order(rows),tick)
+end
+
+-- The attack of the plan on the one seen turret.
+local function focus_on(wave,t)
+  return {type='attack',target_id=t.id,name=t.name,position={x=t.position.x,y=t.position.y},
+    surface=wave.group.surface.name,distraction='none',plan=true}
 end
 
 -- Focus fire (5.2.14 point 5) on the corridor: a per-entity attack
@@ -563,9 +572,7 @@ function orders.focus_steps(wave,corridor)
   local steps,seen={},{}
   for _,t in ipairs(corridor.set) do seen[t.id]=t end
   for _,id in ipairs(corridor.estimate.focus) do
-    local t=seen[id]
-    steps[#steps+1]={type='attack',target_id=id,name=t.name,position={x=t.position.x,y=t.position.y},
-      surface=wave.group.surface.name,distraction='none',plan=true}
+    steps[#steps+1]=focus_on(wave,seen[id])
   end
   local w=corridor.weak_point
   if w then
@@ -581,9 +588,8 @@ end
 -- * a direct strike, or an option whose corridor has no suppression set,
 --   is the compound dispatch (5.2.5);
 -- * a suppression or breach walks to its corridor's staging point
---   (by_damage, radius 8), then takes the focus steps;
--- * a peripheral strike walks in legs toward its target, then takes the
---   focus steps (the last leg is the first of them);
+--   (radius 8), then takes the focus steps;
+-- * a peripheral strike walks toward its target (march_to), then takes the focus steps;
 -- * waiting to merge has no steps: the wave holds.
 function orders.plan_steps(wave,option)
   if option.kind=='merge' then return {} end
@@ -593,9 +599,7 @@ function orders.plan_steps(wave,option)
   if c.kind=='around' then return round_steps(wave,c,focus) end
   if not focus then return dispatch_steps(wave,c,goal) end
   local steps
-  if option.kind=='peripheral' then
-    steps=legs_to(wave,wave.group.position,goal,'by_damage')
-    steps[#steps]=nil
+  if option.kind=='peripheral' then steps=march_to(wave,goal,not c.set[1] or option.target.kind=='further')
   else
     local last
     steps,last=to_staging(wave,c)
@@ -633,10 +637,47 @@ function orders.plan_here(s,wave,tick)
   return orders.focus_steps(wave,corridor)
 end
 
+-- What is left of the plan of a wave on its march to a hole that no turret it knows covers: the turrets on its way from
+-- where it stands, the hole, then its target. Nil for any other wave.
+local function through_hole(s,wave,tick)
+  local c,p=wave.corridor,wave.group.position
+  local w=c and c.weak_point
+  if not w or turret_cover.covered(order.seen(s,wave),w.position) then return end
+  wave.corridor=order.refresh(s,wave,c,tick,nil,{x=p.x,y=p.y})
+  return orders.focus_steps(wave,wave.corridor)
+end
+
+-- The steps of a wave that gives up its way and breaks in where it stands: first the turrets of the list, which have
+-- it under fire, that its plan from here leaves out, then that plan, or for a wave at a breach what
+-- it was to attack there. One that met them before the hole of its plan goes on through that: the straight way to
+-- its target would lead it along the line, whose turrets draw it to them.
+function orders.break_in(s,wave,turrets,tick)
+  local steps,rest,held={},{},{}
+  local plans=not wave.breach and wave.target~=nil and wave.target.goal~=nil
+  if plans then rest=through_hole(s,wave,tick) or orders.plan_here(s,wave,tick)
+  else
+    for i=wave.step,#wave.steps do
+      if wave.steps[i].type~='go_to' then rest[#rest+1]=wave.steps[i] end
+    end
+  end
+  for _,step in ipairs(rest) do
+    if step.target_id then held[step.target_id]=true end
+  end
+  for _,t in ipairs(turrets) do
+    if not held[t.id] and t.id~=(rest[1] and rest[1].gun) then
+      steps[#steps+1]=focus_on(wave,t)
+      steps[#steps].plan=plans or nil
+    end
+  end
+  for _,step in ipairs(rest) do steps[#steps+1]=step end
+  return steps
+end
+
 -- True once a wave on the compound dispatch has its corridor's staging point
 -- behind it: it stands nearer the corridor from there to the goal than the
--- way there from the staging point it held at.
+-- way there from the staging point it held at. A straight strike begins where the wave stood and has none.
 local function past_staging(wave,corridor)
+  if corridor.kind=='peripheral' then return true end
   local p,path=wave.group.position,corridor.path
   local to=corridor.staging
   local way,past=exposure.dist2(p,wave.staging,to),false
@@ -645,6 +686,81 @@ local function past_staging(wave,corridor)
     if past and exposure.dist2(p,path[i],path[i+1])<=way then return true end
   end
   return false
+end
+
+-- Whether the wave is still on the walk of its current step: a leg, or the part of a compound order before
+-- its attack.
+function orders.walks(wave)
+  local step=wave.steps[wave.step]
+  if step and step.type=='compound' then return step.commands[1].type=='go_to' and not past_staging(wave,wave.corridor) end
+  return step~=nil and step.type=='go_to'
+end
+
+-- Whether a wave that was sent is on a walk on which it is deaf.
+function orders.marches(wave)
+  if not (wave.phase=='dispatched' or wave.phase=='breach') or not orders.walks(wave) then return false end
+  local step=wave.steps[wave.step]
+  return (step.commands and step.commands[1] or step).distraction=='none'
+end
+
+-- The walks a wave that was sent has before it are given as it takes them now (orders.walk_distraction). New
+-- steps: the halves of a split wave hold the same.
+function orders.retune(wave)
+  local distraction=orders.walk_distraction(wave)
+  local function tuned(step)
+    if not (step.type=='go_to' or step.type=='compound') then return step end
+    local copy={}
+    for key,value in pairs(step) do copy[key]=value end
+    if step.type=='go_to' then copy.distraction=distraction
+    else
+      copy.commands={}
+      for i,part in ipairs(step.commands) do copy.commands[i]=tuned(part) end
+    end
+    return copy
+  end
+  for i=wave.step,#wave.steps do wave.steps[i]=tuned(wave.steps[i]) end
+end
+
+-- Whether a tenth of the slots the wave left with died on its march lately, or a quarter since that began
+-- (wave.march_loss, wave_march).
+function orders.worn(wave)
+  local from=wave.march_loss
+  if not from then return false end
+  local sent=wave.dispatch_slots or from.left
+  return 10*(from.slots-wave.slots)>=sent or 4*(from.left-wave.slots)>=sent
+end
+
+-- Whether the walk the wave is on brings all of its front out of the fire of the turrets it knows within the tiles, or
+-- ends within them. With its support group whether that one's does, which leads behind the front. Looked at every
+-- 2 tiles.
+function orders.leaves(s,wave,tiles,support)
+  local group=support and support.group or wave.group
+  local seen,spread=order.seen(s,wave),roster.spread_of(#group.members)
+  local from,walked,places=group.position,0,{}
+  if support then
+    if support.step and support.step.type=='go_to' then places[1]=support.step.to or support.step.destination end
+    places[#places+1]=wave.group.position
+  end
+  for i=wave.step,#wave.steps do
+    local walk=wave.steps[i].commands and wave.steps[i].commands[1] or wave.steps[i]
+    if walk.type~='go_to' then break end
+    places[#places+1]=walk.to or walk.destination
+  end
+  local function clear(p)
+    for _,t in ipairs(seen) do
+      if turret_cover.off(t,p)<spread then return false end
+    end
+    return true
+  end
+  for _,to in ipairs(places) do
+    local length=dist(from,to)
+    for d=0,length,2 do
+      if walked+d>tiles then return false end
+      if clear{x=from.x+(to.x-from.x)*d/math.max(length,1),y=from.y+(to.y-from.y)*d/math.max(length,1)} then return true end
+    end
+    from,walked=to,walked+length
+  end
+  return true
 end
 
 -- The wave's current step for another group: a leg that brings the group's centre to its
@@ -660,10 +776,10 @@ function orders.refit(wave)
 end
 
 -- The wave's current step for a group that takes it over on the way: the
--- compound dispatch without the walk to the staging point behind it.
+-- compound dispatch without the walk to the staging point behind it. One that lost that walk before keeps its attacks.
 function orders.take_over(wave)
   local step=wave.steps[wave.step]
-  if step.type~='compound' or not past_staging(wave,wave.corridor) then return end
+  if step.type~='compound' or step.commands[1].type~='go_to' or not past_staging(wave,wave.corridor) then return end
   local commands={}
   for i=2,#step.commands do commands[i-1]=step.commands[i] end
   wave.steps[wave.step]={type='compound',commands=commands,plan=true}
@@ -689,11 +805,15 @@ end
 
 -- The wave on an attack plan may still leave its way for one round what it meets. A way
 -- through a hole stands, and so does one to a target it went on to; a wave in a fight, by
--- its order or under fire, fights on.
-local function turns(s,wave,step)
-  local kind=wave.corridor.kind
-  return step.type~='attack' and kind~='weak' and kind~='peripheral' and wave.target.kind~='further'
-    and not turret_cover.in_reach(order.seen(s,wave),wave.group.position)
+-- its order or under fire, fights on. On its march it turns under fire as well, until a tenth of it is lost there.
+-- One that is on its way round (walks) may always, and one on its straight way to a peripheral target only on its march.
+local function turns(s,wave,step,walks)
+  local marches,kind=orders.marches(wave),wave.corridor.kind
+  local under_fire=turret_cover.in_reach(order.seen(s,wave),wave.group.position)
+  if wave.inside or under_fire and orders.worn(wave) then return false end
+  if walks then return true end
+  return step.type~='attack' and kind~='weak' and wave.target.kind~='further'
+    and (marches or kind~='peripheral' and not under_fire)
 end
 
 -- The group comes near a turret on its way that it did not on the old one.
@@ -727,13 +847,13 @@ function orders.replan(s,wave,step,tick)
   local rest=ahead(s,wave)
   local walks=round and not wave.inside
   local back=(step.type=='compound' or step.type=='go_to' and not step.through) and not past_staging(wave,old)
-  local p=wave.group.position
-  local corridor=order.refresh(s,wave,round and rest or old,tick,nil,not (walks or back) and {x=p.x,y=p.y} or nil)
+  local p,view=wave.group.position,order.view(s,wave,tick)
+  local corridor=order.refresh(s,wave,round and rest or old,tick,view,not (walks or back) and {x=p.x,y=p.y} or nil)
   wave.corridor=corridor
-  if (walks or not wave.inside and turns(s,wave,step)) and closer(old,rest) then
+  if turns(s,wave,step,walks) and closer(old,rest) then
     corridor.near=rest.near
-    local other=order.way_round(s,wave,tick,rest.limit)
-    if other and order.ahead(other,round and corridor or order.refresh(s,wave,rest,tick)) then
+    local other=order.way_round(s,wave,tick,rest.limit,nil,view)
+    if other and order.ahead(other,round and corridor or order.refresh(s,wave,rest,tick,view)) then
       wave.corridor=other
       return orders.plan_steps(wave,{kind='suppress',corridor=other})
     end
@@ -787,37 +907,44 @@ function orders.merge(host,donor,tick)
   return moved
 end
 
--- A wave above 150 slots, or of more units than max_unit_group_size, splits: a
--- new group at its position takes the highest-numbered tracked units until it
--- holds half the slots. The new wave (registered through register(group, base,
--- tick), the wave layer's service) shares the target, staging point and
--- dispatch, and waits 60 ticks before its first step. Each half plans again with
--- the units it has. slots(unit) counts a unit's slots. Returns the new wave, or
--- nil when the wave is not above either.
-function orders.split(wave,tick,register,slots)
-  local most=game.map_settings.unit_group.max_unit_group_size
-  if wave.slots<=orders.split_slots and table_size(wave.members)<=most then return end
-  local units={}
-  for _,unit in ipairs(wave.group.members) do
-    if unit.valid and wave.members[unit.unit_number] then units[#units+1]=unit end
-  end
-  table.sort(units,function(a,b) return a.unit_number>b.unit_number end)
-  local group=game.surfaces.nauvis.create_unit_group{position=wave.group.position,force=wave.group.force}
-  local moved=0
+-- The units leave the wave for a new wave of the same base, registered through register(group, base, tick), the wave
+-- layer's service. It shares the target, staging point and corridor, and gets the given steps before those the wave
+-- still has. The group stands where the first of them does, or at the given place. Returns the new wave.
+function orders.detach(wave,units,first,tick,register,place)
+  local group=game.surfaces.nauvis.create_unit_group{position=place or units[1].position,force=wave.group.force}
   for _,unit in ipairs(units) do
-    if moved>=wave.slots/2 then break end
     wave.members[unit.unit_number]=nil
     group.add_member(unit)
-    moved=moved+slots(unit)
   end
   local second=register(group,wave.base,tick)
   second.target,second.staging,second.corridor,second.hold_from=wave.target,wave.staging,wave.corridor,wave.hold_from
   second.aim=wave.aim
   second.plan,wave.planned=wave.plan,nil
   second.phase='dispatched'
-  second.steps,second.step={{type='stop',ticks=orders.split_delay,distraction='by_enemy'}},1
+  second.steps,second.step={first},1
   for i=wave.step,#wave.steps do second.steps[#second.steps+1]=wave.steps[i] end
   return second
+end
+
+-- A wave above 150 slots, or of more units than max_unit_group_size, splits: a
+-- new group at its position takes the highest-numbered tracked units until it
+-- holds half the slots (orders.detach), and waits 60 ticks before its first step. Each half plans again with
+-- the units it has. slots(unit) counts a unit's slots. Returns the new wave, or
+-- nil when the wave is not above either.
+function orders.split(wave,tick,register,slots)
+  local most=game.map_settings.unit_group.max_unit_group_size
+  if wave.slots<=orders.split_slots and table_size(wave.members)<=most then return end
+  local units,leaving,moved={},{},0
+  for _,unit in ipairs(wave.group.members) do
+    if unit.valid and wave.members[unit.unit_number] then units[#units+1]=unit end
+  end
+  table.sort(units,function(a,b) return a.unit_number>b.unit_number end)
+  for _,unit in ipairs(units) do
+    if moved>=wave.slots/2 then break end
+    leaving[#leaving+1]=unit
+    moved=moved+slots(unit)
+  end
+  return orders.detach(wave,leaving,{type='stop',ticks=orders.split_delay,distraction='by_enemy'},tick,register,wave.group.position)
 end
 
 return orders

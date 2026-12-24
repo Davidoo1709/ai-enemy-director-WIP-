@@ -1,9 +1,11 @@
 -- The turrets a scouting party knows on its trip, and how far it keeps from them: which it was
 -- told of as it left, which it sees, which are gone, and whether a straight walk stays clear.
--- The state is a table with margin and turrets (id, position, reach, actual where the trip
--- counts with a shorter reach, seeded while the party only heard of it), and strayed, the
+-- The state is a table with margin and turrets (id, position, reach, arc of a long one, actual where the trip
+-- counts with a shorter reach, seeded while the party only heard of it), reaches, how far its base
+-- felt turrets to fire (defences), and strayed, the
 -- walks the engine led toward a turret (stray): the trip of a trail scout (field.trail) or
 -- the caution of any other party.
+local defences=require('compat.defences')
 local bases=require('field.bases')
 local plane=require('field.plane')
 local exposure=require('field.walk_exposure')
@@ -17,7 +19,9 @@ local point,dist2,slack=plane.point,plane.dist2,plane.slack
 local margin,wide_margin,cluster=turret_cover.margin,turret_cover.wide_margin,turret_cover.cluster
 -- What stands within 36 tiles of the nest is near home.
 trip_caution.near_home=36
-local turret_guard=64
+-- A trip keeps 128 turrets when a scout carries it, which sees far, any other party 64.
+local turret_guard,scout_guard=64,128
+function trip_caution.guard(unit) return units.is_scout(unit.name) and scout_guard or turret_guard end
 -- A walk is over once the group's centre or the scout comes within 4 tiles of a reach, and for a
 -- party that only passes by within 6: both go up to 4.5 tiles from one update to the next. A
 -- trail follows a line for minutes, 8 tiles off, and 6 brought it nothing (2.1.28, 72 trails and
@@ -54,7 +58,8 @@ end
 local function closes(t,turret,from,to,retreat,home)
   local limit=trip_caution.kept(t,turret,home)^2
   if retreat or t.leaving then limit=math.min(limit,dist2(from,turret.position)) end
-  return exposure.dist2(turret.position,from,to)<limit-slack
+  local d=exposure.aimed2(turret,from,to,t.margin)
+  return d~=nil and d<limit-slack
 end
 function trip_caution.keeps_off(t,from,to,retreat,home)
   for _,turret in ipairs(t.turrets) do
@@ -80,7 +85,7 @@ function trip_caution.astray(t,places,from,to)
     local p=turret.position
     local limit=math.min((turret.actual or turret.reach)+(t.room or led_room),math.sqrt(math.min(dist2(from,p),dist2(to,p)))-1)
     for _,place in ipairs(places) do
-      if limit>0 and dist2(place,p)<limit^2 then return true end
+      if limit>0 and dist2(place,p)<limit^2 and turret_cover.aims(turret,place,t.room or led_room) then return true end
     end
   end
   return false
@@ -109,7 +114,7 @@ end
 -- Nearer to a known turret than the trip keeps off the last walk.
 function trip_caution.inside(t,p)
   for _,turret in ipairs(t.turrets) do
-    if dist2(turret.position,p)<trip_caution.kept(t,turret)^2-slack then return true end
+    if dist2(turret.position,p)<trip_caution.kept(t,turret)^2-slack and turret_cover.aims(turret,p,t.margin) then return true end
   end
   return false
 end
@@ -118,7 +123,7 @@ end
 function trip_caution.close_by(t,p)
   for _,turret in ipairs(t.turrets) do
     local off=math.min((turret.actual or turret.reach)+(t.room or led_room),trip_caution.kept(t,turret))
-    if dist2(turret.position,p)<off^2-slack then return true end
+    if dist2(turret.position,p)<off^2-slack and turret_cover.aims(turret,p,t.room or led_room) then return true end
   end
   return false
 end
@@ -127,46 +132,77 @@ end
 -- sightings of the last 36,000 ticks that no unit saw destroyed or gone,
 -- because turrets rarely move. They are seeded until the trip sees them. One
 -- the party does not see standing as it leaves counts only while its reach +
--- the margin lies below the carrier's sight: kept off farther than it sees,
--- the party could never find it gone.
-function trip_caution.known(defenses,tick,unit,margin,in_view)
-  local list,sight={},units.sight(unit)
-  for _,d in ipairs(defenses or {}) do
+-- the margin lies below how far its look around reached, seen: kept off farther than it sees,
+-- the party could never find it gone. A gun no scout can keep out of closes nothing.
+function trip_caution.known(book,tick,unit,margin,seen)
+  local list,radius,standing={},seen and seen.radius or units.sight(unit),seen and seen.standing or {}
+  local limit=defences.scout_reach(units.gun_sight(unit))
+  for _,d in ipairs(book and defences.avoidable(defences.felt(book.defenses or {},book.reaches),limit) or {}) do
     if bases.standing(d) and d.seen<=tick and tick-d.seen<=bases.memory_ticks
-        and (in_view[d.id] or d.reach+margin<sight) then
-      list[#list+1]={id=d.id,position=point(d.position),reach=d.reach,seeded=true}
+        and (standing[d.id] or d.reach+margin<radius) then
+      list[#list+1]={id=d.id,position=point(d.position),reach=d.reach,arc=turret_cover.scout_arc(d),seeded=true}
     end
   end
   return list
 end
 
--- The 64 turrets nearest the straight route, the nearest first (ties: the
--- lower unit number), so new sightings push out the farthest.
-function trip_caution.along(turrets,from,to)
+-- The turrets nearest the straight route, as many as the unit's trip keeps, the nearest first
+-- (ties: the lower unit number), so new sightings push out the farthest.
+function trip_caution.along(turrets,from,to,unit)
   local off={}
   for _,turret in ipairs(turrets) do off[turret.id]=exposure.dist2(turret.position,from,to) end
   table.sort(turrets,function(a,b)
     if off[a.id]~=off[b.id] then return off[a.id]<off[b.id] end
     return a.id<b.id
   end)
-  for i=#turrets,turret_guard+1,-1 do turrets[i]=nil end
+  for i=#turrets,trip_caution.guard(unit)+1,-1 do turrets[i]=nil end
   return turrets
 end
 
--- Every newly seen turret joins a caution list with its reach; the newest
--- sightings are kept within the trip's defense guard. True when a turret not
--- on the list joined it.
-function trip_caution.note_turrets(turrets,defenses)
-  local joined=false
-  for _,d in ipairs(defenses) do
-    local known=false
-    for i,old in ipairs(turrets) do
-      if old.id==d.id then table.remove(turrets,i) known=true break end
-    end
-    table.insert(turrets,1,{id=d.id,position=point(d.position),reach=d.reach})
-    if #turrets>turret_guard then table.remove(turrets) end
-    joined=joined or not known
+-- The party takes along how far its base felt turrets to fire.
+function trip_caution.told(t,book)
+  for name,row in pairs(book and book.reaches or {}) do
+    t.reaches=t.reaches or {}
+    t.reaches[name]=row
   end
+end
+
+-- The sightings of a scan that a scout with its sight can keep out of, with the reach that its base or
+-- the party itself felt.
+function trip_caution.avoidable(t,notes,defenses)
+  return defences.felt(defences.avoidable(defenses,defences.scout_reach(defenses.sight)),t.reaches,notes.reaches)
+end
+
+-- Over the limit of a scout's trip those with the most room between the scout and their
+-- reach go: a far look brings more than it keeps, and the gun beside the scout must stay.
+local function keep_nearest(turrets,from,limit)
+  local rows={}
+  for i,turret in ipairs(turrets) do
+    rows[i]={turret=turret,room=math.sqrt(dist2(from,turret.position))-(turret.actual or turret.reach)}
+  end
+  table.sort(rows,function(a,b) return a.room<b.room or a.room==b.room and a.turret.id<b.turret.id end)
+  for i=1,#turrets do turrets[i]=i<=limit and rows[i].turret or nil end
+end
+
+-- Every turret of the list that the scan saw joins a caution list with its reach, the last one
+-- first. The newest sightings are kept, or those nearest to a scout (scan.from), within the limit of
+-- the trip. True when a turret not on the list joined it.
+local function note_turrets(turrets,defenses,scan)
+  local seen,old,joined={},{},false
+  for _,d in ipairs(defenses) do seen[d.id]=true end
+  for i,turret in ipairs(turrets) do
+    if seen[turret.id]==nil then old[#old+1]=turret else seen[turret.id]='known' end
+    turrets[i]=nil
+  end
+  for i=#defenses,1,-1 do
+    local d=defenses[i]
+    turrets[#turrets+1]={id=d.id,position=point(d.position),reach=d.reach,arc=scan.from and turret_cover.scout_arc(d)}
+    joined=joined or seen[d.id]~='known'
+  end
+  for _,turret in ipairs(old) do turrets[#turrets+1]=turret end
+  local limit=scan.kept or turret_guard
+  if scan.from and #turrets>limit then keep_nearest(turrets,scan.from,limit) end
+  for i=#turrets,limit+1,-1 do turrets[i]=nil end
   return joined
 end
 
@@ -183,13 +219,18 @@ function trip_caution.goes_home(t,home)
   end
 end
 
--- The party takes over the turrets in view. A wave on the march has no nest to return to.
-function trip_caution.sight(notes,defenses,home)
+-- The party takes over the turrets of a scan. A wave on the march has no nest to return to.
+function trip_caution.sight(notes,scan,home)
   local t=notes.trail or notes.caution
-  trip_caution.note_turrets(t.turrets,defenses)
+  local defenses=trip_caution.avoidable(t,notes,scan)
+  note_turrets(t.turrets,defenses,scan)
   if #defenses>0 then line_notes.drop_ends(notes.line_ends,t.turrets) end
   if not home then return end
-  for i=1,#defenses do near_nest(t,t.turrets[i],home) end
+  local fresh={}
+  for _,d in ipairs(defenses) do fresh[d.id]=true end
+  for _,turret in ipairs(t.turrets) do
+    if fresh[turret.id] then near_nest(t,turret,home) end
+  end
 end
 
 -- The turret is gone: it leaves the trip, which plans its way anew.
@@ -203,14 +244,14 @@ function trip_caution.forget(t,id)
   end
 end
 
--- The seeded turrets whose spot lies in the observer's sight and that its
--- turret scan does not show leave the trip (spec 5.7.2). A full scan shows no
+-- The seeded turrets whose spot lies where the observer's turret scan looked and that it
+-- does not show leave the trip (spec 5.7.2). A full scan shows no
 -- spot empty.
 function trip_caution.drop_missing(t,unit,defenses)
   if defenses.blind then return end
-  local gone={}
+  local gone,radius={},defenses.radius or units.sight(unit)
   for _,turret in ipairs(t.turrets) do
-    if turret.seeded and not defenses.standing[turret.id] and dist2(unit.position,turret.position)<=units.sight(unit)^2 then
+    if turret.seeded and not defenses.standing[turret.id] and dist2(unit.position,turret.position)<=radius^2 then
       gone[#gone+1]=turret.id
     end
   end
@@ -219,25 +260,29 @@ end
 
 -- Caution for every other scouting party that carries a scout (R79): the
 -- trail's margin and segment clearance against the turrets it has seen on
--- the trip and those its base knows, the 64 nearest the straight route
+-- the trip and those its base knows, those nearest the straight route
 -- (spec 5.7.2). The margin widens to 16 when every heading has a recent lost
--- route. standing names the turrets the carrier sees as it leaves.
-function trip_caution.of_party(defenses,routes,tick,unit,to,standing)
-  local recent,open=lost_routes.recent(routes,tick),false
+-- route. seen is what the carrier sees as it leaves.
+function trip_caution.of_party(book,tick,unit,to,seen)
+  local recent,open=lost_routes.recent(book.lost_routes,tick),false
   for i=0,11 do open=open or not lost_routes.avoids(recent,i*30) end
   local t={margin=open and margin or wide_margin,room=passing_room}
-  t.turrets=trip_caution.along(trip_caution.known(defenses,tick,unit,t.margin,standing),unit.position,to)
+  trip_caution.told(t,book)
+  t.turrets=trip_caution.along(trip_caution.known(book,tick,unit,t.margin,seen),unit.position,to,unit)
   return t
 end
 -- The caution of a party without a base's scout: the turrets its base knows to stand.
 function trip_caution.of_base(book)
   local t={margin=margin,room=passing_room,turrets={}}
-  for _,d in ipairs(book and book.defenses or {}) do
+  for _,d in ipairs(book and defences.planned(book) or {}) do
     if bases.standing(d) then t.turrets[#t.turrets+1]=d end
   end
   return t
 end
-function trip_caution.party_sight(t,defenses) return trip_caution.note_turrets(t.turrets,defenses) end
+function trip_caution.party_sight(notes,scan)
+  local t=notes.caution
+  return note_turrets(t.turrets,trip_caution.avoidable(t,notes,scan),scan)
+end
 -- A party that stands inside a margin may walk out of it.
 function trip_caution.way_clear(t,from,to) return trip_caution.clear(t,from,to,trip_caution.inside(t,from)) end
 

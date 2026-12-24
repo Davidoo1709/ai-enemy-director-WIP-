@@ -15,7 +15,8 @@
 -- * Suppression set (point 2). The seen turrets covering any sample of the
 --   corridor: killing them opens it, and no other turret matters (point 3:
 --   a coverage gap, not a wall gap), so the set is every one of them, not
---   a smaller cover (decision 40). The wave attacks them in the focus order below.
+--   a smaller cover (decision 40). A gun that reaches farther than anybody can keep out of
+--   (defences.wave_reach) is in none: it only fires, as the estimate counts it. The wave attacks them in the focus order below.
 -- * Wave damage (point 4). Each member, a chain's support group included
 --   (wave_roster), deals its prototype's attack per cooldown: the damage of
 --   its attack's instant effects and projectiles times the damage modifier.
@@ -28,7 +29,7 @@
 --   prototype without one resists nothing.
 -- * Time to kill: the turret's health as seen (entity.health while a member
 --   sees it, else the prototype's maximum at the quality it was seen with)
---   over the wave's DPS less the repair rate for the turret's class, in ticks
+--   over the wave's DPS less the repair rate for the turret's kind, in ticks
 --   rounded up: the higher of the base's (book.repair) and the wave's own,
 --   filed in its notes and not delivered yet, 0 when never observed or not for
 --   36,000 ticks. A turret whose repair reaches the DPS is unkillable: it has
@@ -47,18 +48,18 @@
 -- * Time under fire: the corridor path's length inside seen reach at the
 --   wave's group pace, plus the time to kill of the set and the walks between its turrets:
 --   what the way to each is longer than going on to the goal.
--- * Damage taken: each seen turret fires at its class's observed rate
+-- * Damage taken: each seen turret fires at the observed rate of its kind (defences.key)
 --   (book.fire, damage per second before its victims' resistances, while the
---   base has one of the last 36,000 ticks), else at the prior from its
---   prototype's attack with the first ammunition of its category by name. Resistances
+--   base has one of the last 36,000 ticks), else at the prior of its shot
+--   (campaign/turret_fire). Resistances
 --   take their part of each hit, so the hits of the prior are scaled to the mean hit
 --   observed with the rate (book.fire hit): the ammunition loaded may hit harder. It
 --   fires while the walk is inside its own reach, and on, while it covers the
 --   corridor, until it dies in focus order (a turret outside the set until the
---   set is dead).
+--   set is dead). Within its dead zone it does not (turret_cover).
 -- * Priors (campaign/turret_fire): a turret firing on the wave with an unknown prior and no
---   observed rate makes the estimate prior_known=false with a win chance of 0: an
---   unknown never raises it.
+--   observed rate counts as two gun turrets, makes the estimate prior_known=false and its
+--   chance medium at best: a guess is no reason to go before a way that is known.
 -- * A sighting whose prototype a removed mod took away stands for nothing:
 --   it dies at once and deals no damage.
 -- * Win chance: the share of the wave's slots alive when the set is dead.
@@ -113,7 +114,8 @@
 -- objective=, from=, set=, estimate=, cost=the time under fire}; limit is how long a way round may be
 -- (wave_staging); weak_point and section
 -- only through a weak point, objective (the card) only for a peripheral
--- strike, whose path runs straight from where the wave stands. avoided marks the way of a
+-- strike, whose path runs straight from where the wave stands, or as one of the kind around round what fires on
+-- that. avoided marks the way of a
 -- wave that went on from a target it reached past a line (order.avoided).
 local bases=require('field.bases')
 local ordered=require('field.ordered')
@@ -127,11 +129,13 @@ local route=require('field.route')
 local traps=require('field.traps')
 local breach=require('field.breach')
 local intel=require('field.intelligence')
-local weapons=require('compat.weapons')
+local funnel=require('field.funnel')
+local defences=require('compat.defences')
 local fire=require('campaign.turret_fire')
 local units=require('campaign.brood_units')
 local roster=require('campaign.wave_roster')
 local staging=require('campaign.wave_staging')
+local wave_cards=require('campaign.wave_cards')
 local targets=require('campaign.wave_targets')
 local order={sample=4,objective_area=8,attack_radius=16,replan_ticks=120,high=0.6,medium=0.3,weak_corridors=4,
   peripheral_targets=3,further_places=6,further_turrets=48}
@@ -141,8 +145,12 @@ local HIGH,MEDIUM,WEAK_CORRIDORS,PERIPHERAL=order.high,order.medium,order.weak_c
 local FURTHER,CROWD=order.further_places,order.further_turrets
 -- The win chances, best first.
 local BANDS={high=1,medium=2,low=3}
+-- The best chance against a gun whose fire is only guessed, just below high.
+local GUESSED=HIGH-0.01
 local INF=math.huge
 local KINDS={direct=1,left=2,right=3,around=4,weak=5}
+-- On the 2.0 branch only what fights heals: the engine leaves walls, gates and chests as they are, whatever their prototype says.
+local walls_heal=not (script and script.active_mods and script.active_mods.base:match('^2%.0%.'))
 
 local function dist2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function dist(a,b) return math.sqrt(dist2(a,b)) end
@@ -187,13 +195,9 @@ function order.strike_radius(s,wave,goal,card)
   if not order.avoided(wave) then return ATTACK_RADIUS end
   local seen=order.seen(s,wave)
   if turret_cover.in_reach(seen,goal) then return ATTACK_RADIUS end
-  local nearest
-  for _,unit in ipairs(roster.units(wave)) do
-    local range=unit.prototype.attack_parameters.range
-    nearest=nearest and math.min(nearest,range) or range
-  end
+  local members=roster.units(wave)
   local proto=card and prototypes.entity[card.name]
-  local needed=math.ceil((proto and proto.radius or 0)+(nearest or 0))
+  local needed=math.ceil((proto and proto.radius or 0)+(members[1] and roster.shortest(members) or 0))
   return math.min(ATTACK_RADIUS,math.max(needed,order.through_radius(goal,seen)))
 end
 
@@ -225,17 +229,19 @@ end
 local function covered(t,points)
   local x,y,limit,n=t.position.x,t.position.y,turret_cover.reach2(t),0
   for _,p in ipairs(points) do
-    if (p.x-x)^2+(p.y-y)^2<limit and turret_cover.aims(t,p) then n=n+1 end
+    local d2=(p.x-x)^2+(p.y-y)^2
+    if d2<limit and not turret_cover.too_near(t,d2) and turret_cover.aims(t,p) then n=n+1 end
   end
   return n
 end
 
--- Point 2: the seen turrets covering the corridor, in the order given. counted holds the
+-- Point 2: the seen turrets covering the corridor, in the order given, but for those nobody can keep
+-- out of: a wave does not cross the map for them first. counted holds the
 -- number of samples by the turret's id where the caller has it (way_of).
 function order.suppression_set(turrets,corridor,counted)
   local list,set=not counted and samples(corridor),{}
   for _,t in ipairs(turrets) do
-    if (counted and counted[t.id] or covered(t,list))>0 then set[#set+1]=t end
+    if not defences.beyond(t.name,defences.wave_reach) and (counted and counted[t.id] or covered(t,list))>0 then set[#set+1]=t end
   end
   return set
 end
@@ -261,7 +267,7 @@ local function resisted(hits,resistances)
 end
 
 -- How long the units need to tear a building down, as a function of its prototype and its quality: the ticks, nil
--- for one they cannot hurt. Biters need room beside it: 12 get at a wall of one tile, and 8 more at
+-- for one they cannot hurt, or that heals as fast. Biters need room beside it: 12 get at a wall of one tile, and 8 more at
 -- each tile a building is larger (30 small biters: 300 ticks for a wall, as measured); spitters
 -- all shoot.
 function order.felling(members)
@@ -277,6 +283,7 @@ function order.felling(members)
   end
   return function(proto,quality)
     local health=proto.get_max_health(quality)
+    local healing=(walls_heal or proto.attack_parameters) and proto.healing_per_tick or 0
     local near,far,biters=0,0,0
     for _,kind in ipairs(list) do
       local a=kind.attack
@@ -284,23 +291,24 @@ function order.felling(members)
       if kind.ranged then far=far+dps else near,biters=near+dps,biters+kind.count end
     end
     local room=4+4*(proto.tile_width+proto.tile_height)
-    local dps=far+near*math.min(1,room/math.max(1,biters))
+    local dps=far+near*math.min(1,room/math.max(1,biters))-healing*60
     return health and dps>0 and health/dps*60 or nil
   end
 end
 
-local function repair_rate(held,class,tick)
-  local row=fire.observed(held,'repair',class,tick)
+local function repair_rate(held,key,tick)
+  local row=fire.observed(held,'repair',key,tick)
   return row and row.rate or 0
 end
 
--- What one piece of work reads of the wave once, and no longer than that: the seen
--- turrets, the current cards of its base, its members by prototype name, and for each
+-- What one piece of work reads of the wave once, and no longer than that: its steps hand it on to one another. The seen
+-- turrets, those of them it plans by, the current cards of its base, its members by prototype name, and for each
 -- turret name what it deals and takes (gun_of).
-local function view_of(s,wave,tick)
+function order.view(s,wave,tick)
   local base=bases.get(s,wave.base)
-  local view={tick=tick,base=base,book=base and base.book or {},own=wave.notes or {},seen=order.seen(s,wave),
+  local view={tick=tick,base=base,book=base and base.book or {},own=wave.notes or {},seen=wave_cards.turrets(s,wave),
     members=roster.units(wave),kinds={},slots=0,cards={},guns={},health={},ways={}}
+  view.planned=defences.avoidable(view.seen,defences.wave_reach)
   view.pace=deadlines.pace(view.members)
   for _,card in ipairs(view.book.cards or {}) do
     if card.seen<=tick and tick-card.seen<=targets.card_ticks then view.cards[#view.cards+1]=card end
@@ -362,9 +370,9 @@ local function gun_of(view,t)
     local a=kind.attack
     if a and a.cooldown>0 then gun.dps=gun.dps+#kind.units*resisted(a.hits,proto.resistances)*60/a.cooldown end
   end
-  local class=weapons.profile(proto,t.name,t.type).class
-  gun.repair=math.max(repair_rate(view.book,class,view.tick),repair_rate(view.own,class,view.tick))
-  gun.shot=fire.of(view.book,t.name,proto,class,view.tick)
+  local key=defences.key(t.name,proto)
+  gun.repair=math.max(repair_rate(view.book,key,view.tick),repair_rate(view.own,key,view.tick))
+  gun.shot=fire.of(view.book,t.name,proto,view.tick)
   return gun
 end
 
@@ -445,33 +453,15 @@ local function band(win)
   return 'low'
 end
 
--- The turrets the wave counts as standing: its base book's seen turrets,
--- less those its own notes (5.7.1, not delivered yet) saw destroyed or whose
--- spot they saw empty since, and the turrets only its notes hold, standing. A
--- turret the book knows is added from the notes only when the wave saw it
--- standing after another unit found its spot empty; a destroyed one never is:
--- a unit number does not come back. Of a turret both know the newer sighting counts.
-function order.seen(s,wave)
-  local base=bases.get(s,wave.base)
-  local own,empty=wave.notes and wave.notes.defenses or {},wave.notes and wave.notes.gone or {}
-  local gone,known,latest={},{},{}
-  for _,d in ipairs(own) do
-    if d.destroyed then gone[d.id]=true else latest[d.id]=d end
-  end
-  for _,d in ipairs(base and base.book.defenses or {}) do known[d.id]=d end
-  local list={}
-  for _,held in ipairs(targets.seen(s,wave.base)) do
-    local mine=latest[held.id]
-    local d=mine and mine.seen>held.seen and mine or held
-    if not gone[d.id] and not (empty[d.id] and d.seen<=empty[d.id]) then list[#list+1]=d end
-  end
-  for _,d in ipairs(own) do
-    local held=known[d.id]
-    if not d.destroyed and (not held or not held.destroyed and held.unconfirmed and d.seen>held.unconfirmed) then
-      list[#list+1]=d
-    end
-  end
-  return list
+-- The turrets that the wave plans its ways by: of those it counts as standing the ones it can keep out of (defences).
+function order.seen(s,wave) return defences.avoidable(wave_cards.turrets(s,wave),defences.wave_reach) end
+
+-- Whether the wave stands in a factory: it came through a hole of its line, or where it last razed something (wave.razed)
+-- is no outpost. Who comes round the open end of a line crosses none, and nothing else tells that it is in.
+function order.within(s,wave,tick)
+  if wave.inside then return true end
+  local base=wave.razed and bases.get(s,wave.base)
+  return base~=nil and not targets.outpost(base.book,wave.razed,tick,order.seen(s,wave))
 end
 
 -- The ticks the wave needs to kill each turret of the set by its id, none for
@@ -544,7 +534,7 @@ end
 -- turret of the set fires until the whole set is dead. The objective is
 -- the corridor's (a peripheral strike's card), else the wave target's card.
 function order.estimate(s,wave,corridor,set,tick,unfocused,view)
-  view=view or view_of(s,wave,tick)
+  view=view or order.view(s,wave,tick)
   local way,pace=way_of(view,corridor),view.pace
   local ttk,killable=times_to_kill(view,set)
   local from,goal=turns_at(corridor,set),corridor.path[#corridor.path]
@@ -554,11 +544,12 @@ function order.estimate(s,wave,corridor,set,tick,unfocused,view)
   local hopeless={ttk=ttk,focus=focus,killable=false,win=0,band='low',destroyed_value=0}
   -- A group that cannot move comes to no turret.
   if not killable or row[1] and not (pace>0) then return hopeless end
-  local dies,killing={},0
+  local dies,killing,stops={},0,{}
   for _,t in ipairs(row) do
-    local p=t.position
+    local p,before=t.position,killing
     killing=killing+walk(dist(from,p)+dist(p,goal)-dist(from,goal),pace)+ttk[t.id]
     dies[t.id],from=killing,p
+    stops[#stops+1]={position=p,ticks=killing-before,done=killing}
   end
   if unfocused then
     for _,id in ipairs(focus) do dies[id]=killing end
@@ -570,11 +561,22 @@ function order.estimate(s,wave,corridor,set,tick,unfocused,view)
   if exposed>0 and not (pace>0) then return hopeless end
   local slow=slowness(way,corridor.path)
   local time_under_fire=walk(exposed,pace)*slow+killing
+  -- How long the turret fires while the wave fights: until it dies, or the set is dead. A wave that
+  -- stands at a turret of the set in its dead zone, or at the turret itself, has peace of it.
+  local function fires(t)
+    local till=dies[t.id] or (way.covered[t.id]>0 and killing or 0)
+    if not t.dead then return till end
+    local ticks=0
+    for _,stop in ipairs(stops) do
+      if stop.done<=till and not turret_cover.too_near(t,dist2(stop.position,t.position)) then ticks=ticks+stop.ticks end
+    end
+    return ticks
+  end
   local incoming,taken_all,prior_known={},0,true
   for _,t in ipairs(way.seen) do
     local gun=gun_of(view,t)
     if gun.proto then
-      local ticks=walk(exposure.within(t,corridor.path),pace)*slow+(dies[t.id] or (way.covered[t.id]>0 and killing or 0))
+      local ticks=walk(exposure.within(t,corridor.path),pace)*slow+fires(t)
       if ticks>0 and not gun.shot.known then prior_known=false end
       if gun.shot.per_second>0 and ticks>0 then
         local amount=gun.shot.per_second*ticks/60
@@ -583,7 +585,8 @@ function order.estimate(s,wave,corridor,set,tick,unfocused,view)
       end
     end
   end
-  local win=prior_known and math.max(0,survivors(view,incoming)-(lost>0 and lost/wave.slots or 0)) or 0
+  local win=math.max(0,survivors(view,incoming)-(lost>0 and lost/wave.slots or 0))
+  if not prior_known then win=math.min(win,GUESSED) end
   local value=0
   if band(win)~='low' then
     local objective=corridor.objective or (wave.target and wave.target.card)
@@ -699,7 +702,7 @@ function order.weakest(s,wave,tick)
     if own[t.id] then set[#set+1]=t end
   end
   if not set[1] then return end
-  local view=view_of(s,wave,tick)
+  local view=order.view(s,wave,tick)
   return in_focus_order(set,(times_to_kill(view,set)),wave.group.position,view.pace)[1]
 end
 
@@ -736,8 +739,8 @@ local function plan(s,wave,tick)
   local base=bases.get(s,wave.base)
   local target=wave.target
   if not (base and target and target.goal) then return {} end
-  local view=view_of(s,wave,tick)
-  local seen=view.seen
+  local view=order.view(s,wave,tick)
+  local seen=view.planned
   local name,spread=roster.largest(wave),roster.spread(wave)
   local found,points=order.approaches(s,wave,seen,tick)
   local list,weak={},{}
@@ -775,33 +778,33 @@ local function plan(s,wave,tick)
     return a.index<b.index
   end)
   for i,row in ipairs(rows) do list[i]=row.corridor end
-  return list
+  return list,view
 end
 
--- The base's seen turrets as their ids in order, the holes the wave saw closed and the
--- traps of its base.
+-- The base's seen turrets in order, each by its id and its reach as felt, the holes the wave saw closed and
+-- the traps of its base.
 local function sightings(s,wave)
   local ids,shut={},ordered.keys(wave.notes and wave.notes.closed)
-  for i,t in ipairs(order.seen(s,wave)) do ids[i]=t.id end
+  for i,t in ipairs(wave_cards.turrets(s,wave)) do ids[i]=t.id..':'..t.reach end
   table.sort(ids)
   local base=bases.get(s,wave.base)
   for _,row in ipairs(base and base.book.traps or {}) do shut[#shut+1]=section(row.position)..'='..row.lost end
   return table.concat(ids,',')..';'..table.concat(shut,' ')
 end
 
--- The repair rates in the wave's own notes as their classes and ticks in
+-- The repair rates in the wave's own notes as their keys and ticks in
 -- order.
 local function repairs(wave)
   local rows=wave.notes and wave.notes.repair
   local list={}
-  for i,class in ipairs(ordered.keys(rows)) do list[i]=class..'='..rows[class].tick end
+  for i,key in ipairs(ordered.keys(rows)) do list[i]=key..'='..rows[key].tick end
   return table.concat(list,',')
 end
 
 -- The wave's candidate corridors to its target, killable first by
 -- what they cost: worked out again at once for another target or other
 -- repair rates in its notes, and for a changed set of seen turrets once 120
--- ticks have passed.
+-- ticks have passed. Second the view of the wave, if it was read for them.
 function order.corridors(s,wave,tick)
   local planned=wave.planned
   local seen,repair=sightings(s,wave),repairs(wave)
@@ -809,9 +812,9 @@ function order.corridors(s,wave,tick)
       and (planned.seen==seen or tick-planned.tick<REPLAN) then
     return planned.corridors
   end
-  local list=plan(s,wave,tick)
+  local list,view=plan(s,wave,tick)
   wave.planned={tick=tick,target=wave.target,seen=seen,repair=repair,corridors=list}
-  return list
+  return list,view
 end
 
 -- Drops the wave's corridors when it counts other turrets now than they
@@ -827,7 +830,7 @@ end
 -- share, stays as it is. from is where the wave turns on the set when its staging
 -- point lies behind it.
 function order.refresh(s,wave,corridor,tick,view,from)
-  view=view or view_of(s,wave,tick)
+  view=view or order.view(s,wave,tick)
   local way=way_of(view,corridor)
   local fresh={}
   for k,v in pairs(corridor) do fresh[k]=v end
@@ -839,20 +842,20 @@ function order.refresh(s,wave,corridor,tick,view,from)
 end
 
 -- The repair a focused turret shows (5.2.14 repair abort): the health it was
--- given back over the ticks. Returns the turret's class and the rate per second.
+-- given back over the ticks. Returns the turret's key and the rate per second.
 function order.repair(entity,health,ticks)
-  return weapons.profile(entity.prototype,entity.name,entity.type).class,health*60/ticks
+  return defences.key(entity.name,entity.prototype),health*60/ticks
 end
 
--- The way round from where the wave stands to its target's goal, at most as long as the
+-- The way round from where the wave stands to its target's goal, or to that of the target given, at most as long as the
 -- limit, worked out like a corridor of its plan; nil when there is none. It needs no base.
-function order.way_round(s,wave,tick,limit)
-  local goal=wave.target and wave.target.goal
+function order.way_round(s,wave,tick,limit,target,view)
+  local goal=(target or wave.target or {}).goal
   if not goal then return end
-  local view=view_of(s,wave,tick)
-  local c=staging.way_round(view.base,wave.group.position,goal,roster.largest(wave),view.seen,roster.spread(wave),limit)
+  view=view or order.view(s,wave,tick)
+  local c=staging.way_round(view.base,wave.group.position,goal,roster.largest(wave),view.planned,roster.spread(wave),limit)
   if not c then return end
-  c.kind='around'
+  c.kind,c.objective='around',target and target.card
   return order.refresh(s,wave,c,tick,view)
 end
 
@@ -866,25 +869,44 @@ end
 -- of its plan: that of a wave that is at the line already.
 function order.from_here(s,wave,tick) return order.refresh(s,wave,straight(wave,wave.target),tick) end
 
+-- No seen turret covers the way and its surroundings, and it enters no trap.
+local function open_way(base,wave,corridor) return #corridor.set==0 and trapped(base,wave,corridor.path)==0 end
+
 -- The peripheral strike (point 4): of the base's next candidates for the
 -- wave's slots besides its own target (at most 3), the first whose straight way from
 -- where the wave stands and whose surroundings no seen turret covers and whose way enters
--- no trap, else the first the wave wins on that way with at least a medium chance. A lured
+-- no trap, or to which such a way leads round what fires on the straight one, at most twice as long: a factory often
+-- stands between a wave and an outlying target. A target in the reach of a turret has none, and is not looked at for
+-- one. Else the first the wave wins on the straight way with at least a medium chance. A lured
 -- card, which the candidates hold last, only when it wins nowhere else, and a sector no
--- wave could walk to never. nil when none. Returns {target, corridor}.
-function order.peripheral(s,wave,tick)
+-- wave could walk to never. nil when none. Returns {target, corridor}. How many waves found no open way to the three and
+-- had a fourth candidate is counted (fourth_targets).
+function order.peripheral(s,wave,tick,view)
   local base=bases.get(s,wave.base)
   if not base then return end
-  local view=view_of(s,wave,tick)
+  view=view or order.view(s,wave,tick)
   local own=wave.target and wave.target.card
   local tried,beaten=0
   for _,t in ipairs(targets.weighed(s,wave,tick)) do
     if not (own and t.card.id==own.id) then
       tried=tried+1
-      if tried>PERIPHERAL or t.last=='unreachable' or t.last and beaten then break end
+      if t.last=='unreachable' or t.last and beaten then break end
+      if tried>PERIPHERAL then
+        if not wave.fourth then funnel.count('fourth_targets') end
+        wave.fourth=true
+        break
+      end
       local c=order.refresh(s,wave,straight(wave,t),tick,view)
-      if #c.set==0 and trapped(base,wave,c.path)==0 then return {target=t,corridor=c} end
-      if not beaten and c.estimate.band~='low' then beaten={target=t,corridor=c} end
+      -- The wave marches there and looks on the way for a better one, whichever of the two it is.
+      local function strike()
+        c.near=staging.near(view.planned,c.path,roster.spread(wave))
+        return {target=t,corridor=c}
+      end
+      if open_way(base,wave,c) then return strike() end
+      local round=not turret_cover.in_reach(view.planned,t.goal)
+        and order.way_round(s,wave,tick,route.detour*dist(wave.group.position,t.goal),t,view)
+      if round and open_way(base,wave,round) then return {target=t,corridor=round} end
+      if not beaten and c.estimate.band~='low' then beaten=strike() end
     end
   end
   return beaten
@@ -904,7 +926,7 @@ local function rank(row) return row.held and 3 or row.turret and 2 or 1 end
 -- turrets stand on one way: they are not weighed one by one, and the plan is the strike.
 -- Returns {target, corridor, held} or nil.
 function order.further(s,wave,rows,tick)
-  local view=view_of(s,wave,tick)
+  local view=order.view(s,wave,tick)
   local function plan(row)
     local way=straight(wave,row.target)
     if way_of(view,way,CROWD) then way=order.refresh(s,wave,way,tick,view)
@@ -918,8 +940,8 @@ function order.further(s,wave,rows,tick)
     local way=straight(wave,row.target)
     if trapped(view.base,wave,way.path)>0 then return false end
     local list=samples(way)
-    if last and covered(last,list)>0 or turret_cover.in_reach(view.seen,row.target.goal) then return false end
-    for _,t in ipairs(turret_cover.near_walk(view.seen,way.path,AREA)) do
+    if last and covered(last,list)>0 or turret_cover.in_reach(view.planned,row.target.goal) then return false end
+    for _,t in ipairs(turret_cover.near_walk(view.planned,way.path,AREA)) do
       if covered(t,list)>0 then
         last=t
         return false
@@ -1003,7 +1025,7 @@ end
 -- estimate}, a peripheral strike's also target; an unkillable estimate has no
 -- time under fire. No corridor leads to the target: no options and no default.
 function order.options(s,wave,tick,leaving,sent)
-  local list=order.corridors(s,wave,tick)
+  local list,view=order.corridors(s,wave,tick)
   local approach,weak
   for _,c in ipairs(list) do
     if c.kind=='weak' then weak=weak or c else approach=approach or c end
@@ -1013,7 +1035,7 @@ function order.options(s,wave,tick,leaving,sent)
   if #approach.set>0 then
     options[#options+1]=option('suppress',approach,approach.estimate)
   end
-  local unfocused=#approach.set>0 and order.estimate(s,wave,approach,approach.set,tick,true) or approach.estimate
+  local unfocused=#approach.set>0 and order.estimate(s,wave,approach,approach.set,tick,true,view) or approach.estimate
   options[#options+1]=option('direct',approach,unfocused)
   if weak then options[#options+1]=option('breach',weak,weak.estimate) end
   if not leaving and wave.hold_deadline and tick<wave.hold_deadline and order.coming(wave) then
@@ -1021,7 +1043,7 @@ function order.options(s,wave,tick,leaving,sent)
   end
   local chosen=default(options)
   if not chosen then
-    local strike=not sent and order.peripheral(s,wave,tick)
+    local strike=not sent and order.peripheral(s,wave,tick,view)
     if strike then
       chosen=option('peripheral',strike.corridor,strike.corridor.estimate)
       chosen.target=strike.target

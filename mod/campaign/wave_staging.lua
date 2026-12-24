@@ -5,7 +5,8 @@
 -- * Direct: on the straight line from the base anchor to the goal, the point
 --   nearest the goal that lies outside every seen reach + 12 (to a tile) and that the walk
 --   from the base comes to through as few reaches as to any such point: none, unless one
---   reaches the anchor; and at least 40 tiles from the goal, or as far as the base allows. Not
+--   reaches the anchor; and at least 40 tiles from the goal, or as far as the base allows. Who
+--   met guns that reach 45 tiles and more keeps their longest reach + 12 from it: there may be more of them. Not
 --   every turret and no wall is known: that is what those behind the wall of a factory reach, so the wave
 --   comes to such a line on its attack and not on its walk there, and sees it first. A goal far behind a defended line is such a point itself, but a wave
 --   sent there to stage would walk through the line. It is
@@ -43,6 +44,9 @@
 --   than that. A way that takes longer than that length on open ground, or than twice the straight one through
 --   the woods there, is none: a group on it stands between trees for minutes. It stages at its first corner, before the first turret it goes round: from
 --   there on the wave is on its attack plan and plans again for what it sees on the way.
+-- * Machines: a wave that waits at its staging point does not wait among buildings its base or
+--   its own notes know of (staging.apart): the point moves back toward the base by the same steps to the
+--   first that has none within 12 tiles. Where there is none it stays. What nobody saw moves nothing.
 -- * The way home (ruling T37-16) goes round by a flank of the same kind: the line from
 --   the base to where the wave stands, rotated around the wave, up to its whole length.
 --   Seen turrets count there as traps do.
@@ -52,16 +56,18 @@
 --   round may be, route=what its search came to, for the support report, slow=how many times
 --   longer the last leg of a direct or flank corridor takes than on open ground (field.woods)}.
 local bases=require('field.bases')
+local defences=require('compat.defences')
 local turret_cover=require('field.turret_cover')
 local traps=require('field.traps')
 local exposure=require('field.walk_exposure')
 local route=require('field.route')
 local woods=require('field.woods')
 local roster=require('campaign.wave_roster')
-local staging={unseen=40,stand_off=12,search=8,flank=60,step_back=8,steps=16}
+local staging={unseen=40,stand_off=12,search=8,flank=60,step_back=8,steps=16,machines=12}
 staging.searches=1+staging.steps+2
 
 local UNSEEN,STAND_OFF,SEARCH,FLANK,STEP_BACK,STEPS=staging.unseen,staging.stand_off,staging.search,staging.flank,staging.step_back,staging.steps
+local MACHINES=staging.machines
 -- The stand-offs looked at for a flank on one side, at most.
 local STAND_OFFS=16
 -- How much the woods slow a group on barer ground at most, of what they do on the direct way.
@@ -72,9 +78,12 @@ local WOODED,WIDER=1.5,24
 
 local function dist2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 
+-- Asked for every tile of a line and every turret, so the distance is worked out in place.
 local function clear(seen,p)
+  local x,y=p.x,p.y
   for _,t in ipairs(seen) do
-    if dist2(t.position,p)<(t.reach+STAND_OFF)^2 and turret_cover.aims(t,p,STAND_OFF) then return false end
+    local at=t.position
+    if (at.x-x)^2+(at.y-y)^2<(t.reach+STAND_OFF)^2 and turret_cover.aims(t,p,STAND_OFF) then return false end
   end
   return true
 end
@@ -140,7 +149,8 @@ local function direct(base,goal,unit_name,seen,off)
   end
   if not far then return end
   local open,near=before(seen,anchor,goal,length,far)
-  for d=math.min(off or UNSEEN,far),far do
+  local longest=defences.longest(seen)
+  for d=math.min(off or math.max(UNSEEN,longest>0 and longest+STAND_OFF or 0),far),far do
     local p=at(d)
     if clear(seen,p) then
       near=near or d
@@ -199,12 +209,17 @@ function staging.exposure(base,path,seen)
   return turret_cover.exposure(seen,path)+lost,trapped
 end
 
+-- The ids of the seen turrets to whose reach a member of a group of the spread comes nearer than 8 tiles on the path.
+function staging.near(seen,path,spread)
+  local near={}
+  for i,t in ipairs(turret_cover.near_walk(seen,path,spread+route.edge)) do near[i]=t.id end
+  return near
+end
+
 -- The corridor along the path for a group of the spread, which stages at its second point.
 function staging.corridor(base,path,seen,spread)
   local exposed,trapped=staging.exposure(base,path,seen)
-  local near={}
-  for i,t in ipairs(turret_cover.near_walk(seen,path,spread+route.edge)) do near[i]=t.id end
-  return {staging=path[2],path=path,exposure=exposed,trapped=trapped,near=near}
+  return {staging=path[2],path=path,exposure=exposed,trapped=trapped,near=staging.near(seen,path,spread)}
 end
 
 -- True when the one corridor is less exposed than the other.
@@ -311,6 +326,32 @@ function staging.corridors(s,base_id,goal,unit_name,seen,spread)
     if c and (not own or staging.clearer(c,own)) then result.around=c end
   end
   return result
+end
+
+-- True when one of the buildings stands within 12 tiles of the place.
+local function among(cards,p)
+  for _,card in ipairs(cards) do
+    if dist2(card.position,p)<=MACHINES^2 then return true end
+  end
+  return false
+end
+
+-- Where a wave that knows of the buildings waits on the corridor: at its staging point, or, where that lies among them,
+-- at the first place back toward the base that does not, that a unit can stand on, and that lies out of every
+-- reach and trap. 16 position searches at most, none where the point is free.
+function staging.apart(base,corridor,cards,unit_name,seen)
+  local own=corridor.staging
+  if not among(cards,own) then return own end
+  local shut={}
+  for _,list in ipairs{seen,traps.circles(base.book)} do
+    for _,row in ipairs(list) do shut[#shut+1]=row end
+  end
+  local length,at=line(base.anchor,own)
+  for step=1,math.min(STEPS,math.floor(length/STEP_BACK)) do
+    local q=standable(unit_name,at(step*STEP_BACK),shut)
+    if q and not among(cards,q) then return q end
+  end
+  return own
 end
 
 -- The corridor on which a wave at the point gets home round what lies on the straight

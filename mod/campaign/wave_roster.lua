@@ -5,6 +5,7 @@
 -- such a group's unique_id to the wave's record key. wave.members keeps the
 -- units of both groups by unit number: the engine can delete a group and leave its
 -- units alive (ruling T37-14), and nothing else finds them then.
+local ordered=require('field.ordered')
 local roster={}
 
 -- The wave that commands the group with the unique_id, or nil.
@@ -32,8 +33,7 @@ function roster.among(wave,groups)
       end
     end
   end
-  table.sort(list,function(a,b) return a.unit_number<b.unit_number end)
-  return list
+  return ordered.units(list)
 end
 
 -- The wave's tracked units in its groups, by unit number.
@@ -44,6 +44,20 @@ end
 local function area(unit)
   local box=unit.prototype.collision_box
   return (box.right_bottom.x-box.left_top.x)*(box.right_bottom.y-box.left_top.y)
+end
+
+-- The shortest range of the units, math.huge without any. The game copies all of an attack for whoever reads
+-- its range, so each kind of unit is asked once.
+function roster.shortest(units)
+  local ranges,shortest={},math.huge
+  for _,unit in ipairs(units) do
+    local name=unit.name
+    if not ranges[name] then
+      ranges[name]=unit.prototype.attack_parameters.range
+      shortest=math.min(shortest,ranges[name])
+    end
+  end
+  return shortest
 end
 
 -- The wave's largest tracked member by collision box (ties to the lower unit
@@ -57,23 +71,20 @@ function roster.largest(wave)
   return best and best.name
 end
 
--- Where units of several sizes find room for a group of them all, nil when they are as large as each
--- other: the place of one of the largest, the nearest to the middle of all (ties to the first). The
--- engine looks for the way of a group that has not moved yet from the place it was made at, with
--- the body of its largest member: where a smaller one stands close to a cliff there may be none.
+-- Where a group of all these units finds room, nil without any: the place of one of the largest,
+-- the nearest to the middle of all (ties to the first). The engine looks for the way of a group that
+-- has not moved yet from the place it was made at, with the body of its largest member: where a
+-- smaller one stands close to a cliff there may be none, and none in the middle of units of one size
+-- that stand round it.
 function roster.room(units)
-  local x,y,least,most=0,0,math.huge,0
-  for _,unit in ipairs(units) do
-    local a=area(unit)
-    x,y,least,most=x+unit.position.x/#units,y+unit.position.y/#units,math.min(least,a),math.max(most,a)
-  end
-  if least>=most then return end
+  local x,y,most=0,0,0
+  for _,unit in ipairs(units) do x,y,most=x+unit.position.x/#units,y+unit.position.y/#units,math.max(most,area(unit)) end
   local best,nearest
   for _,unit in ipairs(units) do
     local d=(unit.position.x-x)^2+(unit.position.y-y)^2
     if area(unit)==most and (not best or d<nearest-1e-6) then best,nearest=unit,d end
   end
-  return best.position
+  return best and best.position
 end
 
 -- How far from a spot the ground a group is sent to is looked for: a leg ends up to that
@@ -103,8 +114,7 @@ function roster.free(wave)
       if not (group and group.valid) then list[#list+1]=unit end
     end
   end
-  table.sort(list,function(a,b) return a.unit_number<b.unit_number end)
-  return list
+  return ordered.units(list)
 end
 
 -- The engine's state of the group: it attacks its target or what distracted it.

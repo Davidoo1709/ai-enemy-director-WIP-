@@ -10,15 +10,15 @@ This test is behind the figures in the README. It asks how much more an enemy wi
 
 **The game.** [`qa/scenarios/war-map`](../../qa/scenarios/war-map) builds a base with what a player would have there, and lets the enemy come. Pollution, evolution and attack groups are the game's own. A script plays the defender: some time after an attack it repairs and rebuilds, and on every base but Fortress it adds gun turrets. A war lasts 60,000 ticks, about 17 minutes.
 
-**A fair start.** For each seed, the base game alone makes the map and saves it. The base game and 0.35 both start from this one save.
+**A fair start.** For each seed, the base game alone makes the map and saves it. The base game and 0.40 both start from this one save.
+
+**The build.** A test build of 0.40 played these wars, and its package still bore the number 0.35.21. The released code differs from it in changes that shorten the script's work, in one repair of a rare script error that no war met, and in texts. To check that they change nothing in the play, we played three of the wars again with the released package. Both results of a war are equal in every value but the version and the time the engine took, 25,889 values in all. [`qa/war_comparison.py`](../../qa/war_comparison.py) refuses the version 0.40 for its figures when a single one differs, and the data files name the checksums of both packages.
 
 ### What is counted
 
 We count the destroyed buildings by the raw resources they cost: ore, coal, stone and wood. Turrets count.
 
-Walls and gates do not. We counted them until 0.34, and that was a mistake: waves of 0.34 stood before a closed wall and chewed at it, and every piece that fell counted as damage, though the factory behind it was unhurt.
-
-We made this change after we had seen the first wars of 0.35, and it favors 0.35, whose waves tear down only one narrow way. These figures cannot be compared with those we published for older versions.
+Walls and gates do not. A wave that chews at a closed wall does no harm to the factory behind it, and the mod tears down only one narrow way. This way of counting dates from 0.35. We chose it after we had seen the first wars of that version, and it favors the mod. The figures here cannot be compared with those we published for other versions, because the scene has changed as well.
 
 ### The bases
 
@@ -26,7 +26,7 @@ Each base is a file in [`qa/scenarios/war-map/bases`](../../qa/scenarios/war-map
 
 | Base | What it is | Where it is weak |
 | --- | --- | --- |
-| `classic` | A square factory with chemical science and two outposts, the only test base before 0.35 | One light side with a road through it |
+| `classic` | A square factory with chemical science and two outposts, our oldest test base | One light side with a road through it |
 | `starter` | The first hours: small mines, stone furnaces, first science | No wall, and only some lone gun turrets |
 | `frontier` | A middling base, its defense half built | Walls that end in the open, no wall in the south, the iron mine outside |
 | `corner` | A double wall whose outer line ends at a corner, with drills right behind it | Few turrets elsewhere, a gate, and on some maps an open road |
@@ -39,27 +39,27 @@ Each base is a file in [`qa/scenarios/war-map/bases`](../../qa/scenarios/war-map
 
 For each war the scene also records how long enemy units stood idle in the reach of a loaded turret, how many attacks hurt a building or came behind a line, and how the scouts fared. [`qa/compare_arms.py`](../../qa/compare_arms.py) reports each base by itself.
 
-### 0.35 against the base game
+### 0.40 against the base game
 
-Each number is the mean of 8 wars (seeds 17 to 24) on Nightmare and Factorio 2.1.28, without the model. The base game has no difficulty of this kind. The last column shows how much more 0.35 destroys, and in brackets the 95% interval of a bootstrap over the seeds. When the interval holds zero, the test cannot tell the two apart.
+Each number is the mean of 8 wars (seeds 17 to 24) on Nightmare and Factorio 2.1.28, without the model. The base game has no difficulty of this kind. The last column shows how much more 0.40 destroys, and in brackets the 95% interval of a bootstrap over the seeds. When the interval holds zero, the test cannot tell the two apart.
 
-| Value destroyed | Base game | 0.35 | 0.35 against the base game |
+| Value destroyed | Base game | 0.40 | 0.40 against the base game |
 | --- | ---: | ---: | --- |
-| Starter | 1,776 | 2,341 | +32% (+14% to +60%) |
-| Classic | 3,648 | 8,227 | +126% (+61% to +235%) |
-| Corner | 620 | 5,800 | +835% (+691% to +1059%) |
-| Frontier | 603 | 5,062 | +739% (+605% to +886%) |
-| Woods | 445 | 3,301 | +642% (+257% to +1305%) |
-| Cliffs | 1,490 | 5,596 | +276% (+112% to +668%) |
-| Lakes | 1,070 | 7,858 | +634% (+335% to +1153%) |
-| Outposts | 1,802 | 8,148 | +352% (+201% to +614%) |
-| Fortress | 472 | 5,159 | +993% (+529% to +1608%) |
+| Starter | 1,776 | 2,366 | +33% (+11% to +67%) |
+| Classic | 3,648 | 7,520 | +106% (+43% to +205%) |
+| Corner | 620 | 6,006 | +868% (+702% to +1161%) |
+| Frontier | 603 | 5,967 | +889% (+717% to +1125%) |
+| Woods | 445 | 1,561 | +251% (+18% to +632%) |
+| Cliffs | 1,490 | 9,604 | +545% (+309% to +1048%) |
+| Lakes | 1,070 | 5,730 | +436% (+215% to +854%) |
+| Outposts | 1,802 | 7,034 | +290% (+218% to +380%) |
+| Fortress | 472 | 6,779 | +1337% (+786% to +2321%) |
 
-0.35 destroys more than the base game on all nine bases, and none of the intervals holds zero.
+On all nine bases 0.40 destroys more than the base game, and the whole interval lies above zero. On seven bases it destroyed more in each of the 8 wars, on Starter and Woods in 6 of 8.
 
 ![Nine test bases from above, from a few machines with lone guns to a fortress behind rows of walls, with their walls and turrets marked.](gallery/bases.png)
 
-![Bars for the base game and 0.35 on each of nine test bases: the value destroyed in a war, walls not counted.](gallery/comparison.png)
+![Bars for the base game and 0.40 on each of nine test bases: the value destroyed in a war, walls not counted.](gallery/comparison.png)
 
 ### The difficulties
 
@@ -67,10 +67,12 @@ The same wars on Easy, Medium and Hard, on two of the bases. The columns for the
 
 | Value destroyed | Base game | Easy | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Classic | 3,648 | 3,983 | 5,214 | 4,470 | 8,227 |
-| Frontier | 603 | 1,121 | 1,199 | 2,380 | 5,062 |
+| Classic | 3,648 | 4,176 | 4,903 | 3,904 | 7,520 |
+| Frontier | 603 | 1,259 | 1,424 | 2,667 | 5,967 |
 
-On Frontier, the mean rises with every step, but Easy and Medium lie so near each other that 8 wars cannot tell them apart. On Classic, Medium and Hard destroy more than the base game, Easy may not, and 8 wars cannot put these three in an order. Nightmare stands out on both.
+On Classic, Medium and Nightmare destroy more than the base game, and 8 wars cannot tell Easy and Hard from the base game. They cannot tell Easy from Medium or Medium from Hard. On Frontier, Easy, Medium, Hard and Nightmare destroy more than the base game. 8 wars cannot tell Easy from Medium.
+
+On Classic, Hard stands below Easy and Medium in these wars. On Frontier the mean rises with every step.
 
 ![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](gallery/difficulties.png)
 
@@ -79,32 +81,43 @@ On Frontier, the mean rises with every step, but Easy and Medium lie so near eac
 ### What the test does not show
 
 - **We built the bases ourselves.** We tried to build them as players do, but they are nine bases and not yours.
-- **We used the bases while we built 0.35.** We tried changes on them with seeds 1 to 16 and kept those that did well. The figures here come from seeds 17 to 24. We had played these seeds before the last changes as well, and looked for weak points of the mod in those wars, but we tried no change on them. The bases themselves are the same, and that may still favor 0.35 a little.
-- **A script is no human player.** It does not hunt scouts, fight in person or change its plan.
+- **We used the bases while we built the mod.** We tried changes for 0.40 on them with seeds 1 to 8 and took out again what did not help. The figures here come from seeds 17 to 24. On these we tried no change of 0.40, but our final wars of 0.35 were played on them, and we had looked for weak points of the mod in those. The bases themselves are the same all along, and that may favor the mod a little.
+- **A script is no human player.** It does not hunt scouts, fight in person or change its plan. So the wars show nothing of what the enemy does about a player on foot, or while he is away at a nest.
 - **Single wars swing widely.** On the same base one war can end with almost nothing lost and the next with thousands. Only the mean of many wars says something, and 8 are few: a small difference stays hidden.
-- **One version of the game.** The wars of 0.35 ran on Factorio 2.1.28 only. On 2.0.77 we ran the scenes below and measured the cost, but no wars.
-- **One change came after the wars.** A party that finds no way for 10 seconds now gets the map's own path price for a while. The wars, those with the model, the recorded pictures and the scenes in the engine are from the code just before it, the cost per tick is from the code after it. Where no party waits that long, the mod does the same as before. How many of these wars had such a wait we did not count.
+- **One version of the game.** The wars ran on Factorio 2.1.28 only. On 2.0.77 we ran the scenes below and measured the cost, but no wars.
+- **No other mods.** No war was played with one. What the Director makes of foreign buildings and turrets was tried in small scenes only, with a test mod of our own.
 - **One stage at a time.** Each war starts with a finished base and lasts 17 minutes. The test says nothing about games of many hours, Space Age or very large factories.
 - **No model.** The model did not play in these wars. [With the model](#with-the-model) has wars of their own.
 
 ### With the model
 
-We played the wars on Classic and Corner once more with Liquid d1-2B on the Windows host, on Nightmare and Factorio 2.1.28, from the same start saves (seeds 17 to 24).
+We played 16 more wars with Liquid d1-2B on the Windows host, on Classic and Corner, on Nightmare and Factorio 2.1.28. They began with the same start saves as the wars without it (seeds 17 to 24).
 
-| Value destroyed | Without the model | With the model | Difference |
+| Value destroyed | Without the model | With the model | With it against without it |
 | --- | ---: | ---: | --- |
-| Classic | 8,227 | 7,624 | -7% (-16% to +1%) |
-| Corner | 5,800 | 5,617 | -3% (-19% to +13%) |
+| Classic | 7,520 | 7,932 | +5% (-17% to +33%) |
+| Corner | 6,006 | 5,811 | -3% (-20% to +14%) |
 
-**We could not show that the model makes the enemy more dangerous.** Both intervals hold zero. The host asked the model at most four times in a war, and in 13 of the 16 wars an answer changed what the rules would have done. Six of these 13 ended better for the enemy and seven worse. In two others the model chose what the rules would have chosen, and still these wars ended up to about 900 apart from those without it, because an answer comes a few ticks later than a rule. In the last one it was never asked, and it ended exactly as without it. With so few questions, 16 wars cannot tell its choices from chance.
+**We could not show that the model makes the enemy more dangerous.** Both intervals hold zero. The host asked the model at most five times in a war, and in 8 of the 16 wars an answer changed what the rules would have done. Three of these 8 ended better for the enemy and five worse. With so few questions, 16 wars cannot tell its choices from chance.
 
-No answer was late or invalid.
+The model got 36 questions. No answer was late or invalid.
+
+### Role units and attacks at night
+
+Both are off unless you turn them on. We played 8 wars with each on Classic and on Frontier, on Nightmare and Factorio 2.1.28 with seeds 1 to 8, and set them against the wars of the same seeds without them.
+
+| Value destroyed | Classic | Frontier |
+| --- | --- | --- |
+| Role units on | -8% (-34% to +30%) | -29% (-44% to -14%) |
+| Attack at night only | -29% (-49% to -5%) | -4% (-14% to +9%) |
+
+Role units did not make the enemy more dangerous, and on Frontier they made it weaker. With attacks at night only, the enemy destroyed less on Classic. In two further wars we wrote down every wave that left its base: by day, waves left only for an open hole.
 
 ### A recorded war
 
 ![A test factory from above: walls, turrets and buildings that fell lie as wrecks on red ground, and orange lines show the recorded ways of the animals that came in.](gallery/breakthrough.png)
 
-Of the 8 wars of 0.35 on Corner, this is the one in which the mod destroyed the most inside the factory. It is no typical one. [`qa/record_ways.py`](../../qa/record_ways.py) played it once more from the same save and wrote down where every animal went; it takes the recording only when the same buildings fall in the same ticks.
+Of the 8 wars of 0.40 on Cliffs, this is the one in which the mod destroyed the most inside the factory. It is no typical one. [`qa/record_ways.py`](../../qa/record_ways.py) played it once more from the same save and wrote down where every animal went; it takes the recording only when the same buildings fall in the same ticks.
 
 <details>
 <summary>Run it yourself</summary>
@@ -112,7 +125,7 @@ Of the 8 wars of 0.35 on Corner, this is the one in which the mod destroyed the 
 Use Python 3.12 or later on Linux or WSL, with the official headless archive of the engine and the built game ZIP:
 
 ```sh
-python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.35.21.zip --output out/war-map --base all --arm base --arm alone --difficulty nightmare --seeds 17-24
+python3 qa/war_runs.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.40.21.zip --output out/war-map --base all --arm base --arm alone --difficulty nightmare --seeds 17-24
 ```
 
 - Keep the output folder. [`qa/compare_arms.py`](../../qa/compare_arms.py) sets the next version against it, on the same bases and seeds, and no war of the older version is played again: `python3 qa/compare_arms.py old=out/war-map new=out/war-next --pair old/alone new/alone`.
@@ -133,17 +146,17 @@ python3 qa/war_bases.py --engine factorio-headless_linux_2.1.28.tar.xz --base al
 
 ## Cost per tick
 
-We measured 0.35 on our test base Large, on Nightmare and without the model. Large has more than 30,000 buildings and twelve enemy bases around it. One save was played four times without and four times with the mod, by turns, for 30,000 ticks each. The table shows the means of these runs. The script was then timed in a run of its own. The PC was not idle meanwhile, so all times may be a little high.
+We measured 0.40 on our test base Large, on Nightmare and without the model. Large has more than 30,000 buildings and twelve enemy bases around it. One save was played four times without and four times with the mod, by turns, for 30,000 ticks each. The table shows the means of these runs. The script was then timed in a run of its own.
 
 | ms | Factorio 2.0.77 | Factorio 2.1.28 |
 | --- | ---: | ---: |
-| Whole update without the mod | 2.1 | 1.9 |
-| Whole update with the mod | 2.7 | 2.3 |
-| Regular work of the script, per tick | 0.23 | 0.22 |
-| Its event handlers, per tick | 0.03 | 0.03 |
-| One step of the regular work, mean | 3.4 | 3.3 |
-| One step in twenty takes at least | 9.5 | 9.1 |
-| Longest step | 23 | 26 |
+| Whole update without the mod | 1.8 | 1.7 |
+| Whole update with the mod | 2.2 | 2.2 |
+| Regular work of the script, per tick | 0.21 | 0.21 |
+| Its event handlers, per tick | 0.02 | 0.03 |
+| One step of the regular work, mean | 3.1 | 3.2 |
+| One step in twenty takes at least | 7.8 | 8.7 |
+| Longest step | 18 | 26 |
 
 The script does its regular work in one step every 15 ticks. The first row of the script spreads it over all ticks. The handlers answer the game's events, such as hits, deaths and births. The whole update holds all that the mod brings: its script, the units it leads with their paths, and what they do to the factory. At 60 UPS a tick has 16.7 ms.
 
@@ -152,7 +165,7 @@ The script does its regular work in one step every 15 ticks. The first row of th
 [`qa/mod_cost.py`](../../qa/mod_cost.py) measures the cost on a base of the war map, `large` unless `--base` names another. Run it on a quiet machine:
 
 ```sh
-python3 qa/mod_cost.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.35.21.zip --seed 1 --difficulty nightmare --output out/mod-cost
+python3 qa/mod_cost.py --engine factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.40.21.zip --seed 1 --difficulty nightmare --output out/mod-cost
 ```
 
 It keeps the save as `start.zip`. With `--save` in place of `--seed`, another version of the mod is measured on the same base.
@@ -177,10 +190,15 @@ python qa/lua/test_replicas.py
 | --- | --- |
 | `wave_adoption`, `waves_lifecycle`, `wave_cycle` | The Director takes over the game's attack groups, gathers them and fills them up. |
 | `stock_looks`, `joint_strike` | When the clutches leave: of those that go alone one in each update, and those of several bases for a joint strike. |
+| `first_attack`, `night` | When the first attack of the Director leaves on a new map, attacks at night only, and waves that come when a place is dark. |
 | `wave_targets`, `outpost`, `target_order` | Where a wave goes and what it attacks first. |
 | `woods` | What a wood costs a wave, and the barer way through it. |
 | `wave_staging`, `attack_chain`, `focus_fire` | The place before the defense, front and support, one turret after another. Also what a front does that stands or waits under fire. |
+| `wave_march` | What a wave on its way does under fire: one hit never turns it, and it decides once for all its members. |
+| `wave_hunt`, `wave_search` | Which player on foot a wave goes after and when it leaves him, and how it searches on inside. |
+| `wave_life` | Whole lives of waves with all rules at once, played through the events of the game. |
 | `fire_arc`, `turret_cover` | Which ground a turret covers: a flamethrower turret only the side it faces, a gun or laser turret all around. |
+| `defences`, `fence`, `turret_priors` | What a turret or a wall of any mod is, told by what it does: its shots, its magazines, its reach and dead zone, and fences that count as walls. |
 | `dig` | The way in through a closed line: the fastest one, how wide it must be, and what is closed. |
 | `route` | The way round the end of a line: the least exposed way, the cap of twice the direct way, the crossing where the fewest turrets fire. |
 | `focus_way`, `killing_ground`, `fire_weight` | The front row first, the dead behind the same turrets, a turret counted by its damage. |
@@ -192,12 +210,13 @@ python qa/lua/test_replicas.py
 | `native_economy` | The pathfinder price by difficulty and engine, that the map's own value comes back, and how long it holds for a party in woods. |
 | `wave_log`, `wave_log_waves` | The wave and trail log of the support report: bounds, order and size. |
 | `trail`, `perimeter`, `wall_walk`, `way_home`, `lost_routes` | The scout on the pollution trail, along a line, past trees and rocks, on its way home, after losses and after trails that led nowhere. |
+| `scout_sight` | How far a scout sees turrets and buildings, and what it makes of a building behind a line. |
 | `scout_report`, `vanished_cards`, `lure` | What scouts and waves report as gone, and the decoys. |
 | `led_astray` | A scout that the game leads round a wood toward a turret, and one that falls behind its group. |
-| `ask_neighbours` | When a base asks the bases around for an open target, who answers, what comes along and what stays out. |
+| `ask_neighbours` | When a base asks the bases around for an open target or for turrets on its ways, who answers, what comes along and what stays out. |
 | `messenger`, `relay`, `book_turrets`, `compat_rules` | How a messenger walks and what it carries, which turrets a base keeps, and which updates let it forget. |
 | `recon_ledger`, `scout_stock`, `wave_economy`, `difficulty_order` | Budgets for scouting, scouts and waves, and that a harder colony is never the poorer one. |
-| `colonies` | The jobs of the colonies, the way of their parties round known turrets, and supplies when one way is closed. |
+| `colonies` | The jobs of the colonies, the way of their parties round known turrets, supplies when one way is closed, nests at won outposts, and settlers and artillery. |
 | `panel_lines`, `control` | The words and numbers of the window, and what its buttons do. |
 | `war_map`, `war_bases`, `war_idle` | The plans of the test bases, and what counts as standing idle. |
 | `migration_011`, `migration_020` | Saves from 0.11 and 0.20. |
@@ -210,11 +229,11 @@ python qa/lua/test_replicas.py
 The scenes in [`qa/scenarios`](../../qa/scenarios) build a small situation on a real Nauvis map and run it in Wube's headless engines. **Every test runs on the last Factorio 2.0 (2.0.77) and on the newest 2.1 (now 2.1.28), and on no older one.** [`qa/engines.py`](../../qa/engines.py) holds the two, and its 2.1 entry moves on with each new release of the game. The 2.1 package needs the version it is tested on. A fixture answers in place of the Windows host where a scene needs one. A scene passes only when every assertion holds.
 
 ```sh
-python3 qa/compat21_scenarios.py --headless-archive factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.35.21.zip --previous-package factorio-enemy-director_0.34.21.zip --previous-package factorio-enemy-director_0.33.21.zip --previous-package factorio-enemy-director_0.32.21.zip --previous-package factorio-enemy-director_0.20.21.zip --previous-package factorio-enemy-director_0.11.21.zip
-python3 qa/compat20_scenarios.py --engine factorio-headless_linux_2.0.77.tar.xz --package factorio-enemy-director_0.35.20.zip --previous-package factorio-enemy-director_0.34.20.zip --previous-package factorio-enemy-director_0.33.20.zip --previous-package factorio-enemy-director_0.32.20.zip --previous-package factorio-enemy-director_0.20.20.zip --previous-package factorio-enemy-director_0.11.20.zip
+python3 qa/compat21_scenarios.py --headless-archive factorio-headless_linux_2.1.28.tar.xz --package factorio-enemy-director_0.40.21.zip --previous-package factorio-enemy-director_0.35.21.zip --previous-package factorio-enemy-director_0.34.21.zip --previous-package factorio-enemy-director_0.33.21.zip --previous-package factorio-enemy-director_0.32.21.zip --previous-package factorio-enemy-director_0.20.21.zip --previous-package factorio-enemy-director_0.11.21.zip
+python3 qa/compat20_scenarios.py --engine factorio-headless_linux_2.0.77.tar.xz --package factorio-enemy-director_0.40.20.zip --previous-package factorio-enemy-director_0.35.20.zip --previous-package factorio-enemy-director_0.34.20.zip --previous-package factorio-enemy-director_0.33.20.zip --previous-package factorio-enemy-director_0.32.20.zip --previous-package factorio-enemy-director_0.20.20.zip --previous-package factorio-enemy-director_0.11.20.zip
 ```
 
-Add `--case scout-loop` to run one scene. The `--previous-package` files are older releases of the same edition: `migration-030` writes saves with 0.20, 0.32, 0.33 and 0.34 and `scout-loop` one with 0.11, and the new version loads them.
+Add `--case scout-loop` to run one scene. The `--previous-package` files are older releases of the same edition: `migration-030` writes saves with 0.20, 0.32, 0.33, 0.34 and 0.35 and `scout-loop` one with 0.11, and the new version loads them.
 
 <details>
 <summary>Examples</summary>
@@ -229,19 +248,23 @@ Add `--case scout-loop` to run one scene. The `--previous-package` files are old
 | `nest`, `wounded-escort` | Groups defend a nest and bring the wounded home. |
 | `target-choice`, `purpose-targets` | Which building a group attacks first. |
 | `tech-progression`, `roles` | Role units hatch only when they are on, and only when your force can build a turret against them. |
-| `migration-030`, `mod-removed` | A save of 0.20, 0.32, 0.33 and 0.34 goes on in this version, with 0.34 also from a wave at a closed wall, and a save goes on without the mod. |
+| `migration-030`, `mod-removed` | A save of 0.20, 0.32, 0.33, 0.34 and 0.35 goes on in this version, with 0.34 and 0.35 also from a wave at a closed wall, and a save goes on without the mod. |
 | `engine-calls` (`round`, `half`, `blind`, `aside`) | A wave goes round the end of a line its base knows, and what it does with a line its base knows half or not at all. |
-| `engine-calls` (`corner`, `corner_blind`, `corner_stage`, `corner_march`) | A closed double wall with drills behind it. A wave digs its way in, whether its base knows the turrets, only the drills or nothing at all. The drills and the turrets have to fall. |
+| `engine-calls` (`corner`, `corner_blind`, `corner_stage`, `corner_march`) | A closed double wall with drills behind it. A wave tears its way in, whether its base knows the turrets, only the drills or nothing at all. The drills and the turrets have to fall. |
 | `engine-calls` (`corner_panels`, `corner_solid`) | The same with solar panels in the line, and as the line. |
 | `engine-calls` (`woods`) | A wave comes through a wood to a mine behind it, with enough of its units left. |
-| `engine-calls` (`works`, `works_walled`, `works_panels`) | A wave inside an open factory razes on. Where a closed ring stands round its target, it digs. |
+| `engine-calls` (`works`, `works_walled`, `works_panels`) | A wave inside an open factory razes on. Where a closed ring stands round its target, it tears a gap into it. |
 | `scout-loop` (`wood-walk`) | A scout beside a walled factory in the woods stays out of the reach of every turret it knows. |
 | `scout-loop` (`messenger`) | A messenger walks round the same factory, delivers its report and comes home. |
 | `scout-loop` (`line-end`) | A scout follows a turret line to its end and files it. |
 | `scout-loop` (`line-woods`) | The same past trees, rocks and a cliff. |
 | `scout-loop` (`closed-wall`) | A scout that a closed wall holds gives the way up and comes home in time. |
-| `nest-help` | A car shoots at a nest, and the units of another base come, fight and walk home. A wave that gathers there answers too. An artillery turret shells a nest from out of sight, and the next wave attacks it. |
+| `nest-help` | A car shoots at a nest, and the units of another base come, fight and walk home. A wave that gathers there answers too. An artillery turret shells a nest from out of sight, and waves go for it until ten minutes after its last shot. While a player attacks a nest, a base farther away strikes at his factory. With attacks at night only, waves wait for the dark. |
 | `clean-factory` | Without any smoke, a scout roams, sees a factory 240 tiles away and walks home. The base attacks it on Hard and Nightmare. With **Scouts** it only knows the factory, with **Off** no scout hatches. When the player destroys the base while a scout stands at it, the scout goes too. |
+| `awkward` | Buildings, turrets, walls and ground as other mods bring them, rebuilt in a small test mod of our own: hidden helper parts, turrets that only heal, a reach of 224 tiles, trees that units walk through, a ford, thousands of recipes. It also shows turrets without power or ammunition, and a scout before a turret of long reach. |
+| `live-wall` | Places where waves went wrong in a real game: a wave rounds a double wall under fire, goes in through a hole and razes what is behind it. A player stands, walks, runs or drives beside a wave. |
+| `won-outpost` | A wave destroys an outpost and founders settle beside it. A place where a nest fell to artillery stays empty. |
+| `joint-strike` | Two bases strike together and arrive at about the same time. |
 | `idle-bank` | A full bank on a map without pollution: when Nightmare and Hard send their waves, and that on Medium a bought clutch waits ten minutes for a group of the game before it leaves alone. |
 | `pathing` | A wall dropped before a target, the end of a wall line and a closed ring of walls, with the path price on and off. |
 | `director-panel` | The window opens in every state of its three tabs, for an admin and for another player. |

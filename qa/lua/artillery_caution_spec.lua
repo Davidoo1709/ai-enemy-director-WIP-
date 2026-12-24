@@ -5,17 +5,19 @@ local intel=require("field.intelligence")
 local turret_cover=require("field.turret_cover")
 local contacts=require("field.contact_map")
 local weapons=require("compat.weapons")
+-- The scout sees turrets as far as everything else here.
+require('campaign.brood_units').far_sight={guns=40,buildings=40}
 local observer,units
 local function point(x,y) return {x=x,y=y or 0} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local enemy={get_friend=function() return false end,get_cease_fire=function() return false end}
-local player={index=1}
+local player={index=1,players={}}
 game={forces={enemy=enemy,player=player,neutral={}}}
 prototypes=dofile('qa/lua/roles_fixture.lua').install{entity={['small-biter']={collision_mask={layers={player=true}}},
   ['fed-scout-biter-1']={collision_mask={layers={player=true}}}}}
 defines={entity_status={working=1,no_power=2},command={attack=1,go_to_location=2}}
 local surface={name="nauvis",index=1,count_tiles_filtered=function() return 0 end,is_chunk_generated=function() return true end,get_pollution=function() return 10 end,
-  get_tile=function() return {collides_with=function() return false end} end}
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end}
 surface.find_entities_filtered=function(q)
   -- Every read lies inside the living scout's own view.
   if observer then

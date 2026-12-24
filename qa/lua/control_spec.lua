@@ -22,16 +22,20 @@ package.preload['mod-gui']=function() return {get_button_flow=function() return 
 settings={global={},startup={}}
 data={extend=function(_,entries) for _,v in ipairs(entries) do settings.global[v.name]={value=v.default_value} end end}
 dofile('mod/settings.lua')
-local enemy = {get_friend=function() return false end,get_cease_fire=function() return false end,
+local enemy = {index=2,get_friend=function() return false end,get_cease_fire=function() return false end,
   get_evolution_factor=function() return 0 end}
 local surface = {name='nauvis',index=1,count_tiles_filtered=function() return 0 end,count_entities_filtered=function() return 0 end,get_random_chunk=function() end,peaceful_mode=false,
-  get_tile=function() return {collides_with=function() return false end} end,
+  get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   is_chunk_generated=function() return true end,find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end}
-prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
-local player = {index=1,valid=true,admin=true,display_resolution={width=1920,height=1080},display_scale=1,force={index=1},gui={screen=gui(nil,{})}}
+prototypes={entity={['small-biter']={collision_mask={layers={player=true}}},['laserfence-beam']={collision_mask={layers={player=true}}}},
+  mod_data={['fed-turret-priors']={data={fences={'laserfence-beam'}}}},
+  item={['gun-turret']={place_result={name='gun-turret'}}},
+  get_recipe_filtered=function() return {['gun-turret']={products={{type='item',name='gun-turret'}}}} end}
+prototypes.entity['gun-turret']={type='ammo-turret'}
+local player = {index=1,valid=true,admin=true,display_resolution={width=1920,height=1080},display_scale=1,force={index=1,players={},recipes={['gun-turret']={enabled=false}}},gui={screen=gui(nil,{})}}
 local mp = false
 game={tick=0,forces={enemy=enemy,neutral={is_chunk_visible=function() return false end}},surfaces={nauvis=surface},map_settings={unit_group={max_unit_group_size=200},path_finder={general_entity_collision_penalty=10}},is_multiplayer=function() return mp end,
-  connected_players={player},get_player=function(i) return i==1 and player end}
+  players={player},connected_players={player},get_player=function(i) return i==1 and player end}
 local wire, packets, received = {}, {}, {}
 helpers={table_to_json=function(m) packets[#packets+1]=m return tostring(#packets) end,
   json_to_table=function(k) return packets[tonumber(k)] end,
@@ -100,9 +104,14 @@ handlers.on_player_joined_game{player_index=1}
 notice=assert(player.gui.screen.enemy_director_notice,'deferring was recorded as acknowledgment')
 click(1,notice.actions.read)
 assert(not player.gui.screen.enemy_director_notice,'acknowledgment left the notice open')
+-- A map that is new to the mod waits with the first attack; a save from before 0.40, which does not
+-- know the wait, goes on as it was.
+assert(storage.fed_director.unarmed==true,'a new map waits for no turret')
+storage.fed_director.unarmed=nil
 configure()
 handlers.on_player_joined_game{player_index=1}
 assert(not player.gui.screen.enemy_director_notice,'acknowledged notice reappeared after configuration or rejoin')
+assert(storage.fed_director.unarmed==nil,'an old save waits with its next attack')
 click(1,buttons.enemy_director_open)
 click(1,assert(player.gui.screen.enemy_director_panel.titlebar.notice, 'notice link missing from title bar'))
 notice=assert(player.gui.screen.enemy_director_notice,'first player could not reopen notice')
@@ -182,7 +191,7 @@ local nest=live('LuaEntity',{unit_number=1,valid=true,name='biter-spawner',type=
   surface=surface,position={x=0,y=0},force=enemy})
 local function radar(id,x)
   return live('LuaEntity',{unit_number=id,valid=true,type='radar',name='radar',health=250,destructible=true,
-    position={x=x,y=0},surface=surface,force={}})
+    position={x=x,y=0},surface=surface,force={index=3}})
 end
 local targets={radar(101,21),radar(102,29)}
 local units={}
@@ -238,7 +247,7 @@ do
     seen[event.entity.type]=true
   end
   local passes={}
-  for _,row in ipairs(filters.on_entity_died) do passes[row.type]=row.filter=='type' end
+  for _,row in ipairs(filters.on_entity_died) do passes[row.type or row.name]=row.filter=='type' end
   for _,kind in ipairs{'turret','ammo-turret','electric-turret','fluid-turret','wall','gate'} do
     assert(passes[kind],kind..' deaths are filtered out')
     handlers.on_entity_died{tick=game.tick,entity={type=kind,valid=true,force=player.force,surface=surface,position={x=900,y=900}}}
@@ -482,7 +491,7 @@ print('PASS commanded waves are answered in their completion event and dissolved
 
 -- The budget's pause reaches the Director clutches through the real 15-tick
 -- wiring: in every phase 0 the cycle knows whether the budget holds to defense
--- (the grace period). Under peaceful mode it is not updated at all, so no clutch goes
+-- (the grace period), and whether the first attack waits for a turret. Under peaceful mode it is not updated at all, so no clutch goes
 -- alone then (ruling WS-6).
 do
   setup()
@@ -497,13 +506,17 @@ do
   step(120)
   storage.fed_director.grace_until=game.tick
   step(180)
-  surface.peaceful_mode=true
+  local turret=player.force.recipes['gun-turret']
+  turret.enabled=true
   step(240)
-  surface.peaceful_mode=false
+  turret.enabled=false
+  surface.peaceful_mode=true
   step(300)
+  surface.peaceful_mode=false
+  step(360)
   cycle.update=update
   local got=table.concat(paused,', ')
-  assert(got=='60 true, 120 true, 180 false, 300 false','the cycle ran at '..got)
+  assert(got=='60 true, 120 true, 180 true, 240 false, 360 false','the cycle ran at '..got)
 end
 print('PASS the budget pause reaches the clutches through the real wiring')
 
@@ -556,6 +569,7 @@ do
   local wave_steps=require('campaign.wave_steps')
   local budget=require('campaign.wave_budget')
   local map_rules=require('campaign.map_rules')
+  map_rules.change('fed-difficulty','medium')
   setup()
   storage.fed_director.grace_until=0
   local function group_of(id,unit)
@@ -569,7 +583,7 @@ do
   storage.fed_waves.groups[906]=w.id
   group_of(906,units[2])
   w.members[units[2].unit_number]=true
-  local function paused(tick) return budget.wave_rules(storage.fed_director,budget.rules(map_rules.get()),tick).defense_only end
+  local function paused(tick) return budget.defense_only(storage.fed_director,budget.rules(map_rules.get()),tick) end
   local function building(kind,force)
     return {unit_number=991,valid=true,type=kind,name=kind,health=0,max_health=300,destructible=true,position={x=22,y=0},
       surface=surface,force=force or player.force}
@@ -596,10 +610,15 @@ do
   assert(not strikes(units[1],building('turret',enemy),3000),'a wave started the pause on its own side')
   assert(not strikes(units[3],building('wall'),4000),'a unit of no wave started the pause')
   assert(not strikes(nil,building('wall'),5000),'a hit without a cause started the pause')
+  assert(not storage.fed_director.lost,'walls and what no wave razed count as a loss')
+  assert(not strikes(native,building('radar'),5000),'a radar that a native unit razed started the pause')
+  assert(storage.fed_director.lost.count==1 and storage.fed_director.lost.tick==5200,'a radar that a wave razed is no loss, or its hits are')
+  assert(not w.ruins,'a radar is an outpost')
   assert(strikes(units[1],building('wall'),6000),'a bought unit of a wave started no pause')
   local rest=180+budget.rules(map_rules.get()).recovery_ticks
   assert(storage.fed_director.peak_tick==6200 and paused(6200+rest-1) and not paused(6200+rest),'the pause did not end with its rest')
   assert(strikes(units[2],building('mining-drill'),20000),'a bought unit of a support group started no pause')
+  assert(#w.ruins==1 and w.ruins[1].tick==20200 and w.ruins[1].p.x==22,'the wave does not know that it razed a drill')
   -- A defender hits the attacker at its nest it was sent at.
   local s,attacker=storage.fed_combat or require('field.engagements').state(),building('character')
   local guard=units[4]
@@ -613,6 +632,16 @@ do
   storage.fed_brood=brood
   for i=1,4 do units[i].commandable.parent_group=nil end
   wave_steps.dissolve_all('disabled')
+  map_rules.change('fed-difficulty','hard')
+end
+-- The game tells of a hit on every type that a scan looks for.
+do
+  local told={turret=true}
+  for _,row in ipairs(filters.on_entity_damaged) do
+    if row.type then told[row.type]=true end
+    if row.filter=='turret' then for _,kind in ipairs(require('compat.weapons').turrets) do told[kind]=true end end
+  end
+  for _,kind in ipairs(require('compat.weapons').targets) do assert(told[kind],'no event tells of a hit on a '..kind) end
 end
 print('PASS hits of bought units in a wave pause the budget, those of native units and nest defenders do not')
 
@@ -646,8 +675,8 @@ do
   defines.command.attack_area=5
   setup()
   local types={}
-  for _,row in ipairs(filters.on_entity_died) do types[row.type]=true end
-  for _,kind in ipairs{'unit','unit-spawner','turret','ammo-turret','electric-turret','fluid-turret','wall','gate'} do
+  for _,row in ipairs(filters.on_entity_died) do types[row.type or row.name]=true end
+  for _,kind in ipairs{'unit','unit-spawner','turret','ammo-turret','electric-turret','fluid-turret','wall','gate','electric-pole','generator','solar-panel'} do
     assert(types[kind],'the death event does not take '..kind)
   end
   local g={unique_id=904,valid=true,members={units[1]},position={x=2,y=0},surface=surface,force=enemy,state=1}
@@ -658,6 +687,8 @@ do
   w.phase,w.sent,w.dispatch_slots='dispatched',true,1
   w.steps={{type='attack_area',destination={x=20,y=0},radius=16,distraction='by_enemy'}}
   wave_steps.advance(w,0)
+  handlers.on_entity_died{tick=game.tick,entity={unit_number=989,valid=true,type='electric-pole',name='big-electric-pole',position={x=20,y=0},surface=surface,force=player.force},cause=units[1]}
+  assert(w.cut==game.tick,'the wave does not learn that it felled a pole')
   local gun={unit_number=990,valid=true,type='ammo-turret',name='gun-turret',position={x=20,y=0},surface=surface,force=player.force}
   handlers.on_entity_died{tick=game.tick,entity=gun,cause=units[1]}
   step(44)
@@ -832,7 +863,7 @@ do
   local sync=economy.sync
   economy.sync=function() end
   for name,row in pairs{['fed-difficulty']={'difficulty','hard'},['fed-native-map-pacing']={'native_map_pacing',true},
-      ['fed-native-pathing']={'native_pathing',false},['fed-exploring']={'exploring','off'},['fed-dynamic-pauses']={'dynamic_pauses',false},
+      ['fed-native-pathing']={'native_pathing',false},['fed-exploring']={'exploring','off'},['fed-first-attack']={'first_attack',30},['fed-night-attacks']={'night_attacks',true},['fed-outpost-nests']={'outpost_nests',false},['fed-dynamic-pauses']={'dynamic_pauses',false},
       ['fed-experience']={'experience',false},['fed-reference-mode']={'reference',true}} do
     local before=raw[name].value
     for _,value in ipairs{row[2],before} do
@@ -1016,6 +1047,15 @@ do
   assert(not trip.field_notes.hit)
   hit(trip.scout,building(801,'ammo-turret',20))
   assert(trip.field_notes.hit,'a trip does not know that its scout was hit')
+  -- A turret of a force without players counts for the scans from its first hit on.
+  local hidden=building(802,'turret',20)
+  hidden.force={index=9,players={}}
+  hit(trip.scout,hidden)
+  assert(storage.fed_combat.fought[9],'the force of a turret that hit a unit is still taken for a part of a machine')
+  -- The part of a fence that falls is known by its name (compat/defences).
+  local named={}
+  for _,row in ipairs(filters.on_entity_died) do if row.filter=='name' then named[#named+1]=row.name end end
+  assert(#named==1 and named[1]=='laserfence-beam','the death of a fence raises no event')
   -- The siege clock and the attack that starts a pause hear of walls and gates, turrets,
   -- machines and vehicles.
   local watch=require('campaign.wave_watch')
@@ -1047,11 +1087,23 @@ do
   handlers.on_build_base_arrived(event)
   assert(told==event,'the arrival of settlers reached no job')
   colonies.on_build_arrived=arrived
+  -- A new nest belongs to a base before the colonies hear of it: it is there that a daughter is told of targets, and the
+  -- nest is a new origin all the same.
+  local built,known=colonies.on_built,nil
+  colonies.on_built=function(e) known=require('field.bases').of(storage.fed_combat,e.entity)~=nil end
+  storage.fed_combat.new_origin=nil
+  local young=setmetatable({unit_number=4711,position={x=500,y=0}},{__index=nest})
+  handlers.on_biter_base_built{name=defines.events.on_biter_base_built,tick=game.tick,entity=young}
+  assert(known and storage.fed_combat.new_origin==4711,'a new nest reached the colonies before it had a base')
+  colonies.on_built=built
+  require('field.bases').remove(storage.fed_combat,4711)
   -- A nest that died is out of its base with its event.
   local bases=require('field.bases')
   assert(bases.of(storage.fed_combat,nest))
   assert(passes('on_entity_died',nest),'the death of a nest is filtered out')
-  handlers.on_entity_died{tick=game.tick,entity=nest}
+  local cannon={valid=true,type='artillery-turret',name='artillery-turret'}
+  handlers.on_entity_died{tick=game.tick,entity=nest,cause=cannon}
   assert(not next(storage.fed_combat.bases),'a dead nest still belongs to its base')
+  assert(storage.fed_colonies.fallen[1].tick==game.tick,'the place of a nest that fell to artillery does not rest')
 end
 print('PASS hits, arrivals and deaths on the map reach what keeps the books')

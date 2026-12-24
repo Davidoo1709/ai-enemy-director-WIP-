@@ -1,12 +1,15 @@
 -- Native map and unit-group services shared by the Lua front scenarios.
 local live=dofile((qa_dir or 'qa/lua')..'/live_object.lua')
 local rules=dofile((qa_dir or 'qa/lua')..'/engine_rules.lua')
+-- The engine's count of a table.
+function table_size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 return function()
   local enemy={get_friend=function() return false end,get_cease_fire=function() return false end,
     get_evolution_factor=function() return 0 end}
   local function unseen() return false end
   -- A force without research and without radars.
-  local player={index=1,is_chunk_visible=unseen,get_ammo_damage_modifier=function() return 0 end,get_turret_attack_modifier=function() return 0 end}
+  local player={index=1,players={},recipes={['firearm-magazine']={enabled=true}},is_chunk_visible=unseen,
+    get_ammo_damage_modifier=function() return 0 end,get_gun_speed_modifier=function() return 0 end,get_turret_attack_modifier=function() return 0 end}
   local map={name='nauvis',index=1,count_tiles_filtered=function() return 0 end,find_tiles_filtered=function() return {} end,entity_prototype_collides=function() return false end,get_random_chunk=function() end,
     is_chunk_generated=function() return true end,
     get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
@@ -15,7 +18,14 @@ return function()
   game={forces={enemy=enemy,neutral={is_chunk_visible=unseen},player=player},tick=0,surfaces={nauvis=map},connected_players={player},is_multiplayer=function() return false end,
     map_settings={unit_group={min_group_radius=5,max_group_radius=30,min_group_gathering_time=3600,max_group_gathering_time=36000,
       max_unit_group_size=200},path_finder={general_entity_collision_penalty=10}}}
-  prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
+  -- What the data stage reads of the base game's gun turret and its first magazine (turret_priors).
+  local priors={data={turrets={},kinds={},made={['firearm-magazine']={'firearm-magazine'}},magazines={}}}
+  -- A turret that fires the magazine, or one of the damage given.
+  local function loads(name,cooldown,amount)
+    priors.data.magazines[name]={{item='firearm-magazine',hits={{amount=amount or 5,type='physical'}},cooldown=cooldown,category='bullet'}}
+  end
+  loads('gun-turret',6)
+  prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={['fed-turret-priors']=priors}}
   -- The values Factorio 2.0.77 and 2.1.25 report.
   defines={command={attack=1,go_to_location=2,compound=3,group=4,attack_area=5,wander=6,build_base=7,flee=8,stop=9},
     distraction={none=0,by_enemy=1,by_anything=3,by_damage=4},entity_status={working=1}}
@@ -66,7 +76,8 @@ return function()
   function map.find_entities_filtered(q)
     rules.search(q)
     if q.position and not q.radius then return standing_at(q) end
-    local kinds,found={},{}
+    local kinds,found,names={},{},{}
+    for _,name in ipairs(type(q.name)=='table' and q.name or {q.name}) do names[name]=true end
     for _,kind in ipairs(type(q.type)=='table' and q.type or {q.type}) do kinds[kind]=true end
     local forces={}
     for _,force in ipairs(type(q.force)=='table' and not q.force.get_friend and q.force or {q.force}) do forces[force]=true end
@@ -75,8 +86,8 @@ return function()
       return (p.x-q.position.x)^2+(p.y-q.position.y)^2<=q.radius^2
     end
     for _,u in ipairs(world) do
-      -- With a collision mask the buildings that units run into.
-      if u.valid and (not q.collision_mask or u.prototype.is_building) and (not q.type or kinds[u.type]) and (not q.force or forces[u.force]) and inside(u.position) then
+      -- With a collision mask what units run into: here all of a type that is asked for, else the buildings.
+      if u.valid and (not q.collision_mask or q.type or u.prototype.is_building) and (not q.type or kinds[u.type]) and (not q.name or names[u.name]) and (not q.force or forces[u.force]) and inside(u.position) then
         found[#found+1]=u
         if #found==q.limit then break end
       end
@@ -90,8 +101,8 @@ return function()
   local made=0
   function map.create_unit_group(q)
     made=made+1
-    local g=group{unique_id=made,valid=true,members={},is_script_driven=true,force=q.force,surface=map,position=q.position}
-    function g.set_command(c) g.command=c end
+    local g=group{unique_id=made,valid=true,members={},is_script_driven=true,force=q.force,surface=map,position=q.position,log={}}
+    function g.set_command(c) g.command=c g.log[#g.log+1]=c end
     function g.start_moving() end
     function g.add_member(u)
       local old=u.commandable.parent_group
@@ -138,6 +149,7 @@ return function()
     services.coming=services.coming or order.coming
     order.coming=slots and function(wave) return wave.slots<slots or services.coming(wave) end or services.coming
   end
+  services.priors,services.loads=priors,loads
   services.entity,services.guard,services.enemy,services.player,services.map,services.group=entity,guard,enemy,player,map,group
   services.packets,services.count=packets,function() return made end
   return services

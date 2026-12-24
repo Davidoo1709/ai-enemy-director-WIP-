@@ -1,8 +1,8 @@
 package.path = 'mod/?.lua;' .. package.path
 local loaded, intel = pcall(require, 'field.intelligence')
 assert(loaded and type(intel.propose)=='function', 'paid field intelligence is missing')
-local enemy = {get_friend=function() return false end, get_cease_fire=function() return false end}
-local player = {}
+local enemy = {index=2,get_friend=function() return false end, get_cease_fire=function() return false end}
+local player = {index=1}
 game = {forces={enemy=enemy,neutral={}}}
 storage = {}
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
@@ -12,7 +12,7 @@ local entities, pollution = {}, {}
 local function point(x,y) return {x=x,y=y or 0} end
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 surface.is_chunk_generated=function() return true end
-surface.get_tile=function() return {collides_with=function() return false end} end
+surface.get_tile=function() return {name='grass-1',collides_with=function() return false end} end
 surface.get_pollution=function(p) return pollution[math.floor(p.x/32)..','..math.floor(p.y/32)] or 1 end
 surface.find_entities_filtered=function(q)
   local result, types={},{}
@@ -35,7 +35,7 @@ local function nest(id,x)
   return n
 end
 local a,b,c,d=nest(10,0),nest(11,96),nest(12,192),nest(13,640)
-local unit=entity(30,'unit',point(0)); unit.force=enemy
+local unit=entity(30,'unit',point(0)); unit.force,unit.name=enemy,'small-biter'
 local rules={reserve=true,relay_radius=144,alternate_route=true,difficulty='nightmare'}
 local bases=require('field.bases')
 local function state()

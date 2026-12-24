@@ -1,6 +1,9 @@
 -- Trail missions: a stocked scout follows rising pollution in 32-tile legs,
 -- keeps reach + 8 tiles from the turrets it has seen, minds its budget and
 -- walks home along its own leg endpoints. Every read lies inside its vision.
+-- The looks here go as far as a scout sees everything, 40 tiles, as in a place too dense for the far ones
+-- (scout_sight_spec has that).
+require("campaign.brood_units").far_sight={guns=40,buildings=40}
 local intel=require("field.intelligence")
 local trail=require("field.trail")
 local trail_legs=require("field.trail_legs")
@@ -470,6 +473,25 @@ do
     else assert(p and p.x>u.position.x+16 and t.heading==0 and not t.aside,"The trail did not go on past the lone turret") end
   end
 end
+-- A turret of a long reach takes more than one leg to get past. The smoke rises toward what stands behind it, so from the
+-- end of each leg the other side reads higher: the scout stays on the side it began on, else it walks to and fro.
+for _,side in ipairs{-1,1} do
+  local s,u,op=fixture(function(p) return 500+p.x-math.abs(p.y) end)
+  local notes=op.field_notes
+  local t=notes.trail
+  u.position=point(80,-side)
+  t.turrets={{id=1,position=point(150),reach=60}}
+  local legs=0
+  while u.position.x<150 or t.aside do
+    legs=legs+1
+    observer=u
+    local p=trail_legs.plan_leg(notes,u,32,true)
+    observer=nil
+    assert(p and p.y*side>0 and legs<=7,"The scout walks to and fro before a turret of a long reach")
+    assert(dist(p,point(150))>=68^2-1e-6 and p.y*side<80,"It cuts through the reach, or turns aside farther than it must")
+    u.position=p
+  end
+end
 -- A scout that leaves from inside a margin takes turned legs until it is out; the twelve legs
 -- are those that follow the pollution, without the ones to a place the trail was led to.
 do
@@ -600,12 +622,16 @@ do
   observer=u
   local seen=contacts.scout_contacts(u,40)
   observer=nil
-  assert(seen.saturated,"The scene does not saturate the mixed scan")
-  local before={}
+  assert(#seen>=48,"The scene does not fill the mixed scan")
+  local before,look,shown={},contacts.look_from(u,40),{}
+  for _,e in ipairs(seen) do
+    if contacts.in_look(look,e) then shown[#shown+1]=e end
+  end
+  local rows=contacts.cover_rows(look,shown)
   for _,e in ipairs(units) do
     if e.type=="assembling-machine" then
       observer=u
-      local front,risk,count=contacts.front_key(u,e,seen)
+      local front,risk,count=contacts.front_in(look,e,rows,true)
       observer=nil
       before[e.unit_number]={front=front,risk=risk,guns=count}
     end
@@ -697,12 +723,35 @@ do
   equal(op.deadline,200+7768,"trail deadline")
   assert(op.field_notes.trail and near(op.destination,point(35)),"the first leg does not lead up the gradient")
   assert(#brood.scouts(w.nest)==0,"a scout in a party was still offered")
-  missions.wounded(w.s,u)
+  missions.wounded(w.s,{entity=u})
   assert(op.field_notes.hit,"the first damage was not noted")
+  -- A turret that hits it twice from beyond its reach: the trip carries that home.
+  local shots=require('compat.defences').shots()
+  shots.lengths,shots.stray={['long-cannon']={1.5}},{['long-cannon']={}}
+  for i,off in ipairs{50,51} do
+    missions.wounded(w.s,{entity=u,tick=200+120*i,damage_type={name='physical'},cause={valid=true,unit_number=77,name='long-cannon',type='ammo-turret',force=game.forces.player,
+      prototype={attack_parameters={range=36}},position={x=u.position.x+off,y=0}}})
+  end
+  assert(op.field_notes.reaches['long-cannon'].factor==1.5,"the scout did not feel how far the turret fires")
   missions.suspend(w.s,260)
   assert(not w.s.missions[id] and not u.commandable.parent_group,"the trip did not release its scout")
   assert(brood_units.standby(u,u.commandable.command),"the released scout does not wait at its nest")
   equal(brood.take_scout(w.nest),u,"the released scout is not stocked again")
+end
+-- In the reach of a gun nobody can keep out of, as the laser artillery of Krastorio 2 (2.1.5), it leaves all the same, and
+-- takes along how far its base felt guns to fire.
+do
+  local w=world('hard')
+  w.scout(w.nest,3)
+  local LASER='kr-laser-artillery-turret'
+  local proto={is_building=true,attack_parameters={range=224}}
+  prototypes.entity[LASER]=proto
+  w.f.entity('electric-turret',LASER,20,20,w.f.player).prototype=proto
+  require('field.bases').book(w.s,w.nest).reaches={['gun-turret']={factor=1.25,tick=100}}
+  local id=missions.launch(w.s,trails(w,w.nest,200)[1],w.rules,200)
+  local t=id and w.s.missions[id].field_notes.trail
+  assert(t and near(w.s.missions[id].destination,point(35)) and #t.turrets==0,"the scout keeps out of a gun that covers the country")
+  assert(t.reaches['gun-turret'].factor==1.25,"the scout was not told how far guns fire")
 end
 print("PASS a trail takes a stocked scout, plans its budget and releases the scout")
 

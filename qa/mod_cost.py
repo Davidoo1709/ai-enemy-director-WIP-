@@ -10,7 +10,7 @@ The whole update: the engine's benchmark plays the save by turns without and wit
 the mod brings: its script, the units it leads with their paths, and what they do to the factory. The script of the
 war map, which plays the player, runs in both.
 The script: a server plays the save, and the mod's profiler tells the time of each slot of its regular work and that
-of its event handlers since the slot before.
+of its event handlers since the slot before. The slots while scouts are out are told on their own as well.
 """
 import argparse
 import json
@@ -35,13 +35,28 @@ CONTROL = """script.on_init(function()
   storage.finish=game.tick+%d
 end)
 script.on_event(defines.events.on_tick,function(event)
+  if event.tick%%60==0 then log('SCOUTS-OUT '..event.tick..' '..remote.call('factorio-enemy-director','status').active_recon) end
   if event.tick~=storage.finish then return end
   log('PHASE-STATUS '..helpers.table_to_json(remote.call('factorio-enemy-director','status')))
   log('%s')
 end)
 """
 SLOT = re.compile(r'work phase (\d) tick (\d+) Duration: ([\d.]+)ms')
+OUT = re.compile(r'SCOUTS-OUT (\d+) (\d+)')
 HANDLERS = re.compile(r'event handlers until tick (\d+) Duration: ([\d.]+)ms')
+
+
+# No step of the game takes five seconds. A clock that was set back while the engine measured gives the time as
+# a number just below 2^64, one that was set forward as the time it jumped: one such tick would move the whole mean.
+LONGEST_MS = 5_000
+
+
+def checked(times):
+    """The times in ms, refused when the clock of the machine jumped during the run."""
+    jumped = sum(not 0 <= time <= LONGEST_MS for time in times)
+    if jumped:
+        raise ValueError(f'The clock of the machine jumped during the run: {jumped} of {len(times)} times are none. Measure again.')
+    return times
 
 
 def summarize(times):
@@ -60,7 +75,7 @@ def updates(log, ticks, mods):
     if not re.search(r'(?m)^tick,wholeUpdate,\s*$', log) or [int(tick) for tick, _ in rows] != list(range(ticks)):
         raise ValueError('The log does not hold every update of the benchmark')
     checksum, = re.findall(r'(?m)^\s*checksum:.*?(\S+)\s*$', log)
-    return [int(time) / 1_000_000 for _, time in rows], checksum
+    return checked([int(time) / 1_000_000 for _, time in rows]), checksum
 
 
 def slots(log, ticks):
@@ -75,7 +90,18 @@ def slots(log, ticks):
     handlers = {tick: float(time) for tick, time in HANDLERS.findall(log)}
     if handlers.keys() != {tick for _, tick, _ in SLOT.findall(log)}:
         raise ValueError('The log does not hold the event handlers of every slot')
+    for times in [*phases.values(), list(handlers.values())]:
+        checked(times)
     return phases, list(handlers.values())
+
+
+def scouting(log, ticks):
+    """The times of the slots while scouts are out. The probe tells once in 60 ticks how many are."""
+    log = log.partition(FINISHED)[0]
+    out = {int(tick): int(count) for tick, count in OUT.findall(log)}
+    if len(out) < ticks // 60:
+        raise ValueError('The log does not tell all the time how many scouts are out')
+    return [float(time) for _, tick, time in SLOT.findall(log) if out.get(int(tick) // 60 * 60)]
 
 
 def made_for_both(save):
@@ -116,8 +142,9 @@ def measure_script(command, mods, save, server, series, ticks, log):
     text = native_server(command, save, server, log, FINISHED, seconds=3600)
     phases, handlers = slots(text, ticks)
     every = [time for times in phases.values() for time in times]
+    scouts = scouting(text, ticks)
     return dict(regular_ms_per_tick=round(sum(every) / ticks, 4), handlers_ms_per_tick=round(sum(handlers) / ticks, 4),
-                slots=summarize(every), phases={phase: summarize(times) for phase, times in phases.items()},
+                slots=summarize(every), scouts_out=summarize(scouts) if scouts else None, phases={phase: summarize(times) for phase, times in phases.items()},
                 handlers=summarize(handlers), work=json.loads(re.search(r'PHASE-STATUS (.*)', text)[1])['work'])
 
 
@@ -177,7 +204,8 @@ def main():
     update, own = result['update'], result['script']
     print(f"Whole update: {update['mean_ms']['base']} ms without the mod, {update['mean_ms']['mod']} ms with it")
     print(f"Script: {own['regular_ms_per_tick']} ms a tick of regular work, {own['handlers_ms_per_tick']} ms of event handlers, "
-          f"longest slot {own['slots']['max_ms']} ms")
+          f"longest slot {own['slots']['max_ms']} ms, while scouts were out "
+          + (f"{own['scouts_out']['max_ms']} ms in {own['scouts_out']['count']} slots" if own['scouts_out'] else 'none'))
 
 
 if __name__ == '__main__':

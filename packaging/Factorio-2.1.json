@@ -1,8 +1,28 @@
 {
-  "version": "0.35.21",
+  "version": "0.40.21",
   "factorio_version": "2.1",
   "dependencies": [
     "base >= 2.1.28",
+    "? Krastorio2",
+    "? bobassembly",
+    "? bobelectronics",
+    "? bobgreenhouse",
+    "? bobinserters",
+    "? boblogistics",
+    "? bobmining",
+    "? bobmodules",
+    "? bobores",
+    "? bobplates",
+    "? bobpower",
+    "? bobrevamp",
+    "? bobtech",
+    "? bobwarfare",
+    "? angelsrefining",
+    "? angelspetrochem",
+    "? angelssmelting",
+    "? angelsbioprocessing",
+    "? angelsaddons-storage",
+    "? RampantArsenalFork",
     "! RampantFixed",
     "! RampantFixedNoDeathLandfillUpdated",
     "! RampantFixedNoDeathLandfill",
@@ -53,6 +73,8 @@
     "! Nightmare_Creatures",
     "! Big-Monsters",
     "! hive-commander-evolved",
-    "! advanced-biters"
+    "! advanced-biters",
+    "! bobenemies",
+    "! factorioplus"
   ]
 }

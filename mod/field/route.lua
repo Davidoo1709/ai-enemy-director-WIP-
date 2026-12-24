@@ -38,6 +38,7 @@
 -- order of the cells, so the order of the circles changes nothing.
 local exposure=require('field.walk_exposure')
 local turret_cover=require('field.turret_cover')
+local walker=require('field.walker')
 local work=require('campaign.work_phases')
 -- edge: how far outside a reach every member of a group stays on a walk that counts as free:
 -- the engine lets some stray from the others by a few tiles.
@@ -62,13 +63,12 @@ local function length_of(way)
   return length
 end
 
--- Generated ground without water at the place, or 4 tiles beside it.
-local function land(p)
-  local surface=game.surfaces.nauvis
+-- Generated ground that bars no unit at the place, or 4 tiles beside it.
+local function land(p,surface)
   for _,o in ipairs(ASIDE) do
     local x,y=math.floor(p.x+o[1]),math.floor(p.y+o[2])
     if surface.is_chunk_generated{x=math.floor(x/32),y=math.floor(y/32)}
-        and not surface.get_tile(x,y).collides_with('water_tile') then
+        and not walker.barred(surface.get_tile(x,y)) then
       return true
     end
   end
@@ -341,9 +341,9 @@ function route.find(start,goal,circles,spread,limit)
   local wide=between(widened(circles,spread),start,goal,limit)
   local g=grid_of(within(box_of({start,goal},wide,ROOM),start,goal,limit))
   local from,to=cell_at(g,start),cell_at(g,goal)
-  local cover,known=covers(g,wide),{}
+  local cover,known,surface=covers(g,wide),{},game.surfaces.nauvis
   local function open(k)
-    if known[k]==nil then known[k]=land(centre(g,k)) end
+    if known[k]==nil then known[k]=land(centre(g,k),surface) end
     return known[k]
   end
   -- The ends lie beside the centres of their cells, up to a cell and a half together.
@@ -421,7 +421,8 @@ function route.to(field,goal)
     known={way=way,length=length_of(way)}
     field.ways[name]=known
   end
-  if known.length>DETOUR*dist(field.start,goal) or not all_over_land(known.way,land) then return end
+  local surface=game.surfaces.nauvis
+  if known.length>DETOUR*dist(field.start,goal) or not all_over_land(known.way,function(p) return land(p,surface) end) then return end
   -- The caller's own: what it does with the places must not reach the kept way.
   local way={}
   for i,p in ipairs(known.way) do way[i]={x=p.x,y=p.y} end

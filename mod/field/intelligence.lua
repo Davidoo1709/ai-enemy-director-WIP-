@@ -26,6 +26,9 @@ local fresh_ticks, report_ticks, search_ticks, memory_ticks = 1800, bases.report
 -- Trip guards are technical bounds, never a reason to turn home. book_cards
 -- bounds the book's current cards and its older ones alike.
 local trip_cards, trip_defenses, book_cards, book_defenses, searches_per_base = 24, 64, 12, 256, 2
+-- The turrets a scout's far look reads at most, and the buildings that one tells it of for the first time. Between
+-- two looks for buildings it walks 16 tiles.
+local far_defenses,far_cards,far_step=256,12,16
 -- A book and a trip hold their 16 newest breaches of walls and gates and their
 -- 16 newest of turrets. A wall breach stands for its line 24 tiles around.
 local kept_breaches,breach_gap=16,24
@@ -33,7 +36,7 @@ local kept_breaches,breach_gap=16,24
 local way_margin=24
 -- A base asks this many others for open targets, until told ones fill half of its cards it still goes by.
 local asked_bases,told_cards=8,book_cards/2
--- A messenger tells of the turrets this near the building it reports.
+-- A messenger tells of the turrets this near the building it reports, and of those that reach it.
 local guard_radius=48
 -- A book remembers the 32 cards it heard gone last.
 local kept_vanished=32
@@ -46,11 +49,13 @@ local kept={}
 for _,list in ipairs(dated) do kept[list[1]]=list[2] end
 local directions = {{x=1,y=0},{x=0,y=1},{x=-1,y=0},{x=0,y=-1}}
 local weapons=require('compat.weapons')
+local defences=require('compat.defences')
 local industry=weapons.facility_roles
 local purpose=require('field.target_purpose')
 local arrival=require('field.arrival')
 local traps=require('field.traps')
 local work=require('campaign.work_phases')
+local walker=require('field.walker')
 
 local function point(p) return {x=p.x,y=p.y} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
@@ -142,76 +147,200 @@ local function keep_best(cards,from,limit,lured,held)
   end
 end
 
-local function in_view(unit,e)
-  return contacts.hostile(unit,e) and dist(unit.position,e.position)<=units.sight(unit)^2
-end
+local function is_wall(kind) return kind=='wall' or kind=='gate' end
+
 local function away(outside_home,e) return not outside_home or dist(outside_home,e.position)>trip_caution.near_home^2 end
+
+-- The dated sighting of a turret with the profile, silent when it shows that it cannot fire (defences.silent).
+local function sighted(e,p,tick)
+  local reach=defences.reach(p,e.name,e.quality and e.quality.range_multiplier)
+  return {id=e.unit_number,name=e.name,type=e.type,position=point(e.position),
+    reach=reach,quality=e.quality and e.quality.name,
+    arc=weapons.edges(p,e.direction),dead=reach>0 and defences.dead(p) or nil,
+    silent=defences.silent(e) and tick or nil,seen=tick}
+end
+
+-- That of a turret that just hit somebody: whatever sign it shows, it fires.
+local function firing(e,p,tick)
+  local sighting=sighted(e,p,tick)
+  sighting.silent=nil
+  return sighting
+end
+
+-- An empty scan of the unit: from where it looks, how far it sees turrets at best (sight), which
+-- decides what it can keep out of, and how many its trip keeps.
+local function scan_from(unit)
+  return {standing={},from=point(unit.position),sight=units.gun_sight(unit),kept=trip_caution.guard(unit)}
+end
 
 -- The turret scan from the scout's own position: every offensive turret in
 -- view becomes a dated defense sighting with the reach a walking unit meets
--- (none for vanilla artillery) and the name of its quality, which its health
--- depends on. Given a home, the scan leaves out the turrets within 36 tiles of
--- it. A full scan marks the sightings blind. Standing names every turret the
--- scan found, also those near home.
-local function turret_scan(unit,tick,outside_home)
-  local turrets=contacts.turrets(unit,units.sight(unit),trip_defenses)
-  local defenses={blind=turrets.blind,standing={}}
+-- (none for vanilla artillery, nor for a turret that is no weapon), how near to it it cannot fire (dead), and the name of its quality, which its health
+-- depends on. A full scan marks the sightings blind. Standing names every turret the
+-- scan found, and radius how far it looked: as far as the unit sees everything.
+-- Given the notes of a scout's trip it looks as far as that sees turrets, and one the notes
+-- hold costs a look at its number and its sign and no more: its sighting is dated anew. One in view that does not turn all around
+-- is read again, as a player may have turned it.
+-- Returns the sightings and the turrets themselves.
+local function turret_scan(unit,tick,notes)
+  local defenses,held=scan_from(unit),{}
+  defenses.radius=notes and defenses.sight or units.sight(unit)
+  local turrets=contacts.turrets(unit,defenses.radius,notes and far_defenses or trip_defenses)
+  defenses.blind=turrets.blind
+  local look,view=contacts.look_from(unit,defenses.radius),units.sight(unit)^2
+  for _,d in ipairs(notes and notes.defenses or {}) do
+    if not (d.arc and dist(defenses.from,d.position)<=view) then held[d.id]=d end
+  end
   for _,e in ipairs(turrets) do
-    defenses.standing[e.unit_number]=true
-    local p=in_view(unit,e) and away(outside_home,e) and weapons.of(e)
-    if p and p.offensive then
-      defenses[#defenses+1]={id=e.unit_number,name=e.name,type=e.type,position=point(e.position),
-        reach=weapons.walker_reach(p,e.quality and e.quality.range_multiplier),quality=e.quality and e.quality.name,
-        arc=weapons.edges(p,e.direction),seen=tick}
+    local id=e.unit_number
+    local row=held[id]
+    defenses.standing[id]=true
+    if row then
+      if dist(defenses.from,row.position)<=defenses.radius^2 then
+        row.seen,row.silent=tick,defences.silent(e) and tick or nil
+        defenses[#defenses+1]=row
+      end
+    else
+      local p=contacts.in_look(look,e) and weapons.of(e)
+      if p and p.offensive then defenses[#defenses+1]=sighted(e,p,tick) end
     end
   end
   return defenses,turrets
+end
+
+-- The turrets a party knows of from where it is, read once in an update: as far as a scout sees turrets, and the 40 tiles in
+-- view for everybody else and where that far look is so full that it may miss the gun beside the scout.
+-- Returns what turret_scan does.
+local function read_guns(notes,unit,tick)
+  if units.gun_sight(unit)>units.sight(unit) then
+    local defenses,turrets=turret_scan(unit,tick,notes)
+    notes.dense=defenses.blind
+    if not defenses.blind then return defenses,turrets end
+  end
+  return turret_scan(unit,tick)
+end
+
+-- Whether a party looks out for turrets at this update beside its full inspections. A scout
+-- looks far at the end of a walk and once in 30 ticks. It runs 9 tiles meanwhile at most, so it sees every gun
+-- of up to 83 tiles while it still is outside its reach + 8. While its last far look was full, and with every
+-- other carrier, the 40 tiles in view are read every 15 ticks: at 0.30 tiles per tick a turret is seen at
+-- most 4.5 tiles inside them, outside the reach of any turret up to 35 tiles.
+local function looks_out(notes,unit,tick,arrived)
+  return arrived or tick%30==0 or tick%15==0 and (units.gun_sight(unit)<=units.sight(unit) or notes.dense)
+end
+
+-- The scan without the turrets within 36 tiles of the home; standing still names them.
+local function without_home(defenses,home)
+  local list={standing=defenses.standing,from=defenses.from,sight=defenses.sight,kept=defenses.kept,radius=defenses.radius,blind=defenses.blind}
+  for _,d in ipairs(defenses) do if away(home,d) then list[#list+1]=d end end
+  return list
+end
+
+-- The dated card of a building, without what covers it.
+local function card_of(e,unit,tick,origin)
+  local rank,evidence=purpose.observe(e,unit)
+  return {id=e.unit_number,kind=e.type,name=e.name,position=point(e.position),origin=origin,
+    seen=tick,hops=0,trail={origin},health=e.health,max_health=e.max_health,
+    force_index=e.force.index,purpose_rank=rank,purpose=evidence}
 end
 
 -- One scan from the scout's own position. Each card keeps the defenses seen
 -- covering its objective in the same scan. Defenses are no cards: every seen
 -- weapon becomes a dated defense sighting of the turret scan. Entities stay
 -- out of the notes. A scan too full to show every building is crowded. A
--- building within 36 tiles of home is no card.
-local function inspect(unit,tick,origin,wanted,observe_shift,outside_home)
+-- building within 36 tiles of home is no card, nor is one that nobody can select.
+-- Where the turrets were read in this update already (read_guns), that scan serves; those it shows beyond the view
+-- count for the buildings in it that they cover.
+local function inspect(unit,tick,origin,wanted,observe_shift,outside_home,defenses,turrets)
   local sight=units.sight(unit)
   local seen=contacts.scout_contacts(unit,sight)
-  local defenses,turrets=turret_scan(unit,tick)
+  if not defenses then defenses,turrets=turret_scan(unit,tick) end
   -- Every card of the scan is judged against one cover list: the walls and
   -- gates in view and the turrets of the turret scan.
-  local found,productive={},false
-  local cover={saturated=seen.saturated or #seen>=48}
+  local look,found,cover,productive=contacts.look_from(unit,sight),{},{},false
   for _,e in ipairs(seen) do
-    if contacts.is_objective(e) and in_view(unit,e) then
-      if contacts.role(e.type)~='defense' then
-        if away(outside_home,e) then
-          if industry[e.type] and e.status==defines.entity_status.working then productive=true end
-          found[#found+1]=e
-        end
-      elseif e.type=='wall' or e.type=='gate' then cover[#cover+1]=e end
+    local kind=contacts.kind_of(look,e)
+    if kind.objective and (kind.target or kind.wall) and contacts.in_look(look,e) then
+      if kind.wall then cover[#cover+1]=e
+      elseif away(outside_home,e) then
+        if industry[kind.type] and e.status==defines.entity_status.working then productive=true end
+        found[#found+1]=e
+      end
     end
   end
   for _,e in ipairs(turrets) do
-    if in_view(unit,e) then cover[#cover+1]=e end
+    if contacts.in_look(look,e) then cover[#cover+1]=e end
+  end
+  local crowded=seen.saturated or #seen>=48
+  local rows,partial=found[1] and contacts.cover_rows(look,cover),crowded or #cover>=48
+  -- Of those beyond it only the ones that reach into it.
+  local beyond=found[1] and defenses.radius>sight and defences.avoidable(defenses,defences.wave_reach) or {}
+  local reaching={}
+  for _,d in ipairs(beyond) do
+    local off=dist(unit.position,d.position)
+    if off>sight^2 and off<(sight+d.reach)^2 then reaching[#reaching+1]=d end
   end
   local cards={}
   for _,e in ipairs(found) do
-    local rank,evidence=purpose.observe(e,unit)
-    local card={id=e.unit_number,kind=e.type,name=e.name,position=point(e.position),origin=origin,
-      seen=tick,hops=0,trail={origin},productive=productive,health=e.health,max_health=e.max_health,
-      force_index=e.force.index,purpose_rank=rank,purpose=evidence}
-    card.front,card.risk,card.guns=contacts.front_key(unit,e,cover)
+    local card=card_of(e,unit,tick,origin)
+    card.productive=productive
+    local covering={}
+    for _,d in ipairs(reaching) do
+      if turret_cover.fires_at(d,card.position) then covering[#covering+1]=d end
+    end
+    card.front,card.risk,card.guns=contacts.front_in(look,e,rows,partial,covering)
     -- A full scan has room for the complete eight-tile patch around this radar.
     card.isolated=e.type=="radar" and not seen.saturated and #seen<48 and not productive and dist(unit.position,e.position)<=(sight-8)^2
     cards[#cards+1]=card
   end
-  defenses.crowded=cover.saturated
+  defenses.crowded=crowded
   return ranked(cards,unit.position),defenses,observe_shift and survey.shift_note(unit,seen,tick,wanted) or nil
 end
 
--- Every turret the scout sees is a dated defense sighting of its trip.
+-- Every turret the scout sees is a dated defense sighting of its trip. Of more than it keeps those
+-- nearest to it go in last and stay.
 local function file_defenses(notes,defenses)
-  for _,sighting in ipairs(defenses) do record(notes.defenses,sighting,trip_defenses) end
+  local limit,list=defenses.kept or trip_defenses,defenses
+  if defenses.from and #defenses>limit then
+    list={}
+    for i,d in ipairs(defenses) do list[i]=d end
+    table.sort(list,function(a,b)
+      local p,q=dist(defenses.from,a.position),dist(defenses.from,b.position)
+      return p>q or p==q and a.id>b.id
+    end)
+  end
+  for _,sighting in ipairs(list) do record(notes.defenses,sighting,limit) end
+end
+
+-- A turret hit the carrier: the shot shows where it stands and what it is, however far off, so the trip takes
+-- it over like one it saw. A trail turns home at any hit (trail.step), and a way home is judged at every
+-- update. A party on its way out judges its walk anew (astray), and one shot at by a gun that nobody can keep
+-- out of goes home (flees), but a messenger: it is as near to its goal.
+function intel.shot_by(op,turret,tick)
+  local notes,unit,p=op.field_notes,op.scout,weapons.of(turret)
+  if not p.offensive then return end
+  local shooter=scan_from(unit)
+  shooter[1]=firing(turret,p,tick)
+  file_defenses(notes,shooter)
+  notes.bearer=unit.unit_number
+  local caution=notes.caution
+  if notes.trail or caution and notes.stage~='out' then trip_caution.sight(notes,shooter,op.nest.valid and op.nest.position)
+  elseif caution then
+    if trip_caution.party_sight(notes,shooter) then notes.astray=true end
+    notes.flees=op.spec.kind~='relay' and defences.beyond(turret.name,defences.scout_reach(shooter.sight)) or notes.flees
+  end
+end
+
+-- A turret hit a member of a wave with the notes. True when the newer sighting of the notes and the book had it for
+-- silent: the notes know better now.
+function intel.fires(notes,book,turret,tick)
+  local id=turret.unit_number
+  local own,held=get(notes.defenses,id),book and get(book.defenses,id)
+  local known=own and not (held and held.seen>own.seen) and own or held
+  if not (known and known.silent) then return false end
+  if not record(notes.defenses,firing(turret,weapons.of(turret),tick),trip_defenses) then own.silent=nil end
+  notes.sightings_changed=true
+  return true
 end
 
 -- A turret the trip found gone: destroyed when a member saw it die,
@@ -222,10 +351,10 @@ local function note_gone(notes,id,mark,tick)
   if #notes.gone>book_defenses then table.remove(notes.gone) end
 end
 
--- The turrets of the book that should stand in the unit's sight and that its turret scan
+-- The turrets of the book that should stand where the unit's turret scan looked and that it
 -- does not show, however long ago they were seen. A full scan shows no spot empty.
 function intel.missing_defenses(book,unit,defenses)
-  local list,sight={},units.sight(unit)^2
+  local list,sight={},(defenses.radius or units.sight(unit))^2
   for _,d in ipairs(defenses.blind and {} or book.defenses) do
     if bases.standing(d) and not defenses.standing[d.id] and dist(unit.position,d.position)<=sight then list[#list+1]=d.id end
   end
@@ -240,15 +369,13 @@ function intel.mark_gone(book,id,mark,tick)
   if entry and entry.seen<=tick then entry[mark]=tick end
 end
 
-local function line(b) return b.type=='wall' or b.type=='gate' end
-
 -- A list of breaches, newest first, within its two bounds: walls and gates
 -- never push out a turret, nor turrets a wall.
 local function bound_breaches(list)
   local result,walls,turrets={},0,0
   for _,b in ipairs(list) do
-    if line(b) then walls=walls+1 else turrets=turrets+1 end
-    if (line(b) and walls or turrets)<=kept_breaches then result[#result+1]=b end
+    if is_wall(b.type) then walls=walls+1 else turrets=turrets+1 end
+    if (is_wall(b.type) and walls or turrets)<=kept_breaches then result[#result+1]=b end
   end
   return result
 end
@@ -288,7 +415,7 @@ end
 
 -- A turret the base knows to stand covers the place.
 local function guarded(book,p)
-  for _,d in ipairs(book.defenses) do
+  for _,d in ipairs(defences.planned(book)) do
     if bases.standing(d) and turret_cover.covered({d},p) then return true end
   end
   return false
@@ -299,12 +426,13 @@ end
 -- the base is told (intel.open_traps).
 function intel.note_open_traps(notes,book,unit,tick,defenses)
   local open,view={},math.max(0,units.sight(unit)-traps.radius)^2
+  local seen=defences.avoidable(defenses,defences.wave_reach)
   for _,trap in ipairs(book and book.traps or {}) do
     local p=trap.position
     local id=place(trap)
     open[id]=notes.open_traps and notes.open_traps[id]
     if not defenses.blind and dist(unit.position,p)<=view then
-      open[id]=not (turret_cover.covered(defenses,p) or guarded(book,p)) and tick or nil
+      open[id]=not (turret_cover.covered(seen,p) or guarded(book,p)) and tick or nil
     end
   end
   notes.open_traps=next(open) and open
@@ -335,9 +463,9 @@ function intel.file_breaches(book,list) book.breaches=intel.merge_breaches(book.
 -- turrets the member saw standing at its spot: they do not stand for one
 -- rebuilt there.
 function intel.defense_died(op,unit,e,tick)
-  local notes,p=op.field_notes,point(e.position)
+  local notes,p,kind=op.field_notes,point(e.position),defences.line_type(e)
   notes.breaches=notes.breaches or {}
-  if line(e) then
+  if is_wall(kind) then
     for _,b in ipairs(notes.breaches) do
       if dist(b.position,p)<=breach_gap^2 then return end
     end
@@ -346,7 +474,7 @@ function intel.defense_died(op,unit,e,tick)
     local t=notes.trail or notes.caution
     if t then trip_caution.forget(t,e.unit_number) end
   end
-  table.insert(notes.breaches,1,{position=p,tick=tick,type=e.type,near=contacts.standing_at(e,unit)})
+  table.insert(notes.breaches,1,{position=p,tick=tick,type=kind,near=contacts.standing_at(e,unit)})
   notes.breaches=bound_breaches(notes.breaches)
   notes.bearer=op.scout.unit_number
 end
@@ -362,19 +490,39 @@ local function file_defense(book,sighting)
   end
 end
 
--- Over its limit a book first lets the turrets go that no longer stand, then those whose
--- reach stays more than 24 tiles off every straight walk to a card it holds, then the
+-- The turrets whose reach, as they were felt to have, comes within 24 tiles of one of the walks, as a set of ids.
+local function beside(turrets,reaches,walks)
+  local set,left={},defences.felt(turrets,reaches)
+  for _,walk in ipairs(walks) do
+    for _,d in ipairs(turret_cover.near_walk(left,walk,way_margin)) do set[d.id]=true end
+    local rest={}
+    for _,d in ipairs(left) do
+      if not set[d.id] then rest[#rest+1]=d end
+    end
+    if not rest[1] then break end
+    left=rest
+  end
+  return set
+end
+
+-- The turrets that the book keeps: those beside a straight walk to a card it holds, or beside one of the given walks.
+local function kept_guns(book,anchor,walks)
+  local all={}
+  for _,walk in ipairs(walks or {}) do all[#all+1]=walk end
+  for _,card in ipairs(book.cards) do all[#all+1]={anchor,card.position} end
+  return beside(book.defenses,book.reaches,all)
+end
+
+-- Over its limit a book first lets the turrets go that no longer stand, then those that stand
+-- beside none of its walks (kept_guns), then the
 -- others, the oldest of each first: a guarded place does not look open because newer
 -- reports came in. A fallen turret ends the traps it covered before it goes.
-local function bound_defenses(book,anchor)
+local function bound_defenses(book,anchor,walks)
   local list=book.defenses
   local over=#list-kept.defenses
   if over<=0 then return end
   line_notes.open_traps(book)
-  local beside={}
-  for _,card in ipairs(book.cards) do
-    for _,d in ipairs(turret_cover.near_walk(list,{anchor,card.position},way_margin)) do beside[d.id]=true end
-  end
+  local keeps=kept_guns(book,anchor,walks)
   local function drop(leaves)
     for i=#list,1,-1 do
       if over==0 then return end
@@ -385,20 +533,20 @@ local function bound_defenses(book,anchor)
     end
   end
   drop(function(d) return not bases.standing(d) end)
-  drop(function(d) return not beside[d.id] end)
+  drop(function(d) return not keeps[d.id] end)
   drop(function() return true end)
 end
 
 -- New sightings close the gaps they cover and carry on the lines they belong to.
-local function settle_defenses(book,anchor)
+local function settle_defenses(book,anchor,walks)
   line_notes.close_gaps(book)
   line_notes.close_ends(book)
-  bound_defenses(book,anchor)
+  bound_defenses(book,anchor,walks)
 end
 
--- The unit sees water: one tile in its view is enough (spec 5.5.1).
+-- The unit sees water it cannot wade through: one tile in its view is enough (spec 5.5.1).
 local function sees_water(unit)
-  return unit.surface.count_tiles_filtered{position=unit.position,radius=units.sight(unit),collision_mask='water_tile',limit=1}>0
+  return unit.surface.count_tiles_filtered{position=unit.position,radius=units.sight(unit),collision_mask=walker.layers(unit.name),limit=1}>0
 end
 
 -- Water in the view lies across the approach to the sector of every objective
@@ -428,14 +576,77 @@ local function carry(notes,cards,defenses,home,wanted,lures)
   return merged
 end
 
--- Content alone turns a scout home: an unguarded worthwhile objective. A
--- blind scan cannot show that an objective is unguarded, and a turret the
--- trip saw earlier still covers what lies in its reach.
-local function worthwhile(cards,defenses,turrets)
+-- What a building seen from afar is worth is told by the straight way from the scout to it: the turrets of the same
+-- look that reach it (guns), and those that fire on the way there. A front key would see neither. Its risk is
+-- on the scale of one: else a building behind many guns would pass for a safer one than the same seen from near.
+local function judge_far(card,unit,turrets,look)
+  local covering,approach={},{}
+  for _,turret in ipairs(turret_cover.near_walk(turrets,{unit.position,card.position},0)) do
+    local list=turret_cover.fires_at(turret,card.position) and covering or approach
+    list[#list+1]=turret
+  end
+  card.guns,card.risk=#covering,contacts.far_risk(unit,card.position,covering,approach,look)
+end
+
+-- A scout looks for the important buildings of a factory beyond its view, after 16 tiles and once after the end of
+-- each walk of its way out, in an update without a full inspection and right after its look for turrets, the
+-- scan given: that shows what covers them. Where that was too full to go beyond its view it does not look, as nobody
+-- could tell what covers a building there: it would pass for an open one. A messenger does not look either. At most 12 of them are new to its trip in one look,
+-- others the next time. One the trip has seen from near keeps what was seen there; one its base has keeps the front
+-- that was read there. A card of this look says so (far). Returns the cards of the look and all the trip
+-- saw, nil without a look.
+local function look_far(op,book,unit,tick,defenses,lures)
+  local notes,radius=op.field_notes,math.min(units.building_sight(unit),defenses.radius)
+  if radius<=units.sight(unit) or op.spec.kind=='relay' or tick%30~=0 or work.phase(tick)==2 then return end
+  local last=notes.looked
+  if last and (notes.stage~='out' or dist(last,unit.position)<far_step^2) then return end
+  notes.looked=point(unit.position)
+  local turrets=defences.felt(defences.avoidable(defenses,defences.wave_reach),book.reaches,notes.reaches)
+  local home,origin,cards,held=op.nest.position,op.nest.unit_number,{},{}
+  for _,card in ipairs(notes.cards) do held[card.id]=card end
+  local look,found,fresh=contacts.look_from(unit,radius),contacts.far_buildings(unit,radius),0
+  -- The next look begins with others, so that those a full trip lets go do not hide the rest.
+  notes.looks=(notes.looks or 0)+1
+  local first=(notes.looks-1)*far_cards
+  for i=1,#found do
+    local e=found[(first+i-1)%#found+1]
+    local card=held[e.unit_number]
+    if card and card.far then card.seen=tick
+    elseif not card and fresh<far_cards and contacts.in_look(look,e) and dist(unit.position,e.position)>units.sight(unit)^2
+        and away(home,e) and not contacts.helper(e) then
+      local known=get(book.cards,e.unit_number)
+      card,fresh=card_of(e,unit,tick,origin),fresh+1
+      card.far,card.front=true,known and known.front
+    else card=nil end
+    if card then
+      judge_far(card,unit,turrets,found)
+      cards[#cards+1]=card
+    end
+  end
+  if #cards==0 then return end
+  notes.bearer=unit.unit_number
+  return cards,carry(notes,cards,{},home,op.spec.contact_id or op.spec.shift_goal,lures)
+end
+
+-- Content alone turns a scout home: an unguarded worthwhile objective with a straight
+-- way to it, from where the scout stands, that no turret it knows fires on. Behind a line
+-- there is always one that no gun covers. A blind scan cannot show that an objective
+-- is unguarded, and a turret the trip saw earlier still covers what lies in its reach.
+local function worthwhile(cards,defenses,turrets,unit)
   local list={}
   for _,card in ipairs(defenses.blind and {} or cards) do
-    if card.guns==0 and card.purpose_rank>=3 and not (turrets and turret_cover.in_reach(turrets,card.position)) then list[#list+1]=card end
+    if card.guns==0 and card.purpose_rank>=3 and not turret_cover.in_reach(turrets,card.position)
+        and turret_cover.free_way(turrets,unit.position,card.position) then list[#list+1]=card end
   end
+  return list
+end
+
+-- The turrets a party without a trail knows, with those of a scan that it has not taken over yet.
+local function known_turrets(notes,defenses)
+  local caution=notes.caution or {}
+  local list={}
+  for _,turret in ipairs(caution.turrets or {}) do list[#list+1]=turret end
+  for _,d in ipairs(trip_caution.avoidable(caution,notes,defenses)) do list[#list+1]=d end
   return list
 end
 
@@ -566,8 +777,8 @@ local function field_hit(book,anchor,n,id,name,kind,position,health,seen,deliver
 end
 
 function intel.impact(s,n,target,tick)
-  -- A hit on a wall or turret is no card.
-  if contacts.role(target.type)=='defense' then return end
+  -- A hit on a wall or turret is no card, nor is one on what nobody can select.
+  if contacts.role_of(target)=='defense' or contacts.helper(target) then return end
   local book,base=bases.book(s,n)
   if not book then return end
   field_hit(book,base.anchor,n,target.unit_number,target.name,target.type,target.position,target.health,tick,tick,tick)
@@ -581,11 +792,16 @@ end
 -- * A base holds one such card, however many guns fire and however often one is set down
 --   again: the factory stays in the book, and guns that fire in turns do not turn a wave
 --   round on its way. The same gun renews its card, where it stands now, once in 600 ticks.
---   Another gun takes its place when that card is gone.
--- * It goes when a unit saw nothing at its spot, as every card, and 3,600 ticks after the last
---   shot (intel.forget_shooters). A relay does not carry it: the base that is shot at answers.
--- base.shelled={id=,tick=} names the gun and its last noted shot.
-local shelled_ticks,shelled_rank,shelled_life=600,5,3600
+--   Another gun takes its place when that card is gone, or when the noted one has not fired for
+--   3,600 ticks: it may have been taken away.
+-- * It goes when a unit saw nothing at its spot, as every card, and 36,000 ticks after the last
+--   shot (intel.forget_shooters): a gun without a nest in its range is silent, and still there.
+-- * The base that is shot at answers. No relay carries the card, but the bases that a messenger reaches hear of it
+--   (intel.hear_shelling), as a report with its hops. Who goes for it, one base at a time, is settled in wave_targets.
+-- * It holds how far the gun was from the nest it shot at, the longest such shot (shot_range).
+-- base.shelled={id=,tick=,at=} names the gun and its last noted shot, and in a base that only heard of it the base it
+-- shot at.
+local shelled_ticks,shelled_quiet,shelled_rank,shelled_life=600,3600,5,36000
 local shooters={['artillery-wagon']=true}
 for _,kind in ipairs(weapons.turrets) do shooters[kind]=true end
 
@@ -600,16 +816,24 @@ function intel.shelled(s,event)
     or contacts.at_nest(n,gun) or not registry.remember(s,n,tick) then return end
   local book,base=bases.book(s,n)
   if not book then return end
-  local last=base.shelled
-  if last and (tick-last.tick<shelled_ticks or last.id~=gun.unit_number and shooter_card(base)) then return end
+  local noted=base.shelled and shooter_card(base)
+  if noted and noted.id~=gun.unit_number then
+    -- What shells the base itself counts for more than what it heard of.
+    if noted.hops==0 and tick-base.shelled.tick<shelled_quiet then return end
+    intel.drop_cards(book.cards,{[noted.id]=noted.seen})
+    base.shelled=nil
+  end
+  if base.shelled and tick-base.shelled.tick<shelled_ticks then return end
+  local known=get(book.cards,gun.unit_number)
+  local shot_range=math.max(math.sqrt(dist(gun.position,n.position)),known and known.shot_range or 0)
   base.shelled={id=gun.unit_number,tick=tick}
   file_card(book,{id=gun.unit_number,name=gun.name,kind=gun.type,impact=true,position=point(gun.position),health=gun.health,
     max_health=gun.max_health,force_index=gun.force.index,purpose_rank=shelled_rank,purpose='fire on a nest',risk=1,
-    shelled=true,seen=tick,delivered=tick,origin=n.unit_number,hops=0,trail={n.unit_number}},base.anchor,tick)
+    shelled=true,shot_range=shot_range,seen=tick,delivered=tick,origin=n.unit_number,hops=0,trail={n.unit_number}},base.anchor,tick)
   registry.witness(s,n.unit_number,tick)
 end
 
--- The guns that shot at no nest for 3,600 ticks leave the books.
+-- The guns that shot at no nest for 36,000 ticks leave the books.
 function intel.forget_shooters(s,tick)
   for _,base in pairs(s.bases or {}) do
     if base.shelled and tick-base.shelled.tick>=shelled_life then
@@ -637,8 +861,7 @@ end
 
 -- Frontier waypoints are read from terrain only. The nest cannot see buildings
 -- or cliffs there, and a blocked walk is retried later. A generated tile is
--- ground when it shares no collision layer with the smallest recruit.
-local walker='small-biter'
+-- ground when it does not bar the smallest recruit.
 local nearby={}
 for y=-4,4 do
   for x=-4,4 do if x*x+y*y<=16 then nearby[#nearby+1]={x=x,y=y} end end
@@ -649,22 +872,16 @@ table.sort(nearby,function(a,b)
   return a.y<b.y or a.y==b.y and a.x<b.x
 end)
 
-local function ground(surface,x,y,layers)
-  if not generated(surface,{x=x,y=y}) then return false end
-  local tile=surface.get_tile(x,y)
-  for layer in pairs(layers) do
-    if tile.collides_with(layer) then return false end
-  end
-  return true
+local function ground(surface,x,y)
+  return generated(surface,{x=x,y=y}) and not walker.barred(surface.get_tile(x,y))
 end
 
 -- The frontier point itself, or the centre of the nearest ground tile within
 -- four tiles, searched nearest first in a fixed order.
 local function walkable(surface,p)
-  local layers=prototypes.entity[walker].collision_mask.layers
   local x,y=math.floor(p.x),math.floor(p.y)
   for i,o in ipairs(nearby) do
-    if ground(surface,x+o.x,y+o.y,layers) then
+    if ground(surface,x+o.x,y+o.y) then
       if i==1 then return p end
       return {x=x+o.x+.5,y=y+o.y+.5}
     end
@@ -812,13 +1029,13 @@ local function gap_copy(w)
   return {id=w.id,position=point(w.position),span=w.span,seen=w.seen,far=w.far and point(w.far)}
 end
 
--- Copies of the standing turrets the book holds within 48 tiles of the card, the 64
+-- Copies of the standing turrets the book holds within 48 tiles of the card, or that reach it, the 64
 -- nearest to it (ties: the lower unit number).
 local function guards(book,card)
-  local rows={}
-  for _,d in ipairs(book.defenses) do
+  local rows,felt={},defences.felt(book.defenses,book.reaches)
+  for i,d in ipairs(book.defenses) do
     local off=dist(d.position,card.position)
-    if bases.standing(d) and off<=guard_radius^2 then rows[#rows+1]={sighting=d,off=off} end
+    if bases.standing(d) and off<=math.max(guard_radius,felt[i].reach)^2 then rows[#rows+1]={sighting=d,off=off} end
   end
   table.sort(rows,function(a,b) return a.off<b.off or (a.off==b.off and a.sighting.id<b.sighting.id) end)
   local list={}
@@ -826,11 +1043,12 @@ local function guards(book,card)
   return list
 end
 
--- What goes with a report of the book to another base: the turrets around its building and a
--- copy of the gap it is tied to, as they stand.
+-- What goes with a report of the book to another base: the turrets around its building, a
+-- copy of the gap it is tied to, as they stand, and how far such turrets were felt to fire.
 local function parcel(book,report)
   local gap=report.weak_point and line_notes.find_weak_point(book.weak_points or {},report.weak_point)
-  return guards(book,report),gap and gap_copy(gap)
+  local around=guards(book,report)
+  return around,gap and gap_copy(gap),defences.reaches_of(around,book.reaches)
 end
 
 -- Relays carry reports only between bases: one relay per report and receiving
@@ -859,7 +1077,7 @@ local function relay(s,base,book,tick,rules)
         if live(to) and not visited(s,report,link.base) and not pursued(s,base,pursuit) then
           local v=spec(link.from,"relay",to.position,to.unit_number..":"..report.id..":"..report.seen)
           v.receiver,v.payload,v.pursuit=to,report,pursuit
-          v.guns,v.gap=parcel(book,report)
+          v.guns,v.gap,v.reaches=parcel(book,report)
           return v
         end
       end
@@ -867,10 +1085,10 @@ local function relay(s,base,book,tick,rules)
   end
 end
 
--- The turrets the book counts as standing.
+-- The turrets the book counts as standing and a wave can keep out of.
 local function standing(book)
   local list={}
-  for _,d in ipairs(book.defenses) do
+  for _,d in ipairs(defences.planned(book)) do
     if bases.standing(d) then list[#list+1]=d end
   end
   return list
@@ -1067,8 +1285,8 @@ end
 -- its sight and that the scan does not show are unconfirmed at once, because
 -- it still stands at its base (spec 5.7.2). A full scan shows no spot empty.
 -- Returns the scan.
-local function look_around(book,unit,tick)
-  local defenses=turret_scan(unit,tick)
+local function look_around(notes,book,unit,tick)
+  local defenses=read_guns(notes,unit,tick)
   for _,id in ipairs(intel.missing_defenses(book,unit,defenses)) do intel.mark_gone(book,id,'unconfirmed',tick) end
   return defenses
 end
@@ -1087,7 +1305,7 @@ function intel.begin(s,op,tick)
     -- goal inside it from outside.
     local scout=op.scout
     if book and kinds.is_recon(op.spec.kind) and scout and scout.valid then
-      local caution=trip_caution.of_party(book.defenses,book.lost_routes,tick,scout,op.spec.position,look_around(book,scout,tick).standing)
+      local caution=trip_caution.of_party(book,tick,scout,op.spec.position,look_around(op.field_notes,book,scout,tick))
       op.field_notes.caution=caution
       local p=op.spec.kind=='relay' and way_home.passage(caution,scout,op.spec.position)
         or trip_caution.stand_off(caution,scout.position,op.spec.position)
@@ -1102,7 +1320,7 @@ function intel.begin(s,op,tick)
   -- The pair an escort leaves for is escorted once; it is marked as it leaves.
   local first,second
   if op.spec.kind=='escort' then first,second=lost_routes.pair(routes,tick) end
-  local seen=book and look_around(book,op.scout,tick)
+  local seen=book and look_around(op.field_notes,book,op.scout,tick)
   local start=trail.begin(op,routes,tick,nil,book,seen)
   -- A scout that stays at home tells its base at once what it saw there; one that
   -- leaves carries it.
@@ -1115,7 +1333,7 @@ end
 -- The base of the nest takes in a report of another base with its parcel. The reports of the set
 -- wanted, by id, stay in a full book, as one tied to a gap does: the limit drops others first.
 -- The caller settles the turrets of the book then (settle_defenses).
-local function take_in(s,to,source,guns,gap,tick,learn,wanted)
+local function take_in(s,to,source,guns,gap,reaches,tick,learn,wanted)
   local book,base=bases.book(s,to)
   -- The report itself names the receiver too: a base that does not take it in is told
   -- once. A newer sighting is a report of its own.
@@ -1133,6 +1351,7 @@ local function take_in(s,to,source,guns,gap,tick,learn,wanted)
   if accept(book,copy,learn,base.anchor,tick,held) then registry.witness(s,to.unit_number,tick) end
   -- Without the turrets around it the building would look unguarded there.
   for _,sighting in ipairs(guns) do file_defense(book,sighting) end
+  defences.learn(book,reaches)
 end
 
 local function deliver_relay(s,op,tick,learn)
@@ -1142,7 +1361,7 @@ local function deliver_relay(s,op,tick,learn)
   local book,base=bases.book(s,to)
   if not source or not live(to) or tick-source.seen>report_ticks or not book then return false end
   -- The turrets of a relay under way as the rules changed were seen with the old reaches.
-  take_in(s,to,source,not op.legacy_profile and v.guns or {},v.gap,tick,learn)
+  take_in(s,to,source,not op.legacy_profile and v.guns or {},v.gap,not op.legacy_profile and v.reaches or nil,tick,learn)
   settle_defenses(book,base.anchor)
   return true
 end
@@ -1175,15 +1394,17 @@ end
 --   and a base that waits for one goes on dying at the strongest line meanwhile.
 -- * A base that knows no target at all does not ask: its wave follows the smoke.
 -- * The work is bounded by 8 books of 24 cards, each against 512 turrets.
-function intel.ask(s,base_id,radius,tick)
+-- * With links, as bases.links gives them, it asks those bases and no others: a daughter her mother (colony_sites).
+function intel.ask(s,base_id,radius,tick,links)
   local base=bases.get(s,base_id)
-  if not (base and radius) then return false end
+  if not (base and (radius or links)) then return false end
   local held,room={},told_cards
   for _,card in ipairs(base.book.cards) do
-    if card.hops>0 and tick-card.seen<=memory_ticks then held[card.id],room=true,room-1 end
+    if card.hops>0 and not card.shelled and tick-card.seen<=memory_ticks then held[card.id],room=true,room-1 end
   end
   if room<=0 then return false end
-  local links,guns=bases.links(s,base,radius,tick),standing(base.book)
+  links=links or bases.links(s,base,radius,tick)
+  local guns=standing(base.book)
   local from,cards={},{}
   for i=1,math.min(asked_bases,#links) do
     local link=links[i]
@@ -1205,11 +1426,101 @@ function intel.ask(s,base_id,radius,tick)
   if not best[1] then return false end
   for _,card in ipairs(best) do
     local row=from[card.id]
-    local guns,gap=parcel(row.book,row.card)
-    take_in(s,row.nest,row.card,guns,gap,tick,learning(),held)
+    local guns,gap,reaches=parcel(row.book,row.card)
+    take_in(s,row.nest,row.card,guns,gap,reaches,tick,learning(),held)
   end
   settle_defenses(base.book,base.anchor)
   return true
+end
+
+-- The turrets that the nearest 8 bases a messenger would reach know to stand beside one of the walks, as a way round
+-- meets them, and that the base does not know, or saw longer ago. It takes them in dated as they were seen, at most 64 at
+-- a question, those it does not know first and of them the nearest to it. True when that changes what it counts on: a
+-- newer sighting of what it knows is no news.
+-- * A base that takes a way for open asks too: it cannot know that it does not.
+-- * It takes in only what its book has room for beside the turrets that it keeps (kept_guns): it forgets none on its ways for
+--   those that it is told of, and a book full of them ends the question.
+-- * What one of those asked saw fall or found gone nobody tells of by an older sighting.
+-- * Nobody tells of one last seen more than memory_ticks ago: as a card, that may be long gone.
+-- * It stops once it found 64 that it did not know. The work is bounded by 8 books of 256 turrets, and what the base
+--   knows already costs one look.
+function intel.ask_guns(s,base_id,walks,radius,tick)
+  local base=bases.get(s,base_id)
+  if not (base and radius) then return false end
+  local book,links=base.book,bases.links(s,base,radius,tick)
+  local asked,held,known={},{},{}
+  for _,d in ipairs(book.defenses) do held[d.id]=math.max(d.seen,d.destroyed or 0,d.unconfirmed or 0) end
+  for i=1,math.min(asked_bases,#links) do
+    asked[i]=bases.get(s,links[i].base).book
+    for _,d in ipairs(asked[i].defenses) do
+      if not bases.standing(d) then held[d.id]=math.max(held[d.id] or 0,d.destroyed or 0,d.unconfirmed or 0) end
+    end
+  end
+  local full=#book.defenses+trip_defenses>kept.defenses
+  local keeps,room=full and kept_guns(book,base.anchor,walks),kept.defenses
+  for _,d in ipairs(book.defenses) do
+    if bases.standing(d) then
+      known[d.id]=d
+      if not full or keeps[d.id] then room=room-1 end
+    end
+  end
+  local found,rows,news={},{},0
+  for _,theirs in ipairs(asked) do
+    if news>=trip_defenses then break end
+    local fresh={}
+    for _,d in ipairs(theirs.defenses) do
+      if bases.standing(d) and tick-d.seen<=memory_ticks and (known[d.id] or room>0) and d.seen>(held[d.id] or -1)
+          and not defences.beyond(d.name,defences.wave_reach) then fresh[#fresh+1]=d end
+    end
+    local near=beside(fresh,theirs.reaches,walks)
+    for _,d in ipairs(fresh) do
+      if near[d.id] then
+        if not found[d.id] then
+          found[d.id]=#rows+1
+          if not known[d.id] then news=news+1 end
+        end
+        rows[found[d.id]]={sighting=d,id=d.id,off=dist(d.position,base.anchor),reaches=theirs.reaches}
+        held[d.id]=d.seen
+      end
+    end
+  end
+  table.sort(rows,function(a,b)
+    if (known[a.id]==nil)~=(known[b.id]==nil) then return known[a.id]==nil end
+    return a.off<b.off or a.off==b.off and a.id<b.id
+  end)
+  local changed=false
+  for i=1,math.min(trip_defenses,#rows) do
+    local sighting,old=clone(rows[i].sighting),known[rows[i].id]
+    if old or room>0 then
+      if not old then room=room-1 end
+      changed=changed or not old or (old.silent==nil)~=(sighting.silent==nil)
+      file_defense(book,sighting)
+      defences.learn(book,defences.reaches_of({sighting},rows[i].reaches))
+    end
+  end
+  if changed then settle_defenses(book,base.anchor,walks) end
+  return changed
+end
+
+-- A base that holds no gun that shells nests hears of one from the nearest of the 8 bases that a messenger of its
+-- difficulty would reach and that is shot at itself, with the turrets around it. True when it did.
+function intel.hear_shelling(s,base_id,radius,tick)
+  local base=bases.get(s,base_id)
+  if not (base and radius) or base.shelled and shooter_card(base) then return false end
+  local links=bases.links(s,base,radius,tick)
+  for i=1,math.min(asked_bases,#links) do
+    local other=bases.get(s,links[i].base)
+    local card=other.shelled and shooter_card(other)
+    local gone=card and get(base.book.vanished or {},card.id)
+    if card and card.hops==0 and not (gone and gone.seen>=card.seen) then
+      local guns,gap,reaches=parcel(other.book,card)
+      base.shelled={id=other.shelled.id,tick=other.shelled.tick,at=links[i].base}
+      take_in(s,links[i].from,card,guns,gap,reaches,tick,learning())
+      settle_defenses(base.book,base.anchor)
+      return true
+    end
+  end
+  return false
 end
 
 -- A delivered card is witnessed by the member nest that received it.
@@ -1253,6 +1564,7 @@ local function deliver_field(s,op,book,cards,from,tick,learn,held)
   intel.open_traps(book,notes)
   bound_defenses(book,from)
   intel.file_water(book,notes.water)
+  defences.learn(book,notes.reaches)
 end
 
 -- A commanded wave's scan (spec 5.7.1): the scout's card and defense rules
@@ -1408,18 +1720,19 @@ local function watch(notes,book,unit,defenses,tick,home)
   trip_caution.sight(notes,defenses,home)
   confirm_defenses(notes,t,book,unit,tick,defenses)
   if not defenses.blind then trail.recheck(notes,unit,tick) end
-  perimeter.viewed(notes,unit)
+  perimeter.viewed(notes,unit,defenses.radius)
 end
 
--- The turrets in view, filed and taken over by the trail. True when the scan was full.
+-- The turrets due at this update (looks_out), filed and taken over by the trail. Returns the scan.
 local function read_turrets(notes,book,unit,tick,home)
-  local defenses=turret_scan(unit,tick)
+  if not looks_out(notes,unit,tick) then return end
+  local defenses=read_guns(notes,unit,tick)
   if #defenses>0 then
     file_defenses(notes,defenses)
     notes.bearer=unit.unit_number
   end
   watch(notes,book,unit,defenses,tick,home)
-  return defenses.blind
+  return defenses
 end
 
 -- A trail scout scans from where it stands at each leg end and every 60 ticks
@@ -1427,17 +1740,15 @@ end
 -- along its trail, once half its legs lie behind it or when the objective is no
 -- decoy; else it files the card and goes on, and the trip counts as one that
 -- did. The trail decides its legs from what it has seen.
--- Between those scans, on the way out and back, it reads the turrets in view
--- every 15 ticks: at 0.30 tiles per tick a turret is seen at most 4.5 tiles
--- inside the 40-tile view, outside the reach of any turret up to 35 tiles.
--- Each turret read joins the trip's defense sightings. A full read on the way
--- out turns it home like a full scan.
+-- Beside those scans, on the way out and back, it looks out for turrets (looks_out).
+-- Each turret read joins the trip's defense sightings. A full read of the 40 tiles in view on the
+-- way out turns it home like a full scan.
 local function follow_trail(s,op,unit,tick,arrived,rules)
   local notes,book=op.field_notes,bases.book(s,op.nest)
+  local t,cards,defenses,seen=notes.trail
   if notes.stage=='out' and (arrived or work.phase(tick)==2) then
-    local t=notes.trail
-    local cards,defenses=inspect(unit,tick,op.nest.unit_number,nil,false,op.nest.position)
-    local seen
+    cards,defenses=inspect(unit,tick,op.nest.unit_number,nil,false,op.nest.position,read_guns(notes,unit,tick))
+    if arrived then notes.looked=nil end
     if #cards>0 or #defenses>0 then
       seen=carry(notes,cards,defenses,op.nest.position,nil,bases.lures(book,tick))
       note_water(notes,unit,tick,cards)
@@ -1448,18 +1759,20 @@ local function follow_trail(s,op,unit,tick,arrived,rules)
     -- A full turret scan leaves the caution list incomplete: no leg, step or
     -- weak point can be judged from it.
     if defenses.blind then return way_home.return_home(s,op,unit,'blind') end
-    local worth=worthwhile(news(book,cards,tick),defenses,t.turrets)
-    if #worth>0 then
-      if trail_legs.halfway(t,arrived,unit.position) or no_decoy(worth,seen) then return way_home.return_home(s,op,unit,'objective') end
-      if not t.passed_decoy then
-        t.passed_decoy=true
-        funnel.count('trail_end_lure_continue',1,op.spec.kind)
-      end
-    end
-  elseif tick%15==0 then
+  else
     -- On the way out a full read judges nothing either; on the way home the
     -- scout only chooses among its own trail points.
-    if read_turrets(notes,book,unit,tick,op.nest.position) and notes.stage=='out' then return way_home.return_home(s,op,unit,'blind') end
+    defenses=read_turrets(notes,book,unit,tick,op.nest.position)
+    if defenses and defenses.blind and notes.stage=='out' then return way_home.return_home(s,op,unit,'blind') end
+    if defenses then cards,seen=look_far(op,book,unit,tick,defenses,bases.lures(book,tick)) end
+  end
+  local worth=cards and notes.stage=='out' and worthwhile(news(book,cards,tick),defenses,t.turrets,unit) or {}
+  if #worth>0 then
+    if trail_legs.halfway(t,arrived,unit.position) or no_decoy(worth,seen) then return way_home.return_home(s,op,unit,'objective') end
+    if not t.passed_decoy then
+      t.passed_decoy=true
+      funnel.count('trail_end_lure_continue',1,op.spec.kind)
+    end
   end
   return trail.step(s,op,unit,tick,arrived,rules)
 end
@@ -1501,6 +1814,10 @@ function intel.step(s,op,unit,tick,arrived,rules)
   local astray=notes.astray
   notes.astray=nil
   if notes.bearer and notes.bearer~=unit.unit_number then return {outcome="failure",reason="Field report carrier lost"} end
+  if notes.flees then
+    notes.flees=nil
+    if notes.stage=='out' then return turn_home(s,op,unit) end
+  end
   -- A held scout goes on as after a walk whose order failed for good: a relay turns home, a
   -- walk to the nest is given anew, and any other ends where the scout stands.
   if is_held(op,notes,unit,tick,arrived) then
@@ -1516,7 +1833,8 @@ function intel.step(s,op,unit,tick,arrived,rules)
     if notes.stage~='home' then return follow_trail(s,op,unit,tick,arrived,rules) end
     -- The last walk may cross ground the scout has not seen.
     if not arrived then
-      if tick%15==0 then read_turrets(notes,book,unit,tick,op.nest.position) end
+      local defenses=read_turrets(notes,book,unit,tick,op.nest.position)
+      if defenses then look_far(op,book,unit,tick,defenses,lures) end
       local back=way_home.guard_home(s,op,unit)
       if back then return back end
     end
@@ -1524,20 +1842,24 @@ function intel.step(s,op,unit,tick,arrived,rules)
   local caution=notes.caution
   -- Every other scout judges its way home as it goes, by what it knows and what it sees now.
   if caution and notes.stage~='out' and not (notes.stage=='home' and arrived) then
-    if tick%15==0 then
-      local defenses=turret_scan(unit,tick)
+    if looks_out(notes,unit,tick) then
+      local defenses=read_guns(notes,unit,tick)
       file_defenses(notes,defenses)
       if #defenses>0 then notes.bearer=unit.unit_number end
       trip_caution.sight(notes,defenses,op.nest.position)
       confirm_defenses(notes,caution,book,unit,tick,defenses)
+      look_far(op,book,unit,tick,defenses,lures)
     end
     return way_home.guard(s,op,unit,arrived)
   end
+  -- What it reads of turrets below serves this whole update.
+  local guns,turrets
   -- A scout can see useful ground before the engine finishes its group walk.
   -- Keep a real witness and require the same return trip as a waypoint sighting.
   if not arrived and work.phase(tick)==2 and rules and rules.alternate_route and
       v.kind=="scout" and notes.stage=="out" and not v.shift_goal and not v.prediction then
-    local cards,defenses=inspect(unit,tick,op.nest.unit_number,nil,false,op.nest.position)
+    guns,turrets=read_guns(notes,unit,tick)
+    local cards,defenses=inspect(unit,tick,op.nest.unit_number,nil,false,op.nest.position,guns,turrets)
     if #cards>0 or #defenses>0 then
       carry(notes,cards,defenses,op.nest.position,nil,lures)
       note_water(notes,unit,tick,cards)
@@ -1545,9 +1867,9 @@ function intel.step(s,op,unit,tick,arrived,rules)
     end
     confirm_trip(notes,book,unit,tick)
     -- Only news can end the walk. A known, unchanged target was reported already.
-    if #worthwhile(news(book,cards,tick),defenses)>0 then return turn_home(s,op,unit) end
+    if #worthwhile(news(book,cards,tick),defenses,known_turrets(notes,defenses),unit)>0 then return turn_home(s,op,unit) end
   end
-  -- A cautious party reads the turrets in view every 15 ticks on its way
+  -- A cautious party looks out for turrets on its way
   -- out, as a trail does, and where it stands off from its goal; a turret
   -- that makes its walk unclear stops it at the farthest clear point toward
   -- its goal. One found gone that had stopped it lets it walk on (spec
@@ -1556,16 +1878,23 @@ function intel.step(s,op,unit,tick,arrived,rules)
   -- it does not judge its way by those. A messenger goes round, and judges its walk at every
   -- update as a trail does.
   if caution and notes.stage=="out" and (arrived and notes.standoff or not arrived and tick%15==0) then
-    local defenses=turret_scan(unit,tick,op.nest.position)
-    if #defenses>0 then
+    if not guns and looks_out(notes,unit,tick,arrived) then guns,turrets=read_guns(notes,unit,tick) end
+    local defenses=guns and without_home(guns,op.nest.position)
+    if defenses and #defenses>0 then
       file_defenses(notes,defenses)
       notes.bearer=unit.unit_number
     end
     local goal=notes.next_position or v.position
-    local joined=trip_caution.party_sight(caution,defenses)
+    local joined=defenses and trip_caution.party_sight(notes,defenses)
     local blocked=(joined or v.kind=='relay') and not arrived
       and not trip_caution.way_clear(caution,unit.position,notes.standoff or goal) or astray
-    confirm_defenses(notes,caution,book,unit,tick,defenses)
+    if defenses then
+      confirm_defenses(notes,caution,book,unit,tick,defenses)
+      -- What a short scout sees open from afar ends its walk like what it sees from near.
+      local cards=not arrived and look_far(op,book,unit,tick,defenses,lures)
+      if cards and v.kind=='scout' and rules and rules.alternate_route and not v.shift_goal and not v.prediction
+          and #worthwhile(news(book,cards,tick),defenses,caution.turrets,unit)>0 then return turn_home(s,op,unit) end
+    end
     local reopened=caution.reopened and notes.standoff and not (arrived and dist(unit.position,goal)<=units.sight(unit)^2)
     caution.reopened=nil
     if blocked or reopened then
@@ -1611,10 +1940,10 @@ function intel.step(s,op,unit,tick,arrived,rules)
   end
   local goal=v.contact_id or v.shift_goal
   local cards,defenses,shift=inspect(unit,tick,op.nest.unit_number,goal,
-    learn and v.kind=='scout' and not op.legacy_profile)
+    learn and v.kind=='scout' and not op.legacy_profile,nil,guns,turrets)
   local card=v.contact_id and get(cards,v.contact_id)
   if shift then notes.shift=shift end
-  notes.bearer=unit.unit_number
+  notes.bearer,notes.looked=unit.unit_number,nil
   if learn and v.kind=='scout' then notes.landmark,notes.landmark_tick=survey.landmark(unit),tick end
   carry(notes,cards,defenses,op.nest.position,goal,lures)
   confirm_trip(notes,book,unit,tick)

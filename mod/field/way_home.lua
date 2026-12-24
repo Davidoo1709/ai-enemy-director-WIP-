@@ -203,14 +203,20 @@ function way_home.finish(op,reason)
 end
 
 -- A trip that turns home on its way round the end of a line has seen the way in all the same
--- when it knows a building behind the line and the straight way there is open.
+-- when it knows a building behind the line and the straight way there is open. So has one that
+-- stands behind the line, but left that way because it came too near to a turret.
 local function seen_in(notes,unit)
   local t=notes.trail
-  local e,behind=t.round.line_end,t.round.position
+  local round=t.round or t.gone and t.gone.round
+  if not round then return end
+  local e=round.line_end
+  local function behind(p)
+    return (p.x-e.position.x)*(round.position.x-e.position.x)+(p.y-e.position.y)*(round.position.y-e.position.y)>0
+  end
+  if not (t.round or behind(unit.position)) then return end
   for _,card in ipairs(notes.cards) do
     local p=card.position
-    if (p.x-e.position.x)*(behind.x-e.position.x)+(p.y-e.position.y)*(behind.y-e.position.y)>0
-        and turret_cover.open_way(t.turrets,unit.position,p) then return line_notes.file_end(notes,e,card.seen) end
+    if behind(p) and turret_cover.open_way(t.turrets,unit.position,p) then return line_notes.file_end(notes,e,card.seen) end
   end
 end
 
@@ -221,7 +227,7 @@ function way_home.return_home(s,op,unit,reason)
   local t=notes.trail
   local last=t.legs[#t.legs]
   if not last or dist2(unit.position,last)>passed^2 and not trip_caution.inside(t,unit.position) then t.legs[#t.legs+1]=point(unit.position) end
-  if t.round then seen_in(notes,unit) end
+  seen_in(notes,unit)
   way_home.finish(op,reason)
   notes.stage,t.back,t.leaving='back',#t.legs+1,nil
   return way_home.homeward(s,op,unit)

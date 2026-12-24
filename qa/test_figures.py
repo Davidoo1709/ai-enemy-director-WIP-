@@ -178,7 +178,7 @@ class ComparisonTests(WarFiles):
         for seed in self.SEEDS:
             row = war(seed, 'alone', version='0.35.21', level='easy') | dict(base='corner')
             (self.root / 'mixed' / f'corner-{seed}.json').write_text(json.dumps(row))
-        with self.assertRaisesRegex(ValueError, 'several versions or difficulties in mod'):
+        with self.assertRaisesRegex(ValueError, 'several difficulties in mod'):
             war_comparison.by_base(self.base, mixed, self.SEEDS, self.grounds)
 
     def levels(self, **versions):
@@ -194,6 +194,30 @@ class ComparisonTests(WarFiles):
             war_comparison.by_difficulty(self.base, levels, self.SEEDS, self.grounds)
         with self.assertRaisesRegex(ValueError, 'on hard, not on easy'):
             war_comparison.by_difficulty(self.base, levels | dict(easy=levels['hard']), self.SEEDS, self.grounds)
+
+    def test_the_figures_bear_the_version_whose_wars_are_equal(self):
+        played = self.series('played', 'alone', *self.grounds, version='0.35.21', level='nightmare', value=300, mod_sha256='old', wall_seconds=9)
+        release = self.series('release', 'alone', 'corner', 'woods', seeds=2, version='0.40.21', level='nightmare', value=300, mod_sha256='new', wall_seconds=5)
+        result = war_comparison.by_base(self.base, played, self.SEEDS, self.grounds, release)
+        self.assertEqual(result['mod'], '0.40')
+        values = result['played'].pop('equal_values')
+        self.assertEqual(result['played'], dict(mod_sha256='old', release_sha256='new', equal_wars=2), 'woods is not among them')
+        self.assertEqual(values, 2 * len(war_figures.play(war(0, 'alone', '0.35.21', 'nightmare', mod_sha256='old') | dict(base='corner'))))
+
+    def test_a_version_whose_wars_go_another_way_is_refused(self):
+        played = self.series('played', 'alone', *self.grounds, version='0.35.21', level='nightmare', value=300, mod_sha256='old')
+        for name, given, said in (('other', dict(value=301), 'goes another way: 1 values differ'), ('easier', dict(value=300, level='hard'), 'holds none of these wars')):
+            release = self.series(name, 'alone', 'corner', **dict(dict(version='0.40.21', level='nightmare', mod_sha256='new'), **given))
+            with self.subTest(name), self.assertRaisesRegex(ValueError, said):
+                war_comparison.by_base(self.base, played, self.SEEDS, self.grounds, release)
+
+    def test_wars_of_two_packages_are_refused(self):
+        played = self.series('played', 'alone', *self.grounds, version='0.35.21', level='nightmare', value=300, mod_sha256='old')
+        path = self.root / 'played/classic-1.json'
+        path.write_text(json.dumps(json.loads(path.read_text()) | dict(mod_sha256='third')))
+        release = self.series('release', 'alone', 'corner', version='0.40.21', level='nightmare', value=300, mod_sha256='new')
+        with self.assertRaisesRegex(ValueError, 'several packages'):
+            war_comparison.by_base(self.base, played, self.SEEDS, self.grounds, release)
 
     def test_the_command_writes_the_file(self):
         output = self.root / 'difficulties.json'

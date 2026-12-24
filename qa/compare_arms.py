@@ -25,6 +25,16 @@ building and that got behind a line, the median tick of the first blow, the unit
 fell, the seconds that units stood still under a loaded turret without a fight, the packs of ten and more that stood
 so for over five seconds, and the scouts of the mod that came home and were lost.
 
+One more tells what became of the player's places and what the waves of the mod went for:
+- places razed, per run: how often under a quarter of what a place is there for still stood (razed.lua);
+- stands, per run: groups with an order that neither moved nor hurt a building for 3,600 ticks (stalled.lua), and the
+  longest one in ticks; orders of its groups that failed, per run;
+- the median tick of the first wave that left for an open target, and in how many runs one did; the waves without a
+  target, those that left with a low chance and those at the busiest target, per run (aims.lua);
+- the bases that know an open target at tick 20,000, of all bases that live then. Only a measuring package tells it
+  (qa/measuring_package.py);
+- the scouts that hatched, per run.
+
 For an arm with a model a last table tells what the model was asked in all its runs, and how it answered.
 
 Results written before the value inside was told by place lack this and are refused.
@@ -181,6 +191,33 @@ def conduct(runs):
     return result
 
 
+def course(runs):
+    """What became of the places and what the waves went for, by engine: means of a run, medians of the ticks.
+    Results that were written before a run told this are left out, and what an arm does not tell is missing."""
+    result = {}
+    for (engine, arm), rows in sorted(runs.items()):
+        told = [row['run'] for row in rows.values() if 'razed' in row['run']]
+        if not told:
+            continue
+        mean = lambda of: fmean(map(of, told))
+        # A list without rows is written as an empty object.
+        stands = [stand['ticks'] for run in told for stand in run['stalled'] or []]
+        row = dict(runs=len(told), razed=mean(lambda run: run['razed']['total']), stands=len(stands) / len(told),
+                   longest=max(stands, default=None))
+        if all('failed' in run for run in told):
+            row['failed'] = mean(lambda run: run['failed'])
+        if all('aims' in run for run in told):
+            first = [run['aims']['first_open'] for run in told if 'first_open' in run['aims']]
+            row |= dict(first_open=median(first) if first else None, opened=len(first), blind=mean(lambda run: run['aims']['blind']),
+                        busiest=mean(lambda run: run['aims']['busiest']['waves']), hatched=mean(lambda run: run['scouts'].get('hatched', 0)))
+        if all('low' in run.get('aims', {}) for run in told):
+            row['low'] = mean(lambda run: run['aims']['low'])
+        if all('known' in run for run in told):
+            row |= dict(knowing=sum(run['known']['open'] for run in told), bases=sum(run['known']['bases'] for run in told))
+        result[f'{engine} {arm}'] = row
+    return result
+
+
 def percent(value):
     return 'unbounded' if math.isinf(value) else f'{100*value:+.0f} %'
 
@@ -215,6 +252,18 @@ def conduct_text(result):
                                               for key in keys)] for name, m in result.items()])
 
 
+def course_text(result):
+    titles = ['Per run', 'Runs', 'Places razed', 'Stands under an order', 'Longest stand, ticks', 'Orders that failed', 'First wave at an open target, median tick',
+              'Runs with one', 'Waves without a target', 'Waves with a low chance', 'Waves at the busiest target', 'Bases that know an open target at 20,000',
+              'Scouts hatched']
+    def shown(m, key, form):
+        return '-' if m.get(key) is None else format(m[key], form)
+    return table(titles, [[name, m['runs'], shown(m, 'razed', '.2f'), shown(m, 'stands', '.2f'), shown(m, 'longest', ',.0f'), shown(m, 'failed', ',.1f'),
+                           shown(m, 'first_open', ',.0f'), shown(m, 'opened', 'd'), shown(m, 'blind', '.1f'), shown(m, 'low', '.1f'), shown(m, 'busiest', '.1f'),
+                           f"{m['knowing']} of {m['bases']}" if 'knowing' in m else '-', shown(m, 'hatched', '.1f')]
+                          for name, m in result.items()])
+
+
 def asked_text(result):
     titles = ['Model', 'Games', 'Questions', 'Answered in time', 'Late', 'Invalid', 'Waves decided by it', 'Other than the rule',
               'Answer in ticks, median (p95)', 'Faults of the host']
@@ -236,10 +285,11 @@ def main():
             result = report(runs, args.pair or [('base', 'alone')])
         except ValueError as error:
             parser.exit(1, f'{parser.prog}: base {base}: {error}\n')
-        ways, models = conduct(runs), asked(runs)
-        parts = [text(result), *([conduct_text(ways)] if ways else []), *([asked_text(models)] if models else [])]
+        ways, went, models = conduct(runs), course(runs), asked(runs)
+        parts = [text(result), *([conduct_text(ways)] if ways else []), *([course_text(went)] if went else []),
+                 *([asked_text(models)] if models else [])]
         print(f'## {base}\n\n' + '\n\n'.join(parts) + '\n')
-        written[base] = result | (dict(conduct=ways) if ways else {}) | (dict(models=models) if models else {})
+        written[base] = result | (dict(conduct=ways) if ways else {}) | (dict(course=went) if went else {}) | (dict(models=models) if models else {})
     if args.json:
         args.json.write_text(json.dumps(written, indent=1), encoding='utf-8')
 

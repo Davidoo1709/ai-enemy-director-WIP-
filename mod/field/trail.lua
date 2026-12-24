@@ -2,7 +2,7 @@
 -- in 32-tile legs, keeps clear of every turret it has seen and walks home along
 -- its own leg endpoints. The scout reads pollution only at its own position and
 -- at probe points 32 tiles out, inside its vision, and knows turrets only from
--- its own sightings and from what its base told it as it left. A defended line
+-- its own sightings, up to 100 tiles off (units.far_sight), and from what its base told it as it left. A defended line
 -- it cannot pass is probed for weak points, and where the scout sees that it
 -- ends it goes round the end and looks on from behind it; one turret alone it walks
 -- past. A base remembers the
@@ -36,9 +36,9 @@
 -- * filed, stops: what it knew of the gaps it filed, and the places a later trip goes on from.
 -- * side, shores, water, failed: the side and number of its shore legs, the water that ended
 --   it, and the leg ends it could not walk to.
--- * perimeter, rounded, reopened, extensions, extended: the probe along a line and the one it
---   left round an end, that a turret is gone and it plans anew, and the look extensions with
---   the tick of the last.
+-- * perimeter, rounded, sees, reopened, extensions, extended: the probe along a line and the one it
+--   left round an end, how far its last look for turrets went, that a turret is gone and it plans
+--   anew, and the look extensions with the tick of the last.
 -- * ended, back, home, homing: why it turned home, the trail point it walks to, that place, and
 --   how it gets on (field.way_home).
 local bases=require('field.bases')
@@ -63,6 +63,8 @@ local margin,wide_margin=turret_cover.margin,turret_cover.wide_margin
 local leg,max_legs,look_range=trail_legs.leg,trail_legs.max_legs,trail_legs.look_range
 -- An escort takes up to four ordinary units.
 trail.escorts=4
+-- A leg that ends within 4 tiles of where it began led nowhere.
+local stood=4
 -- The planned route: twelve legs out and the same trail back.
 trail.route=2*max_legs*leg
 local reserve,return_slack,return_margin=600,1.25,300
@@ -232,11 +234,12 @@ function trail.begin(op,routes,tick,length,book,seen)
   local t={legs={},flat=0,out=1,walk={kind='leg',flat=0},mean={x=0,y=0},margin=open and margin or wide_margin,
     roam=roam and {from=point(here),tiles=op.spec.tiles} or nil}
   local in_view=seen and seen.standing or {}
-  t.turrets=trip_caution.known(book and book.defenses,tick,unit,t.margin,in_view)
+  trip_caution.told(t,book)
+  t.turrets=trip_caution.known(book,tick,unit,t.margin,seen)
   local told={}
   for _,turret in ipairs(t.turrets) do told[turret.id]=true end
-  for _,d in ipairs(seen or {}) do
-    if not told[d.id] then t.turrets[#t.turrets+1]={id=d.id,position=point(d.position),reach=d.reach} end
+  for _,d in ipairs(seen and trip_caution.avoidable(t,op.field_notes,seen) or {}) do
+    if not told[d.id] then t.turrets[#t.turrets+1]={id=d.id,position=point(d.position),reach=d.reach,arc=turret_cover.scout_arc(d)} end
   end
   local function allowed(heading) return escort or not (open and lost_routes.avoids(recent,heading)) end
   local retreat=trip_caution.inside(t,here)
@@ -269,7 +272,7 @@ function trail.begin(op,routes,tick,length,book,seen)
     local off=math.sqrt(math.min(dist2(turret.position,home),dist2(turret.position,here)))
     trip_caution.cut_reach(turret,off-t.margin)
   end
-  t.turrets=trip_caution.along(t.turrets,here,toward(here,heading,max_legs*leg))
+  t.turrets=trip_caution.along(t.turrets,here,toward(here,heading,max_legs*leg),unit)
   -- The trip remembers where it was sent: the heading and the first leg's end.
   t.goal,t.sent=p,{heading=heading,position=point(p)}
   t.leaving=retreat or nil
@@ -283,7 +286,7 @@ end
 -- perimeter or look walk belongs to a line it no longer knows and ends as a
 -- plain walk. From there the trip plans its way anew, by what it sees.
 function trail.forget_reaches(t)
-  t.turrets,t.reopened,t.strayed={},true,nil
+  t.turrets,t.reaches,t.reopened,t.strayed={},nil,true,nil
   t.perimeter,t.revisit,t.round,t.gone,t.resume,t.aside,t.filed,t.stops=nil,nil,nil,nil,nil,nil,nil,nil
   if t.walk and t.walk.kind~='leg' then t.walk=nil end
 end
@@ -311,7 +314,9 @@ end
 -- forgets the first side, so the return does not walk it again; the other
 -- side starts from where the scout stands. A walk that reached its point
 -- leaves its station as the start of the next one. A leg that was given up
--- leaves its end among the failed ones, at most one per leg of the trip. A walk
+-- leaves its end among the failed ones, at most one per leg of the trip. So does one that
+-- the engine called done while the scout still stood where it began: a group ends its walk up to 10
+-- tiles short of its point, and the same leg would be given again until the trip is over. A walk
 -- cancelled by the re-check counts for nothing.
 local function settle(t,arrived,position,reached)
   local walk,probe=t.walk,t.perimeter
@@ -319,7 +324,8 @@ local function settle(t,arrived,position,reached)
   if not walk then return end
   if probe then probe.at=reached and point(t.goal) or nil end
   if arrived then
-    if walk.kind=='leg' and not reached then
+    local start=t.legs[#t.legs]
+    if walk.kind=='leg' and (not reached or start and dist2(start,position)<=stood^2) then
       t.failed=t.failed or {}
       t.failed[#t.failed+1]=point(t.goal)
     elseif walk.kind=='look' then probe.looked=true

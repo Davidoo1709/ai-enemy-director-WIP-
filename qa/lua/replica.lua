@@ -17,8 +17,9 @@ settings={global={},startup={}}
 data={extend=function(_,rows) for _,r in ipairs(rows) do settings.global[r.name]={value=r.default_value} end end}
 dofile(module_dir..'/settings.lua')
 game={tick=0,map_settings={unit_group={min_group_radius=5,max_group_radius=30},path_finder={general_entity_collision_penalty=10}},connected_players={player},get_player=function(i) return i==1 and player or guest end,
-  is_multiplayer=function() return multiplayer==true end,surfaces={}}
-prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
+  is_multiplayer=function() return multiplayer==true end,surfaces={},
+  players={},forces={enemy={get_friend=function() return false end,get_cease_fire=function() return false end},player={index=1,recipes={}}}}
+prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},get_recipe_filtered=function() return {} end}
 local interface
 remote={add_interface=function(_,functions) interface=functions end}
 local function routes(i)

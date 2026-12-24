@@ -10,6 +10,7 @@ local limits=require("field.command_limits")
 local bases=require("field.bases")
 local ordered=require("field.ordered")
 local route=require("field.route")
+local walker=require("field.walker")
 local recruitment=require("field.recruitment")
 local brood={role=units.role,is_siege=units.is_siege,siege_limit=units.siege_limit,origin=units.origin}
 
@@ -270,12 +271,22 @@ end
 -- The stocked animals of every base, by base id, each list by unit number.
 local function by_base()
   local stock=storage.fed_brood and storage.fed_brood.stock or {}
-  local lists={}
+  -- Many animals share a home: whose nest it is is looked up once.
+  local lists,homes={},{}
   for _,id in ipairs(ordered.keys(stock)) do
-    local base=stock[id].home and base_of(stock[id])
-    if base then
-      lists[base.id]=lists[base.id] or {}
-      table.insert(lists[base.id],stock[id])
+    local record=stock[id]
+    local home=record.home
+    if home then
+      local nest=home.valid and home.unit_number
+      local base=homes[nest]
+      if base==nil then
+        base=base_of(record) or false
+        if nest then homes[nest]=base end
+      end
+      if base then
+        lists[base.id]=lists[base.id] or {}
+        table.insert(lists[base.id],record)
+      end
     end
   end
   return lists
@@ -745,19 +756,19 @@ local function spot(p,area,n)
   end
 end
 
--- A found position counts when it lies within the area and dry ground joins
--- it to the nest's edge, checked tile by tile along the straight line: a
--- unit found across water (on a lake island, say) could never walk home.
+-- A found position counts when it lies within the area and ground the unit can
+-- walk on joins it to the nest's edge, checked tile by tile along the straight
+-- line: a unit found across water (on a lake island, say) could never walk home.
 -- The engine keeps positions on a 1/256-tile grid, so a spot on the rim may
 -- come back up to 1/128 tile farther out.
-local function joined(surface,c,area,pos)
+local function joined(surface,name,c,area,pos)
   local dx,dy=pos.x-c.x,pos.y-c.y
   local d=math.sqrt(dx*dx+dy*dy)
   if d>area.outer+1/128 then return false end
   for step=area.inner,d,1 do
-    if surface.get_tile(math.floor(c.x+dx*step/d),math.floor(c.y+dy*step/d)).collides_with('water_tile') then return false end
+    if walker.barred(surface.get_tile(math.floor(c.x+dx*step/d),math.floor(c.y+dy*step/d)),name) then return false end
   end
-  return not surface.get_tile(math.floor(pos.x),math.floor(pos.y)).collides_with('water_tile')
+  return not walker.barred(surface.get_tile(math.floor(pos.x),math.floor(pos.y)),name)
 end
 
 -- Each hatchling takes the next spot whose search finds joined ground. A nest
@@ -777,7 +788,7 @@ local function hatch_position(s,surface,name,nest,area)
   for _=1,area.count do
     local pos=surface.find_non_colliding_position(name,spot(nest.position,area,cursor.at),area.radius,area.spacing)
     cursor.at=(cursor.at+1)%area.count
-    if pos and joined(surface,nest.position,area,pos) then return pos end
+    if pos and joined(surface,name,nest.position,area,pos) then return pos end
   end
 end
 

@@ -729,6 +729,10 @@ do
   first.position={x=210,y=0}
   w.shell(first,1200)
   assert(#w.book.cards==1 and w.book.cards[1].seen==1200 and w.book.cards[1].position.x==210,'the gun did not renew its card')
+  -- The card holds the longest shot of the gun at a nest.
+  equal(w.book.cards[1].shot_range,210,'how far the gun shot')
+  w.shell(first,1800,w.nests[2])
+  assert(w.book.cards[1].seen==1800 and w.book.cards[1].shot_range==210,'a shorter shot shortens the range')
 
   -- A wagon is one too. A gun within sight is an alarm, and no card; one that is gone or stands
   -- with the enemy is nothing.
@@ -780,24 +784,36 @@ do
   w.shell(next_gun,3600)
   equal(w.known()[1].id,next_gun.unit_number,'the next gun is no card')
 end
+-- The gun that fires takes the place of one that has been quiet for 3,600 ticks: that may have been taken away.
+do
+  local w=shelling()
+  local gone,fires=w.gun('artillery-turret',-200),w.gun('artillery-turret',-300)
+  w.shell(gone,1000)
+  w.shell(fires,4599)
+  equal(w.known()[1].id,gone.unit_number,'the gun the base goes for changed after 3,599 ticks')
+  w.shell(fires,4600)
+  local guns=w.known()
+  assert(#guns==1 and guns[1].id==fires.unit_number and w.base.shelled.id==fires.unit_number,'the base stays with the gun that is gone')
+end
 print('PASS a base holds one gun, whatever fires')
 
--- 3,600 ticks after its last shot the card goes; what a unit saw of the same building stays.
+-- 36,000 ticks after its last shot the card goes; what a unit saw of the same building stays.
 do
   local w=shelling()
   w.labs(1,150,3,4)
+  w.book.cards[1].seen=2200
   local gun=w.gun('artillery-wagon',-200)
   w.shell(gun,1000)
   w.shell(gun,2000)
-  help.update(5599,w.rules,false)
+  help.update(37999,w.rules,false)
   equal(#(w.known()),1,'the card went before its time')
-  help.update(5600,w.rules,false)
+  help.update(38000,w.rules,false)
   local guns,others=w.known()
   assert(#guns==0 and others==1 and not w.base.shelled,'a gun that fell silent stays, or took another card along')
-  w.shell(gun,5700)
+  w.shell(gun,38100)
   equal(#(w.known()),1,'a gun that fires again is no card')
   w.known()[1].shelled=nil
-  help.update(20000,w.rules,false)
+  help.update(80000,w.rules,false)
   equal(#w.book.cards,2,'a card a unit brought home went with the shots')
 end
 print('PASS a gun that falls silent is forgotten')

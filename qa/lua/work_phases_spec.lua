@@ -22,7 +22,7 @@ package.preload['mod-gui']=function() return {} end
 settings={global={},startup={}}
 data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
 dofile('mod/settings.lua')
-prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={}}
+prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={},get_recipe_filtered=function() return {} end}
 helpers={table_to_json=function() return '' end,json_to_table=function() end,send_udp=function() end,recv_udp=function() end,
   -- The clock moves only where a case moves it.
   create_profiler=function(stopped)
@@ -36,7 +36,7 @@ log=function(line) logged[#logged+1]=line end
 local enemy={get_friend=function() return false end,get_cease_fire=function() return false end,
   get_evolution_factor=function() return 0.2 end}
 local chunks
-local surface={name='nauvis',index=1,peaceful_mode=false,get_tile=function() return {collides_with=function() return false end} end,
+local surface={name='nauvis',index=1,peaceful_mode=false,get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end,find_entities_filtered=function() return {} end,count_entities_filtered=function() return 0 end,
   get_pollution=function() return 0 end,is_chunk_generated=function() return true end}
 surface.get_random_chunk=function() if chunks then chunks[#chunks+1]=game.tick end end
@@ -52,7 +52,7 @@ end
 local function boot(reference)
   settings.global['fed-reference-mode']={value=reference or false}
   storage,chunks={},nil
-  game={tick=0,forces={enemy=enemy,neutral={is_chunk_visible=function() return false end}},surfaces={nauvis=surface},connected_players={},
+  game={tick=0,forces={enemy=enemy,neutral={is_chunk_visible=function() return false end},player={index=1,recipes={}}},surfaces={nauvis=surface},connected_players={},players={},
     map_settings={unit_group={max_unit_group_size=200,min_group_radius=5,max_group_radius=30},path_finder={general_entity_collision_penalty=10}},
     get_player=function() end,is_multiplayer=function() return false end}
   load_control()

@@ -9,7 +9,7 @@ behind the scenario, writes where the animals are, and changes nothing. A scenar
 `breakthrough` takes the war in which the mod destroyed the most inside the main place, of all seeds that both folders
 of qa/war_runs.py hold on that base of the map, and plays it once more from the same start save with the same package
 up to the end of its greatest raid. A mod beside the map writes where every enemy unit is. The buildings that fall must
-be those of the first run in the same ticks, else the recording is refused.
+be those of the first run in the same ticks, else the recording is refused. --release: as in qa/war_comparison.py.
 
 The files go to --output, docs/publication/gallery by default, and docs/publication/draw_figures.py draws them.
 """
@@ -31,7 +31,7 @@ from compat20_scenarios import PRODUCT, ROOT, digest, native_server, stage, writ
 GALLERY = ROOT / 'docs/publication/gallery'
 WAYS = ROOT / 'qa/ways'
 # The picture's scenario and variant.
-SCENES = {'round-the-end': ('engine-calls', 'round'), 'scouting-loop': ('scout-loop', 'perimeter-gap'),
+SCENES = {'round-the-end': ('engine-calls', 'round'), 'scouting-loop': ('scout-loop', 'gap-wave'),
           'scout-way-home': ('scout-loop', 'trail-home')}
 BREAKTHROUGH = 'breakthrough'
 WAR_WAYS = 'war-map-ways'
@@ -125,6 +125,7 @@ def main():
     parser.add_argument('--package', type=Path, required=True, help='Built game ZIP for Factorio 2.1')
     parser.add_argument('--base', metavar='FOLDER', help='The wars of the base game, for the breakthrough')
     parser.add_argument('--alone', metavar='FOLDER', help='The wars of the mod, for the breakthrough')
+    parser.add_argument('--release', metavar='FOLDER', help='Some of these wars, played by the package that goes out')
     parser.add_argument('--map', default=war_runs.CLASSIC, choices=gallery_ground.BASES, help='The base of the map that the breakthrough is on')
     parser.add_argument('--output', type=Path, default=GALLERY)
     args = parser.parse_args()
@@ -144,7 +145,7 @@ def main():
         told = dict(game=scenes.ENGINE.version, mod=war_runs.edition(package), mod_sha256=digest(package))
         for name in args.names:
             if name == BREAKTHROUGH:
-                trace, run = figures.strongest(args.base, args.alone, args.map)
+                trace, run = figures.strongest(args.base, args.alone, args.map, args.release)
                 data = record_war(archive, scratch / 'factorio', scratch, package, trace, run)
             else:
                 data = told | record_scene(scratch / 'factorio', scratch, package, name)

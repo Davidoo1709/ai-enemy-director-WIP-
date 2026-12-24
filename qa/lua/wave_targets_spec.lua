@@ -11,13 +11,14 @@ storage.fed_host_options={}
 defines.behavior_result={fail=1,success=2,deleted=3}
 defines.group_state={gathering=0,moving=1,finished=4}
 defines.compound_command={return_last=2}
+defines.entity_status.no_ammo=2
 f.enemy.name,f.player.name='enemy','player'
 f.map.peaceful_mode=false
 -- Waves read the evolution for their target size.
 f.enemy.get_evolution_factor=function() return 0 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
-prototypes.mod_data={}
+prototypes.mod_data={['fed-turret-priors']=f.priors}
 
 local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 local function gap(a,b) return math.abs((a-b+180)%360-180) end
@@ -181,6 +182,35 @@ do
   assert(#list==1 and list[1].card.id==28,'a sector was not represented by its best card')
 end
 print('PASS ties go to purpose rank, then the nearer goal, then the lower card id')
+
+-- A belt behind a gun comes after every sector with something better, however many guns stand there, but before a
+-- decoy. In the open it keeps its place, and a wave that knows nothing else goes for it. A hit building whose worth
+-- nobody saw is no belt.
+do
+  local belt,lab,decoy=card(51,100,0,10,0),card(52,0,100,10,1),card(53,0,-200,10,3)
+  local east,south={gun(11,95,5)},{gun(14,5,100),gun(15,0,95),gun(16,-5,100)}
+  local function order_of()
+    local ids={}
+    for i,t in ipairs(targets.candidates(s,base.id,20)) do ids[i]=t.card.id end
+    return table.concat(ids,' ')
+  end
+  reset_book({belt,lab},{east[1],south[1],south[2],south[3]})
+  assert(order_of()=='52 51','a belt behind one gun goes before a building behind three: '..order_of())
+  base.book.defenses=south
+  assert(order_of()=='51 52','a belt in the open lost its place: '..order_of())
+  base.book.defenses={east[1],south[1],south[2],south[3]}
+  belt.purpose_rank=nil
+  assert(order_of()=='51 52','a building that was only hit counts as a belt: '..order_of())
+  belt.purpose_rank=0
+  decoy.guns=0
+  reset_book({belt,decoy},east)
+  base.book.lures={{position={x=0,y=-200},seen=10}}
+  assert(order_of()=='51 53','a belt comes after a decoy: '..order_of())
+  base.book.lures=nil
+  reset_book({belt},east)
+  assert(order_of()=='51','a wave that knows only a belt has no target')
+end
+print('PASS a belt behind guns comes after every better sector')
 
 -- Heavy losses at every sector: a wave still goes, at the least-bad one.
 do
@@ -472,6 +502,7 @@ print('PASS a march takes a building near a lure only when its base has nothing 
 -- lower unit number. It stages for it like for any target. Its notes alone
 -- hold them, and one that fell no longer counts.
 do
+  prototypes.entity['medium-biter']={collision_mask={layers={player=true}}}
   prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
     attack_parameters={cooldown=6,range=18,ammo_type={action={{action_delivery={{type='instant',
       target_effects={{type='damage',damage={amount=5,type='physical'}}}}}}}}}}
@@ -561,6 +592,17 @@ do
   assert(wave.target.card and wave.target.card.id==factory.unit_number,'a turret went before a building')
   factory.valid,turret.valid=false,false
   wave_steps.dissolve_all('disabled')
+  -- A gun without ammunition fires at nobody: the wave goes at it where it saw no other, and at one that fires first.
+  for _,loaded in ipairs{false,true} do
+    wave,g=marching(6,0)
+    local empty,other=place_gun(50,22),place_gun(52,-22)
+    empty.status,other.valid=defines.entity_status.no_ammo,loaded
+    arrive(g,wave.march.deadline)
+    assert(wave.phase=='staging' and wave.target.goal.y==(loaded and -22 or 22),
+      'a wave that saw an empty gun'..(loaded and ' and a loaded one' or '')..' is '..wave.phase)
+    empty.valid,other.valid=false,false
+    wave_steps.dissolve_all('disabled')
+  end
   -- A leg that fails for good ends the march as well: at the weakest turret the
   -- wave saw, at a building first, and without either at home.
   for _,seen in ipairs{'turrets','building','nothing'} do
@@ -577,6 +619,8 @@ do
       local at=100+i*120
       game.tick,g.command=at,nil
       waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.fail,tick=at}
+      -- After its first failure it stands in a new group.
+      g=wave.group
       if i<3 then
         assert(wave.march and wave.phase=='dispatched','the march ended before its leg was given twice again')
         g.command=nil
