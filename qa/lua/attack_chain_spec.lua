@@ -2093,6 +2093,46 @@ do
   mill.valid=false
   print('PASS an attack that nothing holds and that does not come on is over')
 
+  -- The front stands in a wood while the centre of its group has gone ahead: after 1,800 ticks it walks on in a new group,
+  -- once at a place. pace: the tiles a tick at which it squeezes on.
+  local function in_wood(off,step,pace)
+    raise_walls()
+    local wave,g=marching(false)
+    wave_registry.state().dug,base.book.defenses,wave.hurt=nil,{},nil
+    move(g,175)
+    move(wave.support.group,165)
+    for _,u in ipairs(g.members) do u.position={x=175-off,y=0} end
+    wave.steps,wave.step={step or {type='go_to',destination={x=260,y=0},radius=8,distraction='none'}},1
+    wave_steps.advance(wave,900)
+    for tick=915,2790,15 do
+      for _,u in ipairs(pace and g.members or {}) do u.position={x=u.position.x+15*pace,y=0} end
+      assert(wave.group==g or tick>2700,'it did not get its 1,800 ticks')
+      -- It may look in every slot.
+      wave.dug=nil
+      wave_dig.watch(wave,tick)
+    end
+    return wave,g
+  end
+  wave,g=in_wood(8)
+  local fresh=wave.group
+  assert(fresh~=g and not g.valid and fresh.started==1 and at(fresh.command,260) and #wave.steps==1,'its group has left it behind')
+  assert(fresh.position.x==167,'the new group is made at '..fresh.position.x)
+  move(fresh,175)
+  for _,u in ipairs(fresh.members) do u.position={x=167,y=0} end
+  for tick=2805,6000,15 do wave_dig.watch(wave,tick) end
+  assert(wave.group==fresh,'it gets one new group after another at one place')
+  move(fresh,195)
+  for _,u in ipairs(fresh.members) do u.position={x=185,y=0} end
+  for tick=6015,8400,15 do wave_dig.watch(wave,tick) end
+  assert(wave.group~=fresh,'it is left behind at the next wood')
+  wave,g=in_wood(30,nil,.012)
+  assert(wave.group==g,'a front that squeezes through a wood gets a new group')
+  wave,g=in_wood(3)
+  assert(wave.group==g,'a front that looks for its way loses its group')
+  wave,g=in_wood(8,{type='stop',ticks=600,distraction='by_damage'})
+  assert(wave.group==g,'a front that waits gets a new group')
+  print('PASS a front that its group left behind walks on in a new one')
+
   -- The spitters of a front that is no chain do not count for its biters, only for themselves.
   for _,melee in ipairs{4,0} do
     raise_walls(180)

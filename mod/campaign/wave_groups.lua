@@ -72,6 +72,11 @@ function wave_groups.pull_out(wave,command)
   anew(wave,roster.among(wave,{wave.group}),nil,command)
 end
 
+-- The front stands in a wood or behind a rock while its group's centre has gone ahead: the engine never brings the
+-- two together again (as with a scout, field/missions). It gets its order in a new group made where the member nearest to
+-- the centre stands.
+function wave_groups.left_behind(wave,unit,command) return anew(wave,roster.among(wave,{wave.group}),unit.position,command) end
+
 -- The new group of a wave gets its order: the one the wave has, or the second time
 -- within 600 ticks the way home. A group the engine has deleted twice on its way home
 -- is dissolved in place. True while the wave goes on.

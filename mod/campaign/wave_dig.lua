@@ -44,6 +44,7 @@
 -- look is the oldest: storage.fed_waves.dug is its tick. wave.met is the tick its order changed where it stood: it
 -- looks as soon as it can. wave.gain={ordered=the order it is about, tick=its last headway, looked=, health=,
 -- off=how far its nearest unit stood, area=the ground between, wood=the trees and rocks there}, each at its lowest.
+-- wave.behind={x, y, tick, helped=} is where the front was first seen left behind by its group, and whether it got a new one there.
 -- wave.breakin={goal=, shut={place}, failed=the ways that failed, open={[turret]=how often the way to it was
 -- open or none and it stood under its fire all the same}, 0 for no turret, barred=true}. wave.barred is the tick it found
 -- no way in last: it holds for the rest of its life, whatever becomes of breakin (wave_orders.further).
@@ -65,12 +66,12 @@ local wave_march=require('campaign.wave_march')
 local ordered=require('field.ordered')
 local seen_turret=require('field.seen_turret')
 local woods=require('field.woods')
-local wave_dig={stand_ticks=wave_march.stand_ticks,again_ticks=300,idle_ticks=200,near=28,ways=2,apart=8,beside=8,told_by=9,far_ticks=1200}
+local wave_dig={stand_ticks=wave_march.stand_ticks,again_ticks=300,idle_ticks=200,near=28,ways=2,apart=8,beside=8,told_by=9,behind=4,far_ticks=1200,left_ticks=1800}
 
 local STAND,AGAIN,IDLE=wave_dig.stand_ticks,wave_dig.again_ticks,wave_dig.idle_ticks
 local NEAR,WAYS,APART,BESIDE=wave_dig.near,wave_dig.ways,wave_dig.apart,wave_dig.beside
-local TOLD_BY,LULL=wave_dig.told_by,wave_steps.lull_ticks
-local FAR_TICKS=wave_dig.far_ticks
+local TOLD_BY,LULL,BEHIND=wave_dig.told_by,wave_steps.lull_ticks,wave_dig.behind
+local FAR_TICKS,LEFT_TICKS=wave_dig.far_ticks,wave_dig.left_ticks
 local SENT,SAME=wave_registry.sent_phases,orders.attack_radius
 -- The phases in which a wave is on a way.
 local WALKS={staging=true,dispatched=true,breach=true,home=true}
@@ -333,6 +334,21 @@ local function idles(wave,gained,tick)
   return tick-math.max(wave.stands.tick,wave.ordered or 0,last_hit(wave),gained or 0)
 end
 
+-- The centre of the group has gone ahead and waits, and the member nearest to it, more than 4 tiles off, came no 4 tiles
+-- on in 1,800 ticks. A large front in a thick wood sorts itself out within some 1,200 and goes on, and a new group would
+-- only make it look for its way anew. Once at a place: where a new group did not help, another would not either.
+local function left_behind(wave,unit,tick)
+  local p,q,at=unit.position,wave.group.position,wave.behind
+  if (p.x-q.x)^2+(p.y-q.y)^2<=BEHIND^2 then return false end
+  if not at or (p.x-at.x)^2+(p.y-at.y)^2>BEHIND^2 then
+    wave.behind={x=p.x,y=p.y,tick=tick}
+    return false
+  end
+  if at.helped or tick-at.tick<LEFT_TICKS then return false end
+  at.helped=true
+  return true
+end
+
 -- An attack that nothing holds and that does not come on: the way there is open, no turret fires at the
 -- front, and still that neither moved nor hit anything for 300 ticks. Where the goal is farther than 28 tiles the engine may
 -- look for a way for up to 1,010 (native_economy), so the front has 1,200 there. The engine never ends an attack on an area where only
@@ -408,6 +424,9 @@ function wave_dig.watch(wave,tick)
   wave.dug,s.dug,wave.met=tick,tick,nil
   local unit=nearest_to(wave,wave.stands)
   if not unit then return end
+  if still and left_behind(wave,unit,tick) then
+    return wave_groups.left_behind(wave,unit,function() wave_steps.advance(wave,tick) end)
+  end
   if (wave.phase=='staging' or wave.march) and sets_out(wave,unit,torn,tick) then return end
   local steps,way=instead(wave,step,unit,still,gained,tick)
   if steps==false then

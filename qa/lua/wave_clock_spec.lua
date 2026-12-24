@@ -49,6 +49,10 @@ local function wave_at(x,units)
   end
   return wave_registry.register(g,base.id,0)
 end
+local function move(wave,p)
+  wave.group.position=p
+  for _,u in ipairs(wave.group.members) do u.position=p end
+end
 local function orders_to(wave,x,tick)
   game.tick=tick
   wave.steps,wave.step={walk(x)},1
@@ -131,7 +135,7 @@ end
 do
   local holds,comes=meeting()
   local gone=poll(15,3675,function()
-    comes.group.position=at(PACE*.8*game.tick)
+    move(comes,at(PACE*.8*game.tick))
     holds.completed=game.tick
     return comes.phase~='staging'
   end)
@@ -163,7 +167,7 @@ for _,case in ipairs{{gain=15.9,ends=4740},{gain=16,ends=4740+4515},{gain=60,end
   if case.old then comes.left=nil end
   local gone=poll(15,12000,function()
     if game.tick==4710 then
-      comes.group.position=at(case.gain)
+      move(comes,at(case.gain))
       if case.finished then comes.group.state,comes.group.command=defines.group_state.finished,nil end
     end
     holds.completed=game.tick
@@ -178,7 +182,7 @@ do
   comes.steps={walk(280),walk(290),walk(295)}
   wave_steps.advance(comes,0)
   for leg,ends in ipairs{4530,9000} do
-    comes.group.position=at(20*leg)
+    move(comes,at(20*leg))
     assert(not poll(ends-600,ends,function() return comes.phase~='staging' or comes.step>1 or comes.stale>0 end),
       'a leg that brings the wave on was given up')
   end
@@ -208,7 +212,7 @@ do
     comes.group.add_member(u)
     comes.members[u.unit_number]=u
   end
-  comes.group.position=at(277)
+  move(comes,at(277))
   poll(15,4740,function() return comes.phase~='staging' end)
   assert(comes.phase=='holding' or comes.phase=='merged','a large group at its point is '..comes.phase)
 end
@@ -218,7 +222,7 @@ print('PASS a large group has arrived where the engine ends its walk')
 -- without a word: the two waves are one.
 for _,finished in ipairs{false,true} do
   local holds,comes=meeting()
-  comes.group.position=at(280)
+  move(comes,at(280))
   if finished then comes.group.state,comes.group.command=defines.group_state.finished,nil end
   poll(15,4740,function()
     holds.completed=game.tick

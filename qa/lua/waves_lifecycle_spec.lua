@@ -408,6 +408,12 @@ do
 end
 print('PASS a released wave walks home and dissolves there, or in place when home is out of reach')
 
+-- The group and its units stand at x.
+local function moves(g,x)
+  rawset(g,'position',{x=x,y=0})
+  for _,u in ipairs(g.list) do u.position={x=x,y=0} end
+end
+
 -- A walk home under way for 3,600 ticks goes on while the wave came at least 16
 -- tiles nearer to its home since the last verdict; else its home is out of reach.
 do
@@ -417,7 +423,7 @@ do
   local wave=wave_registry.register(g,1,0)
   wave_steps.release(wave,'stale')
   local function waits(to,tick)
-    rawset(g,'position',{x=to,y=0})
+    moves(g,to)
     for t=tick-3585,tick,15 do waves.poll(t,{}) end
   end
   waits(137,3600)
@@ -439,7 +445,7 @@ do
   local wave=wave_registry.register(g,1,0)
   wave_steps.release(wave,'stale')
   assert(#wave.steps==3,'the way home is not three legs')
-  rawset(g,'position',{x=500,y=0})
+  moves(g,500)
   complete(g,'success',2000)
   for t=2010,5595,15 do waves.poll(t,{}) end
   assert(s.records[45] and wave.step==2)
