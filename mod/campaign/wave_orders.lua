@@ -49,11 +49,11 @@ local wave_cards=require('campaign.wave_cards')
 local roster=require('campaign.wave_roster')
 local native_economy=require('campaign.native_economy')
 local orders={leg_ticks=3000,walk_radius=8,attack_radius=order.attack_radius,hold_ticks=600,split_slots=150,split_delay=60,
-  raze_near=64}
+  raze_near=64,before=32}
 
 local COMMANDS={go_to='go_to_location',attack_area='attack_area',attack='attack',stop='stop',compound='compound'}
 local LEG_TICKS,WALK_RADIUS,ATTACK_RADIUS=orders.leg_ticks,orders.walk_radius,orders.attack_radius
-local RAZE_NEAR=orders.raze_near
+local RAZE_NEAR,BEFORE=orders.raze_near,orders.before
 -- The search for ground.
 local LEG_SEARCH=roster.ground_search
 
@@ -267,6 +267,24 @@ local function planned(wave,goal,card)
   local step=orders.strike_at(wave,goal,card)
   step.plan=true
   return step
+end
+
+-- The walk before a strike straight at a goal. Where no turret is to be killed on the way (open), or the wave leaves those it stands
+-- at for a far target inside, and the goal lies more than
+-- 64 tiles off, it is a march to 32 tiles before it: an attack over the whole way would let everything beside it draw the
+-- members off. Else the legs of the walk but for the last, which is the attack.
+local function march_to(wave,goal,open)
+  local from=wave.group.position
+  local d=dist(from,goal)
+  if not open or d<=RAZE_NEAR then
+    local legs=legs_to(wave,from,goal,orders.walk_distraction(wave))
+    legs[#legs]=nil
+    return legs
+  end
+  local place={x=goal.x+(from.x-goal.x)*BEFORE/d,y=goal.y+(from.y-goal.y)*BEFORE/d}
+  local steps=legs_over(wave,{place},orders.walk_distraction(wave))
+  for _,step in ipairs(steps) do step.plan=true end
+  return steps
 end
 
 -- The walk to the corridor's staging point: the legs to the corners before it, where it
@@ -522,7 +540,9 @@ function orders.toward(s,wave,rows,tick)
   if not option then return end
   if option.held then wave_cards.take_back(wave,rows) end
   option.kind,option.corridor.avoided='peripheral',order.avoided(wave) or nil
-  if option.corridor.estimate.band=='low' then option.steps={planned(wave,option.target.goal,option.target.card)}
+  if option.corridor.estimate.band=='low' then
+    option.steps=march_to(wave,option.target.goal,true)
+    option.steps[#option.steps+1]=planned(wave,option.target.goal,option.target.card)
   else option.steps=orders.plan_steps(wave,option) end
   wave_cards.set_aside(wave,{id=option.target.card.id})
   return option
@@ -584,8 +604,7 @@ end
 --   is the compound dispatch (5.2.5);
 -- * a suppression or breach walks to its corridor's staging point
 --   (radius 8), then takes the focus steps;
--- * a peripheral strike walks in legs toward its target, then takes the
---   focus steps (the last leg is the first of them);
+-- * a peripheral strike walks toward its target (march_to), then takes the focus steps;
 -- * waiting to merge has no steps: the wave holds.
 function orders.plan_steps(wave,option)
   if option.kind=='merge' then return {} end
@@ -595,9 +614,7 @@ function orders.plan_steps(wave,option)
   if c.kind=='around' then return round_steps(wave,c,focus) end
   if not focus then return dispatch_steps(wave,c,goal) end
   local steps
-  if option.kind=='peripheral' then
-    steps=legs_to(wave,wave.group.position,goal,orders.walk_distraction(wave))
-    steps[#steps]=nil
+  if option.kind=='peripheral' then steps=march_to(wave,goal,not c.set[1] or option.target.kind=='further')
   else
     local last
     steps,last=to_staging(wave,c)
@@ -792,14 +809,14 @@ end
 -- The wave on an attack plan may still leave its way for one round what it meets. A way
 -- through a hole stands, and so does one to a target it went on to; a wave in a fight, by
 -- its order or under fire, fights on. On its march it turns under fire as well, until a tenth of it is lost there.
--- One that is on its way round (walks) may always.
+-- One that is on its way round (walks) may always, and one on its straight way to a peripheral target only on its march.
 local function turns(s,wave,step,walks)
   local marches,kind=orders.marches(wave),wave.corridor.kind
   local under_fire=turret_cover.in_reach(order.seen(s,wave),wave.group.position)
   if wave.inside or under_fire and orders.worn(wave) then return false end
   if walks then return true end
-  return step.type~='attack' and kind~='weak' and kind~='peripheral' and wave.target.kind~='further'
-    and (marches or not under_fire)
+  return step.type~='attack' and kind~='weak' and wave.target.kind~='further'
+    and (marches or kind~='peripheral' and not under_fire)
 end
 
 -- The group comes near a turret on its way that it did not on the old one.

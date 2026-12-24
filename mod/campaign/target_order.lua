@@ -898,7 +898,10 @@ function order.peripheral(s,wave,tick)
         break
       end
       local c=order.refresh(s,wave,straight(wave,t),tick,view)
-      if open_way(base,wave,c) then return {target=t,corridor=c} end
+      if open_way(base,wave,c) then
+        c.near=staging.near(view.planned,c.path,roster.spread(wave))
+        return {target=t,corridor=c}
+      end
       local round=not turret_cover.in_reach(view.planned,t.goal)
         and order.way_round(s,wave,tick,route.detour*dist(wave.group.position,t.goal),t,view)
       if round and open_way(base,wave,round) then return {target=t,corridor=round} end

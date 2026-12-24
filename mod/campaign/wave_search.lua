@@ -71,14 +71,8 @@ function wave_search.option(s,wave,tick)
     if a.d~=b.d then return a.d<b.d end
     return a.card.id<b.card.id
   end)
-  local next_one=rows[1]
-  local option=next_one and orders.toward(s,wave,{{card=next_one.card,target=orders.onward_to(next_one.card)}},tick)
-  if option and next_one.d>orders.raze_near then
-    -- An attack over the whole way would let everything beside it draw them off: a march first, to 32 tiles before it.
-    local p,k=next_one.card.position,LEG/next_one.d
-    table.insert(option.steps,1,orders.leg(wave,{x=p.x+(from.x-p.x)*k,y=p.y+(from.y-p.y)*k},orders.walk_distraction(wave)))
-  end
-  return option
+  local card=rows[1] and rows[1].card
+  return card and orders.toward(s,wave,{{card=card,target=orders.onward_to(card)}},tick)
 end
 
 -- Where it looks next, as a unit vector.

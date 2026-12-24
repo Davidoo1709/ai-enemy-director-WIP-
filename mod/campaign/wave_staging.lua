@@ -207,12 +207,17 @@ function staging.exposure(base,path,seen)
   return turret_cover.exposure(seen,path)+lost,trapped
 end
 
+-- The ids of the seen turrets to whose reach a member of a group of the spread comes nearer than 8 tiles on the path.
+function staging.near(seen,path,spread)
+  local near={}
+  for i,t in ipairs(turret_cover.near_walk(seen,path,spread+route.edge)) do near[i]=t.id end
+  return near
+end
+
 -- The corridor along the path for a group of the spread, which stages at its second point.
 function staging.corridor(base,path,seen,spread)
   local exposed,trapped=staging.exposure(base,path,seen)
-  local near={}
-  for i,t in ipairs(turret_cover.near_walk(seen,path,spread+route.edge)) do near[i]=t.id end
-  return {staging=path[2],path=path,exposure=exposed,trapped=trapped,near=near}
+  return {staging=path[2],path=path,exposure=exposed,trapped=trapped,near=staging.near(seen,path,spread)}
 end
 
 -- True when the one corridor is less exposed than the other.

@@ -164,7 +164,7 @@ do
   local far=orders.strike(wave,{type='attack_area',destination={x=2000,y=0},radius=16})
   assert(#far>1 and far[1].distraction=='none','a leg before a strike listens')
   local strike={kind='peripheral',set={},estimate={focus={}},path={{x=60,y=0},{x=60,y=0},{x=2000,y=0}}}
-  far=orders.plan_steps(wave,{kind='peripheral',corridor=strike})
+  far=orders.plan_steps(wave,{kind='peripheral',corridor=strike,target={kind='sector'}})
   assert(#far>1 and far[1].distraction=='none','a leg to a target beside listens')
   -- The way home and the walk away from a staging point are no march, though they are deaf.
   wave=marching()
@@ -560,6 +560,49 @@ do
   order.way_round=refresh
 end
 print('PASS a wave learns of an unknown gun from the member that is hit, and bends round it')
+
+-- A strike at another target than its own leads from where the wave stands straight there, 200 tiles on. It is a march as
+-- well, to 32 tiles before the target: a gun beside it that nobody knew turns nobody by one hit, and the wave looks for a
+-- way round it. Where there is none it walks on.
+do
+  local rank={id=901,name='lab',kind='lab',position={x=60,y=600},seen=0,purpose_rank=5}
+  local beside={id=902,name='stone-furnace',kind='furnace',position={x=-140,y=0},seen=0,purpose_rank=3}
+  local round=order.way_round
+  for _,shut in ipairs{false,true} do
+    local wave=marching()
+    move(wave.group,60,0)
+    base.book.cards,base.book.defenses,wave.notes,wave.inside,wave.track={rank,beside},{},nil,nil,nil
+    wave.target={kind='sector',card=rank,sector='r',goal={x=60,y=600}}
+    local strike=order.peripheral(s,wave,0)
+    assert(strike.target.card==beside and strike.corridor.kind=='peripheral' and #strike.corridor.set==0,'the case needs an open straight way')
+    wave.steps,wave.step=orders.take(wave,{kind='peripheral',corridor=strike.corridor,target=strike.target}),1
+    wave_steps.advance(wave,0)
+    local step=wave.steps[1]
+    assert(step.type=='go_to' and step.to.x==-108 and orders.marches(wave) and wave.group.command.distraction==D.none,
+      'the whole way to a target beside is one attack')
+    assert(#wave.steps==2 and wave.steps[2].type=='attack_area' and wave.steps[2].destination.x==-140)
+    order.way_round=shut and function() end or round
+    polls(wave,15,30,-3)
+    -- It was built just now.
+    local by=gun(40,10)
+    shoot(wave,by,40)
+    polls(wave,45,60,-3)
+    order.way_round=round
+    assert(orders.marches(wave) and not wave.broke,'one hit turns a strike at a target beside from its way')
+    assert(wave.corridor.kind==(shut and 'peripheral' or 'around'),'it looks for no way round the gun')
+    assert((wave.steps[wave.step].to.x==-108)==shut,'the way round comes after the straight one')
+    by.valid=false
+  end
+  -- Near by there is nothing to march to, and a gun it means to kill on the way comes before the target.
+  local wave=marching()
+  move(wave.group,60,0)
+  local function first(x,set)
+    local way={kind='peripheral',set=set or {},near={},estimate={focus=set and {guns[1].unit_number} or {}},path={{x=60,y=0},{x=60,y=0},{x=x,y=0}}}
+    return orders.plan_steps(wave,{kind='peripheral',corridor=way,target={kind='sector'}})[1].type
+  end
+  assert(first(-4)=='attack_area' and first(-5)=='go_to' and first(-140,{sighting(guns[1])})=='attack')
+end
+print('PASS a strike at a target beside is a march, and bends round a gun nobody knew')
 
 -- Somebody who follows it: once he has cost a tenth the wave turns on him, until he is gone or a gun fires. Artillery that covers the
 -- country, and a shot of its own side, decide nothing.

@@ -143,6 +143,17 @@ do
   assert(not goes(80,18.1) and not goes(80,35.8) and goes(80,36),'a march leads its edge past a gun')
   assert(goes(-2,0) and goes(15,24) and not goes(50,26),'a gun behind the wave holds it, or one before it does not')
 end
+-- It stands in the fire of a gun that it has given up: it marches off, whether it could kill the gun or not.
+for _,band in ipairs{'low','high'} do
+  local wave=inside()
+  base.book.cards={card(building('furnace','stone-furnace',140,0))}
+  wave.aside={{id=gun(10,0).unit_number}}
+  base.book.fire=band=='low' and {gun={rate=20000,tick=tick}} or nil
+  done(wave)
+  assert(wave.corridor.set[1] and wave.corridor.estimate.band==band,'the case needs a '..band..' chance, not '..wave.corridor.estimate.band)
+  assert(wave.steps[1].type=='go_to' and wave.steps[1].to.x==108 and wave.steps[1].distraction=='none',band..': it does not march off')
+end
+base.book.fire=nil
 print('PASS a wave inside goes for what its base knows, where the way there is open')
 
 do
