@@ -80,6 +80,8 @@ function survey.prediction(book,tick)
   end
 end
 
+-- A machine without power stands for the places within so many tiles of it.
+local around=32
 local shift_producers={['mining-drill']=true,['assembling-machine']=true,furnace=true,lab=true}
 function survey.phase(surface)
   if surface.daytime and surface.ticks_per_day and not surface.freeze_daytime and not surface.always_day then
@@ -152,6 +154,27 @@ function survey.shift_prediction(book,surface,tick)
       return site
     end
   end
+end
+
+-- When a machine within 32 tiles of the place, or any without a place, will next stand without power, as two outages at
+-- one time of day tell that the book holds: the first and the last tick of the eighth of a day about the middle of that time,
+-- the first such eighth that is not over at the given tick. Nil without one.
+function survey.next_outage(book,surface,tick,after,place)
+  if not survey.phase(surface) then return end
+  local day,first=surface.ticks_per_day
+  for _,site in ipairs(book.industry and book.industry.shifts or {}) do
+    if site.day==day and (not place or distance(site.position,place)<=around^2) then
+      for phase=1,4 do
+        local row=site.phases[phase]
+        if row and fresh(row.confirmed,tick,3*day) then
+          local from=tick+((phase-1)/4-surface.daytime-1/16)*day
+          from=from+math.max(0,math.ceil((after-from)/day-1/8))*day
+          if not first or from<first then first=from end
+        end
+      end
+    end
+  end
+  if first then return first,first+day/8 end
 end
 
 function survey.depart_shift(book,id,tick)

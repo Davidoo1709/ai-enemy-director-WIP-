@@ -5,6 +5,7 @@
 --   leaves with it, at most three hold windows, fewer on Hard and Nightmare. With fed-night-attacks a
 --   wave of any size waits there for the dark (rules.by_day). An open hole in reach ends either wait.
 --   Meanwhile the groups of a base join up to the size of one wave, and what is more waits as another.
+--   One whose target is known to go dark soon waits for that, up to a minute more (night.departure).
 --   For all that waited by day (wave.by_day) the wait ends at once, and each weighs its targets and works
 --   out its way as it leaves: of those one leaves in a decision.
 -- * At home (update 0.33, topic E): a wave that gathers answers a fight at a nest near it
@@ -22,6 +23,10 @@ local breach=require('field.breach')
 local engagements=require('field.engagements')
 local point=require('field.plane').point
 local budget=require('campaign.wave_budget')
+local night=require('campaign.night')
+local targets=require('campaign.wave_targets')
+local woods=require('field.woods')
+local deadlines=require('field.deadlines')
 local orders=require('campaign.wave_orders')
 local wave_log=require('campaign.wave_log')
 local wave_registry=require('campaign.wave_registry')
@@ -55,13 +60,27 @@ function wave_home.waiting(base,party)
   end)
 end
 
+-- The wave, which would leave now, waits until its target goes dark. It works that out once (wave.dark, the tick it
+-- leaves, or false), with the list of targets it leaves with.
+local function awaits_dark(s,wave,tick,rules)
+  if wave.dark==nil then
+    local book,surface=bases.get(s,wave.base).book,game.surfaces.nauvis
+    if not night.knows_dark(book,surface,tick,rules) then return false end
+    local target=targets.weighed(s,wave,tick)[1]
+    local walk=target and woods.length(target.way or {wave.group.position,target.goal})/deadlines.pace(wave.group.members)
+    wave.dark=target and night.departure(book,surface,target.goal,walk,tick,tick) or false
+  end
+  return wave.dark and tick<wave.dark
+end
+
 -- The wave waits on at its base: it is below 0.8 of its target size and its wait is not
 -- over, or it waits for the dark or then for its turn to leave, and no hole in reach is open.
 function wave_home.gathers(wave,tick,rules)
   local s=storage.fed_combat
   local turn=not wave.by_day or wave_registry.state().left~=tick
   return bases.get(s,wave.base)~=nil and (rules.by_day or not turn or wave.slots<MASS*budget.target_slots(rules,evolution())
-    and tick<wave.gathers+GATHER_WINDOWS[rules.difficulty]*HOLD_TICKS[rules.difficulty])
+    and tick<wave.gathers+GATHER_WINDOWS[rules.difficulty]*HOLD_TICKS[rules.difficulty]
+    or awaits_dark(s,wave,tick,rules))
     and not breach.open_near(s,wave.base,wave.group.position,tick,rules)
 end
 

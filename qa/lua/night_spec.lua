@@ -1,6 +1,8 @@
 -- When waves wait for the dark (campaign.night, the setting fed-night-attacks): by day, unless the night
 -- does not come within a day of the base game or is over at once.
 package.path='mod/?.lua;'..package.path
+defines={direction={},entity_status={}}
+script=script or {active_mods={}}
 local night=require('campaign.night')
 local budget=require('campaign.wave_budget')
 
@@ -38,3 +40,28 @@ do
   assert(by_day{difficulty='easy',economy={},night_attacks=true}==false)
 end
 print('PASS the night counts only with its setting')
+
+-- A wave comes to a place that goes dark while it is dark: it waits a minute at most, or leaves earlier where it
+-- would come too late. The place is dark from tick 10,937 to 14,062.
+do
+  local book={industry={sites={},shifts={{id=1,position={x=0,y=0},day=25000,phases={[3]={seen=0,confirmed=0}}}}}}
+  local function leaves(walk,due,tick,goal)
+    return night.departure(book,surface{daytime=tick/25000},goal or {x=20,y=0},walk,due,tick)
+  end
+  for label,row in pairs{
+    ['a wait of a minute']={8938,{2000,5338,5338}},['more than a minute']={nil,{2000,5337,5337}},
+    ['it comes in the dark anyway']={nil,{2000,9000,9000}},['at its last moment']={nil,{2000,12062,12062}},
+    ['it would come too late']={9500,{2000,12063,9500}},['too late in any case']={nil,{2000,12100,12080}},
+    ['too early to leave now, too late when it is due']={nil,{2000,12100,8900}},
+    ['a target elsewhere']={nil,{2000,8000,8000,{x=40,y=0}}},
+  } do
+    local got=leaves(table.unpack(row[2]))
+    assert(got==row[1],label..': '..tostring(got))
+  end
+  local rules={night_attacks=false}
+  assert(night.knows_dark(book,surface{},0,rules) and not night.knows_dark(book,surface{always_day=false,freeze_daytime=true},0,rules)
+    and not night.knows_dark({},surface{},0,rules))
+  rules.night_attacks=true
+  assert(not night.knows_dark(book,surface{},0,rules),'where waves leave in the dark only they wait for more')
+end
+print('PASS a wave leaves so that it comes when its target is dark')

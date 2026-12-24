@@ -156,9 +156,31 @@ assert(not survey.shift_prediction(book,phase,1605),'wrong daytime')
 phase.daytime=.5
 local shift=assert(survey.shift_prediction(book,phase,2100))
 assert(shift.id==1,'working control inherited outages')
+-- When it goes dark next: about the middle of that time of day, near its place only, and after the tick asked for.
+local function outage(tick,daytime,after,x)
+  phase.daytime=daytime
+  local from,to=survey.next_outage(book,phase,tick,after or tick,x and {x=x,y=0})
+  assert(not from or to==from+125)
+  return from
+end
+assert(outage(1900,.25)==2087.5 and outage(2100,.5)==2037.5 and outage(2100,.75)==2787.5,'the hours of the outage are wrong')
+assert(outage(1900,.25,2212)==2087.5 and outage(1900,.25,2213)==3087.5,'an outage that is over by then counts')
+assert(outage(1900,.25,nil,64+32) and not outage(1900,.25,nil,64+33),'an outage counts for a place farther away')
+assert(not outage(4200,.25),'an outage of old counts')
+-- Of two times of day the next one counts, whichever the book names last.
+book.industry.shifts[1].phases[2],book.industry.shifts[1].phases[4]={seen=1100,confirmed=1100},{seen=1100,confirmed=1100}
+assert(outage(1900,0)==2087.5,'the next outage is passed over')
+book.industry.shifts[1].phases[2],book.industry.shifts[1].phases[4]=nil,nil
+phase.freeze_daytime=true
+assert(not outage(1900,.25),'the sun stands still')
+phase.freeze_daytime,phase.daytime,phase.ticks_per_day=nil,.5,900
+assert(not outage(1900,.25),'the day has another length')
+phase.daytime,phase.ticks_per_day=.5,1000
 survey.depart_shift(book,1,2100)
 assert(not survey.shift_prediction(book,phase,2110),'duplicate dispatch')
 visit(1,2120,.5,'working')
+assert(not outage(2130,.25),'a machine that works at that hour goes dark')
+phase.daytime=.5
 assert(not survey.shift_prediction(book,phase,3100),'working counterexample ignored')
 visit(1,1100,.5,'outage')
 assert(not survey.shift_prediction(book,phase,3100),'late report revived a disproved window')

@@ -126,6 +126,10 @@ local function window(map,s,tick)
     local v
     for _,offer in ipairs(intel.propose(s.state,s.nest,tick,rules)) do if offer.shift_goal then v=offer end end
     assert(v and v.limit==1 and v.shift_goal==s.sites[1].unit_number,'missing or wrong one-scout time-window option')
+    -- A wave that is to come in the dark would come now, and not to the site with a reserve.
+    local from,to=survey.next_outage(book,map,tick,tick,s.sites[1].position)
+    assert(from and from<=tick and tick<=to and s.sites[1].status==defines.entity_status.no_power,'the hours of the outage are wrong')
+    assert(not survey.next_outage(book,map,tick,tick,s.sites[2].position),'the site with a reserve is expected to go dark')
     local x=s.sites[1].position.x-320
     local acc=place(map,'accumulator',x+7,0)
     acc.energy=5000000
