@@ -23,6 +23,7 @@ local adoption=require('campaign.wave_adoption')
 local wave_log=require('campaign.wave_log')
 local waves=require('campaign.waves')
 local wave_registry=require('campaign.wave_registry')
+local roster=require('campaign.wave_roster')
 local wave_steps=require('campaign.wave_steps')
 -- 0.35 hunts nobody and has no such module.
 local hunts,prey=pcall(require,'field.prey')
@@ -479,15 +480,17 @@ function stand.setup(q)
   for i,y in ipairs{-7,7,10} do base.book.defenses[i]=sighting(build(q.s,'gun-turret',at(q.o,8,y)),game.tick) end
   q.waves={}
   for i=1,row.waves or 1 do
-    local wave=adopt(group_at(q.s,at(q.o,4,0),{{'small-biter',34},{'medium-biter',6}}),game.tick)
+    -- It is inside already: adopted here the product would send it home first.
+    local wave=wave_registry.register(group_at(q.s,at(q.o,4,0),{{'small-biter',34},{'medium-biter',6}}),base.id,game.tick)
+    q.waves[i]=wave
     wave.target={kind='sector',card=base.book.cards[4],sector=contacts.sector(first.position),goal={x=first.position.x,y=first.position.y}}
     wave.phase,wave.arrival,wave.staging,wave.dispatch_slots,wave.sent='dispatched',nil,at(q.o,60,0),wave.slots,true
     wave.inside={position=at(q.o,30,0),tick=game.tick,slots=wave.slots}
     wave.steps,wave.step={{type='attack',target_id=first.unit_number,name=first.name,position={x=first.position.x,y=first.position.y},
       surface='nauvis',distraction='none',dig=true},orders.strike_at(wave,wave.target.goal)},1
     wave_steps.advance(wave,game.tick)
-    q.waves[i]=wave
   end
+  q.parties,q.bit={},{}
   q.bodies,q.m.bites,q.m.wall_bites,q.m.most,q.m.hunting={},0,0,0,0
   for i,p in ipairs(row.bodies or {{4,-6}}) do q.bodies[i]=build(q.s,'character',at(q.o,p[1],p[2])) end
   if row.walled then
@@ -496,6 +499,8 @@ function stand.setup(q)
   end
   if row.car then q.car=build(q.s,'car',at(q.o,4,-6)) end
   if hunts then
+    -- The engine's test has a player 1, who came into the game at tick 0 and would be left alone for ten seconds.
+    wave_registry.state().appeared=nil
     prey.players=function()
       local list={}
       for i,body in ipairs(storage.qa_live_wall.bodies) do
@@ -510,10 +515,43 @@ function stand.damaged(q,event)
   local e,cause=event.entity,event.cause
   if not (cause and cause.valid and cause.type=='unit') then return end
   if e.type=='wall' then q.m.wall_bites=q.m.wall_bites+1 end
+  if e.type~='character' then q.bit[cause.unit_number]=event.tick end
   if e.type~='character' then return end
   q.m.bites=q.m.bites+1
   q.m.bitten=q.m.bitten or event.tick-q.start
   if variants[q.variant].immortal and event.final_health>0 then e.health=e.max_health end
+end
+
+-- What the hunters do in the 120 ticks after their hunt: m.back holds for each party how many of them live, how many bit
+-- at a building or came 3 tiles on, and how many are in a wave.
+local function come_back(q,tick)
+  local records=wave_registry.state().records
+  for id,party in pairs(q.parties) do
+    local wave=records[id]
+    if not party.over and not (wave and wave.hunt) then
+      party.over=tick
+      for _,row in ipairs(party) do row.from=row.unit.valid and row.unit.position end
+    elseif party.over and tick-party.over==120 then
+      local now={left=party.over-q.start,living=0,busy=0,waves=0}
+      for _,row in ipairs(party) do
+        if row.unit.valid then
+          local p=row.unit.position
+          now.living=now.living+1
+          if (q.bit[row.id] or 0)>party.over or (p.x-row.from.x)^2+(p.y-row.from.y)^2>=9 then now.busy=now.busy+1 end
+          if roster.of(row.unit) then now.waves=now.waves+1 end
+        end
+      end
+      q.m.back=q.m.back or {}
+      q.m.back[#q.m.back+1]=now
+    end
+  end
+  for id,wave in pairs(records) do
+    if wave.hunt and not q.parties[id] then
+      local party={}
+      for number,unit in pairs(wave.members) do party[#party+1]={id=number,unit=unit} end
+      q.parties[id]=party
+    end
+  end
 end
 
 function stand.update(q,tick)
@@ -532,6 +570,7 @@ function stand.update(q,tick)
     if hunts then wave_hunt.built{entity=gun,player_index=1,tick=tick} end
   end
   if t%15~=0 then return end
+  come_back(q,tick)
   if q.bodies[1] and not q.bodies[1].valid and not m.dead then m.dead=t end
   local each,parties,living={},0,0
   for _,wave in pairs(wave_registry.state().records) do
@@ -555,6 +594,8 @@ player('stands',{judge=function(q,m)
   expect(q,m.first and m.first<=60,'nobody hunts him within 60 ticks')
   expect(q,m.dead and m.dead<=300,'he lives after 300 ticks')
   expect(q,m.razed>=3,'only '..m.razed..' drills fell')
+  local back=m.back and m.back[1]
+  expect(q,back and back.waves==back.living and back.busy>=back.living*.7,'the hunters stand about after their hunt')
 end})
 -- He stands 24 tiles off, sets down a turret every 120 ticks and loads it.
 player('loads',{loads=true,bodies={{16,-24}},judge=function(q,m)
