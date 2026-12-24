@@ -2,7 +2,7 @@
 -- and without this one line would draw in wave after wave of every base around.
 --
 -- * book.beaten={{position, tick}}, the newest first, 16 at most. One is filed when a wave that went to a breach (called
---   there, or by its default order) never came back and never got inside (wave_notes.file_loss), in the book of its base
+--   there, or by its default order) came within 48 tiles of it, never came back and never got inside (wave_notes.file_loss), in the book of its base
 --   and of every base whose anchor lies within the call radius of the place: as far as the hole calls.
 -- * For 36,000 ticks no breach within 48 tiles of it calls a wave of these bases, nor goes before their own targets
 --   (field/breach). What a base chooses by itself stays free, and so does the move of the wave that tore the hole.

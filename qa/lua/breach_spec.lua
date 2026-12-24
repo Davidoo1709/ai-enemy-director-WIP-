@@ -1540,6 +1540,26 @@ do
     beat(change)
     assert(not knows(base) and not knows(close),what..' closed the place')
   end
+  -- One shot down on its way there says nothing of the place: it counts from 48 tiles on, also for the half of a wave, and
+  -- wherever the wave dies after that.
+  for _,case in ipairs{{},{48.1},{48},{48,half=true}} do
+    reset()
+    for _,b in ipairs{base,close,far} do b.book.beaten,b.book.traps,b.book.lost_ways=nil,nil,nil end
+    local w,a=wave_at(0,0,5,close.id),wave_at(-110,0,4,base.id)
+    kill(turret(10,0),100,w.group.members[1])
+    waves.field(120,rules())
+    assert(a.phase=='breach' and a.breach.entry,'the case needs a called wave')
+    wave_steps.dead(w,125)
+    if case[1] then
+      move(a.group,10,case[1])
+      waves.poll(135,rules())
+    end
+    if case.half then a.breach=breach.copy(a.breach) end
+    move(a.group,-110,0)
+    wave_steps.dead(a,200)
+    wave_steps.dissolve_all('disabled')
+    assert(knows(base)==(case[1]==48),'a called wave that came as near as '..tostring(case[1])..' tiles')
+  end
   beat(function(_,w) w.inside={position={x=10,y=49},tick=150,slots=4} end)
   assert(knows(base),'a wave inside 49 tiles away keeps the place open')
   close.book.beaten=nil

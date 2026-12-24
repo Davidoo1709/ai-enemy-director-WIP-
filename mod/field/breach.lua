@@ -111,7 +111,7 @@
 -- id]=true}, assigned={[turret id]=true}, called=tick}; a filed breach is {position,
 -- tick, type, near}; wave.breach = {entry=id, point, from, type, near, done={[turret
 -- id]=true}, pushed, own=true for the witness, dark=true
--- where the place went dark}; wave.breach_sector is the sector of the
+-- where the place went dark, came=true once the wave was within 48 tiles of it}; wave.breach_sector is the sector of the
 -- breach it was called to, none once it pushes at its own goal (wave_notes); an order
 -- is {kind="widen"|"push", position, blind=true for a push at nothing that is known, gun=the id of the turret it widens at, way=the points it
 -- walks to the passage first, and for a push through it}.
@@ -544,7 +544,7 @@ function breach.copy(b)
   local done={}
   for id in pairs(b.done) do done[id]=true end
   return {entry=b.entry,point=point(b.point),from=point(b.from),type=b.type,near=b.near,done=done,pushed=b.pushed,
-    own=b.own,dark=b.dark}
+    own=b.own,dark=b.dark,came=b.came}
 end
 
 local function begin(wave,entry,from,tick)
@@ -841,10 +841,17 @@ function breach.led(s,wave,points,tick)
   return best and point(best.position)
 end
 
+-- Whether the wave came within 48 tiles of the place it was called to: only then that place can have beaten it (beaten_places).
+local function note_near(wave)
+  local b=wave.breach
+  if b and not b.came and dist2(wave.group.position,b.point)<=beaten.radius^2 then b.came=true end
+end
+
 -- Every slot of a wave that is neither inside nor on its way home, from its adoption on:
 -- where it walks (wave.track, line_crossing), judged=true once breach.passed looked at it
--- as it is.
+-- as it is. And whether it came near the place it is called to.
 function breach.track(wave)
+  note_near(wave)
   local track=wave.track or {}
   wave.track=track
   if crossing.note(track,wave.group.position) then track.judged=nil end

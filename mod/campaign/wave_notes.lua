@@ -591,7 +591,7 @@ end
 -- the slots the base has not been told are dead count as deaths in the sector it was
 -- sent to, those lost at a nest it defended also as helpers' deaths, and the base knows
 -- which way it sent it (ruling T37-12). The place that beat a wave called to a breach calls no
--- more (beaten_places), but not while another part of that wave is out: its second half, or those whom hunters left. Nothing else reaches the base, not even how they
+-- more (beaten_places), but not where that died on its way there (wave.breach.came), and not while another part of that wave is out: its second half, or those whom hunters left. Nothing else reaches the base, not even how they
 -- died.
 function notes.file_loss(s,wave,tick)
   local base,way=bases.get(s,wave.base),wave.way
@@ -599,7 +599,7 @@ function notes.file_loss(s,wave,tick)
   if base and way and not (came and (came.known or came.told)) then
     traps.lose(base.book,way.position,wave.half_of or wave.id,way.slots,tick)
   end
-  local called=wave.breach and wave.breach.entry and not wave.breach.own
+  local called=wave.breach and wave.breach.entry and wave.breach.came and not wave.breach.own
   if base and called and not came and not fights_on(wave) then
     beaten.file(s,base,wave.breach.point,notes.call_radius[settings.global['fed-difficulty'].value],tick)
   end
