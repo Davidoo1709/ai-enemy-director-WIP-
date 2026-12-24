@@ -217,16 +217,6 @@ do
   assert(first()==trail(2),'a target under a known turret counts as an open one')
   book(3).trips=trips(1)
   assert(first()==trail(3),'an open target weighs more than the count of trips')
-  -- A trail of the same base goes before its round, whichever was offered first.
-  local plain=intel.propose
-  intel.propose=function(_,n)
-    local list=plain(_,n)
-    table.insert(list,1,{source='intel',nest=n,kind='round',position={x=32,y=0},id='round:'..n.unit_number,limit=1})
-    return list
-  end
-  held.round=true
-  assert(first()==trail(3),'a tour goes before a trail')
-  intel.propose=plain
   mixed=true
   local order={}
   for i=1,4 do order[i]=first():match('^%a+') end

@@ -30,7 +30,6 @@
 -- * heading, mean, aside: its course, the sum of its headings, and the course it goes back to
 --   past a single turret.
 -- * roam: where a roaming scout left, and how far it goes. leaving: it left from inside a margin.
--- * tour: the places it has yet to see one after the other, and the centre they lie around, if any.
 -- * revisit, resume, claimed, round, gone: the filed gap it goes to look through, the place an
 --   earlier trip stopped at, whether it took that out of the book, the place behind the end of
 --   a line it goes to, and that end once it goes round it.
@@ -183,8 +182,7 @@ end
 -- the chunk that air comes from (an escort keeps its own heading). Where the
 -- nest's air is clean too there is nothing to follow: the trip ends at once as
 -- no_gain, as it would after two flat legs, instead of leaving on the first heading. A
--- scout on a tour (spec.tour) leaves toward its first place, whatever the air reads and whatever its base knows of
--- lines. A scout that roams (kind roam, spec.turn and spec.tiles) follows pollution that a probe
+-- scout that roams (kind roam, spec.turn and spec.tiles) follows pollution that a probe
 -- reads, and where none does it leaves in the direction whose turn it is. Where earlier trails came
 -- to nothing (field.dead_ends) a trail leaves on the heading none of them has taken, or the one tried longest
 -- ago, the farthest from the others, and roams as far as its legs lead.
@@ -202,10 +200,9 @@ function trail.begin(op,routes,tick,length,book,seen)
       scent=scent or reading>0
     end
   end
-  local escort,tour=op.spec.kind=='escort',op.spec.tour
+  local escort=op.spec.kind=='escort'
   local best=escort and escort_heading(unit,op.spec.heading,length)
-    or tour and {heading=bearing(unit.position,tour.places[1]),position=tour.places[1]}
-  local dead=not (escort or tour) and dead_ends.recent(book,tick) or {}
+  local dead=not escort and dead_ends.recent(book,tick) or {}
   if not best then
     local least,farthest
     for _,row in ipairs(headings) do
@@ -220,7 +217,7 @@ function trail.begin(op,routes,tick,length,book,seen)
   if not best then return {outcome='failure',reason='No ground around the nest to follow a trail'} end
   local roam=op.spec.kind=='roam' and not scent and roam_heading(unit,op.spec.turn,length,recent)
   if roam then best=roam
-  elseif not (scent or tour) then
+  elseif not scent then
     local source,air
     if op.nest and op.nest.valid then source,air=contacts.air_source(op.nest) end
     if not (air and air>0) then return {outcome='no_gain',reason='No pollution around the nest to follow a trail'} end
@@ -247,23 +244,18 @@ function trail.begin(op,routes,tick,length,book,seen)
   local function allowed(heading) return escort or not (open and lost_routes.avoids(recent,heading)) end
   local retreat=trip_caution.inside(t,here)
   local stop,w,p,heading
-  if tour then
-    t.tour={places={},centre=tour.centre}
-    for i,place in ipairs(tour.places) do t.tour.places[i]=place end
-    p,heading=trail_legs.toward_gap(t,unit,{position=tour.places[1]},length,allowed,retreat)
-  end
-  if not (escort or tour) then stop,p,heading=take_stop(t,book,unit,tick,length,allowed,retreat) end
-  if not (stop or escort or tour) then w=filed_gap(t,book,here,best.heading,tick,allowed) end
+  if not escort then stop,p,heading=take_stop(t,book,unit,tick,length,allowed,retreat) end
+  if not (stop or escort) then w=filed_gap(t,book,here,best.heading,tick,allowed) end
   if w then p,heading=trail_legs.toward_gap(t,unit,w,length,allowed,retreat) end
   if stop then t.resume=stop
-  elseif w and p then
+  elseif p then
     -- Cards seen beyond the gap are tied to it: beyond is the far side its
     -- scout filed, or, for a gap of an older save, the way the trail comes.
     local d=math.sqrt(dist2(here,w.position))
     local far=w.far or {x=(w.position.x-here.x)/d,y=(w.position.y-here.y)/d}
     t.revisit={id=w.id,position=point(w.position),span=w.span,seen=w.seen,far=point(far)}
     t.filed={[w.id]={ground=true,far=point(far)}}
-  elseif not p then
+  else
     p,heading=trail_legs.turned(t,unit,best.heading,length,allowed,retreat)
     if dead[1] then t.roam=t.roam or {from=point(here),tiles=max_legs*leg} end
   end

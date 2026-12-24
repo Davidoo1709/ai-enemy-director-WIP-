@@ -15,7 +15,6 @@ local line_notes=require('field.line_notes')
 local trip_caution=require('field.trip_caution')
 local trail_legs=require('field.trail_legs')
 local perimeter=require('field.perimeter')
-local rounds=require('field.rounds')
 local way_home=require('field.way_home')
 local brood=require('campaign.brood')
 local budget=require('campaign.wave_budget')
@@ -1182,21 +1181,6 @@ local function roam(s,n,book,tick,rules)
   return v
 end
 
--- A tour from the nest. A base has one of a kind out at a time.
-local function tour(n,kind,turn,plan)
-  if not plan then return end
-  local v=spec(n,kind,plan.places[1],turn)
-  v.turn,v.tour,v.pursuit=turn,plan,kind
-  return v
-end
-
--- A round about the factory its base knows (field.rounds).
-local function round(s,n,book,base,tick)
-  if pursued(s,base,'round') then return end
-  local plan,turn=rounds.plan(book,n.position,tick)
-  return tour(n,'round',turn,plan)
-end
-
 -- Every member offers what its base knows from the same origin and under the
 -- same identity, so a draft holds each base mission once. A goal the base
 -- already pursues is not offered again.
@@ -1273,7 +1257,6 @@ function intel.propose(s,n,tick,rules,memo)
       v.pursuit='trail:'..n.unit_number
     end
     result[#result+1]=v
-    result[#result+1]=round(s,n,book,base,tick)
   end
   local roaming=roam(s,n,book,tick,rules)
   if roaming then result[#result+1]=roaming end
@@ -1355,10 +1338,6 @@ function intel.begin(s,op,tick)
   if start.outcome and book then intel.file_sightings(s,op.nest,{},seen,tick) end
   if first and not start.outcome then first.escorted,second.escorted=true,true end
   if op.spec.kind=='roam' and book and not start.outcome then book.roams=start.next_turn or op.spec.turn+1 end
-  if op.spec.kind=='round' and book and not start.outcome then
-    book.rounds=book.rounds or {}
-    book.rounds[op.spec.turn]=tick
-  end
   if book and not start.outcome then
     book.trips=recent_trips(book,tick)
     table.insert(book.trips,1,tick)

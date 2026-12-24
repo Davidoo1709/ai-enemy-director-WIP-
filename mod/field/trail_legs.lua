@@ -213,42 +213,6 @@ function trail_legs.led_leg(t,unit,place,length)
   return p
 end
 
--- The place of a tour that goes round a centre, moved out from it until it lies outside what the trip keeps from every
--- turret it knows, and some room more; nil when that leads too far off.
-local tour_room,tour_bends=4,128
-local function outside(t,place)
-  local centre=t.tour.centre
-  if not centre then return place end
-  local from=math.sqrt(dist2(centre,place))
-  if from==0 then return end
-  local out={x=(place.x-centre.x)/from,y=(place.y-centre.y)/from}
-  local far,moved=from,true
-  while moved do
-    moved=false
-    for _,turret in ipairs(t.turrets) do
-      local d={x=turret.position.x-centre.x,y=turret.position.y-centre.y}
-      local along,across=dot(d,out),d.x*out.y-d.y*out.x
-      local kept=trip_caution.kept(t,turret)+tour_room
-      local half=math.sqrt(math.max(0,kept*kept-across*across))
-      if far>along-half and far<along+half-slack then far,moved=along+half,true end
-    end
-  end
-  if far<=from+tour_bends then return {x=centre.x+out.x*far,y=centre.y+out.y*far} end
-end
-
--- The next leg of a tour (t.tour): a trip with places to see one after the other, whatever the air reads. Each is
--- seen once the scout stands near it. One no leg leads nearer to is left out, so a line in the way ends no tour and
--- starts no walk along it. Nil at the end of the tour.
-local function tour_leg(t,unit,length)
-  local places=t.tour.places
-  while places[1] do
-    local place=outside(t,places[1])
-    local p=place and dist2(unit.position,place)>look_range^2 and trail_legs.led_leg(t,unit,{position=place},length)
-    if p then return p end
-    table.remove(places,1)
-  end
-end
-
 -- The trail goes round the end of a line (side_over). Its course is now the one that leads
 -- on from behind it: inward and back along the line.
 function trail_legs.go_round(t,stop)
@@ -277,17 +241,12 @@ end
 -- the trail follows the shore: a detour leg is judged by
 -- no gain and leaves the heading as it is, so the trail goes on as before once
 -- land leads on. A leg the scout could not walk is not offered again on the
--- trip. A tour has its own legs (tour_leg). A scout that roams (t.roam, from where and how far) goes on without a gain, until
+-- trip. A scout that roams (t.roam, from where and how far) goes on without a gain, until
 -- the first one makes its trip a trail like any other, whose legs count from there; the
 -- trip's budget bounds both. At its end the third result is the water ahead.
 function trail_legs.plan_leg(notes,unit,length,probing)
   length=length or leg
   local t=notes.trail
-  if t.tour then
-    local p=tour_leg(t,unit,length)
-    if p then return p end
-    return nil,'toured'
-  end
   local side
   if t.aside then
     t.heading,t.mean=t.aside.heading,t.aside.mean

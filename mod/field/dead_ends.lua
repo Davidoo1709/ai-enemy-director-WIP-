@@ -36,8 +36,6 @@ end
 -- A trip is home whose notes show nothing of the player, or a wave ends its march so.
 function dead_ends.file(book,notes,tick)
   local t=notes.trail
-  -- A tour followed no pollution.
-  if t and t.tour then return end
   -- The first gain ends the roaming of a trail (field.trail_legs).
   if t and t.ended=='budget' and not t.roam then return end
   if not (t and t.sent) or #(notes.cards or {})>0 or #(notes.defenses or {})>0 or #(t.turrets or {})>0 then return end

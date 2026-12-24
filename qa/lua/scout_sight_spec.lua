@@ -696,167 +696,20 @@ do
 end
 print("PASS a far look leaves out what is near, near home or hidden")
 
--- A tour: the scout sees its places one after the other, whatever the air reads, and turns home. Those round a
--- centre move out of every reach the trip knows, also of a turret it sees on the way. One it cannot come nearer to is
--- left out, and no line on the way makes it look for a gap.
-do
-  -- held(place): the engine calls a walk there done where the scout stands.
-  local function tour(places,centre,build,held)
-    local f=field(100)
-    f.air=function() return 0 end
-    if build then build(f) end
-    local op=f.trip(0,'trail',{tour={places=places,centre=centre}})
-    local ends={}
-    local tick=0
-    assert(op.field_notes.trail,'the tour did not leave')
-    while op.field_notes.stage=='out' do
-      tick=tick+1
-      ends[tick]=f.point(op.destination.x,op.destination.y)
-      assert(tick<40 and not op.field_notes.trail.perimeter,'the tour does not end, or follows a line')
-      for _,turret in ipairs(op.field_notes.trail.turrets) do
-        assert(f.dist2(ends[tick],turret.position)>=(turret.reach+8)^2-1e-6,'a leg ends in the margin of a turret')
-      end
-      if held and held(ends[tick]) then f.step(op,tick,true) else f.reach(op,tick) end
-    end
-    local function near(x,y,room)
-      for _,p in ipairs(ends) do if f.dist2(p,{x=x,y=y})<=(room or 14)^2 then return true end end
-      return false
-    end
-    local result=f.run_home(op,tick)
-    equal(result.outcome,'success','the tour')
-    return op.field_notes.trail,near,f
-  end
-  local function at(x,y) return {x=x,y=y} end
-  local places={at(80,0),at(80,90),at(0,90)}
-  local t,near,f=tour(places)
-  assert(near(80,0) and near(80,90) and near(0,90),'the tour left out a place')
-  assert(not near(80,0,1),'the scout walks up to a place it stands near')
-  equal(t.ended,'toured','the end of the tour')
-  equal(#places,3,'the places of the order')
-  equal(#(f.book.dead_ends or {}),0,'dead ends after a tour that saw nothing')
-
-  -- Round a turret at the centre the places lie in its reach: they move out, away from the centre.
-  t,near=tour({at(120,-20),at(140,0),at(120,20)},at(120,0),function(f) f.turret('laser',120,0) end)
-  assert(near(120,-36,1) and near(156,0,14) and near(120,36,14),'the places did not move out')
-  -- Moved out of one reach a place may lie in the next, in whichever order the trip holds the two.
-  for _,first in ipairs{0,45} do
-    t,near=tour({at(20,30)},at(20,0),function(f) f.turret('gun',20,first+30) f.turret('gun',20,75-first) end)
-    assert(near(20,105,1),'the place moved from one reach into the next')
-  end
-  -- One that would have to move farther than 128 tiles is left out.
-  t,near=tour({at(20,30)},at(20,0),function(f) f.line('gun',20,30,210,20) end)
-  assert(t.ended=='toured' and not near(20,240,60),'the tour follows a place out along a line')
-  -- What the base knows of lines is not for a tour.
-  local stop
-  t,near,f=tour(places,nil,function(f)
-    stop={position=at(0,-100),dir=at(1,0),side=1,seen=0}
-    f.book.stops={stop}
-    f.book.weak_points={{id='100,0',position=at(100,0),span=40,seen=0,far=at(1,0)}}
-  end)
-  assert(f.book.stops[1]==stop and not t.resume and not t.revisit and not t.filed and near(0,90),'the tour went to a line its base knows')
-  -- Without a centre a place in a reach is left out, and so is one behind water.
-  t,near=tour({at(60,0),at(110,0),at(60,60)},nil,function(f) f.line('gun',110,-60,60,20) end)
-  assert(near(60,0) and near(60,60) and t.ended=='toured','a place behind a line ended the tour')
-  t,near=tour({at(60,0),at(200,0),at(60,60)},nil,function(f) f.wet=function(p) return p.x>95 end end)
-  assert(near(60,60),'a place behind water ended the tour')
-  -- A leg that leaves the scout where it stood is not given again and again.
-  t,near=tour({at(80,0),at(80,90)},nil,nil,function(p) return f.dist2(p,at(80,0))<=20^2 end)
-  assert(near(80,90) and t.ended=='toured' and #t.legs<=12,'the scout stands before a place it does not get to: '..#t.legs..' legs')
-end
-print("PASS a tour leads from place to place and stays out of every reach")
-
--- Where the factory of a base lies: the middle of most of what it knows together, and how far that reaches.
-local tours=require("field.tours")
+-- The engine calls a walk done though the scout still stands where it began: that leg is not given again.
 do
   local f=field(100)
-  local function card(x,y,seen) return {id=x*1000+y,kind='lab',name='lab',position=f.point(x,y),seen=seen or 100,hops=0,trail={}} end
-  assert(not tours.factory(f.book,100),'a base that knows nothing knows a factory')
-  f.book.cards={card(600,0),card(200,0),card(260,0),card(230,50,-36001)}
-  f.book.defenses={f.sighting('gun',1,230,30,100),f.sighting('gun',2,900,0,100)}
-  f.book.defenses[3]=f.sighting('gun',3,230,-40,100)
-  f.book.defenses[3].destroyed=100
-  local middle,radius=tours.factory(f.book,100)
-  assert(middle.x==230 and middle.y==10,'the middle lies at '..middle.x..','..middle.y)
-  equal(radius,38,'how far the factory reaches')
-  assert(tours.fits(f.point(0),{f.point(100),f.point(100,220)}) and not tours.fits(f.point(0),{f.point(100),f.point(100,221)}),'the length of a tour')
+  local op=f.trip(0)
+  f.reach(op,1)
+  local u,t,first=op.scout,op.field_notes.trail,f.point(op.destination.x,op.destination.y)
+  u.position=f.point(u.position.x+3,u.position.y)
+  f.step(op,2,true)
+  assert(op.field_notes.stage=='out' and #t.failed==1 and f.dist2(t.failed[1],first)==0,'the leg that led nowhere is not remembered')
+  assert(f.dist2(op.destination,first)>16^2,'the scout gets the same leg again: '..op.destination.x..','..op.destination.y)
+  f.reach(op,3)
+  equal(#t.failed,1,'failed legs after one that was walked')
 end
-print("PASS a base knows where its factory lies")
-
--- What the nest offers with a stocked scout and smoke, by kind.
-local function offers(f,tick,difficulty)
-  local brood,budget=require("campaign.brood"),require("campaign.wave_budget")
-  local take,origins=brood.take_scout,budget.scent_origins
-  brood.take_scout,budget.scent_origins=function() return {} end,function() return {{nest=f.nest}} end
-  storage.fed_director={}
-  local list={}
-  for _,v in ipairs(intel.propose(f.s,f.nest,tick,{difficulty=difficulty or 'medium',experience=false})) do list[v.kind]=v end
-  brood.take_scout,budget.scent_origins=take,origins
-  return list
-end
-
--- A round: a quarter of the ring round the known factory, first beside the nest, then behind it. It stays out of
--- every reach, sees the machines on the far side, and the next one takes the next quarter.
-do
-  local rounds=require("field.rounds")
-  local f=field(100,80)
-  assert(not offers(f,10).round,'a base that knows no factory sends a scout round it')
-  f.air=function() return 1 end
-  for i=-2,2 do
-    local e=f.turret('gun',150,20*i)
-    f.book.defenses[#f.book.defenses+1]=f.sighting('gun',e.unit_number,150,20*i,0)
-  end
-  local behind=f.building('solar-panel','solar-panel',180,-30)
-  assert(not offers(f,10,'easy').round,'Easy sends a round')
-  local v=offers(f,10).round
-  equal(v.id,'round:40:1','the first round')
-  assert(offers(f,10).trail,'the round takes the place of the trail')
-  -- The middle lies at 150,0, the turrets reach 58 tiles from there, and the nest lies west of them.
-  local first=v.tour.places[1]
-  assert(#v.tour.places==3 and math.abs(first.x-(150-70*math.cos(math.rad(30))))<1e-6 and math.abs(first.y+35)<1e-6,'the first place of the round')
-  assert(v.tour.centre.x==150 and v.tour.centre.y==0,'the middle of the round')
-  assert(require("campaign.mission_kinds").is_recon('round'),'a round is paid as a front')
-  local op=f.trip(20,'round',v)
-  equal(f.book.rounds[1],20,'the tick of the first round')
-  op.base=require("field.bases").of(f.s,f.nest).id
-  f.s.missions={[1]=op}
-  assert(not offers(f,30).round,'two rounds of one base at once')
-  f.s.missions=nil
-  equal(offers(f,30).round.id,'round:40:2','the second round')
-  assert(math.abs(offers(f,30).round.tour.places[1].y+first.y)<1e-6,'the second round goes the same way')
-  local tick,seen=20,false
-  while op.field_notes.stage=='out' do
-    tick=tick+60-tick%60
-    f.step(op,tick,false)
-    if op.field_notes.stage=='out' then f.reach(op,tick+1) end
-    for _,turret in ipairs(op.field_notes.trail.turrets) do
-      assert(f.dist2(op.scout.position,turret.position)>=(turret.reach+8)^2-1e-6,'the round leads into the margin of a turret')
-    end
-    assert(tick<4000,'the round does not end')
-  end
-  for _,card in ipairs(op.field_notes.cards) do seen=seen or card.id==behind.unit_number end
-  assert(seen,'the round did not see what stands behind the line')
-
-  -- A quarter toward a lost route, and one too far round, is passed over; with no quarter left there is no round.
-  local here=f.point(0)
-  f.book.lost_routes={{heading=0,seen=30}}
-  assert(not rounds.plan(f.book,here,40),'a round leaves on a lost route')
-  f.book.lost_routes=nil
-  f.book.rounds={30,30}
-  local plan,quarter=rounds.plan(f.book,here,40)
-  equal(quarter,3,'the first quarter behind the factory')
-  equal(#plan.places,5,'places of a quarter behind the factory')
-  for _,d in ipairs(f.book.defenses) do d.position.x=250 end
-  assert(not rounds.plan(f.book,here,40),'a round behind a factory too far away')
-  for _,d in ipairs(f.book.defenses) do d.seen=36031 end
-  equal(select(2,rounds.plan(f.book,here,36031)),1,'the first quarter once what it showed is old')
-  assert(not rounds.plan(f.book,here,36030),'a quarter is walked again while the base goes by what it showed')
-  f.book.rounds=nil
-  for _,d in ipairs(f.book.defenses) do d.position.x,d.seen=500,30 end
-  assert(not rounds.plan(f.book,here,40),'a round leads farther than a scout can walk')
-  f.book.defenses,f.book.cards={},{{id=5,position=f.point(100),seen=30}}
-  equal(math.floor(f.dist2(f.point(100),rounds.plan(f.book,here,40).places[1])+.5),48^2,'the ring round a single building')
-end
-print("PASS a scout walks round the factory its base knows, a quarter at a time")
+print("PASS a leg that leaves the scout where it stood is not given again")
 
 -- A gun of more than 40 tiles closes only its arc and the 8 tiles beside it to a scout, one of 40 the full circle.
 do
