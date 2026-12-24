@@ -16,6 +16,9 @@ local decisions=require('campaign.wave_decisions')
 local cycle=require('campaign.wave_cycle')
 local order=require('campaign.target_order')
 local wave_log=require('campaign.wave_log')
+local wave_cards=require('campaign.wave_cards')
+local staging=require('campaign.wave_staging')
+local roster=require('campaign.wave_roster')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_meeting=require('campaign.wave_meeting')
@@ -103,20 +106,22 @@ end
 -- The wave's own staging point: for the given target, else for the base's
 -- next candidates in the default order, at most three targets in all. The
 -- wave keeps the target it found one for; nil when none has one. A clutch that went alone
--- notes those without one as out of reach: its base would send the next one there as well.
+-- notes those without one as out of reach: its base would send the next one there as well. It does not
+-- wait among buildings it knows of (wave_staging.apart).
 local function own_staging(wave,target,tick)
   local tried,taken=0,{}
-  local base=wave.alone and bases.get(storage.fed_combat,wave.base)
+  local s=storage.fed_combat
+  local base=bases.get(s,wave.base)
   local function try(t)
     if t.card then taken[t.card.id]=true end
     tried,wave.target=tried+1,t
-    local corridor=orders.approach(storage.fed_combat,wave,tick)
-    if not corridor and base then bases.note_unreachable(base.book,t.sector,tick) end
-    return corridor and corridor.staging
+    local corridor=orders.approach(s,wave,tick)
+    if corridor then return staging.apart(base,corridor,wave_cards.known(s,wave),roster.largest(wave),order.seen(s,wave)) end
+    if wave.alone and base then bases.note_unreachable(base.book,t.sector,tick) end
   end
   local point=try(target)
   if point then return point end
-  for _,c in ipairs(targets.weighed(storage.fed_combat,wave,tick)) do
+  for _,c in ipairs(targets.weighed(s,wave,tick)) do
     if tried>=STAGING_TARGETS then return end
     if not taken[c.card.id] then
       point=try(c)
