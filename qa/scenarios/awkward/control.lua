@@ -51,12 +51,14 @@ local function finish(q)
   script.finish_test(true)
 end
 
--- Grass without anything on it.
+-- Grass without anything on it, far from any nest.
 local function clear(s,o,x1,y1,x2,y2)
   for x=o.x+x1,o.x+x2+32,32 do
     for y=o.y+y1,o.y+y2+32,32 do s.request_to_generate_chunks({x,y},1) end
   end
   s.force_generate_chunk_requests()
+  -- Nests and worms of the new chunks around it: their animals would come for the guns.
+  for _,e in ipairs(s.find_entities_filtered{type={'unit-spawner','turret'}}) do e.destroy() end
   for _,e in ipairs(s.find_entities_filtered{area={{o.x+x1,o.y+y1},{o.x+x2,o.y+y2}}}) do
     if e.valid and e.type~='character' then e.destroy() end
   end
