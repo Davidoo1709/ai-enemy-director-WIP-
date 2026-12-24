@@ -1,6 +1,6 @@
 package.path='mod/?.lua;'..package.path
 local contacts=require('field.contact_map')
-local own={get_friend=function() return false end,get_cease_fire=function() return false end}
+local own={index=2,get_friend=function() return false end,get_cease_fire=function() return false end}
 local rival={index=1}
 game={forces={enemy=own,neutral={}}}
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}}}
@@ -123,3 +123,33 @@ do
   assert(first>0 and reads==first,'the buildings are read again for each target')
 end
 print('PASS the buildings of a look are read once for all its targets')
+
+-- A look shows what stands and what its observer fights, and nothing else. A wall counts within 8 tiles of the target, and
+-- a turret that turns all around fires at nothing within its dead zone.
+do
+  local friend,truce={index=4},{index=5}
+  own.get_friend=function(force) return force==friend end
+  own.get_cease_fire=function(force) return force==truce end
+  game.forces.neutral.index=3
+  local look=contacts.look_from(observer,36)
+  local function shown(change)
+    local e=entity('radar',0,-12)
+    for key,value in pairs(change or {}) do e[key]=value end
+    return contacts.in_look(look,e)
+  end
+  assert(shown() and shown{force={index=6}} and not shown{force=friend} and not shown{force=truce} and not shown{force=game.forces.neutral}
+    and not shown{force=own},'a look mistakes whom its observer fights')
+  assert(shown() and not shown{health=0} and not shown{destructible=false} and not shown{position={x=0,y=37}},'a look shows what is no building of a foe in view')
+  own.get_friend,own.get_cease_fire=function() return false end,function() return false end
+
+  target.position={x=0,y=-12}
+  for _,case in ipairs{{-20,'W1'},{-21,'W0'}} do
+    turrets={entity('wall',0,case[1])}
+    assert(contacts.front_key(observer,target):find(case[2],1,true),'a wall '..-12-case[1]..' tiles off is not '..case[2])
+  end
+  for _,case in ipairs{{-6,1},{-7,0}} do
+    turrets={device(400+case[2],'mortar-turret-'..case[2],'ammo-turret',0,case[1],35,6)}
+    assert(select(3,contacts.front_key(observer,target))==case[2],'a turret with a dead zone of 6 tiles does not count '..case[2]..' from '..case[1]+12)
+  end
+end
+print('PASS a look tells foes, ruins, walls and dead zones apart')

@@ -112,6 +112,14 @@ do
 end
 print('PASS each clutch leaves with its own units')
 
+-- Animals whose nests fell belong to the bases they had, each to its own.
+do
+  local _,ids,records=colony(2,3)
+  for i=1,2 do records[i][1].home.valid=false end
+  for i=1,2 do assert(brood.clutch(ids[i])==3,'a base without its nest counts '..brood.clutch(ids[i])..' of its 3 animals') end
+end
+print('PASS the animals of fallen nests stay with their bases')
+
 -- A clutch that comes home while another one leaves in the same update is there for its base.
 do
   local rows,ids,records=colony(2,3)
