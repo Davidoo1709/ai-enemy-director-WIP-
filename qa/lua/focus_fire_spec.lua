@@ -2600,7 +2600,10 @@ do
     local goal=card(50,200,0,3)
     book({goal},defenses)
     local g=vanilla(5,0,#ranges)
-    for i,u in ipairs(g.members) do u.prototype.attack_parameters.range=ranges[i] end
+    for i,u in ipairs(g.members) do
+      u.prototype.attack_parameters.range=ranges[i]
+      if ranges[i]>1 then u.name='small-spitter' end
+    end
     local wave=gathered(g,0)
     wave.corridor={kind='weak'}
     return orders.strike_at(wave,{x=200,y=0}).radius,wave,goal

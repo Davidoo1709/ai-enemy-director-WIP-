@@ -134,14 +134,7 @@ local function behind(points,p,d)
 end
 
 -- The stand-off: the shortest range of the units less 2.
-local function stand_off(list)
-  local shortest=math.huge
-  for _,unit in ipairs(list) do
-    local range=unit.prototype.attack_parameters.range
-    shortest=math.min(shortest,range)
-  end
-  return shortest-SLACK
-end
+local function stand_off(list) return roster.shortest(list)-SLACK end
 
 -- The way to what the wave attacks first, as its points (where a leg brings the group's
 -- centre, not past it), the ticks its orders still stop

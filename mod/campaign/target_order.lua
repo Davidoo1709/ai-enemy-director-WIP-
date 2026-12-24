@@ -195,13 +195,9 @@ function order.strike_radius(s,wave,goal,card)
   if not order.avoided(wave) then return ATTACK_RADIUS end
   local seen=order.seen(s,wave)
   if turret_cover.in_reach(seen,goal) then return ATTACK_RADIUS end
-  local nearest
-  for _,unit in ipairs(roster.units(wave)) do
-    local range=unit.prototype.attack_parameters.range
-    nearest=nearest and math.min(nearest,range) or range
-  end
+  local members=roster.units(wave)
   local proto=card and prototypes.entity[card.name]
-  local needed=math.ceil((proto and proto.radius or 0)+(nearest or 0))
+  local needed=math.ceil((proto and proto.radius or 0)+(members[1] and roster.shortest(members) or 0))
   return math.min(ATTACK_RADIUS,math.max(needed,order.through_radius(goal,seen)))
 end
 

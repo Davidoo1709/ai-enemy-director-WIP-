@@ -46,6 +46,20 @@ local function area(unit)
   return (box.right_bottom.x-box.left_top.x)*(box.right_bottom.y-box.left_top.y)
 end
 
+-- The shortest range of the units, math.huge without any. The game copies all of an attack for whoever reads
+-- its range, so each kind of unit is asked once.
+function roster.shortest(units)
+  local ranges,shortest={},math.huge
+  for _,unit in ipairs(units) do
+    local name=unit.name
+    if not ranges[name] then
+      ranges[name]=unit.prototype.attack_parameters.range
+      shortest=math.min(shortest,ranges[name])
+    end
+  end
+  return shortest
+end
+
 -- The wave's largest tracked member by collision box (ties to the lower unit
 -- number), by name: the unit a place the wave goes to must have room for.
 function roster.largest(wave)
