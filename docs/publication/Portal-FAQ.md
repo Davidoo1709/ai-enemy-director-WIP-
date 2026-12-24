@@ -211,10 +211,10 @@ We measured it on our largest test base: more than 30,000 buildings and twelve e
 
 | ms | Factorio 2.0.77 | Factorio 2.1.28 |
 | --- | ---: | ---: |
-| Script of the mod, per tick | @@C20_SCRIPT@@ | @@C21_SCRIPT@@ |
-| Longest step of its regular work | @@C20_SLOT_MAX@@ | @@C21_SLOT_MAX@@ |
-| Whole update without the mod | @@C20_BASE@@ | @@C21_BASE@@ |
-| Whole update with the mod | @@C20_MOD@@ | @@C21_MOD@@ |
+| Script of the mod, per tick | 0.23 | 0.24 |
+| Longest step of its regular work | 18 | 26 |
+| Whole update without the mod | 1.8 | 1.7 |
+| Whole update with the mod | 2.2 | 2.2 |
 
 At 60 UPS a tick has 16.7 ms. The script does its regular work in one step every 15 ticks.
 
