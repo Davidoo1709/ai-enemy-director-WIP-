@@ -12,7 +12,8 @@ and writes difficulties.json. The difficulty is a setting of the mod, so the bas
 
 All series must hold every seed, played from the same start saves, with one engine, one scene and one length. Walls
 and gates are not counted (compare_arms.destroyed). The bases differ much in what can be lost, so each is compared with itself and
-nothing is added up over them. The intervals are those of qa/war_figures.py, and docs/publication/figures/charts.py draws the pictures.
+nothing is added up over them. --release names a folder with some of the same wars, played by the package that goes out: the
+figures then bear its version, if these wars are equal to those of the package that played all (war_figures.version). The intervals are those of qa/war_figures.py, and docs/publication/figures/charts.py draws the pictures.
 """
 import argparse
 import json
@@ -63,8 +64,8 @@ def only(values, what):
 
 def collect(base, folders, seeds, grounds):
     """The base game and the series of the mod on each base of the map. folders: {name: folder}. Returns what all runs
-    share, the version and the difficulty of each series, and the measures as {ground: {name: measures}}."""
-    maps, told = {}, {name: [] for name in folders}
+    share, the difficulty of each series, the measures as {ground: {name: measures}} and all rows of the mod."""
+    maps, told, played = {}, {name: [] for name in folders}, []
     shared = lambda rows: [(row['engine'], row['ticks']) for row in rows.values()]
     every = []
     for ground in grounds:
@@ -77,25 +78,25 @@ def collect(base, folders, seeds, grounds):
                 arms.pairing(plain, rows)
             except ValueError as error:
                 raise ValueError(f'{folder} and {base} differ on {ground}. {error}') from error
-            told[name].append((figures.edition({seed: row['run'] for seed, row in rows.items()}), figures.difficulty(rows)))
+            told[name].append(figures.difficulty(rows))
+            played += rows.values()
             maps[ground][name] = measure(rows)
     engine, ticks = only(every, 'engines or lengths')
-    return dict(engine=engine, ticks=ticks, seeds=len(seeds)), {name: only(rows, f'versions or difficulties in {name}')
-                                                                for name, rows in told.items()}, maps
+    return dict(engine=engine, ticks=ticks, seeds=len(seeds)), {name: only(levels, f'difficulties in {name}')
+                                                                for name, levels in told.items()}, maps, played
 
 
-def by_base(base, mod, seeds, grounds=BASES):
-    head, told, maps = collect(base, dict(mod=mod), seeds, grounds)
-    version, level = told['mod']
-    return dict(head, difficulty=level, mod=version, maps=maps)
+def by_base(base, mod, seeds, grounds=BASES, release=None):
+    head, told, maps, played = collect(base, dict(mod=mod), seeds, grounds)
+    return dict(head, difficulty=told['mod'], **figures.version(played, release), maps=maps)
 
 
-def by_difficulty(base, folders, seeds, grounds=MAPS):
-    head, told, maps = collect(base, folders, seeds, grounds)
-    for name, (_, level) in told.items():
+def by_difficulty(base, folders, seeds, grounds=MAPS, release=None):
+    head, told, maps, played = collect(base, folders, seeds, grounds)
+    for name, level in told.items():
         if level != name:
             raise ValueError(f'{folders[name]} is a series on {level}, not on {name}')
-    return dict(head, mod=only([version for version, _ in told.values()], 'versions'), maps=maps)
+    return dict(head, **figures.version(played, release), maps=maps)
 
 
 def main():
@@ -106,14 +107,15 @@ def main():
         for option in ('base', *options):
             picture.add_argument(f'--{option}', required=True, metavar='FOLDER')
         picture.add_argument('--seeds', type=numbers, required=True, help='A range such as 17-24')
+        picture.add_argument('--release', metavar='FOLDER', help='Some of these wars, played by the package that goes out')
         picture.add_argument('--output', type=Path, default=GALLERY / file)
     pictures.choices['difficulties'].add_argument('--map', action='append', choices=BASES, help=f"Repeat to select bases; {' and '.join(MAPS)} without it")
     args = parser.parse_args()
     try:
         if args.picture == 'bases':
-            result = by_base(args.base, args.mod, args.seeds)
+            result = by_base(args.base, args.mod, args.seeds, release=args.release)
         else:
-            result = by_difficulty(args.base, {level: getattr(args, level) for level in DIFFICULTIES}, args.seeds, args.map or MAPS)
+            result = by_difficulty(args.base, {level: getattr(args, level) for level in DIFFICULTIES}, args.seeds, args.map or MAPS, args.release)
     except ValueError as error:
         parser.exit(1, f'{parser.prog}: {error}\n')
     args.output.write_text(json.dumps(result, indent=1) + '\n', encoding='utf-8', newline='\n')

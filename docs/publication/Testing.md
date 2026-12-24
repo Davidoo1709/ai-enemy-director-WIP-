@@ -12,6 +12,8 @@ This test is behind the figures in the README. It asks how much more an enemy wi
 
 **A fair start.** For each seed, the base game alone makes the map and saves it. The base game and 0.40 both start from this one save.
 
+**The build.** A test build of 0.40 played these wars, and its package still bore the number 0.35.21. The released code differs from it only in changes that shorten the script's work and in texts. To check that they change nothing in the play, we played three of the wars again with the released package. Both results of a war are equal in every value but the version and the time the engine took, 25,889 values in all. [`qa/war_comparison.py`](../../qa/war_comparison.py) refuses the version 0.40 for its figures when a single one differs, and the data files name the checksums of both packages.
+
 ### What is counted
 
 We count the destroyed buildings by the raw resources they cost: ore, coal, stone and wood. Turrets count.
@@ -43,17 +45,17 @@ Each number is the mean of 8 wars (seeds 17 to 24) on Nightmare and Factorio 2.1
 
 | Value destroyed | Base game | 0.40 | 0.40 against the base game |
 | --- | ---: | ---: | --- |
-| Starter | @@STARTER_BASE@@ | @@STARTER_040@@ | @@STARTER_GAIN_BASE@@ |
-| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_040@@ | @@CLASSIC_GAIN_BASE@@ |
-| Corner | @@CORNER_BASE@@ | @@CORNER_040@@ | @@CORNER_GAIN_BASE@@ |
-| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_040@@ | @@FRONTIER_GAIN_BASE@@ |
-| Woods | @@WOODS_BASE@@ | @@WOODS_040@@ | @@WOODS_GAIN_BASE@@ |
-| Cliffs | @@CLIFFS_BASE@@ | @@CLIFFS_040@@ | @@CLIFFS_GAIN_BASE@@ |
-| Lakes | @@LAKES_BASE@@ | @@LAKES_040@@ | @@LAKES_GAIN_BASE@@ |
-| Outposts | @@OUTPOSTS_BASE@@ | @@OUTPOSTS_040@@ | @@OUTPOSTS_GAIN_BASE@@ |
-| Fortress | @@FORTRESS_BASE@@ | @@FORTRESS_040@@ | @@FORTRESS_GAIN_BASE@@ |
+| Starter | 1,776 | 2,366 | +33% (+11% to +67%) |
+| Classic | 3,648 | 7,520 | +106% (+43% to +205%) |
+| Corner | 620 | 6,006 | +868% (+702% to +1161%) |
+| Frontier | 603 | 5,967 | +889% (+717% to +1125%) |
+| Woods | 445 | 1,561 | +251% (+18% to +632%) |
+| Cliffs | 1,490 | 9,604 | +545% (+309% to +1048%) |
+| Lakes | 1,070 | 5,730 | +436% (+215% to +854%) |
+| Outposts | 1,802 | 7,034 | +290% (+218% to +380%) |
+| Fortress | 472 | 6,779 | +1337% (+786% to +2321%) |
 
-0.40 destroys more than the base game on @@MORE_THAN_BASE@@ bases, and on @@SURE_BASE@@ bases the whole interval lies above zero.
+On all nine bases 0.40 destroys more than the base game, and the whole interval lies above zero. On seven bases it destroyed more in each of the 8 wars, on Starter and Woods in 6 of 8.
 
 ![Nine test bases from above, from a few machines with lone guns to a fortress behind rows of walls, with their walls and turrets marked.](gallery/bases.png)
 
@@ -65,10 +67,12 @@ The same wars on Easy, Medium and Hard, on two of the bases. The columns for the
 
 | Value destroyed | Base game | Easy | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_EASY@@ | @@CLASSIC_MEDIUM@@ | @@CLASSIC_HARD@@ | @@CLASSIC_040@@ |
-| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_EASY@@ | @@FRONTIER_MEDIUM@@ | @@FRONTIER_HARD@@ | @@FRONTIER_040@@ |
+| Classic | 3,648 | 4,176 | 4,903 | 3,904 | 7,520 |
+| Frontier | 603 | 1,259 | 1,424 | 2,667 | 5,967 |
 
-@@DIFFICULTIES_SAY@@
+On Classic, Medium and Nightmare destroy more than the base game, and 8 wars cannot tell Easy and Hard from the base game. They cannot tell Easy from Medium or Medium from Hard. On Frontier, Easy, Medium, Hard and Nightmare destroy more than the base game. 8 wars cannot tell Easy from Medium.
+
+On Classic, Hard stands below Easy and Medium in these wars. On Frontier the mean rises with every step.
 
 ![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](gallery/difficulties.png)
 
@@ -102,7 +106,7 @@ No answer was late or invalid.
 
 ![A test factory from above: walls, turrets and buildings that fell lie as wrecks on red ground, and orange lines show the recorded ways of the animals that came in.](gallery/breakthrough.png)
 
-Of the 8 wars of 0.40 on @@BREAKTHROUGH_BASE@@, this is the one in which the mod destroyed the most inside the factory. It is no typical one. [`qa/record_ways.py`](../../qa/record_ways.py) played it once more from the same save and wrote down where every animal went; it takes the recording only when the same buildings fall in the same ticks.
+Of the 8 wars of 0.40 on Cliffs, this is the one in which the mod destroyed the most inside the factory. It is no typical one. [`qa/record_ways.py`](../../qa/record_ways.py) played it once more from the same save and wrote down where every animal went; it takes the recording only when the same buildings fall in the same ticks.
 
 <details>
 <summary>Run it yourself</summary>

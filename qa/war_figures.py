@@ -113,6 +113,46 @@ def edition(runs):
     return versions.pop()
 
 
+def leaves(value, *place):
+    """Every single value of a result with its place in it."""
+    if not isinstance(value, (dict, list)):
+        yield place, value
+    for key, part in value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ():
+        yield from leaves(part, *place, key)
+
+
+def play(row):
+    """All values of a war but those that name the package or the time that the engine took."""
+    named = {('wall_seconds',), ('mod_sha256',), ('run', 'mods', 'factorio-enemy-director')}
+    return {place: value for place, value in leaves(row) if place not in named}
+
+
+def version(rows, release=None):
+    """The version of the mod that the figures of these wars name. A build whose play is that of the version that goes out
+    may have played them: `release` is a folder with wars of the package that goes out. Those that are among the rows, one
+    at least, must be equal to them in every value, and the figures tell both packages."""
+    played = edition(dict(enumerate(row['run'] for row in rows)))
+    if not release:
+        return dict(mod=played)
+    which = lambda row: (row['engine'], row.get('base', arms.CLASSIC), row['arm'], row['seed'], difficulty({0: row}))
+    before = {which(row): row for row in rows}
+    pairs = [(before[which(row)], row) for _, _, row in arms.results([str(release)]) if which(row) in before]
+    if not pairs:
+        raise ValueError(f'{release} holds none of these wars')
+    values = 0
+    for old, new in pairs:
+        one, two = play(old), play(new)
+        if different := [place for place in one.keys() | two.keys() if place not in one or place not in two or one[place] != two[place]]:
+            raise ValueError(f'The war {which(new)} of {release} goes another way: {len(different)} values differ')
+        values += len(one)
+    digests = [{row['mod_sha256'] for row in some} for some in (rows, [new for _, new in pairs])]
+    if any(len(some) != 1 for some in digests):
+        raise ValueError('The wars are of several packages')
+    (package,), (outgoing,) = digests
+    return dict(mod=edition(dict(enumerate(new['run'] for _, new in pairs))),
+                played=dict(mod_sha256=package, release_sha256=outgoing, equal_wars=len(pairs), equal_values=values))
+
+
 def difficulty(rows):
     """The difficulty that all rows of an arm with the mod were played on. qa/war_runs.py writes only what differs from the default."""
     levels = {row['settings'].get('fed-difficulty', 'medium') for row in rows.values()}
@@ -137,9 +177,10 @@ def raids(losses, pause=PAUSE):
     return parts
 
 
-def strongest(base, alone, ground):
+def strongest(base, alone, ground, release=None):
     """The war on a base of the map in which the mod destroyed the most inside the main place, of the seeds that both
-    folders hold: what the picture of the breakthrough tells of it, and its result as qa/war_runs.py wrote it."""
+    folders hold: what the picture of the breakthrough tells of it, and its result as qa/war_runs.py wrote it. release: as
+    for version()."""
     runs = {arm: rows for folder, arm in ((base, 'base'), (alone, 'alone'))
             for (_, name), rows in arms.load([folder], ground).items() if name == arm}
     if len(runs) != 2:
@@ -153,7 +194,7 @@ def strongest(base, alone, ground):
     if len(lost) != run['inside']['main']['buildings'] or not lost:
         raise ValueError(f'The losses of seed {seed} are not those inside the main place')
     entered = sorted(group['inside']['main'] for group in run['groups'] if 'main' in group.get('inside', {}))
-    return dict(engine=row['engine'], mod=edition({seed: run}), difficulty=level, base=ground, seed=seed, runs=len(pairs), ticks=run['ticks'],
+    return dict(engine=row['engine'], **version(list(runs['alone'].values()), release), difficulty=level, base=ground, seed=seed, runs=len(pairs), ticks=run['ticks'],
                 value=of(row), base_value=of(other), median_value=median(of(pair[1]) for pair in pairs.values()),
                 base_median=median(of(pair[0]) for pair in pairs.values()), entered=entered,
                 losses_inside=lost, losses=[loss[:4] for loss in run['losses']]), row
