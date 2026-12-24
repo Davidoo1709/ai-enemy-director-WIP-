@@ -542,7 +542,7 @@ end
 
 -- recipes -------------------------------------------------------------------
 
-local recipes={limit=600}
+local recipes={limit=3600}
 variants.recipes=recipes
 
 function recipes.setup(q)
@@ -555,9 +555,9 @@ function recipes.setup(q)
   tech.invalidate()
 end
 
--- The graph is worked out, asked again within its 300 ticks, and worked out again after them.
+-- The graph is worked out, asked again within the ticks it holds, and worked out again after them.
 function recipes.update(q,tick)
-  local label=({[60]='first',[90]='kept',[420]='again'})[tick-q.start]
+  local label=({[60]='first',[420]='kept',[3300]='again'})[tick-q.start]
   if not label then return end
   local profiler=helpers.create_profiler()
   local allowed=tech.allowed(game.forces.enemy,false)
