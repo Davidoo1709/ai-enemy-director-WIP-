@@ -1,7 +1,8 @@
 -- The watchdog: groups of the enemy that have an order and do not get on. A group stalls when it
 -- moved less than 3 tiles and hurt no building while it was under an order for 3,600 ticks. Told is
 -- each stand once, with all the ticks it lasted. What waits by its order (a stop) or strolls is
--- under none: such ticks add nothing, and they do not end a stand either.
+-- under none: such ticks add nothing, and they do not end a stand either. Nor does the game's own expansion party
+-- that builds its nest: it stands at the place, and one unit after another goes into the building, which takes long.
 -- An order without a way fails within some ticks, and the mod lets the group stop for 60 before it
 -- tries again, so a look nearly always finds that stop: one that follows a failed order counts too.
 -- The mod may also give the order to a new group of the same units. That one goes on with the
@@ -14,6 +15,7 @@ local MOVED,LONG,LOOK=3,3600,60
 local function under_order(row)
   local c=row.group.command
   if not c or c.type==defines.command.wander then return false end
+  if c.type==defines.command.build_base and row.group.state==defines.group_state.wander_in_group then return false end
   return c.type~=defines.command.stop or row.failed==true
 end
 

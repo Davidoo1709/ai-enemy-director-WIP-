@@ -62,7 +62,7 @@ prototypes={
     ['iron-plate']={ingredients={{type='item',name='iron-ore',amount=1}},products={{name='iron-plate',amount=1}}}},
   entity={}}
 defines={events={on_unit_group_created=1,on_unit_added_to_group=2,on_unit_group_finished_gathering=3,
-  on_entity_damaged=4,on_entity_died=5,on_ai_command_completed=6},behavior_result={fail=1,success=2,deleted=3},entity_status={working=1},command={attack=1,go_to_location=2,stop=3,wander=4}}
+  on_entity_damaged=4,on_entity_died=5,on_ai_command_completed=6},behavior_result={fail=1,success=2,deleted=3},entity_status={working=1},command={attack=1,go_to_location=2,stop=3,wander=4,build_base=5},group_state={moving=1,wander_in_group=2}}
 local handlers={}
 script={active_mods={base='2.1.28'},on_event=function(id,fn) handlers[id]=fn end}
 game={forces={enemy={get_evolution_factor=function() return .5 end}}}
@@ -290,6 +290,14 @@ stalled.follow(state,2,1)
 stalled.completed(state,1,defines.behavior_result.fail)
 for tick=120,3660,60 do stalled.look(state,{{script=true},{script=true}},q.origin,tick) end
 assert(#state.told==1 and state.told[1].id==1,'a failure counts for another group')
+
+-- The game's expansion party on its way is under an order, one that builds its nest is not.
+for _,case in ipairs{'moving','wander_in_group'} do
+  state=stalled.new()
+  stalled.watch(state,1,{valid=true,position={x=0,y=0},members={1},command={type=defines.command.build_base},state=defines.group_state[case]})
+  for tick=60,3660,60 do stalled.look(state,{{sent=5}},q.origin,tick) end
+  assert(#state.told==(case=='moving' and 1 or 0),'an expansion party in the state '..case)
+end
 
 -- What the waves of the mod left for, from its log: read again and again, each wave counts once.
 local aims=require('aims')
