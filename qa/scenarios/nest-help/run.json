@@ -2,6 +2,8 @@
  {"name":"home-wave","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium"}},
  {"name":"shelled","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium"}},
  {"name":"siege","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium","fed-wave-start":0,"fed-wave-income":0},"ticks":62000,"seconds":600},
+ {"name":"siege-waves","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium","fed-wave-start":0,"fed-wave-income":0},"ticks":12000,"seconds":300},
+ {"name":"siege-gone","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium","fed-wave-start":0,"fed-wave-income":0},"ticks":26000,"seconds":400},
  {"name":"away-character","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard","fed-wave-income":0,"fed-wave-loss":0},"seconds":230},
  {"name":"away-tank","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard","fed-wave-income":0,"fed-wave-loss":0},"seconds":230},
  {"name":"away-quiet","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"hard","fed-wave-income":0,"fed-wave-loss":0},"seconds":230},

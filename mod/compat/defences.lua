@@ -24,11 +24,15 @@
 --   gun aimed teaches nothing (turret_priors): a rocket hits a unit that walks off far beyond the
 --   reach it was fired from. A sighting keeps the reach it was filed with;
 --   who reads it multiplies (defences.felt). In the notes of a wave or a trip, and in a book.
+-- * Silent guns. A gun without power, ammunition, fuel or fluid shows a warning sign to whoever sees it. Its
+--   sighting holds the tick of that (silent), and for 1,800 ticks from then on a wave does not count it among what
+--   fires (defences.loud), unless somebody saw it fire since (intelligence.fires). A magazine that
+--   is nearly empty shows nothing, and low power is no silence. Scouts keep away from it as from any other.
 -- * Fences. A small building that bars the way and hurts who hits it, as the beams of a laser fence, is a
 --   wall, whatever the type its mod gave it.
 local weapons=require('compat.weapons')
 local walker=require('field.walker')
-local defences={wave_reach=64,kept=24,dead_zone=8,long=45}
+local defences={wave_reach=64,kept=24,dead_zone=8,long=45,hush=1800}
 
 -- The classes whose rates a book holds by their class.
 local CLASSES={gun=true,laser=true,flame=true,artillery=true,wall=true,gate=true,railgun=true,tesla=true}
@@ -69,6 +73,29 @@ end
 -- tiles are not, the next one reaches there.
 function defences.dead(profile)
   return profile.min_range>defences.dead_zone and profile.min_range or nil
+end
+
+local signs
+-- The building shows the sign that it lacks what it fires with.
+function defences.silent(e)
+  if not signs then
+    signs={}
+    for _,name in ipairs{'no_power','not_plugged_in_electric_network','no_ammo','no_fuel','no_input_fluid'} do
+      local status=defines.entity_status[name]
+      if status then signs[status]=true end
+    end
+  end
+  local status=e.status
+  return status~=nil and signs[status]==true
+end
+
+-- The sightings without the guns that were seen silent lately; the list itself where none was.
+function defences.loud(turrets)
+  local list={}
+  for _,t in ipairs(turrets) do
+    if not t.silent or game.tick-t.silent>defences.hush then list[#list+1]=t end
+  end
+  return #list<#turrets and list or turrets
 end
 
 -- The name a rate observed of the turret, or of another building, is filed by.

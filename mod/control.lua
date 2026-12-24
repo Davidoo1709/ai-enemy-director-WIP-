@@ -272,6 +272,10 @@ end, damage_filters)
 local death_filters={{filter="type",type="unit"},{filter="type",type="unit-spawner"},{filter="type",type="turret"},
   {filter="type",type="ammo-turret"},{filter="type",type="electric-turret"},{filter="type",type="fluid-turret"},
   {filter="type",type="wall"},{filter="type",type="gate"}}
+-- What gives or carries power: guns may fall silent.
+for _,kind in ipairs(weapons.facilities) do
+  if weapons.facility_roles[kind]=='power' then death_filters[#death_filters+1]={filter="type",type=kind} end
+end
 -- The walls that a mod built of other parts.
 for _,name in ipairs(defences.fences()) do death_filters[#death_filters+1]={filter="name",name=name} end
 on_event(defines.events.on_entity_died,function(event)
@@ -284,7 +288,7 @@ on_event(defines.events.on_entity_died,function(event)
       colonies.on_nest_died(event)
     end
   else
-    -- A unit may be a wave member; a turret, wall or gate may be a breach.
+    -- A unit may be a wave member; a turret, wall or gate may be a breach, and without power guns fall silent.
     waves.entity_died(event)
     if event.entity.type=="unit" then engagements.death(event.entity) end
   end

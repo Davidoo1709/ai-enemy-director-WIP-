@@ -309,6 +309,19 @@ result=aims.result(state)
 assert(result.sent==7 and result.open==2 and result.first_open==940 and result.busiest.sector=='b' and result.busiest.waves==3,
   'the open targets or the busiest one are told wrong')
 
+-- A wave leaves with a low chance when no way it weighed has a better one and it strikes no other target.
+for i,case in ipairs{{{'low','low'},'suppress',1},{{'low','medium'},'breach',0},{{'low'},'peripheral',0},{nil,'direct',0},{{'low'},'direct',0,'breach'}} do
+  local row=wave(20+i,1200,case[4] or 'sector','d',3)
+  for _,band in ipairs(case[1] or {}) do
+    row.corridors=row.corridors or {}
+    table.insert(row.corridors,{band=band})
+  end
+  row.plan={option=case[2]}
+  state=aims.new()
+  aims.read(state,{row},60)
+  assert(aims.result(state).low==case[3],'case '..i..' of the low chances is told wrong')
+end
+
 -- The whole of it in a run with a measuring package of the mod: the figures reach the record.
 standing={}
 rebuild(4)

@@ -158,6 +158,38 @@ do
 end
 print("PASS a scout sees turrets 100 tiles away, once in 30 ticks and at the end of a walk")
 
+-- A gun that shows it has nothing to fire with is filed so, as long as it shows that; the scout keeps out of its
+-- reach all the same. One that hits somebody is not silent, whatever it shows.
+do
+  local defences=require("compat.defences")
+  for name,silent in pairs{no_power=true,not_plugged_in_electric_network=true,no_ammo=true,no_fuel=true,no_input_fluid=true,
+      low_power=false,working=false} do
+    local f=field(100)
+    local op=f.trip(0)
+    local u,notes=op.scout,op.field_notes
+    u.position=f.point(20)
+    local laser=f.turret('laser',100,0)
+    laser.status=defines.entity_status[name]
+    f.step(op,60,false)
+    equal(notes.defenses[1].silent,silent and 60 or nil,'the mark of a gun with the sign '..name)
+    equal(notes.trail.turrets[1].reach,24,'the reach a scout keeps out of')
+    game.tick=60
+    equal(#defences.loud(notes.defenses),silent and 0 or 1,'the guns that fire')
+    game.tick=1860
+    equal(#defences.loud(notes.defenses),silent and 0 or 1,'the guns that fire 1,800 ticks later')
+    game.tick=1861
+    equal(#defences.loud(notes.defenses),1,'the guns that fire after 1,800 ticks')
+    laser.status=silent and 1 or defines.entity_status.no_power
+    f.step(op,90,false)
+    equal(notes.defenses[1].silent,not silent and 90 or nil,'the mark once the sign changed')
+    laser.status=defines.entity_status.no_power
+    intel.shot_by(op,laser,100)
+    equal(notes.defenses[1].seen,100,'the date of the gun that fired')
+    equal(notes.defenses[1].silent,nil,'the mark of a gun that fired')
+  end
+end
+print("PASS a gun without power, ammunition, fuel or fluid is filed as silent until it fires")
+
 -- Which base sends the next scout goes by the long trips of the last 36,000 ticks: a base that began late does not
 -- take the turns of the others until it has sent as many as they ever did.
 do
