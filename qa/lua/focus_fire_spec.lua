@@ -2016,11 +2016,13 @@ do
   local function hit(g,id,health,tick,kind)
     wave_watch.hit{cause=g.members[1],entity={valid=true,unit_number=id,type=kind or 'ammo-turret',position={x=200,y=0},prototype={}},final_damage_amount=5,final_health=health,tick=tick}
   end
-  -- The wave fights on in every slot from one tick to the other; each(tick) comes first.
+  -- The wave fights on in every slot from one tick to the other, and its members bite; each(tick) comes first.
   local function fights(g,from,to,each)
     g.state=D.attacking_target
     for tick=from,to,15 do
       if each then each(tick) end
+      local wave=roster.wave(g.unique_id)
+      if wave then wave.struck=tick end
       waves.poll(tick,{})
     end
   end

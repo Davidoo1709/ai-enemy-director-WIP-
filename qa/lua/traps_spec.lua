@@ -952,6 +952,8 @@ do
     local step=wave.steps[wave.step]
     local from=wave.completed+wave.patience
     assert(wave.patience>3600 and wave.patience<=18000)
+    -- Near its goal an attack that hits nothing would end sooner (wave_dig).
+    wave.struck=from-1
     waves.poll(from-1,{})
     assert(wave.steps[wave.step]==step)
     waves.poll(from,{})

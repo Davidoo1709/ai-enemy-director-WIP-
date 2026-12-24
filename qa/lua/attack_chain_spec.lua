@@ -1979,6 +1979,7 @@ do
   -- Not for ever under fire: something holds it that it does not know, and it attacks the area.
   wave,g=before_walls()
   base.book.defenses={}
+  move(g,150)
   assert(count_searches(wave,315,990)=='375 675 975' and wave.group==g,'searches at '..table.concat(asked,' '))
   wave,g=before_walls()
   assert(count_searches(wave,315,570)=='375' and wave.group==g)
@@ -2036,6 +2037,61 @@ do
   assert(wave.group==g,'an attack of an older save, which does not say where')
   require('field.dig').way=search
   print('PASS it looks for the way in only where it stands still, and seldom')
+
+  -- The way is open, and nobody fires: an attack that does not come on for 300 ticks, 1,200 toward a far goal, is over, and
+  -- the next one begins in a new group. A strike ends like one that the engine ended: what stands there is next.
+  live={}
+  local mill=f.entity('assembling-machine','assembling-machine-1',200,0,f.player)
+  mill.prototype.is_building=true
+  local function idle(case)
+    raise_walls()
+    local wave,g=marching(false)
+    wave_registry.state().dug=nil
+    move(g,case.x or 185)
+    move(wave.support.group,170)
+    base.book.defenses={}
+    base.book.cards={{id=mill.unit_number,position={x=200,y=0},kind='assembling-machine',name='assembling-machine-1',seen=0,purpose_rank=2}}
+    wave.target.card={id=mill.unit_number,position={x=200,y=0}}
+    local strike=orders.strike_at(wave,{x=200,y=0})
+    wave.steps,wave.step={case.one and {type='attack',target_id=mill.unit_number,name=mill.name,position={x=200,y=0},surface='nauvis',
+      distraction='by_enemy',raze=true} or case.walk and {type='go_to',destination={x=200,y=0},radius=8,distraction='none'} or strike,
+      orders.strike_at(wave,{x=260,y=0})},1
+    wave.hurt=nil
+    wave_steps.advance(wave,900)
+    for tick=915,1200,15 do
+      wave.group.state=G.attacking_target
+      if case.bites and tick==1005 then hit(g.members[1],mill.unit_number,'assembling-machine',tick) end
+      if case.walks and tick==1005 then move(g,180) end
+      wave_dig.watch(wave,tick)
+    end
+    assert(wave.group==g and wave.step==1,(next(case) or 'strike')..': it did not get its 300 ticks')
+    for tick=1215,1290,15 do
+      wave.group.state=G.attacking_target
+      wave_dig.watch(wave,tick)
+    end
+    return wave,g
+  end
+  wave,g=idle{}
+  assert(wave.group~=g and wave.step==2 and wave.group.command.target==mill,'a strike that hits nothing goes on')
+  assert(#wave.steps==3 and at(wave.steps[3],260),'its plan is lost')
+  wave,g=idle{one=true}
+  assert(wave.group~=g and wave.step==2 and at(wave.group.command,260),'an attack on one thing that does not come on goes on')
+  assert(orders.gave_up(wave,{id=mill.unit_number,position=mill.position}),'what it could not attack is not given up')
+  -- One that bit or walked meanwhile goes on; so does a walk, and an attack on what is far: the engine may look for its way.
+  for _,case in ipairs{{bites=true},{walks=true},{walk=true},{x=165}} do
+    wave,g=idle(case)
+    assert(wave.group==g and wave.step==1,(next(case))..': its attack ends')
+    if case.x then
+      for tick=1305,2475,15 do
+        wave.group.state=G.attacking_target
+        wave_dig.watch(wave,tick)
+        assert(wave.group==g or tick>=2100,'its far attack ends at '..tick)
+      end
+      assert(wave.group~=g,'its far attack does not end')
+    end
+  end
+  mill.valid=false
+  print('PASS an attack that nothing holds and that does not come on is over')
 
   -- The spitters of a front that is no chain do not count for its biters, only for themselves.
   for _,melee in ipairs{4,0} do
