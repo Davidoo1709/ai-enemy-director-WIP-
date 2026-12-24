@@ -291,10 +291,10 @@ do
 end
 print('PASS nobody tears a wall down for a player')
 
--- Turrets: more than one for every 8 hunters that fire at him, and the wave stays with what it does; those that have it in
--- their reach for 120 ticks and never hit it are empty.
+-- Turrets: more than one for every 8 hunters that fire at him 10 tiles off, and the wave stays with what it does; those
+-- that have it in their reach for 120 ticks and never hit it are empty. Beside them no turret saves him.
 do
-  local guns={}
+  local guns,he={}
   local function guarded(n,o)
     o=o or {}
     for _,e in ipairs(guns) do e.valid=false end
@@ -304,7 +304,8 @@ do
       guns[i]=building('ammo-turret','gun-turret',o.x or 7,5+i*2)
       base.book.defenses[i]=sighting(guns[i])
     end
-    game.connected_players={person(1,7,3)}
+    he=person(1,o.at or 2,3)
+    game.connected_players={he}
     run(o.ticks or 30,{act=function(t) if o.fire and t>=(o.fire) then wave.fire={gun=tick} end end})
     return hunting()
   end
@@ -314,11 +315,28 @@ do
   assert(not guarded(2,{ticks=90}),'a gun counts as empty at once')
   -- Out of the reach of the members nothing says so.
   assert(not guarded(4,{ticks=300,x=-8}),'guns that nobody has stood under count as empty')
-  -- They begin to fire: the hunt no longer pays.
-  local party=guarded(4,{ticks=180})
+  -- They begin to fire: the hunt no longer pays, unless the hunters are at him.
+  local party=guarded(4,{ticks=150})
   party.fire={gun=tick}
-  run(30)
+  he.character.position={x=-6,y=3}
+  run(30,{speed=0})
   assert(not party.hunt,'he draws his hunters before loaded guns')
+  assert(guarded(4,{fire=0,at=7}),'four loaded guns save somebody five tiles off')
+  -- He sets turrets down as they bite, two or five, and loads them.
+  for _,o in ipairs{{2},{5},{5,true}} do
+    guarded(0)
+    party=hunting()
+    he.character.position={x=party.group.position.x,y=party.group.position.y}
+    for i=1,o[1] do
+      guns[i]=building('ammo-turret','gun-turret',he.character.position.x-2,he.character.position.y+i*2)
+      built(guns[i],1)
+    end
+    run(300,{act=function()
+      if o[2] then party.fire={gun=tick} end
+      assert(party.hunt,o[1]..' turrets call the hunters off him')
+    end})
+    assert(notes.of(party).defenses[1],'they did not see the turrets')
+  end
   guarded(0)
   rest()
 end

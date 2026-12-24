@@ -11,11 +11,12 @@
 --   lure it off, and what that fire asks for is decided by its march (wave_march).
 --   He can be reached: no building, water or cliff shuts the way (field/dig). For nobody a wall is torn down.
 --   It pays: no more than one turret for every 8 slots of the hunters fires at him, as far as the wave knows. One
---   that has had a member in its reach for 120 ticks without a hit on the wave is taken for empty.
+--   that has had a member in its reach for 120 ticks without a hit on the wave is taken for empty. Within 6 tiles no turret
+--   saves him: they are under its fire like him, and he would only have to set down two more, or load them.
 -- * How many. A wave of fewer than 24 units turns as a whole. Of a larger one the nearest third of the front goes, 12 at least and
 --   24 at most, as a wave of its own (orders.detach): the rest goes on with its order, so he never stops a
 --   wave. No more than 24 hunt one player, whatever the number of waves, and one wave has two such parties at most.
--- * How long. Until he is dead, away or in a vehicle, no more turrets stand by him than pay, or a wall shuts him off. He has got away
+-- * How long. Until he is dead, away or in a vehicle, behind more turrets than pay, or a wall shuts him off. He has got away
 --   once the nearest hunter has not come 2 tiles nearer for 180 ticks and is more than 6 off, whatever makes him so
 --   fast, once he is 32 tiles from where the hunt began, or after 600 ticks. Once half of the hunters are dead they leave him.
 --   From its beginning on the rest of the wave, and after it all of it, takes no notice of him for 1,200 ticks, unless he sets down a turret, or is within 10 tiles after 300.
@@ -130,6 +131,12 @@ local function guns_at(wave,unit,p,tick)
   since.last,since.from=tick,math.max(since.from,wave.fire and wave.fire.gun or 0)
   wave.unshot=since
   return tick-since.from>=UNSHOT and all-over or all
+end
+
+-- That many slots leave him to his turrets: he is not beside their unit, and more fire at him than pay.
+local function guarded(wave,unit,p,off,slots,tick)
+  local guns=guns_at(wave,unit,p,tick)
+  return off>AWAY and SLOTS_A_GUN*guns>slots
 end
 
 -- Whether the unit can walk to the place without tearing anything down, nil when another search ran in this slot.
@@ -275,7 +282,7 @@ local function look(wave,tick,players,limits)
     local row,p=found.row,found.row.character.position
     local count,may=hunted(wave,row.index)
     local who=may and hunters(wave,p,limits.most-count,limits)
-    if who and SLOTS_A_GUN*guns_at(wave,found.unit,p,tick)<=(who==true and wave.slots or slots_of(who)) then
+    if who and not guarded(wave,found.unit,p,found.off,who==true and wave.slots or slots_of(who),tick) then
       local open=reachable(found.unit,p,tick)
       if open==nil then return false end
       if open then
@@ -333,7 +340,7 @@ local function follow(wave,tick)
   local spent=tick-hunt.tick
   if off>AWAY and tick-hunt.gained>=TIRED or dist2(p,hunt)>LEASH^2 or spent>=HUNT_TICKS
       or wave.hunts.ticks+spent>=ALL_TICKS or 2*table_size(wave.members)<=hunt.animals
-      or SLOTS_A_GUN*guns_at(wave,unit,p,tick)>wave.slots then return let_go(wave,tick) end
+      or guarded(wave,unit,p,off,wave.slots,tick) then return let_go(wave,tick) end
   if tick-math.max(hunt.gained,hunt.looked)>=LOOK_TICKS then
     local open=reachable(unit,p,tick)
     if open then hunt.looked=tick
