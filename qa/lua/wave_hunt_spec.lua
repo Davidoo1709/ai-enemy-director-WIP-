@@ -665,3 +665,33 @@ for _,weak in ipairs{false,true} do
   rest()
 end
 print('PASS two hunts leave the order of the wave whole')
+
+-- The hunters of a wave called to a hole die: the hole is not beaten while their wave is out, but when that dies as well.
+do
+  local function dies(wave)
+    for i=#wave.group.members,1,-1 do
+      local u=wave.group.members[i]
+      waves.entity_died{entity=u,damage_type={name='physical'},tick=tick}
+      table.remove(wave.group.members,i)
+      u.valid=false
+    end
+    run(30)
+  end
+  for _,home in ipairs{false,true} do
+    local wave=inside{biters=45}
+    base.book.beaten=nil
+    wave.inside,wave.track,wave.phase=nil,{{x=12,y=0}},'breach'
+    wave.breach={entry=1,point={x=0,y=0},from={x=100,y=0},type='wall',near={},done={}}
+    game.connected_players={person(1,7,3)}
+    run(30)
+    local party=hunting()
+    rest()
+    if home then wave.phase='home' end
+    dies(party)
+    assert((base.book.beaten~=nil)==home,'one hunting party closes a hole for every base, or a wave on its way home holds it open')
+    dies(wave)
+    assert(base.book.beaten,'a wave that died before a hole leaves it open')
+  end
+  base.book.beaten=nil
+end
+print('PASS a hunting party that dies says nothing about the hole of its wave')
