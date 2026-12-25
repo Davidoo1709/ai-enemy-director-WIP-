@@ -258,11 +258,12 @@ function bases.migrate(s)
   end
 end
 
--- A dated sector of a list {[sector]={seen=tick}} in a party's notes or a book:
--- the 32 newest sectors (ties: the lower name).
-local function note_sector(holder,list,sector,seen)
-  local rows=holder[list] or {}
-  holder[list]=rows
+-- A target sector a wave could not walk to (spec 5.2.3), or where it attacked without
+-- headway (ruling T37-15): a dated sector of the list {[sector]={seen=tick}} in a party's notes or a
+-- book, which holds the 32 newest (ties: the lower name).
+function bases.note_unreachable(holder,sector,seen)
+  local rows=holder.unreachable or {}
+  holder.unreachable=rows
   if rows[sector] and rows[sector].seen>=seen then return end
   rows[sector]={seen=seen}
   local count,last=0
@@ -272,13 +273,6 @@ local function note_sector(holder,list,sector,seen)
   end
   if count>bases.dated_sectors then rows[last]=nil end
 end
-
--- Water a unit saw across the approach to a target sector (spec 5.5.1).
-function bases.note_water(holder,sector,seen) note_sector(holder,'water',sector,seen) end
-
--- A target sector a wave could not walk to (spec 5.2.3), or where it attacked without
--- headway (ruling T37-15).
-function bases.note_unreachable(holder,sector,seen) note_sector(holder,'unreachable',sector,seen) end
 
 -- The note of that tick was wrong and goes; a newer one of the sector stays.
 function bases.forget_unreachable(holder,sector,seen)

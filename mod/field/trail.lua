@@ -387,11 +387,10 @@ function trail.step(s,op,unit,tick,arrived,rules)
     perimeter.keep_stops(t,unit,tick)
     return way_home.return_home(s,op,unit,'budget')
   end
-  local p,reason,ahead
+  local p,reason
   if not t.perimeter or t.reopened and not over then
-    p,reason,ahead=trail_legs.plan_leg(notes,unit,nil,true)
+    p,reason=trail_legs.plan_leg(notes,unit,nil,true)
     if p then t.perimeter=nil end
-    if ahead then t.water={position=ahead,seen=tick} end
   end
   t.reopened=nil
   local look=look_extensions[rules.difficulty]

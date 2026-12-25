@@ -544,20 +544,6 @@ local function settle_defenses(book,anchor,walks)
   bound_defenses(book,anchor,walks)
 end
 
--- The unit sees water it cannot wade through: one tile in its view is enough (spec 5.5.1).
-local function sees_water(unit)
-  return unit.surface.count_tiles_filtered{position=unit.position,radius=units.sight(unit),collision_mask=walker.layers(unit.name),limit=1}>0
-end
-
--- Water in the view lies across the approach to the sector of every objective
--- of the scan, and to the party's goal sector when it has one. Only a scan
--- with such a sector counts tiles.
-local function note_water(notes,unit,tick,cards,goal)
-  if #cards==0 and not goal or not sees_water(unit) then return end
-  for _,card in ipairs(cards) do bases.note_water(notes,contacts.sector(card.position),tick) end
-  if goal then bases.note_water(notes,goal,tick) end
-end
-
 -- A scout keeps every distinct sighting of its trip, the goal of the trip
 -- first, then the best under the lures its base knows. The newer sighting of an
 -- entity replaces the older. Returns all of them, also those beyond the limit.
@@ -1544,13 +1530,8 @@ local function deliver_sightings(s,member,book,cards,defenses,from,tick,learn,ki
   for i=#defenses,1,-1 do file_defense(book,defenses[i]) end
 end
 
--- A party's water notes join the book's.
-function intel.file_water(book,water)
-  for _,sector in ipairs(ordered.keys(water)) do bases.note_water(book,sector,water[sector].seen) end
-end
-
 -- A trip's field report: its sightings, then the turrets it found gone, the
--- breaches and the water it saw. Turrets seen at a filed gap and still standing
+-- breaches. Turrets seen at a filed gap and still standing
 -- close it. The cards held by id stay in a full book.
 local function deliver_field(s,op,book,cards,from,tick,learn,held)
   local notes=op.field_notes
@@ -1563,20 +1544,17 @@ local function deliver_field(s,op,book,cards,from,tick,learn,held)
   intel.close_breaches(book,notes)
   intel.open_traps(book,notes)
   bound_defenses(book,from)
-  intel.file_water(book,notes.water)
   defences.learn(book,notes.reaches)
 end
 
 -- A commanded wave's scan (spec 5.7.1): the scout's card and defense rules
 -- from the observing member's own position, carried in the wave's notes as a
--- trip carries them, best cards ranked from home, and water for what it sees
--- and for the goal sector, if the wave is on its way to one. Returns the
+-- trip carries them, best cards ranked from home. Returns the
 -- scan's defense sightings, with blind set when its turret scan was full and
 -- crowded when it cannot show every building, and its cards.
-function intel.wave_scan(notes,unit,tick,home,goal,lures)
+function intel.wave_scan(notes,unit,tick,home,lures)
   local cards,defenses=inspect(unit,tick,nil,nil,false,nil)
   carry(notes,cards,defenses,home,nil,lures)
-  note_water(notes,unit,tick,cards,goal)
   return defenses,cards
 end
 
@@ -1624,15 +1602,6 @@ local function deliver_home(s,book,anchor,notes,op,tick,learn)
   probed(book,op)
   local reason=#notes.cards>0 and "Observed contacts delivered by returning scout" or "Searched ground and delivered field survey"
   local route=notes.trail
-  -- The water that ended a trail lies across the approach to the sector ahead
-  -- and to every card whose straight way from the base meets it.
-  if route and route.water then
-    local water=route.water
-    bases.note_water(book,contacts.sector(water.position),water.seen)
-    for _,card in ipairs(book.cards) do
-      if trail_legs.meets_water(route,anchor,card.position) then bases.note_water(book,contacts.sector(card.position),water.seen) end
-    end
-  end
   if route then
     line_notes.file_stops(book,notes)
     dead_ends.file(book,notes,tick)
@@ -1751,7 +1720,6 @@ local function follow_trail(s,op,unit,tick,arrived,rules)
     if arrived then notes.looked=nil end
     if #cards>0 or #defenses>0 then
       seen=carry(notes,cards,defenses,op.nest.position,nil,bases.lures(book,tick))
-      note_water(notes,unit,tick,cards)
       notes.bearer=unit.unit_number
     end
     confirm_trip(notes,book,unit,tick)
@@ -1862,7 +1830,6 @@ function intel.step(s,op,unit,tick,arrived,rules)
     local cards,defenses=inspect(unit,tick,op.nest.unit_number,nil,false,op.nest.position,guns,turrets)
     if #cards>0 or #defenses>0 then
       carry(notes,cards,defenses,op.nest.position,nil,lures)
-      note_water(notes,unit,tick,cards)
       notes.bearer=unit.unit_number
     end
     confirm_trip(notes,book,unit,tick)
@@ -1954,7 +1921,6 @@ function intel.step(s,op,unit,tick,arrived,rules)
     notes.missing=notes.missing or {}
     notes.missing[v.contact_id]=tick
   end
-  note_water(notes,unit,tick,cards)
   local pollution=unit.surface.get_pollution and unit.surface.get_pollution(here)
   notes.visits[#notes.visits+1]={id=key(here),position=point(here),seen=tick,pollution=pollution}
   if v.kind=="scout" and notes.rising and #notes.cards==0 and #notes.visits==1 and pollution and notes.pollution

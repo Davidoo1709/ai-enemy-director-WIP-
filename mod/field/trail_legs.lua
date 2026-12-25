@@ -2,7 +2,6 @@
 -- reading, turns aside for a turret, follows a shore, or leads to a place the trail was sent
 -- to: a filed gap, or the end of a line. The state is the trip (field.trail).
 local plane=require('field.plane')
-local exposure=require('field.walk_exposure')
 local footing=require('field.footing')
 local trip_caution=require('field.trip_caution')
 local trail_legs={}
@@ -21,9 +20,8 @@ trail_legs.look_range=14
 local leg,max_legs,step,turns,look_range=trail_legs.leg,trail_legs.max_legs,trail_legs.step,trail_legs.turns,trail_legs.look_range
 local probes={-60,-30,0,30,60}
 -- Along a shore a leg turns by 60, 90 or 120 degrees from the mean outbound
--- heading, for at most four legs of the trip. The ends 30 degrees beside a leg
--- of 32 tiles lie 16 tiles beside its end.
-local shore_turns,max_shores,shore_width={60,90,120},4,16
+-- heading, for at most four legs of the trip.
+local shore_turns,max_shores={60,90,120},4
 -- Legs that end within 8 tiles of each other lead to the same place.
 local same_end=8
 
@@ -196,12 +194,6 @@ local function shore_leg(t,unit,length)
   return nil,'blocked'
 end
 
--- The straight way from one point to the other meets the water that ended the
--- trail.
-function trail_legs.meets_water(t,from,to)
-  return exposure.dist2(t.water.position,from,to)<=shore_width^2
-end
-
 -- A leg to a place the trail is led to: where an earlier walk along a line stopped, or
 -- behind the end of one. Each ends nearer to it. The leg leaves the course as it is and
 -- does not count toward the twelve that follow the pollution; the trip's budget bounds it.
@@ -294,7 +286,7 @@ function trail_legs.plan_leg(notes,unit,length,probing)
     if t.roam then t.roam,t.led=nil,t.out end
   elseif at_shore(unit,t.heading,length) then
     local p,way=shore_leg(t,unit,length)
-    if not p then return nil,way,way=='water' and toward(unit.position,t.heading,length) or nil end
+    if not p then return nil,way end
     t.walk={kind='leg',flat=t.flat,shores=t.shores or 0}
     t.flat,t.out,t.side,t.shores=0,t.out+1,way,(t.shores or 0)+1
     return p
