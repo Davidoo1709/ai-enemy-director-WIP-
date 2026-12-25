@@ -84,8 +84,12 @@ function orders.attack(p,tick)
   local at=building.position
   local place,name={'fed-admin.place',whole(at.x),whole(at.y)},building.localised_name
   local strike=cycle.order_strike(s,ids,tick,rules)
-  if strike==0 then return true,{'fed-admin.attack-later',name,place,storage.fed_director.credits,cycle.strike_price(rules)} end
-  return true,{'fed-admin.attack',strike,name,place}
+  if strike>0 then return true,{'fed-admin.attack',strike,name,place} end
+  local credits,price=storage.fed_director.credits,cycle.strike_price(rules)
+  if credits>=price then return true,{'fed-admin.attack-next',name,place} end
+  local later={'fed-admin.attack-later',name,place,credits,price}
+  -- A base that buys no wave of its own needs the order for it.
+  return true,rules.own_cycle and later or {'',later,' ',{'fed-admin.credits-alone'}}
 end
 
 function orders.hunt(name,tick)

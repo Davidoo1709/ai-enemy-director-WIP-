@@ -400,20 +400,21 @@ function cycle.last_strike() return storage.fed_cycle and storage.fed_cycle.stru
 -- What the bank must hold at least for a base to buy a clutch that strikes now.
 function cycle.strike_price(rules) return least_slots(rules,target_slots(rules)) end
 
--- Those of the bases that have a clutch, or for which the bank can pay one, strike now. How many they are.
+-- Those of the bases that have a clutch strike now, and those that owe one while the bank can pay one. How many can at most: those
+-- with a clutch, and as many others as the bank holds prices for.
 local function hurry(ids,tick,rules)
-  local rows,able=state().bases,0
-  local pays=storage.fed_director.credits>=cycle.strike_price(rules)
+  local rows,able,owing=state().bases,0,0
+  local paid=math.floor(storage.fed_director.credits/cycle.strike_price(rules))
   for _,id in ipairs(ids) do
     local row=rows[id]
     if row and row.clutch then row.clutch.now,able=tick,able+1
-    elseif row and pays and row.owed then row.strike,able=tick,able+1 end
+    elseif row and paid>0 and row.owed then row.strike,owing=tick,owing+1 end
   end
-  return able
+  return able+math.min(owing,paid)
 end
 
 -- An admin orders the bases, which know a target, to strike (campaign.admin_orders), on every difficulty: one without a cycle begins its
--- own. How many of them can.
+-- own. How many of them can at most.
 function cycle.order_strike(s,ids,tick,rules)
   local rows=state().bases
   for _,id in ipairs(ids) do
@@ -431,7 +432,10 @@ end
 function cycle.calm()
   for _,row in pairs(state().bases) do
     row.strike=nil
-    if row.clutch then row.clutch.now=nil end
+    if row.clutch then
+      row.clutch.now=nil
+      stay(row.clutch)
+    end
   end
 end
 
@@ -672,11 +676,11 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
   if #list==0 then return end
   local waiting=services.waiting(base_id,party_of(list,rules))
   if waiting then return join(waiting,row,brood.take(base_id,true,sorted)) end
+  if storage.fed_director and budget.held(storage.fed_director,tick) then return stay(clutch) end
   local hole=breach.open_near(s,base_id,list[1].position,tick,rules)
   local host=not hole and services.host(base_id,clutch,list,tick)
   local lone=not (hole or host) and (clutch.goes or departs(s,base_id,clutch,tick,rules,looks,sorted,list))
   -- One that leaves alone works out its target and its way at once, up to 23 ms of Lua: one in an update, and none
-  if storage.fed_director and budget.held(storage.fed_director,tick) then return stay(clutch) end
   -- beside the way of a joint strike (walks_known). The others that may go now (clutch.goes) follow in the next ones,
   -- also when a pause has begun meanwhile, else the wave is lost.
   if lone and state().left==tick then
@@ -715,6 +719,12 @@ function cycle.strikes(unit,target)
   return raids and units.origin(unit)~=nil,raids
 end
 
+-- An admin told the base to strike, and its wave has not left yet.
+local function commanded(s,base_id,row,tick,rules)
+  local base=bases.get(s,base_id)
+  return base and base.book.ordered and (hurries(row,tick,rules) or row.clutch and hastens(row.clutch,tick))
+end
+
 -- Every 60 ticks, after the brood hatched: a base that owes a clutch buys it when it
 -- can, a ready clutch leaves with a wave, for a hole or alone, and a base without a cycle
 -- may start its own, which ends when the rules change. A base that left the registry ends
@@ -725,9 +735,7 @@ function cycle.update(s,tick,rules)
   local ids,owing,looking,idle=ordered.keys(root.bases),{},{},{}
   for _,id in ipairs(ids) do
     local row=root.bases[id]
-    if row.own and not (row.closed or rules.own_cycle or hurries(row,tick,rules) or row.clutch and hastens(row.clutch,tick)) then
-      close_cycle(row)
-    end
+    if row.own and not (row.closed or rules.own_cycle or commanded(s,id,row,tick,rules)) then close_cycle(row) end
     if row.owed and not cycle.called(id) then owing[#owing+1]=id end
     if row.clutch and row.clutch.ready and tick-row.clutch.ready>=patience(row,rules) then looking[#looking+1]=id end
   end

@@ -193,7 +193,20 @@ do
     assert(#far.book.cards==0,'a third base goes on Hard')
   end
   reset()
-  has(says(anna,'attack 205 3'),'fed-admin.attack-later')
+  -- The bank holds one price: two bases are told, one can strike.
+  storage.fed_director.credits=cycle.strike_price(budget.rules(map_rules.get()))
+  has(says(anna,'attack 205 3'),'fed-admin.attack|1|')
+  assert(storage.fed_cycle.bases[near.id].strike and storage.fed_cycle.bases[middle.id].strike,'only one base is told')
+  -- One of them has a clutch, which costs nothing any more.
+  storage.fed_cycle.bases[near.id].clutch={}
+  has(says(anna,'attack 205 3'),'fed-admin.attack|2|')
+  -- Both clutches were called to waves: the bank could pay, but no base owes a clutch.
+  for _,base in ipairs{near,middle} do storage.fed_cycle.bases[base.id]={} end
+  has(says(anna,'attack 205 3'),'fed-admin.attack-next|')
+  reset()
+  local later=says(anna,'attack 205 3')
+  has(later,'fed-admin.attack-later')
+  assert(not later:find('credits-alone',1,true),'on Hard a base buys by itself')
   assert(near.book.ordered==lab.unit_number and not storage.fed_cycle.bases[near.id].strike,'a strike without credits')
   has(says(anna,'attack 400 0'),'fed-admin.no-building')
   says(anna,'attack 301 60')
@@ -239,6 +252,18 @@ do
   assert(not row.closed,'the order ends early')
   cycle.update(s,tick+1860,rules)
   assert(row.closed,'the base goes on by itself on Easy')
+  -- Told to strike by no admin, as when the map was on Hard a moment ago, it does not go on.
+  reset('easy')
+  storage.fed_director.credits=200
+  says(anna,'attack 205 3')
+  row,near.book.ordered=storage.fed_cycle.bases[near.id],nil
+  row.owed=nil
+  cycle.update(s,tick+60,rules)
+  assert(row.closed,'a strike that no admin ordered goes on on Easy')
+  -- Without credits the answer does not promise that credits alone help.
+  reset('easy')
+  has(says(anna,'attack 205 3'),'fed-admin.attack-later')
+  has(anna.heard[1],'fed-admin.credits-alone')
 end
 print('PASS on Easy an order starts no attacks of its own beyond it')
 
@@ -307,18 +332,6 @@ do
 end
 print('PASS calm forgets targets, dead, credits and orders')
 
--- Where the Director commands nothing it says why.
-do
-  reset()
-  f.map.peaceful_mode=true
-  has(says(anna,'attack 205 3'),'fed-admin.off|fed-panel.state-peaceful')
-  f.map.peaceful_mode=false
-  storage.fed_director.unarmed=true
-  has(says(anna,'attack 205 3'),'fed-admin.early')
-  has(says(anna,'status'),'fed-admin.early')
-  assert(remote_calls.status()=='table','the table of the interface is gone')
-end
-print('PASS an order that cannot be followed says why')
 -- A clutch that waits at its nest stays there in a pause, also when a hole opens in reach or its turn to go had come, and after calm,
 -- also when its hour was set.
 do
@@ -354,3 +367,15 @@ do
 end
 print('PASS a clutch stays at its nest in a pause and after calm')
 
+-- Where the Director commands nothing it says why.
+do
+  reset()
+  f.map.peaceful_mode=true
+  has(says(anna,'attack 205 3'),'fed-admin.off|fed-panel.state-peaceful')
+  f.map.peaceful_mode=false
+  storage.fed_director.unarmed=true
+  has(says(anna,'attack 205 3'),'fed-admin.early')
+  has(says(anna,'status'),'fed-admin.early')
+  assert(remote_calls.status()=='table','the table of the interface is gone')
+end
+print('PASS an order that cannot be followed says why')
