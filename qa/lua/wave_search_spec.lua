@@ -119,10 +119,11 @@ do
   base.book.cards={card(building('furnace','stone-furnace',140,0))}
   done(wave)
   assert(last(wave).x==140,'what another wave goes for is left')
-  -- A turret on the way, too far, or seen long ago: it looks inward instead, 32 tiles, and its ears are open.
+  -- A turret on the way, too far, seen long ago, or nothing but rails, near and far: it looks inward instead, 32 tiles, and its ears are open.
   for what,change in pairs{gun=function() base.book.cards={card(building('furnace','stone-furnace',140,0))} gun(100,0) end,
       far=function() base.book.cards={card(building('furnace','stone-furnace',185,0))} end,
-      old=function() base.book.cards={card(building('furnace','stone-furnace',140,0),tick-36001)} end} do
+      old=function() base.book.cards={card(building('furnace','stone-furnace',140,0),tick-36001)} end,
+      rails=function() base.book.cards={card(building('straight-rail','straight-rail',50,0)),card(building('curved-rail-a','curved-rail-a',140,0))} end} do
     wave=inside()
     change()
     local step=done(wave)

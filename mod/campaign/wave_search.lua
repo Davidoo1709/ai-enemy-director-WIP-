@@ -61,7 +61,7 @@ function wave_search.option(s,wave,tick)
   local from,open,rows=wave.group.position,safe(s,wave),{}
   for _,card in ipairs((wave_cards.known(s,wave))) do
     local d=dist(card.position,from)
-    if d<=FAR and card.seen<=tick and tick-card.seen<=bases.memory_ticks
+    if d<=FAR and card.seen<=tick and tick-card.seen<=bases.memory_ticks and wave_cards.worth(card)
         and open(card.position) then
       rows[#rows+1]={card=card,d=d,claimed=claimed(wave,card.position)}
     end
