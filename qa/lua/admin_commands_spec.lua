@@ -186,6 +186,14 @@ do
   cycle.on_dispatch(s,{id=1,base=near.id,target=list[1],slots=1},tick,budget.rules(map_rules.get()))
   assert(not near.book.ordered and targets.candidates(s,near.id,tick,20)[1].card.id==9001,'every wave goes there from now on')
   near.book.defenses={}
+  -- A full book keeps it, whatever better cards a wave brings home.
+  says(anna,'attack 301 60')
+  local better={}
+  for i=1,14 do
+    better[i]={id=9100+i,name='lab',kind='lab',position={x=40+i,y=0},seen=tick,purpose_rank=5,risk=0,hops=0,trail={}}
+  end
+  require('field.intelligence').file_sightings(s,s.nests[1].nest,better,{},tick)
+  assert(#near.book.cards<=13 and targets.candidates(s,near.id,tick,20)[1].card.id==pole.unit_number,'the named building leaves a full book')
   -- A sector noted as out of reach is tried anew once.
   bases.note_unreachable(near.book,'nauvis/6,0',tick)
   says(anna,'attack 205 3')
@@ -239,6 +247,7 @@ do
   local offer=assert(budget.offer(account,rules,tick,0,false,0))
   planner.launch(offer,tick)
   assert(first and first.ordered and first.position.x==300.4 and bases.of(s,first.nest)==middle,'the look does not go first')
+  assert(require('field.intelligence').eligible(s,first,tick,rules),'the trip may not leave')
   assert(s.scout_order,'an order that did not leave is forgotten')
   missions.launch=function() return 77,1 end
   planner.launch(offer,tick)
