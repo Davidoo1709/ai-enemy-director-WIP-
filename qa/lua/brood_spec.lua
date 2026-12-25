@@ -17,7 +17,7 @@ local player_force={index=1,recipes={}}
 game={tick=0,forces={enemy=enemy,player=player_force},players={{force=player_force}},print=function() end}
 prototypes=dofile("qa/lua/roles_fixture.lua").install{entity={}}
 local births,blocked={},false
-defines={command={stop=6},distraction={by_enemy=3}}
+defines={command={stop=6,compound=8},compound_command={return_last=2},distraction={by_enemy=3}}
 local surface={name="nauvis",find_non_colliding_position=function() if not blocked then return {x=2,y=2} end end,
   get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   create_entity=function(args)

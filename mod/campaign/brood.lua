@@ -4,13 +4,13 @@ local budget=require("campaign.wave_budget")
 local units=require("campaign.brood_units")
 local tech=require("campaign.brood_technology")
 local families=require("compat.enemy_families")
+local nest_posts=require("campaign.nest_posts")
 local funnel=require("field.funnel")
 local arrival=require("field.arrival")
 local limits=require("field.command_limits")
 local bases=require("field.bases")
 local ordered=require("field.ordered")
 local route=require("field.route")
-local walker=require("field.walker")
 local recruitment=require("field.recruitment")
 local brood={role=units.role,is_siege=units.is_siege,siege_limit=units.siege_limit,origin=units.origin}
 
@@ -204,6 +204,34 @@ function brood.take_scout(nest)
   return brood.scouts(nest)[1]
 end
 
+-- The stocked animal waits at its nest until somebody takes it. A fighter goes to a post of its own (nest_posts), so
+-- that a clutch stands among the inhabitants and not in a block; without a free one it stays where it is. The few
+-- scouts stay where they are too. looks is a table that all who look for a post in one step share, empty before the
+-- first: what each base holds, and the seed at which the search of each nest goes on.
+local function wait_at_home(u,record,looks)
+  record.post=nil
+  if not units.is_scout(u.name) then
+    local home,id=record.home,record.base or 0
+    local held=looks[id]
+    if not held then
+      held={taken={},turrets={},from={}}
+      looks[id]=held
+      for _,other in pairs(storage.fed_brood.stock) do
+        if other.post and (other.base or 0)==id and other.unit.valid and not other.unit.commandable.parent_group then
+          held.taken[#held.taken+1]=other.post
+        end
+      end
+      local base=bases.get(storage.fed_combat,record.base)
+      for _,d in ipairs(base and base.book.defenses or {}) do
+        if bases.standing(d) then held.turrets[#held.turrets+1]=d end
+      end
+    end
+    record.post,held.from[home.unit_number]=nest_posts.find(home,u.name,held.taken,held.turrets,held.from[home.unit_number])
+    held.taken[#held.taken+1]=record.post
+  end
+  units.wait_at_nest(u,record.post)
+end
+
 local function walk_home(u,homing)
   homing.failed_at,homing.walked=nil,nil
   u.commandable.set_command{type=defines.command.go_to_location,destination=homing.via and homing.via[1] or homing.tile,radius=2,
@@ -214,14 +242,17 @@ end
 -- hatched. Outside the nest's guard area it first walks to the nest's home
 -- tile on its own, round the turrets its party knew, if given; it still counts toward the
 -- stock but is not offered.
-function brood.release(u,tick,turrets)
+function brood.release(u,tick,turrets,looks)
   local s=storage.fed_brood
   local record=s and s.stock[u.unit_number]
   local home=record and record.home
   if not (home and home.valid and home.surface==u.surface) or distance2(u.position,home.position)<=guard_area^2 then
     -- It may have been on its way to a nest that fell (rehome).
-    if record then record.homing=nil end
-    units.wait_at_nest(u)
+    if not (home and home.valid) then units.wait_at_nest(u)
+    else
+      record.homing=nil
+      wait_at_home(u,record,looks or {})
+    end
     return
   end
   local tile=arrival.home_point(home,u)
@@ -361,11 +392,12 @@ end
 
 -- A clutch that comes back waits at its nests again.
 function brood.wait(list,tick)
+  local looks={}
   for _,unit in ipairs(list) do
     local record=storage.fed_brood.stock[unit.unit_number]
     if record then
       record.clutch=true
-      brood.release(unit,tick)
+      brood.release(unit,tick,nil,looks)
     end
   end
 end
@@ -633,6 +665,7 @@ end
 -- home in time leaves the stock and the map, so the minimum stock hatches a
 -- replacement.
 local function bring_home(s,tick)
+  local looks={}
   for _,id in ipairs(ordered.keys(s.stock)) do
     local record=s.stock[id]
     local u,homing=record.unit,record.homing
@@ -640,7 +673,7 @@ local function bring_home(s,tick)
       local d=distance2(u.position,homing.tile)
       if d<=7^2 or (homing.walked and d<=10^2) then
         record.homing=nil
-        units.wait_at_nest(u)
+        wait_at_home(u,record,looks)
       elseif tick-homing.since>=homeward_ticks or (homing.failed_at and homing.reissues>=limits.reissues) then
         if not let_go(s,id,record) then u.commandable.set_command{type=defines.command.stop} end
       elseif homing.failed_at and tick-homing.failed_at>=limits.spacing then
@@ -757,18 +790,12 @@ local function spot(p,area,n)
 end
 
 -- A found position counts when it lies within the area and ground the unit can
--- walk on joins it to the nest's edge, checked tile by tile along the straight
--- line: a unit found across water (on a lake island, say) could never walk home.
+-- walk on joins it to the nest's edge (nest_posts.joined).
 -- The engine keeps positions on a 1/256-tile grid, so a spot on the rim may
 -- come back up to 1/128 tile farther out.
 local function joined(surface,name,c,area,pos)
-  local dx,dy=pos.x-c.x,pos.y-c.y
-  local d=math.sqrt(dx*dx+dy*dy)
-  if d>area.outer+1/128 then return false end
-  for step=area.inner,d,1 do
-    if walker.barred(surface.get_tile(math.floor(c.x+dx*step/d),math.floor(c.y+dy*step/d)),name) then return false end
-  end
-  return not walker.barred(surface.get_tile(math.floor(pos.x),math.floor(pos.y)),name)
+  if distance2(pos,c)>(area.outer+1/128)^2 then return false end
+  return nest_posts.joined(surface,name,c,area.inner,pos)
 end
 
 -- Each hatchling takes the next spot whose search finds joined ground. A nest
@@ -824,6 +851,7 @@ local function hatch(s,jobs,id,tick,rules,fair)
     j.units,j.prices,j.remaining=kept,prices,#kept
   end
   local scout=not j.units and units.scout_name(j.nest.force.get_evolution_factor(surface),rules.difficulty=="nightmare")
+  local looks={}
   for _=1,j.remaining do
     local name=scout or j.units[j.remaining]
     local pos=hatch_position(s,surface,name,j.nest,area)
@@ -833,8 +861,9 @@ local function hatch(s,jobs,id,tick,rules,fair)
     local u=surface.create_entity{name=name,position=pos,force=j.nest.force,raise_built=true}
     if not u or not u.valid then break end
     local base=bases.of(storage.fed_combat,j.nest)
-    s.stock[u.unit_number]={unit=u,origin=id,home=j.nest,base=base and base.id,clutch=j.assault~=nil or nil}
-    units.wait_at_nest(u)
+    local record={unit=u,origin=id,home=j.nest,base=base and base.id,clutch=j.assault~=nil or nil}
+    s.stock[u.unit_number]=record
+    wait_at_home(u,record,looks)
     s.stock_size=s.stock_size+1;s.local_count[id]=(s.local_count[id] or 0)+1
     s.born=s.born+1;j.remaining=j.remaining-1
     if j.branch=="scout" then funnel.count("scouts_hatched_auto",1,"scout") end

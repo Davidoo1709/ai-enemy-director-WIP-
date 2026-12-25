@@ -17,15 +17,16 @@ local enemy={index=2,get_evolution_factor=function() return 0.5 end,
 local player_force={index=1,recipes={}}
 game={tick=0,forces={enemy=enemy,player=player_force},players={{force=player_force}},print=function() end}
 settings={global={["fed-experience"]={value=true}}}
-defines={command={stop=6},distraction={by_enemy=3}}
+defines={command={stop=6,go_to_location=7,compound=8},compound_command={return_last=2},distraction={by_enemy=3}}
 prototypes=dofile("qa/lua/roles_fixture.lua").install{entity={}}
 
 -- The ground: every search is logged; a search finds the point it was given
 -- moved by two thousandths of a tile (inside the rim tolerance), so a placement can be told from its spot.
+-- The searches for the posts the hatchlings go to (nest_posts, precision .5) are no part of the log.
 local searches,blocked,births={},false,{}
 local surface={name="nauvis",
   find_non_colliding_position=function(name,center,radius,precision)
-    searches[#searches+1]={name=name,x=center.x,y=center.y,radius=radius,precision=precision}
+    if precision~=.5 then searches[#searches+1]={name=name,x=center.x,y=center.y,radius=radius,precision=precision} end
     if not blocked then return {x=center.x+0.002,y=center.y+0.002} end
   end,
   get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
@@ -281,3 +282,56 @@ do
   end
 end
 print("PASS a hatchling stands on what its own kind walks on")
+
+-- Who hatched for an attack waits at a post of its own (nest_posts): 4 tiles from every other of its base, 7 to 28 from
+-- its nest, on ground that joins it and in no reach its base knows. A scout stays where it hatched.
+do
+  reset()
+  local posts,units=require("campaign.nest_posts"),require("campaign.brood_units")
+  local east,west=nest(8,2,1,3.11),nest(0,2,1,3.11)
+  local guns={{position={x=0,y=30},reach=18}}
+  local tile=surface.get_tile
+  -- Water north of the nests, two tiles wide.
+  surface.get_tile=function(_,y) return {name=(y==-10 or y==-11) and "water" or "grass-1",
+    collides_with=function() return y==-10 or y==-11 end} end
+  assert(brood.ensure_scouts(0,rules,east))
+  brood.update(600,rules,east)
+  for _,n in ipairs{east,west} do assert(brood.start_assault(n,14,600,rules,1,nil,100000)==14) end
+  storage.fed_combat={nests={{id=east.unit_number,nest=east,base=1},{id=west.unit_number,nest=west,base=1}},
+    index={[east.unit_number]=1,[west.unit_number]=2},bases={{id=1,anchor={x=4,y=0},book={defenses=guns}}}}
+  brood.update(4300,rules,east)
+  equal(#births,30,"two clutches and the scouts hatched")
+  local taken={}
+  for _,u in ipairs(births) do
+    local command,record=u.commandable.command,storage.fed_brood.stock[u.unit_number]
+    if units.is_scout(u.name) then assert(command.type==defines.command.stop and not record.post,"a scout walks to a post")
+    else
+      local walk,wait=table.unpack(command.commands)
+      local p=assert(record.post,"a hatchling has no post")
+      local d=distance(p,record.home.position)
+      assert(command.structure_type==defines.compound_command.return_last and walk.destination==p and wait.type==defines.command.stop,
+        "it does not wait at its post")
+      assert(units.standby(u,command) and units.standby(u,{type=defines.command.compound,commands={wait}}),"it does not count as waiting")
+      assert(d>=6.9 and d<=28.1,"a post "..d.." tiles off")
+      assert(p.y>-10,"a post across the water")
+      assert(distance(p,guns[1].position)>=18,"a post under a gun")
+      for _,q in ipairs(taken) do assert(distance(p,q)>=4,"two posts "..distance(p,q).." tiles apart") end
+      taken[#taken+1]=p
+    end
+  end
+  equal(#taken,28,"the posts")
+  -- One that is on its way with a wave holds none.
+  local gone=births[#births-1]
+  local free=storage.fed_brood.stock[gone.unit_number].post
+  gone.commandable.parent_group={}
+  local other=births[#births]
+  storage.fed_brood.stock[other.unit_number].home.surface=surface
+  other.surface=surface
+  brood.release(other,4360)
+  local now=storage.fed_brood.stock[other.unit_number].post
+  assert(now and distance(now,free)<4,"the post of one that left stays taken")
+  -- Without room it waits where it stands.
+  assert(not posts.find(west,"big-biter",taken,{{position={x=0,y=0},reach=60}}),"a post in the reach of a gun")
+  surface.get_tile=tile
+end
+print("PASS a clutch waits spread out at its nests")

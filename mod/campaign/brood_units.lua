@@ -149,11 +149,18 @@ end
 local function standby_duration(unit)
   return 2147480000+unit.unit_number%8191
 end
-function units.wait_at_nest(unit)
-  unit.commandable.set_command{type=defines.command.stop,distraction=defines.distraction.by_enemy,
-    ticks_to_wait=standby_duration(unit)}
+-- The unit waits where it stands, or walks to its post first. That is one order: it waits from the start, and
+-- where it cannot get to the post it stays where it came to. The engine reads back what is left of such an order.
+function units.wait_at_nest(unit,post)
+  local wait={type=defines.command.stop,distraction=defines.distraction.by_enemy,ticks_to_wait=standby_duration(unit)}
+  if post then
+    wait={type=defines.command.compound,structure_type=defines.compound_command.return_last,commands={
+      {type=defines.command.go_to_location,destination=post,radius=1,distraction=defines.distraction.by_enemy},wait}}
+  end
+  unit.commandable.set_command(wait)
 end
 function units.standby(unit,command)
+  if command and command.type==defines.command.compound then command=command.commands[#command.commands] end
   return command and units.origin(unit) and command.type==defines.command.stop
     and command.ticks_to_wait==standby_duration(unit) and command.distraction==defines.distraction.by_enemy
 end
