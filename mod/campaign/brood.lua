@@ -207,7 +207,8 @@ end
 -- The stocked animal waits at its nest until somebody takes it. A fighter goes to a post of its own (nest_posts), so
 -- that a clutch stands among the inhabitants and not in a block; without a free one it stays where it is. The few
 -- scouts stay where they are too. looks is a table that all who look for a post in one step share, empty before the
--- first: what each base holds, and the seed at which the search of each nest goes on. record.post is false where no
+-- first: what each base holds, and the seed at which the search of each nest goes on. A post is held by an animal that
+-- waits: one that left, or whose group ended, gave it up. record.post is false where no
 -- post was free, and nil for an animal of a save from before 0.41 that nobody has asked yet (rejoin).
 local function wait_at_home(u,record,looks)
   record.post=nil
@@ -218,9 +219,8 @@ local function wait_at_home(u,record,looks)
       held={taken={},turrets={},from={}}
       looks[id]=held
       for _,other in pairs(storage.fed_brood.stock) do
-        if other.post and (other.base or 0)==id and other.unit.valid and not other.unit.commandable.parent_group then
-          held.taken[#held.taken+1]=other.post
-        end
+        local ai=other.post and (other.base or 0)==id and other.unit.valid and other.unit.commandable
+        if ai and not ai.parent_group and units.standby(other.unit,ai.command) then held.taken[#held.taken+1]=other.post end
       end
       local base=bases.get(storage.fed_combat,record.base)
       for _,d in ipairs(base and base.book.defenses or {}) do
@@ -280,7 +280,7 @@ end
 -- that have such fighters or eggs, in order.
 function brood.inherit(tick)
   local s=storage.fed_brood
-  local found={}
+  local found,looks={},{}
   if not s then return found end
   for _,id in ipairs(ordered.keys(s.stock)) do
     local record=s.stock[id]
@@ -288,7 +288,7 @@ function brood.inherit(tick)
     if record.home and u.valid and u.force==game.forces.enemy and not units.is_scout(u.name)
         and not u.commandable.parent_group and not recruitment.pledged(id) then
       record.clutch=true
-      brood.release(u,tick)
+      brood.release(u,tick,nil,looks)
       local base=base_of(record)
       if bases.home(storage.fed_combat,base,u) then found[base.id]=true end
     end
@@ -707,14 +707,14 @@ local function rejoin(id,record,tick,looks)
     return
   end
   record.inherited=not record.clutch or nil
-  brood.release(u,tick)
+  brood.release(u,tick,nil,looks)
 end
 
 -- A stocked animal belongs to its home's base. When the home dies it moves
 -- to the living member of that base nearest to it and, outside a party,
 -- walks there; with no member left it leaves the stock once it is in no party,
 -- a scout the map too, any other unit as a plain unit. A record from before 0.7.3 names no home.
-local function rehome(s,id,record,tick)
+local function rehome(s,id,record,tick,looks)
   local combat=storage.fed_combat
   local u,home=record.unit,record.home
   if not home then return end
@@ -734,7 +734,7 @@ local function rehome(s,id,record,tick)
   s.local_count[old]=left>0 and left or nil
   s.local_count[new]=(s.local_count[new] or 0)+1
   record.origin,record.home=new,nest
-  if free then brood.release(u,tick) end
+  if free then brood.release(u,tick,nil,looks) end
 end
 
 local function prune(s,kept,tick)
@@ -751,7 +751,7 @@ local function prune(s,kept,tick)
     end
     if not record.unit.valid then forget(s,id,record)
     elseif record.unit.force==game.forces.enemy then
-      rehome(s,id,record,tick)
+      rehome(s,id,record,tick,looks)
       -- A scout without a home left is gone.
       if record.unit.valid then rejoin(id,record,tick,looks) end
     end

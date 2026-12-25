@@ -343,6 +343,24 @@ do
     equal(times,asked,"the posts looked for")
   end
   assert(old.post and other.commandable.command.type==defines.command.compound,"it stays in the block")
+  -- Two whose groups ended in one step: the search of the second goes on where that of the first ended, and what
+  -- they held before is free.
+  local find,froms,held=posts.find,{},{}
+  for _,u in ipairs{other,gone} do
+    u.surface,u.commandable.command=surface,nil
+    storage.fed_brood.stock[u.unit_number].home.surface=surface
+    held[#held+1]=storage.fed_brood.stock[u.unit_number].post or nil
+  end
+  posts.find=function(n,name,taken,turrets,from)
+    for _,p in ipairs(held) do
+      for _,q in ipairs(#froms==0 and taken or {}) do assert(p~=q,"an animal without an order holds a post") end
+    end
+    froms[#froms+1]=from or 0
+    return find(n,name,taken,turrets,from)
+  end
+  brood.update(4460,rules,east)
+  posts.find=find
+  assert(#froms==2 and froms[1]==0 and froms[2]>0,"two that came back look for a post "..table.concat(froms," "))
   -- Without room it waits where it stands.
   assert(not posts.find(west,"big-biter",taken,{{position={x=0,y=0},reach=60}}),"a post in the reach of a gun")
   surface.get_tile=tile
