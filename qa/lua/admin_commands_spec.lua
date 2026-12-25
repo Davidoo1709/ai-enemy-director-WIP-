@@ -62,7 +62,8 @@ local function building(kind,name,x,y)
   return e
 end
 local lab=building('lab','lab',200,0)
-local pole=building('electric-pole','small-electric-pole',210,0)
+building('electric-pole','small-electric-pole',204,2)
+local pole=building('electric-pole','small-electric-pole',300,60)
 building('ammo-turret','gun-turret',205,4)
 
 local people
@@ -170,6 +171,9 @@ do
   has(says(anna,'attack 205 3'),'fed-admin.attack-later')
   assert(near.book.ordered==lab.unit_number and not storage.fed_cycle.bases[near.id].strike,'a strike without credits')
   has(says(anna,'attack 400 0'),'fed-admin.no-building')
+  says(anna,'attack 301 60')
+  assert(near.book.ordered==pole.unit_number,'a pole that stands alone is no goal')
+  says(anna,'attack 205 3')
   -- It goes before a target that is weaker or nearer, until a wave of the base left for it.
   near.book.cards[#near.book.cards+1]={id=9001,name='lab',kind='lab',position={x=60,y=0},seen=tick,purpose_rank=5}
   near.book.defenses={{id=9002,name='gun-turret',type='ammo-turret',position={x=190,y=0},reach=18,seen=tick}}
@@ -274,6 +278,7 @@ do
   f.map.peaceful_mode=false
   storage.fed_director.unarmed=true
   has(says(anna,'attack 205 3'),'fed-admin.early')
+  has(says(anna,'status'),'fed-admin.early')
   assert(remote_calls.status()=='table','the table of the interface is gone')
 end
 print('PASS an order that cannot be followed says why')

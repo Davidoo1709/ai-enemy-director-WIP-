@@ -56,8 +56,8 @@ function orders.status(tick)
   end
   local text={'fed-admin.status',{'string-mod-setting.fed-difficulty-'..rules.difficulty},{'fed-panel.state-'..now},state.credits,
     budget.cap(state,rules),out,known,aware}
-  if budget.held(state,tick) then return true,{'',text,' ',{'fed-admin.held',minutes(state.grace_until-tick)}} end
-  return true,text
+  local waits=not OFF[now] and held(rules,tick)
+  return true,waits and {'',text,' ',waits} or text
 end
 
 function orders.credits(amount,tick)

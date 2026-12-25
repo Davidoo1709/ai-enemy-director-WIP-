@@ -325,9 +325,11 @@ function observations.front_key(observer,target)
   end
   return observations.front_in(look,target,observations.cover_rows(look,shown),visible.saturated or #visible>=48)
 end
--- The rails on the ground, by their types.
+-- The parts of a railway, by their types: the rails on the ground, and those of Elevated Rails with what carries them. The engine
+-- knows all of them, also without that mod.
 observations.rails={"straight-rail","curved-rail-a","curved-rail-b","half-diagonal-rail",
-  "legacy-straight-rail","legacy-curved-rail"}
+  "legacy-straight-rail","legacy-curved-rail","elevated-straight-rail","elevated-curved-rail-a","elevated-curved-rail-b",
+  "elevated-half-diagonal-rail","rail-ramp","rail-support"}
 local objectives={radar=true}
 for _,types in ipairs{industries,line_types} do
   for _,kind in ipairs(types) do objectives[kind]=true end
@@ -471,8 +473,6 @@ function observations.scout_contacts(unit,sight)
   return seen
 end
 
-local objective_types={'radar'}
-for _,kind in ipairs(weapons.facilities) do objective_types[#objective_types+1]=kind end
 local works={}
 for _,kind in ipairs(weapons.facilities) do
   if kind~='electric-pole' then works[#works+1]=kind end
@@ -596,13 +596,13 @@ function observations.lured(cards,lures)
 end
 
 -- The building nearest to the place, no farther off than the radius, that a wave of the nest may be sent at: one that a player can
--- select and that is no part of a defence. A machine, a pole or a radar goes before a pipe or a chest, and a belt is none. Ties go to the lower unit number.
+-- select and that is no part of a defence. A machine goes before a radar or a pole, those before a pipe or a chest, and a belt is none. Ties go to the lower unit number.
 function observations.building_near(nest,p,radius)
   local surface,forces=nest.surface,hostile_forces(nest)
   if not forces[1] then return end
   local look=observations.look_from({position=p,surface=surface,force=nest.force},radius)
   local best,nearest
-  for _,types in ipairs{objective_types,(other_types())} do
+  for _,types in ipairs{works,{'radar','electric-pole'},(other_types())} do
     for _,e in ipairs(surface.find_entities_filtered{position=p,radius=radius,type=types,force=forces}) do
       local d,kind=distance2(e.position,p),observations.kind_of(look,e)
       if kind.objective and kind.target and (not best or d<nearest or d==nearest and e.unit_number<best.unit_number)
