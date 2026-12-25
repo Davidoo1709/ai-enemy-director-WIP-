@@ -478,6 +478,16 @@ function director.spend_recon(state,amount,tick,rules)
   return spend(state,'recon_credits',amount,tick,rules)
 end
 
+-- An admin gives the colonies credits, or takes some away. The bank holds no more than its room and never less than none.
+function director.grant(state,rules,tick,amount)
+  director.advance(state,rules,tick,storage.fed_combat)
+  state.credits=math.max(0,math.min(director.cap(state,rules),state.credits+amount))
+end
+
+-- An admin holds the Director to the defense of its nests until the tick, or ends that with the present one.
+function director.hold(state,tick) state.grace_until=tick end
+function director.held(state,tick) return tick<state.grace_until end
+
 function director.phase(state, rules, tick)
   if not rules.dynamic_pauses then return "build" end
   local age = state.peak_tick and tick - state.peak_tick or math.huge
@@ -491,17 +501,19 @@ end
 -- The budget holds to defense in the grace period and outside the build
 -- phase (the peak, fade and rest after a heavy attack of the Director, or a heavy loss).
 function director.defense_only(state,rules,tick)
-  return tick<state.grace_until or director.phase(state,rules,tick)~="build"
+  return director.held(state,tick) or director.phase(state,rules,tick)~="build"
 end
 
 -- The rules the wave layer decides under: the map's rules with the budget's
 -- pause (defense_only), which pauses Director clutches as it paused the 0.20
 -- assaults, and as long as the first attack waits (first_attack). early tells that no attack may leave
--- yet, whatever happens. Without a bank nothing pauses. by_day tells that waves wait for the dark (night).
+-- yet, whatever happens, and held that an admin holds them all at their nests. Without a
+-- bank nothing pauses. by_day tells that waves wait for the dark (night).
 function director.wave_rules(state,rules,tick)
   local paced={}
   for key,value in pairs(rules) do paced[key]=value end
-  paced.early=state~=nil and (tick<state.grace_until or state.unarmed==true or tick<rules.first_attack)
+  paced.held=state~=nil and director.held(state,tick)
+  paced.early=state~=nil and (paced.held or state.unarmed==true or tick<rules.first_attack)
   paced.by_day=rules.night_attacks and night.awaited(game.surfaces.nauvis) or false
   paced.defense_only=state~=nil and (paced.early or director.defense_only(state,rules,tick))
   return paced

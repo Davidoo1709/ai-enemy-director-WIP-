@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 APPS = ("EnemyDirector.Host", "EnemyDirector.Setup")
 PAYLOAD = {f"{app}.{suffix}" for app in APPS for suffix in ("dll","deps.json","runtimeconfig.json")}
 NOTICES = {"Liquid-d1-LFM-Open-License-1.0.txt","llama.cpp-MIT.txt","Third-party-components.txt"}
+# The mods of the game's own expansion that the Director is made for on Nauvis, as optional ones. Factorio 2.0 has no recycler:
+# there it is a part of Quality.
+OFFICIAL = {"2.0": ("space-age", "quality", "elevated-rails"), "2.1": ("space-age", "quality", "elevated-rails", "recycler")}
 # The large mods both editions name as optional, so that the portal shows them and the game loads the Director after
 # them: their code was read, and each has a release for both editions. Nothing of them is needed.
 ADAPTED = (
@@ -58,7 +61,8 @@ def game_archive(game, baseline=None, series="2.0"):
     assert manifest["version"].split(".")[-1] == series.replace(".", "")
     dependencies = manifest["dependencies"]
     assert dependencies[0].startswith(f"base >= {series}."), dependencies[0]
-    assert dependencies[1:] == [f"? {name}" for name in ADAPTED] + [f"! {name}" for name in INCOMPATIBLE], "Incorrect mod lists"
+    assert dependencies[1:] == ([f"? {name}" for name in OFFICIAL[series] + ADAPTED] +
+                                [f"! {name}" for name in INCOMPATIBLE]), "Incorrect mod lists"
     if series == "2.0":
         unsupported = [dep for dep in manifest["dependencies"] if dep.lstrip().startswith("+")]
         assert not unsupported, f"Mod Portal rejects recommended dependencies before Factorio 2.1: {unsupported}"

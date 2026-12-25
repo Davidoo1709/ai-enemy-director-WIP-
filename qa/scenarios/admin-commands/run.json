@@ -1,0 +1,7 @@
+[
+  {"name":"commands","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"medium"},"ticks":14000},
+  {"name":"quality","inMod":true,"expansions":["quality","recycler"],"runtimeGlobalSettings":{"fed-difficulty":"hard"},"ticks":14000},
+  {"name":"elevated-rails","inMod":true,"expansions":["elevated-rails"],"runtimeGlobalSettings":{"fed-difficulty":"hard"},"ticks":14000},
+  {"name":"recycler","inMod":true,"expansions":["recycler"],"runtimeGlobalSettings":{"fed-difficulty":"hard"},"ticks":14000},
+  {"name":"expansions","inMod":true,"spaceAge":true,"runtimeGlobalSettings":{"fed-difficulty":"hard"},"ticks":14000}
+]

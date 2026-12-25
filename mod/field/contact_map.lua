@@ -325,9 +325,12 @@ function observations.front_key(observer,target)
   end
   return observations.front_in(look,target,observations.cover_rows(look,shown),visible.saturated or #visible>=48)
 end
--- The rails on the ground, by their types.
-observations.rails={"straight-rail","curved-rail-a","curved-rail-b","half-diagonal-rail",
-  "legacy-straight-rail","legacy-curved-rail"}
+-- The parts of a railway, by their types: the rails on which a train meets units on the ground, and with them those of Elevated Rails
+-- and what carries them. The engine knows all of them, also without that mod.
+observations.ground_rails={"straight-rail","curved-rail-a","curved-rail-b","half-diagonal-rail",
+  "legacy-straight-rail","legacy-curved-rail","rail-ramp"}
+observations.rails={"elevated-straight-rail","elevated-curved-rail-a","elevated-curved-rail-b","elevated-half-diagonal-rail","rail-support"}
+for _,kind in ipairs(observations.ground_rails) do table.insert(observations.rails,kind) end
 local objectives={radar=true}
 for _,types in ipairs{industries,line_types} do
   for _,kind in ipairs(types) do objectives[kind]=true end
@@ -591,6 +594,23 @@ function observations.lured(cards,lures)
     if near and others<=observations.decoys then set[card.id],alone[card.id]=true,lone and others==0 or nil end
   end
   return set,alone
+end
+
+-- The building nearest to the place, no farther off than the radius, that a wave of the nest may be sent at: one that a player can
+-- select and that is no part of a defence. A machine goes before a radar or a pole, those before a pipe or a chest, and a belt is none. Ties go to the lower unit number.
+function observations.building_near(nest,p,radius)
+  local surface,forces=nest.surface,hostile_forces(nest)
+  if not forces[1] then return end
+  local look=observations.look_from({position=p,surface=surface,force=nest.force},radius)
+  local best,nearest
+  for _,types in ipairs{works,{'radar','electric-pole'},(other_types())} do
+    for _,e in ipairs(surface.find_entities_filtered{position=p,radius=radius,type=types,force=forces}) do
+      local d,kind=distance2(e.position,p),observations.kind_of(look,e)
+      if kind.objective and kind.target and (not best or d<nearest or d==nearest and e.unit_number<best.unit_number)
+          and observations.in_look(look,e) then best,nearest=e,d end
+    end
+    if best then return best end
+  end
 end
 
 -- Every sighting is ordered the same way: lures last, then observed risk, then

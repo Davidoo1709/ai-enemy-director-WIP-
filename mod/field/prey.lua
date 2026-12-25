@@ -6,6 +6,12 @@ local prey={}
 -- Whoever plays now, in the order of the index. The scenes, which run without a player, put their own in its place.
 function prey.players() return game.connected_players end
 
+-- The index of the player with the name who plays now, or nil. The game looks the name up: the mod reads that of nobody.
+function prey.named(name)
+  local player=game.get_player(name)
+  return player and player.connected and player.index or nil
+end
+
 -- The rows {index, character} of those who can be hunted now.
 function prey.all()
   local list={}

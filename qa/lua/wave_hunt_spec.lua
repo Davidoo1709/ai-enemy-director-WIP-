@@ -303,6 +303,38 @@ do
 end
 print('PASS nobody is hunted by a wave that was not sent, that waits or marches')
 
+-- An admin names him (wave_hunt.want): every wave goes for him as far as it sees, also from its march and after he got away three
+-- times, for 36,000 ticks. Peace after a hunt, a wall and a vehicle hold for him as well, and on Easy nobody can be named.
+do
+  local function hunts(o)
+    local wave=inside{level=o.level}
+    if o.march then
+      wave.inside=nil
+      wave.steps,wave.step={{type='go_to',destination={x=12,y=100},radius=8,distraction='none'},wave.steps[2]},1
+    end
+    wave.hunts=o.peace and past(0,nil,{[1]={tick=tick-o.peace,away=true}}) or o.hunts
+    local he=person(1,12,o.y)
+    he.physical_vehicle=o.car
+    game.connected_players={he}
+    local taken=not o.nobody and wave_hunt.want(o.index or 1,tick-(o.ago or 0))
+    run(60)
+    local found=hunting()~=nil
+    rest()
+    wave_hunt.want(nil,tick)
+    return found,taken
+  end
+  local out=past(0,{[1]=3})
+  assert(not hunts{march=true,y=-30,nobody=true} and hunts{march=true,y=-30},'a march does not go for a named player')
+  assert(not hunts{y=-30,index=2},'the wrong player is hunted')
+  assert(not hunts{y=-10,hunts=out,nobody=true} and hunts{y=-10,hunts=out},'who got away three times is let go though he is named')
+  assert(not hunts{y=-14,peace=400,nobody=true} and hunts{y=-14,peace=400} and not hunts{y=-14,peace=100},'the peace of who got away')
+  assert(hunts{y=-30,ago=35900} and not hunts{y=-30,ago=36000},'he is named for another time than 36,000 ticks')
+  assert(not hunts{y=-10,car={valid=true}},'a named player in a car is hunted')
+  local found,taken=hunts{y=-7,level='easy'}
+  assert(not found and taken==false,'on Easy a player can be named')
+end
+print('PASS a player whom an admin named is hunted on sight')
+
 -- A wall between: no hunt, nobody tears it down, and the way is looked for again only after 120 ticks. A hunt ends at one.
 do
   local wall={}
