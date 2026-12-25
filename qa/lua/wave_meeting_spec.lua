@@ -193,6 +193,16 @@ do
   step=ends(1200)
   assert(step.type=='go_to' and step.to.y==100,'it does not walk back to its staging point')
   assert(rests(ends(1260,'fail')),'a walk that failed is given again')
+  -- Where a gun it knows reaches the way back, or water lies on it, it stands: it was to go to its base now.
+  g.position={x=400,y=100}
+  local book,tile=bases.get(s,wave.base).book,f.map.get_tile
+  book.defenses={{id=90,name='gun-turret',type='ammo-turret',position={x=400,y=70},reach=15,seen=0}}
+  assert(rests(ends(1300)),'it walks under a gun')
+  book.defenses={}
+  f.map.get_tile=function(_,y) return {name=y==90 and 'water' or 'grass-1',collides_with=function() return y==90 end} end
+  assert(rests(ends(1340)),'it walks round a lake')
+  f.map.get_tile=tile
+  assert(ends(1380).to.y==80,'it does not walk again')
   -- One that waits for another reason stands.
   wave.blow=nil
   require('campaign.target_order').coming=function() return true end

@@ -22,6 +22,7 @@ local roster=require('campaign.wave_roster')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_meeting=require('campaign.wave_meeting')
+local nest_posts=require('campaign.nest_posts')
 local wave_dispatch={}
 
 -- Hold window by difficulty (5.2.4).
@@ -335,7 +336,8 @@ function wave_dispatch.waits(wave,tick,rules)
 end
 
 -- The next step of a wave that waits for the others of a joint strike, in place of the stop it holds with: after
--- each walk a rest. Its way back is the one it came. Other waves, and one without a base, just stand.
+-- each walk a rest. Its way back is straight, on ground without a gap and out of the reach of the turrets it knows:
+-- under one it would stage anew. Without such a way it stands, as other waves do, and one without a base.
 local function strolls(wave)
   local base=wave.blow and bases.get(storage.fed_combat,wave.base)
   if not base then return end
@@ -345,8 +347,12 @@ local function strolls(wave)
     local length=math.sqrt((home.x-point.x)^2+(home.y-point.y)^2)
     if length>STROLL then
       local back={x=point.x+(home.x-point.x)*STROLL/length,y=point.y+(home.y-point.y)*STROLL/length}
-      local there=(at.x-point.x)^2+(at.y-point.y)^2<=(STROLL/2)^2 and back or point
-      step=orders.leg(wave,there,'by_damage')
+      local name=roster.largest(wave)
+      if name and nest_posts.joined(game.surfaces.nauvis,name,point,0,back)
+          and not turret_cover.near_walk(order.seen(storage.fed_combat,wave),{point,back},0)[1] then
+        local there=(at.x-point.x)^2+(at.y-point.y)^2<=(STROLL/2)^2 and back or point
+        step=orders.leg(wave,there,'by_damage')
+      end
     end
   end
   wave.steps[1]=step
