@@ -116,6 +116,29 @@ do
 end
 print('PASS only admins and the server give orders, and every admin reads them')
 
+-- Before the Director has set itself up nobody gets an error: another mod may call in its on_init, which can come first. And who
+-- cannot be found is no console.
+do
+  reset()
+  local words={status='',credits=50,attack='200 0',hunt='Ben',scout='200 0',pause=5,resume='',calm=''}
+  for _,part in ipairs{'fed_director','enemy_director'} do
+    local kept=storage[part]
+    storage[part]=nil
+    for name,value in pairs(words) do
+      has(says(nil,name..' '..value),'fed-admin.not-ready',name)
+      if name~='status' then
+        local done,text=remote_calls[name](value)
+        assert(done==false and flat(text)=='fed-admin.not-ready',name..' of a mod')
+      end
+    end
+    storage[part]=kept
+  end
+  handler{name='enemy-director',player_index=99,parameter='credits 50',tick=tick}
+  has(console[#console],'fed-admin.denied')
+  assert(#logged==0 and storage.fed_director.credits==0,'a call that came too early did something')
+end
+print('PASS a call before the first tick gets one line')
+
 -- Bad input changes nothing and gets one line, which nobody else reads.
 do
   reset()

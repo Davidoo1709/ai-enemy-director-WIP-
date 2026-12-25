@@ -3,8 +3,10 @@
 --
 -- * Only an admin or the server itself is heard. Mods are part of the map and need no admin.
 -- * Bad input changes nothing and is answered with one line, to whoever wrote it alone. A mod gets false and that line.
+-- * Another mod may call before the Director has set itself up on the map: it gets false and one line too.
 -- * A command runs in the same tick on every machine and reads nothing but the state they share.
 local orders=require('campaign.admin_orders')
+local map_rules=require('campaign.map_rules')
 local commands_of={}
 
 -- Beyond the edge of any map, and more credits or minutes than anybody means.
@@ -74,6 +76,7 @@ local function run(name,value,player,who)
   if order.argument then argument=order.argument(value,player)
   elseif value~=nil and value~='' then return false,{'fed-admin.usage-'..name} end
   if order.argument and argument==nil then return false,{'fed-admin.usage-'..name} end
+  if not (map_rules.get() and storage.fed_director) then return false,{'fed-admin.not-ready'} end
   local done,text=order.run(argument,game.tick)
   if done and not order.quiet then tell_all(who,text) end
   return done or false,text
@@ -81,7 +84,7 @@ end
 
 local function command(event)
   local player=event.player_index and game.get_player(event.player_index)
-  if player and not player.admin then return answer(player,{'fed-admin.denied'}) end
+  if event.player_index and not (player and player.admin) then return answer(player,{'fed-admin.denied'}) end
   local name,value=(event.parameter or ''):match('^%s*(%S*)%s*(.-)%s*$')
   if not commands_of[name] then return answer(player,{'fed-admin.help'}) end
   local done,text=run(name,value,player,{player and 'fed-admin.admin' or 'fed-admin.console'})

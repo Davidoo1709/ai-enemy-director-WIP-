@@ -43,6 +43,8 @@ The same orders are functions of the remote interface `factorio-enemy-director`.
 
 Each returns two values: `true` or `false`, and a localised text with the answer.
 
+Before the Director has set itself up on a map, as in the `on_init` of a mod that runs earlier, every order returns `false` and changes nothing.
+
 ```lua
 local given, answer = remote.call("factorio-enemy-director", "attack", {x = 100, y = -50})
 if not given then game.print(answer) end
