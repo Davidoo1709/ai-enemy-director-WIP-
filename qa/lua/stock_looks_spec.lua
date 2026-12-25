@@ -26,7 +26,7 @@ local function start(wave)
   gone[#gone+1]=wave.base
   if started then started(wave) end
 end
-cycle.bind{waiting=function() end,host=function(id) return host==id or nil end,start=start,call=function(wave) called=wave end,slots_of=function() return 1 end,
+cycle.bind{stands=function() return false end,waiting=function() end,host=function(id) return host==id or nil end,start=start,call=function(wave) called=wave end,slots_of=function() return 1 end,
   register=function(group,id) return {base=id,group=group} end}
 
 -- Bases of one nest each that all hold a ready clutch of so many units. Returns the rows of

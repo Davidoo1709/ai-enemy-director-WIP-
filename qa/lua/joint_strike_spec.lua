@@ -35,14 +35,17 @@ package.loaded['campaign.wave_targets']={known=function(_,id) return not blind[i
     return {{goal={x=c[1],y=c[2]},way=c.way},{goal={x=0,y=9000}}}
   end}
 local function free(id) return fighting[id] and {} or {unit(id)} end
+-- The tick at which the clutch of a base has hatched, and whether a wave of a blow stands at its staging point.
+local hatches,stands={},nil
 package.loaded['campaign.brood']={
-  assault_eggs=function() return 0 end,
+  assault_eggs=function(id) return hatches[id] and game.tick<hatches[id] and 1 or 0 end,
+  hatched_by=function(id) return hatches[id] end,
   clutch=function() return 1,false end,
   free=function(id) return free(id),{} end,
   take=function(id) return free(id) end}
 local cycle=require('campaign.wave_cycle')
 local started={}
-cycle.bind{waiting=function() end,host=function() end,slots_of=function() return 1 end,register=function(_,id) return {id=id} end,
+cycle.bind{stands=function(blow) return stands~=nil and blow==1 and game.tick>=stands end,waiting=function() end,host=function() end,slots_of=function() return 1 end,register=function(_,id) return {id=id} end,
   start=function(wave,tick) work('the wave of base '..wave.id) started[wave.id]={wave=wave,tick=tick} end}
 -- Woods on the way: each tile between y=500 and y=600 takes as long as three.
 f.map.count_entities_filtered=function(q)
@@ -113,6 +116,11 @@ do
   assert(a.id==1 and b.id==1 and a.ends==1320+3000+1800 and b.ends==a.ends,'the blow ends at '..a.ends)
   assert(table.concat(events,', ')=='1 blow 1, 2 blow 1','the log tells: '..table.concat(events,', '))
   assert(gathers[1320] and gathers[2280] and not gathers[2340],'a clutch of the blow that has not left is not awaited')
+  -- The first of them stands at its staging point long before its time: the other one leaves then.
+  stands=1600
+  strike{places={{0,100,way=round},{0,0}}}
+  assert(started[1].tick==1320 and started[2].tick==1620,'a clutch keeps the one that stands waiting till '..started[2].tick)
+  stands=nil
   -- 100 tiles of wood are 300.
   strike{places={{-100,500,way={{x=-100,y=500},{x=-100,y=600}}},{0,0}}}
   assert(started[1].tick==1320 and started[2].tick==2340,'the wood took no time: '..started[2].tick)
@@ -125,3 +133,21 @@ do
   assert(started[2].tick==1320 and rows[1].clutch and not rows[1].clutch.blow and not rows[1].clutch.walk and not cycle.gathers_for(1),'the blow outlives a pause')
 end
 print('PASS the bases of a joint strike leave by the ways they walk')
+
+-- The clutch of base 1 has waited its time at 1200, that of base 2 still hatches. It waits for one that will be there
+-- 3,600 ticks after it was ready itself and whose base knows a target, and for no other.
+for _,row in ipairs{{2400,{},2580,true},{3660,{},1200},{2400,{[2]=true},1200}} do
+  local due,without,left,together=table.unpack(row)
+  hatches={[2]=due}
+  blind,fighting,places,started,events=without,{},{{0,0},{-150,0}},{},{}
+  local rows={{clutch={preset='nests',bought=0,ready=0}},{clutch={preset='nests',bought=0}}}
+  storage.fed_cycle={bases=rows,bought=0,alone=0,ended={},outcomes={}}
+  storage.fed_director,worked={},nil
+  for tick=1200,3000,60 do
+    game.tick=tick
+    cycle.update({},tick,{joint_strikes=3,alone_ticks=1200,own_cycle=false})
+  end
+  assert(started[1] and started[1].tick==left and (started[1].wave.blow~=nil)==(together or false),
+    'hatched at '..due..': base 1 left at '..tostring(started[1] and started[1].tick))
+end
+print('PASS a ready clutch waits only for one that comes along')

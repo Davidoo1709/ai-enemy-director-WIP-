@@ -85,6 +85,11 @@ function wave_meeting.sets_out(wave,tick)
   if wave.blow then wave.strikes=tick+rest(wave) end
 end
 
+-- Whether a wave of the joint strike stands at its staging point.
+function wave_meeting.stands(blow)
+  return wave_meeting.lowest(function(wave) return wave.phase=='holding' and wave.blow~=nil and wave.blow.id==blow end)~=nil
+end
+
 -- The wave struck out together with others (wave_cycle, joint strikes) and waits for them at its
 -- staging point, no longer than the blow allows: while one of them has not left its nests or is on
 -- its way to its own point, and then until its own way takes no less than the longest one of those

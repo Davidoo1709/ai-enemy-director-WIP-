@@ -604,6 +604,15 @@ function brood.assault_eggs(id)
   return eggs
 end
 
+-- The tick at which the last egg of the assault hatches, nil without one.
+function brood.hatched_by(id)
+  local last
+  for _,j in pairs(storage.fed_brood.assault_jobs) do
+    if j.assault==id and (not last or j.due>last) then last=j.due end
+  end
+  return last
+end
+
 -- Starts an assault clutch at the nest: up to count units of the mix (the
 -- nest's own spawn when none is given), no more than the brood room holds
 -- and can hatch by the given tick, and the most of them the main bank pays

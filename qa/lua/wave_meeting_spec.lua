@@ -109,6 +109,11 @@ do
   end
   list[2].phase='staging'
   assert(awaits(list[1],600),'a wave does not wait for the other on its way')
+  -- For a clutch of the blow that is still at its nests one of them stands there, or none does.
+  assert(wave_meeting.stands(7) and wave_meeting.stands(8) and not wave_meeting.stands(9))
+  list[1].phase='staging'
+  assert(not wave_meeting.stands(7),'a wave on its way stands')
+  list[1].phase='holding'
   -- Whoever is shot at there waits for nobody.
   list[1].hurt=400
   assert(not awaits(list[1],600) and awaits(list[1],601),'a wave waits under fire')

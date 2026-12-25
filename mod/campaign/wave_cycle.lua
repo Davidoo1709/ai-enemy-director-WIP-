@@ -82,6 +82,7 @@
 --   target, round the guns and through the woods; one of them works it out in an update. At its
 --   staging point each waits for those that are still on their way, and goes the later the shorter its
 --   own way from there is (wave_meeting.awaits).
+--   A clutch that is still at its nests while one of them stands there leaves at once: the walk was worked out too long.
 --   So they strike at about the same time, each where its own base sends it. The hits of such a blow
 --   start a longer pause (wave_budget.blow).
 -- * Dark places (night.departure): a clutch that would go alone within a minute, and whose target is known to stand
@@ -133,7 +134,7 @@ local ORDERS=4
 -- that never had a native group waits for none longer than 24,000 ticks: it may have seen
 -- its target once, and a card is current for 36,000.
 local OWN_AFTER=24000
--- A ready clutch waits so long for one that another base hatches, and at most so long for
+-- A ready clutch waits so long for one that another base hatches, if that is hatched by then, and at most so long for
 -- those with a longer walk.
 local PARTNER_TICKS,JOINT_TICKS=3600,1800
 -- The bank saves for two whole waves no longer than this. After it one base buys alone: a small
@@ -145,7 +146,7 @@ local STRIKE_TICKS=1800
 local services
 -- The wave services: register(group, base, tick), start(wave, tick, rules),
 -- waiting(base, party), overfull(wave, party), host(base, clutch, units, tick), call(clutch wave, wave, tick),
--- take(wave, units), target_slots(rules, evolution), hold_deadline(rules, tick),
+-- take(wave, units), stands(blow), target_slots(rules, evolution), hold_deadline(rules, tick),
 -- slots_of(name).
 function cycle.bind(given) services=given end
 
@@ -535,18 +536,26 @@ local function walks_known(s,party,tick)
   return true
 end
 
+-- The clutch of the base, not ready yet, will strike with those that wait until the given tick: its base knows a target,
+-- and it has hatched by then. One that is hatched and has a member on the way home is there soon.
+local function comes_along(s,base_id,tick,till)
+  return (brood.hatched_by(base_id) or tick)<=till and targets.known(s,base_id,tick)~=nil
+end
+
 -- The base knows a target: its ready clutch gets the tick it leaves (clutch.leaves), and with
 -- it those of other bases that know one, at most rules.joint_strikes in all, those that have
 -- waited longest (ties to the lowest base id). One that cannot go takes no place from them.
 -- The one with the longest walk leaves now, and nobody waits for it longer than JOINT_TICKS after
--- it should be there (clutch.blow={id, ends}). While another base hatches a clutch they wait for it.
+-- it should be there (clutch.blow={id, ends}). While another base hatches a clutch that can come along
+-- (comes_along) they wait for it.
 local function strike_together(s,base_id,tick,rules,sorted)
   if not targets.known(s,base_id,tick) then return end
   local rows,ids=state().bases,{}
-  local waits=rules.joint_strikes>1 and tick-rows[base_id].clutch.ready<PARTNER_TICKS
+  local till=rows[base_id].clutch.ready+PARTNER_TICKS
+  local waits=rules.joint_strikes>1 and tick<till
   for _,id in ipairs(ordered.keys(rows)) do
     local clutch=rows[id].clutch
-    if waits and clutch and not clutch.ready then return end
+    if waits and clutch and not clutch.ready and comes_along(s,id,tick,till) then return end
     if id~=base_id and clutch and clutch.ready and not clutch.leaves then ids[#ids+1]=id end
   end
   table.sort(ids,function(a,b)
@@ -622,7 +631,7 @@ local function departs(s,base_id,clutch,tick,rules,looks,sorted,units)
     if dark==true or dark and tick<dark then return false end
     if dark or looks then strike_together(s,base_id,tick,rules,sorted) end
   end
-  return clutch.leaves~=nil and tick>=clutch.leaves
+  return clutch.leaves~=nil and (tick>=clutch.leaves or clutch.blow~=nil and wave_services().stands(clutch.blow.id))
 end
 
 -- The ready clutch leaves its nests with the wave that waits at its base, for an open

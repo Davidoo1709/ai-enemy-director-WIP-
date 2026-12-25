@@ -868,7 +868,7 @@ do
       -- An egg of this base is left.
       if o.hatching==i then
         rows[b.id].clutch.ready=nil
-        storage.fed_brood.assault_jobs[n.unit_number]={nest=n,units={'small-biter'},prices={1},remaining=1,due=1e9,expires=1e9,assault=b.id}
+        storage.fed_brood.assault_jobs[n.unit_number]={nest=n,units={'small-biter'},prices={1},remaining=1,due=o.due or o.hatched or 1e9,expires=1e9,assault=b.id}
       end
     end
     if o.dark then
@@ -930,9 +930,11 @@ do
   expect('two fronts, the longest wait first',{at={{-100,0},{-200,0}},ready={0,1140,1080},fronts=2},'3120 2340 1320',true)
   expect('one front',{at={{-100,0}},ready={0,1140},fronts=1},'1200 2340')
   expect('not on Hard',{level='hard',at={{-100,0}},ready={0,3600},till=7260},'3600 7200')
-  -- A clutch waits up to 3,600 ticks for one that another base hatches, and goes with it.
+  -- A clutch waits up to 3,600 ticks for one that another base hatches, and goes with it. For one that hatches
+  -- later than that it does not wait at all.
   expect('the other hatches in time',{at={{-100,0}},ready={0},hatching=2,hatched=2400},'3600 2580',true)
-  expect('the other hatches too late',{at={{-100,0}},ready={0},hatching=2,till=6000},'3600 -')
+  expect('the other hatches too late',{at={{-100,0}},ready={0},hatching=2,till=6000},'1200 -')
+  expect('the nest of the other is shut in',{at={{-100,0}},ready={0},hatching=2,due=2400,till=6000},'3600 -')
   expect('one front waits for nobody',{at={{-100,0}},ready={0},hatching=2,fronts=1,till=3000},'1200 -')
   expect('Hard waits for nobody',{level='hard',at={{-100,0}},ready={0},hatching=2,till=4200},'3600 -')
   -- A pause takes the time to leave away: after it the base looks for a target again.
