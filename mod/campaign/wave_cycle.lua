@@ -66,7 +66,8 @@
 -- * Mass (ruling WS-1): a clutch never leaves alone. It joins the wave that waits at
 --   its base, also the one that bought it, is called to one on its way, or waits on.
 --   Only an open hole in reach lets it go without a wave, at once and in a pause too:
---   the base bought it before, and the hole closes sooner than a pause ends.
+--   the base bought it before, and the hole closes sooner than a pause ends. In the pause of an admin
+--   (budget.held) it stays.
 --   One exception (ruling WS-6): a clutch that no native group of its base took along
 --   within ALONE_AFTER ticks of its being ready goes alone, a wave like any other, once
 --   the budget does not pause. Its places in the stock are free again once its units are
@@ -421,7 +422,12 @@ function cycle.order_strike(s,ids,tick,rules)
   return hurry(ids,tick,rules)
 end
 
--- No base is told to strike now any more.
+-- The clutch stays at its nests: when and with whom it was to leave is forgotten.
+local function stay(clutch)
+  clutch.leaves,clutch.goes,clutch.blow,clutch.walk,clutch.dark=nil,nil,nil,nil,nil
+end
+
+-- No base is told to strike now any more, and no clutch is about to leave.
 function cycle.calm()
   for _,row in pairs(state().bases) do
     row.strike=nil
@@ -532,7 +538,8 @@ function cycle.on_returned(wave,list,tick)
   brood.wait(list,tick)
   local row=state().bases[wave.base]
   if row and not row.closed then
-    wave.clutch.leaves,wave.clutch.goes,wave.clutch.blow,wave.clutch.walk,wave.clutch.now,wave.clutch.dark=nil,nil,nil,nil,nil,nil
+    wave.clutch.now=nil
+    stay(wave.clutch)
     row.clutch,row.owed=wave.clutch,nil
   end
 end
@@ -636,7 +643,7 @@ end
 local function departs(s,base_id,clutch,tick,rules,looks,sorted,units)
   if hastens(clutch,tick) and not (rules.early or rules.by_day) and targets.known(s,base_id,tick) then return true end
   if rules.defense_only then
-    clutch.leaves,clutch.blow,clutch.walk,clutch.dark=nil,nil,nil,nil
+    stay(clutch)
     return false
   end
   -- A joint strike that began in the dark goes on.
@@ -655,8 +662,8 @@ end
 
 -- The ready clutch leaves its nests with the wave that waits at its base, for an open
 -- hole in reach, when a wave on its way can take it, or alone when the budget does not
--- pause (departs). Alone it goes by the default order (waves start): a
--- breach, a current card, else the pollution trail. A card is current for no longer than
+-- pause (departs). While an admin holds the Director only the first of these is left. Alone it
+-- goes by the default order (waves start): a breach, a current card, else the pollution trail. A card is current for no longer than
 -- ALONE_AFTER, so after that wait one seen before the clutch was ready never is (ruling R3). Without
 -- a waiting wave its free units form a group where the first of them stands.
 local function send(s,base_id,row,tick,rules,looks,sorted)
@@ -669,6 +676,7 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
   local host=not hole and services.host(base_id,clutch,list,tick)
   local lone=not (hole or host) and (clutch.goes or departs(s,base_id,clutch,tick,rules,looks,sorted,list))
   -- One that leaves alone works out its target and its way at once, up to 23 ms of Lua: one in an update, and none
+  if storage.fed_director and budget.held(storage.fed_director,tick) then return stay(clutch) end
   -- beside the way of a joint strike (walks_known). The others that may go now (clutch.goes) follow in the next ones,
   -- also when a pause has begun meanwhile, else the wave is lost.
   if lone and state().left==tick then

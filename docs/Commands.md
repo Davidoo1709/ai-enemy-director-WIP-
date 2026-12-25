@@ -17,7 +17,7 @@ A place is one of these:
 | `attack [place]` | The building nearest to the place, at most 32 tiles away, is the first target of the next wave of the nearest bases. Machines go before poles, and poles before pipes and chests. The bases strike now if they have a wave ready or the bank can pay one. | `/enemy-director attack [gps=100,-50]` |
 | `hunt PLAYER` | For 10 minutes every wave that is out hunts this player on sight, and the nearest bases strike where he stands. He must be on foot on Nauvis. On Easy no wave hunts a player. | `/enemy-director hunt Anna` |
 | `scout [place]` | The next free scout looks at the place. If none is free for 5 minutes, the order ends. | `/enemy-director scout 100 -50` |
-| `pause MINUTES` | No own attack and no scout leaves for so many minutes, 1 to 1440. Waves that are out go on, nests defend themselves, and the attack groups of the game keep coming. | `/enemy-director pause 30` |
+| `pause MINUTES` | No own attack and no scout leaves for so many minutes, 1 to 1440, also not for a gap in a wall. Waves that are out go on, nests defend themselves, and the attack groups of the game keep coming. Such a group takes along what waits at its nest. | `/enemy-director pause 30` |
 | `resume` | Ends the pause. | `/enemy-director resume` |
 | `calm` | The colonies forget their targets and what killed them, and the bank is empty. Waves that are out go on, and what they and the scouts see is learned again. | `/enemy-director calm` |
 

@@ -319,3 +319,38 @@ do
   assert(remote_calls.status()=='table','the table of the interface is gone')
 end
 print('PASS an order that cannot be followed says why')
+-- A clutch that waits at its nest stays there in a pause, also when a hole opens in reach or its turn to go had come, and after calm,
+-- also when its hour was set.
+do
+  local brood=require('campaign.brood')
+  local real={brood.assault_eggs,brood.clutch,brood.free,brood.take}
+  local unit=f.entity('unit','small-biter',5,5,f.enemy)
+  brood.assault_eggs=function() return 0 end
+  brood.clutch=function() return 1,false end
+  brood.free=function(id) return id==near.id and {unit} or {} end
+  brood.take=brood.free
+  local function clutch_after(words,fields,hole)
+    reset()
+    says(anna,'attack 205 3')
+    local clutch={preset='nests',ready=tick-100,bought=tick-900}
+    for key,value in pairs(fields) do clutch[key]=value end
+    storage.fed_cycle.bases[near.id]={clutch=clutch}
+    storage.fed_breaches=hole and {queue={{id=1,position={x=60,y=0},tick=tick,type='ammo-turret',turrets={},near={},assigned={}}},called={},next_id=1} or nil
+    if words then says(anna,words) end
+    local left=not pcall(cycle.update,s,tick+60,budget.wave_rules(storage.fed_director,budget.rules(map_rules.get()),tick+60))
+      or storage.fed_cycle.bases[near.id].clutch~=clutch
+    storage.fed_breaches=nil
+    return left,clutch
+  end
+  assert(clutch_after(nil,{},true) and clutch_after(nil,{goes=true}) and clutch_after(nil,{leaves=tick}),'the clutch does not leave at all')
+  assert(not clutch_after('pause 30',{},true),'it leaves for a hole in a pause')
+  local left,clutch=clutch_after('pause 30',{goes=true})
+  assert(not left and not clutch.goes,'its turn to go stands in a pause')
+  local set={leaves=tick,goes=true,blow={id=1,ends=tick+9000},walk=100,dark=tick,now=tick}
+  left,clutch=clutch_after('calm',set)
+  assert(not left,'it leaves after calm')
+  for field in pairs(set) do assert(clutch[field]==nil,'calm leaves '..field) end
+  brood.assault_eggs,brood.clutch,brood.free,brood.take=table.unpack(real)
+end
+print('PASS a clutch stays at its nest in a pause and after calm')
+
