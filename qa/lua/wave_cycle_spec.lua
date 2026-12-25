@@ -285,6 +285,22 @@ local function another_nest(x,y)
   end
 end
 
+-- A wave adapts to the defence of its target as it sets out (campaign/adaptation): an adopted one, and a clutch
+-- as it is called, once each.
+do
+  local adaptation=require('campaign.adaptation')
+  local leaves,seen=adaptation.leaves,{}
+  adaptation.leaves=function(wave,sector,tick) seen[#seen+1]=wave.id..' '..tostring(sector) return leaves(wave,sector,tick) end
+  reset()
+  local sector=contacts.sector({x=200,y=0})
+  local first=gathered(vanilla(5,0,5),0)
+  assert(#seen==1 and seen[1]==first.id..' '..sector,'the adopted wave: '..table.concat(seen,', '))
+  local clutch,wave=called()
+  assert(#seen==3 and seen[2]==wave.id..' '..sector and seen[3]==clutch.id..' '..sector,'the called clutch: '..table.concat(seen,', '))
+  adaptation.leaves=leaves
+end
+print('PASS waves adapt to their target as they set out')
+
 -- The first adopted wave of a base buys the
 -- second wave's clutch: min(bank, target - its size) slots within the brood
 -- room, here 12 - 5 = 7 small biters from a bank of 20.

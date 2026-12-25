@@ -17,18 +17,19 @@ local function hit(kind,amount)
   return {type="direct",action_delivery={type="instant",target_effects={type="damage",damage={type=kind,amount=amount}}}}
 end
 -- The game's turrets as far as the resistances ask: bullets of 5 and 8, a laser of 20, a flamethrower's flames
--- of 0.2, and ammunition no turret takes. A worm spits acid, and one magazine is made for worms.
+-- of 1.5 and a rocket of 200. A worm spits acid, and one magazine is made for worms.
 local function arm(raw)
   raw.ammo={
     ["firearm-magazine"]={name="firearm-magazine",ammo_category="bullet",ammo_type={action=hit("physical",5)}},
     ["piercing-rounds-magazine"]={name="piercing-rounds-magazine",ammo_category="bullet",ammo_type={action=hit("physical",8)}},
     rocket={name="rocket",ammo_category="rocket",ammo_type={action=hit("explosion",200)}},
     ["worm-round"]={name="worm-round",ammo_category="worm",ammo_type={target_filter={"small-worm-turret"},action=hit("poison",5)}}}
-  raw["ammo-turret"]={["gun-turret"]={name="gun-turret",flags=BUILT,attack_parameters={cooldown=6,range=18,ammo_category="bullet"}}}
+  raw["ammo-turret"]={["gun-turret"]={name="gun-turret",flags=BUILT,attack_parameters={cooldown=6,range=18,ammo_category="bullet"}},
+    ["rocket-turret"]={name="rocket-turret",flags=BUILT,attack_parameters={cooldown=60,range=36,ammo_category="rocket"}}}
   raw["electric-turret"]={["laser-turret"]={name="laser-turret",flags=BUILT,attack_parameters={cooldown=40,range=24,damage_modifier=2,
     ammo_type={action=hit("laser",10)}}}}
   raw["fluid-turret"]={["flamethrower-turret"]={name="flamethrower-turret",flags=BUILT,attack_parameters={cooldown=4,range=30,
-    fluids={{type="crude-oil"}},ammo_type={action=hit("fire",0.2)}}}}
+    fluids={{type="crude-oil"}},ammo_type={action=hit("fire",1.5)}}}}
   raw.turret={["small-worm-turret"]={name="small-worm-turret",flags={"placeable-enemy"},attack_parameters={cooldown=90,range=20,
     ammo_type={action=hit("acid",30)}}}}
 end

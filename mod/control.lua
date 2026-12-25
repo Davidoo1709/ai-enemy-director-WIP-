@@ -73,7 +73,7 @@ local function initialize()
   budget.migrate(storage.fed_director)
   brood.migrate()
   if not storage.fed_generation then storage.fed_generation = 1 end
-  if technology.invalidate then technology.invalidate() end
+  technology.invalidate()
   intelligence.migrate(storage.fed_combat)
   -- The bases stand now, so the old brood joins theirs.
   cycle.migrate()
@@ -99,9 +99,7 @@ script.on_init(initialize)
 script.on_configuration_changed(initialize)
 for _,event_name in ipairs{'on_research_finished','on_research_reversed','on_technology_effects_reset','on_forces_merged'} do
   local event=defines.events[event_name]
-  if event then on_event(event,function()
-    if technology.invalidate then technology.invalidate() end
-  end) end
+  if event then on_event(event,technology.researched) end
 end
 
 -- Factorio raises this synchronized event when hosting a loaded map. Client

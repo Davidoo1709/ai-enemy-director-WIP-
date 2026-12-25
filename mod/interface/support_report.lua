@@ -70,6 +70,7 @@ function diagnostics.export(player)
       recon_credits=status.recon_credits,recon_cap=status.recon_cap,recon_limit=status.recon_limit,
       active_recon=status.active_recon,scent_origins=status.scent_origins}
     report.brood=status.brood
+    report.adaptation=status.adaptation
     report.campaign_orders=storage.fed_campaign_orders
     report.compatibility=status.compatibility
     report.recent_decisions=status.recent_decisions

@@ -251,6 +251,17 @@ do
 end
 print('PASS the shares of the types, and who has no such unit')
 
+-- Who already resists what his share of the wave has to is left alone, whatever his place among them.
+do
+  fresh()
+  lose{physical=6,laser=6}
+  local names=rep('fed-adapted-big-biter-physical-80',6)
+  for i=7,12 do names[i]='fed-adapted-big-biter-laser-80' end
+  adaptation.leaves(wave_of(names),HERE,0)
+  is(adaptation.status().waiting,0,'exchanges for nothing')
+end
+print('PASS who fits stays')
+
 -- Nobody is exchanged in sight of a player, after ten seconds, in no wave any more, or with the setting off.
 do
   local function after(o)

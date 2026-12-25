@@ -99,6 +99,19 @@ end
 -- exchange ------------------------------------------------------------------
 
 variants.exchange={}
+-- The script time of the exchanges, which control.lua starts every tick.
+local spent
+if adaptation.work then
+  local work=adaptation.work
+  adaptation.work=function(tick)
+    if not (storage.qa_adaptation and storage.qa_adaptation.wave and adaptation.status().waiting>0) then return work(tick) end
+    spent=spent or helpers.create_profiler(true)
+    spent.restart()
+    work(tick)
+    spent.stop()
+    log{'','ADAPTATION-TIME tick ',spent}
+  end
+end
 local GOAL={x=180,y=0}
 function variants.exchange.setup(q)
   local s=clear()

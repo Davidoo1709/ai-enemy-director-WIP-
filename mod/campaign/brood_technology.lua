@@ -5,27 +5,38 @@ local supply=require("campaign.brood_supply")
 local tech={}
 local graph
 
+-- The game is another one: nothing holds any more.
 function tech.invalidate()
   graph=nil
   storage.fed_counter_supply=nil
 end
 
--- How long a result holds. Working it out is one step that grows with the recipes: 2 ms with the 650 rules of the base
--- game, 38 ms with the 8,100 of a mod with 5,000 recipes. So it comes the more rarely the more there are. Only what was
--- researched meanwhile waits for it: a defence that is gone is noticed at once.
+-- A force learned something or lost it. One that has two types of defence has its answers whatever it learns.
+function tech.researched()
+  local forces=storage.fed_counter_supply and storage.fed_counter_supply.forces or {}
+  for index,row in pairs(forces) do
+    if not row.complete then forces[index]=nil end
+  end
+end
+
+-- How long the result of a force without two types of defence holds. Working it out is one step that grows with the
+-- recipes: 2 ms with the 650 rules of the base game, 50 to 90 ms with the 8,100 of a mod with 5,000 recipes. So it comes
+-- the more rarely the more there are. Only what was researched meanwhile waits for it: a defence that is gone is noticed
+-- at once.
 local function lifetime() return math.max(300,math.floor(#graph.rules/3)) end
 
--- The types of damage that the turrets a force can build deal, as a set.
+-- The types of damage that the turrets a force can build deal, as a set. Two of them are all that is ever asked for, so
+-- such a result holds for as long as the way to it does.
 local function defences(force)
   local surface=game.surfaces.nauvis
   graph=graph or prototypes.mod_data["fed-nauvis-counter-supply"].data
   local cache=storage.fed_counter_supply
-  if not cache or cache.schema~=4 then
-    cache={schema=4,forces={}}
+  if not cache or cache.schema~=5 then
+    cache={schema=5,forces={}}
     storage.fed_counter_supply=cache
   end
   local old=cache.forces[force.index]
-  if old and game.tick<old.expires and (old.checked==game.tick or supply.valid(graph,old.proof,force,surface)) then
+  if old and (old.complete or game.tick<old.expires) and (old.checked==game.tick or supply.valid(graph,old.proof,force,surface)) then
     old.checked=game.tick
     return old.result
   end
@@ -34,7 +45,8 @@ local function defences(force)
   for kind in pairs(graph.defences) do
     if known["defence:"..kind] then result[kind],targets[kind]=true,"defence:"..kind end
   end
-  cache.forces[force.index]={result=result,proof=supply.proof(graph,known,targets),checked=game.tick,expires=game.tick+lifetime()}
+  cache.forces[force.index]={result=result,complete=table_size(result)>1,proof=supply.proof(graph,known,targets),checked=game.tick,
+    expires=game.tick+lifetime()}
   return result
 end
 

@@ -37,7 +37,9 @@ raw.item.press={type="item",name="press",stack_size=50,place_result="press"}
 raw.recipe.press={type="recipe",name="press",ingredients={},results={{type="item",name="press",amount=1}}}
 raw.recipe["laser-turret"].categories={"pressing","crafting"}
 raw.recipe["flamethrower-turret"].categories={"pressing"}
--- A worm, which is no defence of a player, and a launcher whose rounds may only target worms.
+-- A worm and a tower of the aliens, which are no defences of a player, and a launcher whose rounds may only target worms.
+raw["electric-turret"]["alien-tower"]={name="alien-tower",type="electric-turret",flags={"placeable-enemy"},energy_source={type="void"},
+  attack_parameters={cooldown=40,range=24,ammo_type={action=hit("electric")}}}
 raw.turret={["small-worm-turret"]={name="small-worm-turret",type="turret",attack_parameters={cooldown=90,range=20,ammo_type={action=hit("acid")}}}}
 raw.item["worm-launcher"]={type="item",name="worm-launcher",stack_size=50,place_result="worm-launcher"}
 raw.ammo["worm-round"]={type="ammo",name="worm-round",stack_size=200,ammo_category="worm",
@@ -70,6 +72,7 @@ print("PASS the roles fixture matches the built fed-roles")
 -- The runtime reads both tables only from the mod-data. LuaModData.data
 -- copies the table on every read, so the role units are read once per
 -- prototype set.
+table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local units=require("campaign.brood_units")
 local tech=require("campaign.brood_technology")
 local groups=require("field.recruitment")
@@ -143,7 +146,7 @@ game.forces.player=with("laser-turret")
 equal(answers("physical"),true,"a server without a player")
 game.forces.player=player
 
--- The result holds for 300 ticks, with the recipes of large mods, each time a long step, for a tick each three
+-- The result of a force with one type holds for 300 ticks, with the recipes of large mods, each time a long step, for a tick each three
 -- rules; a defence that is gone is noticed at once.
 do
   local function holds() answers("laser",player) return storage.fed_counter_supply.forces[1].expires-game.tick end
@@ -162,6 +165,24 @@ do
   equal(tech.has_answer("physical"),false,"what was researched does not wait")
   game.tick=game.tick+300
   equal(tech.has_answer("physical"),true,"what was researched is never noticed")
+  -- With two types nothing is worked out again, whatever is researched, until one of them is gone.
+  local supply=require("campaign.brood_supply")
+  local known,times=supply.known,0
+  supply.known=function(...) times=times+1 return known(...) end
+  game.tick=game.tick+100000
+  tech.researched()
+  equal(tech.has_answer("physical"),true,"much later")
+  equal(times,0,"the times it was worked out")
+  force.recipes["laser-turret"].enabled=false
+  game.tick=game.tick+1
+  equal(tech.has_answer("physical"),false,"the laser is gone again")
+  equal(times,1,"the times it was worked out")
+  -- One with a single type asks again at once after its research.
+  force.recipes["laser-turret"].enabled=true
+  tech.researched()
+  equal(tech.has_answer("physical"),true,"the research")
+  equal(times,2,"the times it was worked out")
+  supply.known=known
   game.players={{force=player}}
   tech.invalidate()
 end
