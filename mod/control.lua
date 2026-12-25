@@ -7,6 +7,7 @@ local priorities=require('compat.turret_priorities')
 local technology=require('campaign.brood_technology')
 local panel = require("interface.director_panel")
 local player_notice = require("interface.player_notice")
+local admin_commands = require("interface.admin_commands")
 local budget = require("campaign.wave_budget")
 local first_attack = require("campaign.first_attack")
 local brood = require("campaign.brood")
@@ -136,6 +137,8 @@ commands.add_command("enemy-director-input",nil,function(command)
   if command.player_index~=nil or not session.console_input() then return end
   model_input({payload=command.parameter,tick=command.tick},true)
 end)
+
+admin_commands.register()
 
 on_event("fed-expand-target-families",priorities.request)
 commands.add_command("enemy-director-target-families",{"fed-target-family.command"},function(event)
@@ -448,7 +451,7 @@ local function update(event)
 end
 script.on_nth_tick(15, function(event) work.run(update,event) end)
 
-remote.add_interface("factorio-enemy-director", {
+remote.add_interface("factorio-enemy-director", admin_commands.interface{
   status = function()
     local options = map_rules.get()
     local state = storage.fed_director

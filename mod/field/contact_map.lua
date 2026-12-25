@@ -471,6 +471,8 @@ function observations.scout_contacts(unit,sight)
   return seen
 end
 
+local objective_types={'radar'}
+for _,kind in ipairs(weapons.facilities) do objective_types[#objective_types+1]=kind end
 local works={}
 for _,kind in ipairs(weapons.facilities) do
   if kind~='electric-pole' then works[#works+1]=kind end
@@ -591,6 +593,23 @@ function observations.lured(cards,lures)
     if near and others<=observations.decoys then set[card.id],alone[card.id]=true,lone and others==0 or nil end
   end
   return set,alone
+end
+
+-- The building nearest to the place, no farther off than the radius, that a wave of the nest may be sent at: one that a player can
+-- select and that is no part of a defence. A machine, a pole or a radar goes before a pipe or a chest, and a belt is none. Ties go to the lower unit number.
+function observations.building_near(nest,p,radius)
+  local surface,forces=nest.surface,hostile_forces(nest)
+  if not forces[1] then return end
+  local look=observations.look_from({position=p,surface=surface,force=nest.force},radius)
+  local best,nearest
+  for _,types in ipairs{objective_types,(other_types())} do
+    for _,e in ipairs(surface.find_entities_filtered{position=p,radius=radius,type=types,force=forces}) do
+      local d,kind=distance2(e.position,p),observations.kind_of(look,e)
+      if kind.objective and kind.target and (not best or d<nearest or d==nearest and e.unit_number<best.unit_number)
+          and observations.in_look(look,e) then best,nearest=e,d end
+    end
+    if best then return best end
+  end
 end
 
 -- Every sighting is ordered the same way: lures last, then observed risk, then

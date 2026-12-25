@@ -396,19 +396,43 @@ end
 -- The tick at which bases were last told to strike now.
 function cycle.last_strike() return storage.fed_cycle and storage.fed_cycle.struck or -math.huge end
 
+-- What the bank must hold at least for a base to buy a clutch that strikes now.
+function cycle.strike_price(rules) return least_slots(rules,target_slots(rules)) end
+
+-- Those of the bases that have a clutch, or for which the bank can pay one, strike now. How many they are.
+local function hurry(ids,tick,rules)
+  local rows,able=state().bases,0
+  local pays=storage.fed_director.credits>=cycle.strike_price(rules)
+  for _,id in ipairs(ids) do
+    local row=rows[id]
+    if row and row.clutch then row.clutch.now,able=tick,able+1
+    elseif row and pays and row.owed then row.strike,able=tick,able+1 end
+  end
+  return able
+end
+
+-- An admin orders the bases, which know a target, to strike (campaign.admin_orders), on every difficulty: one without a cycle begins its
+-- own. How many of them can.
+function cycle.order_strike(s,ids,tick,rules)
+  local rows=state().bases
+  for _,id in ipairs(ids) do
+    if not rows[id] or rows[id].closed then open_cycle(s,id,tick) end
+  end
+  return hurry(ids,tick,rules)
+end
+
+-- No base is told to strike now any more.
+function cycle.calm()
+  for _,row in pairs(state().bases) do
+    row.strike=nil
+    if row.clutch then row.clutch.now=nil end
+  end
+end
+
 -- The bases, which know a target, strike now as well as they can. False when none of them has a clutch
 -- and the bank cannot pay one: nobody is told then.
 function cycle.strike_now(ids,tick,rules)
-  local rows,able=state().bases,{}
-  local pays=storage.fed_director.credits>=least_slots(rules,target_slots(rules))
-  for _,id in ipairs(ids) do
-    local row=rows[id]
-    if row and (row.clutch or pays and row.owed) then able[#able+1]=row end
-  end
-  if not able[1] then return false end
-  for _,row in ipairs(able) do
-    if row.clutch then row.clutch.now=tick else row.strike=tick end
-  end
+  if hurry(ids,tick,rules)==0 then return false end
   state().struck=tick
   funnel.count('away_strikes')
   return true
@@ -491,10 +515,14 @@ end
 -- A wave of the base goes (a dispatch, or the first leg of a trail march):
 -- the base orders the next cycle's clutch, unless its clutch still hatches
 -- or waits for its wave.
+-- The building an admin named has had its wave then. A base that may not attack by itself orders none after it.
 function cycle.on_dispatch(s,wave,tick,rules)
   if not wave.base then return end
-  local row=state().bases[wave.base]
-  if row and (row.clutch or row.closed) then return end
+  local row,base=state().bases[wave.base],bases.get(s,wave.base)
+  for _,target in ipairs{wave.target or {},wave.aim} do
+    if base and target.card and target.card.id==base.book.ordered then base.book.ordered=nil end
+  end
+  if row and (row.clutch or row.closed or row.own and not rules.own_cycle) then return end
   order(s,wave,tick,rules,wave.dispatch_slots or wave.slots)
 end
 
@@ -583,9 +611,9 @@ function cycle.gathers_for(blow)
   return false
 end
 
--- The ready clutch was told lately to strike now.
+-- The clutch was told lately to strike now, or as it hatched.
 local function hastens(clutch,tick)
-  return clutch.now~=nil and tick-math.max(clutch.now,clutch.ready)<=STRIKE_TICKS
+  return clutch.now~=nil and tick-math.max(clutch.now,clutch.ready or tick)<=STRIKE_TICKS
 end
 
 -- The tick at which the clutch leaves for a target that goes dark (clutch.dark, else false), worked out once, as it is
@@ -689,7 +717,9 @@ function cycle.update(s,tick,rules)
   local ids,owing,looking,idle=ordered.keys(root.bases),{},{},{}
   for _,id in ipairs(ids) do
     local row=root.bases[id]
-    if row.own and not row.closed and not rules.own_cycle then close_cycle(row) end
+    if row.own and not (row.closed or rules.own_cycle or hurries(row,tick,rules) or row.clutch and hastens(row.clutch,tick)) then
+      close_cycle(row)
+    end
     if row.owed and not cycle.called(id) then owing[#owing+1]=id end
     if row.clutch and row.clutch.ready and tick-row.clutch.ready>=patience(row,rules) then looking[#looking+1]=id end
   end

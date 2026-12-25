@@ -82,6 +82,9 @@ function deaths.by_type(s,base_id,sector,tick)
   return result
 end
 
+-- The base forgets all its dead, and what killed them.
+function deaths.forget(book) book.deaths,book.help_deaths=nil,nil end
+
 -- A scout looked at the sector at the tick.
 function deaths.look(book,sector,tick)
   local row=book.deaths and book.deaths[sector]
