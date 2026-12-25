@@ -182,3 +182,39 @@ do
   targets.candidates=work
 end
 print('PASS one decision of a wave works out the candidates of its base once')
+
+-- Fewer animals than a quarter of the target size leave their base only for a target they can take: 4 slots of 20 here.
+do
+  local wave_dispatch,wave_steps=require('campaign.wave_dispatch'),require('campaign.wave_steps')
+  local release,went=wave_steps.release
+  wave_steps.release=function(_,reason) went=reason end
+  f.map.count_entities_filtered=f.map.count_entities_filtered or function() return 0 end
+  f.map.get_pollution=function() return 0 end
+  local function start(cards,guns,count)
+    book.cards,book.defenses,book.fire=cards,guns,{gun={rate=420,tick=0}}
+    local wave=wave_at(0,0,count,panel(9,0,0))
+    wave.id,wave.phase,wave.target,wave.staging,went=903,'adopted',nil,nil,nil
+    wave.group.set_command=function() went=went or 'goes' end
+    wave_dispatch.start(wave,20,{difficulty='nightmare',call_radius=0})
+    return went,wave.target and (wave.target.card and wave.target.card.id or wave.target.kind)
+  end
+  local own,open=panel(1,185,0,1),panel(3,-200,100)
+  local function expect(label,what,target,...)
+    local did,to=start(...)
+    assert(did==what and (not target or to==target),label..': '..tostring(did)..' '..tostring(to))
+  end
+  expect('a few before a line','few',nil,{own},line(true),4)
+  expect('a quarter before a line','goes',1,{own},line(true),5)
+  expect('a few without a gun on the way','goes',1,{own},{},4)
+  -- A lured card comes last, so that the guarded one is the first here.
+  book.lures={{position={x=-200,y=100},seen=20}}
+  expect('a few with an open one behind it','goes',3,{own,open},line(true),4)
+  book.lures=nil
+  expect('a few that know a line and no target','few',nil,{},line(true),4)
+  expect('a few that know nothing','goes','trail',{},{},4)
+  s.bases[99]={id=99,anchor={x=900,y=0},book={defenses={gun(200,900,300)}}}
+  expect('a few whose neighbours know a gun','few',nil,{},{},4)
+  s.bases[99]=nil
+  wave_steps.release=release
+end
+print('PASS a few animals do not go at a line that they cannot beat')

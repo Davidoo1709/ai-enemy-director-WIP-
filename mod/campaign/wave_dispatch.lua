@@ -30,6 +30,8 @@ wave_dispatch.hold_ticks={easy=1800,medium=3600,hard=5400,nightmare=7200}
 -- again at most twice for one target.
 local STAGING_TARGETS=3
 wave_dispatch.restages=2
+-- A wave below this part of its target size leaves its base only for a target it can take (takes).
+local FEW=1/4
 local HOLD_TICKS,RESTAGES=wave_dispatch.hold_ticks,wave_dispatch.restages
 local STAYING,COMING,MERGE_NEAR=wave_meeting.staying,wave_meeting.coming,wave_meeting.merge_near
 local HOLDING={holding=true}
@@ -244,14 +246,43 @@ function wave_dispatch.go(wave,tick,rules,checked)
   launch(wave,tick,rules)
 end
 
+-- A base of the map knows a turret that stands.
+local function armed(s)
+  for _,book in ipairs(bases.books(s)) do
+    for _,d in ipairs(book.defenses or {}) do
+      if bases.standing(d) then return true end
+    end
+  end
+  return false
+end
+
+-- A few animals do not go at a line that kills them (FEW). The first of the base's candidates, at most three, on
+-- whose way they have a fair chance by what the base knows, as on one without guns. Where it knows no target it is
+-- the pollution trail, while no base knows a turret at its end. Nil without one.
+local function takes(wave,tick)
+  local s=storage.fed_combat
+  local list=targets.weighed(s,wave,tick)
+  if not list[1] then return not armed(s) and {kind='trail'} or nil end
+  for i=1,math.min(STAGING_TARGETS,#list) do
+    wave.target=list[i]
+    local corridor=list[i].last~='unreachable' and order.corridors(s,wave,tick)[1]
+    if corridor and corridor.estimate.band~='low' then return list[i] end
+  end
+end
+
 -- The default order (5.2.3) as the wave leaves its base: a breach in reach, which
 -- the wave joins at once, a new weaker outpost, the base's weakest
--- witnessed sector, or the pollution trail.
+-- witnessed sector, or the pollution trail. A few animals that can take none of them go home: they are inhabitants of
+-- their base again, and go with its next group.
 function wave_dispatch.start(wave,tick,rules)
   local target=targets.choose(storage.fed_combat,wave,tick,rules)
   if target.kind=='breach' then
     wave.target=target
     return wave_dispatch.to_breach(wave,breach.join(wave,breach.entry(target.entry),tick),tick,rules)
+  end
+  if wave.slots<FEW*budget.target_slots(rules,game.forces.enemy.get_evolution_factor(game.surfaces.nauvis)) then
+    target=takes(wave,tick)
+    if not target then return wave_steps.release(wave,'few') end
   end
   if target.kind~='trail' then return stage(wave,target,tick,rules) end
   wave.target=target
