@@ -207,7 +207,8 @@ end
 -- The stocked animal waits at its nest until somebody takes it. A fighter goes to a post of its own (nest_posts), so
 -- that a clutch stands among the inhabitants and not in a block; without a free one it stays where it is. The few
 -- scouts stay where they are too. looks is a table that all who look for a post in one step share, empty before the
--- first: what each base holds, and the seed at which the search of each nest goes on.
+-- first: what each base holds, and the seed at which the search of each nest goes on. record.post is false where no
+-- post was free, and nil for an animal of a save from before 0.41 that nobody has asked yet (rejoin).
 local function wait_at_home(u,record,looks)
   record.post=nil
   if not units.is_scout(u.name) then
@@ -226,8 +227,8 @@ local function wait_at_home(u,record,looks)
         if bases.standing(d) then held.turrets[#held.turrets+1]=d end
       end
     end
-    record.post,held.from[home.unit_number]=nest_posts.find(home,u.name,held.taken,held.turrets,held.from[home.unit_number])
-    held.taken[#held.taken+1]=record.post
+    local post,from=nest_posts.find(home,u.name,held.taken,held.turrets,held.from[home.unit_number])
+    record.post,held.taken[#held.taken+1],held.from[home.unit_number]=post or false,post,from
   end
   units.wait_at_nest(u,record.post)
 end
@@ -695,12 +696,16 @@ end
 
 -- A stocked fighter whose group ended stands or wanders where it was left, and
 -- nothing takes it there: it goes home, inherited unless its clutch still waits.
--- One in a fight goes once the fight is over.
-local function rejoin(id,record,tick)
+-- One in a fight goes once the fight is over. One of an older save that waits in a block goes to its post.
+local function rejoin(id,record,tick,looks)
   local u,home=record.unit,record.home
   local ai=u.commandable
   if units.is_scout(u.name) or record.homing or not (home and home.valid) or ai.parent_group or ai.distraction_command
-      or units.standby(u,ai.command) or recruitment.pledged(id) then return end
+      or recruitment.pledged(id) then return end
+  if units.standby(u,ai.command) then
+    if record.post==nil then wait_at_home(u,record,looks) end
+    return
+  end
   record.inherited=not record.clutch or nil
   brood.release(u,tick)
 end
@@ -733,6 +738,7 @@ local function rehome(s,id,record,tick)
 end
 
 local function prune(s,kept,tick)
+  local looks={}
   for _,id in ipairs(ordered.keys(s.stock)) do
     local record=s.stock[id]
     local u=record.unit
@@ -747,7 +753,7 @@ local function prune(s,kept,tick)
     elseif record.unit.force==game.forces.enemy then
       rehome(s,id,record,tick)
       -- A scout without a home left is gone.
-      if record.unit.valid then rejoin(id,record,tick) end
+      if record.unit.valid then rejoin(id,record,tick,looks) end
     end
   end
 end

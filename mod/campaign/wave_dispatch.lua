@@ -32,6 +32,9 @@ local STAGING_TARGETS=3
 wave_dispatch.restages=2
 -- A wave below this part of its target size leaves its base only for a target it can take (takes).
 local FEW=1/4
+-- A wave that waits for the others of a joint strike walks STROLL tiles back toward its base and to its staging
+-- point again, and rests for REST ticks at each end.
+local STROLL,REST=20,240
 local HOLD_TICKS,RESTAGES=wave_dispatch.hold_ticks,wave_dispatch.restages
 local STAYING,COMING,MERGE_NEAR=wave_meeting.staying,wave_meeting.coming,wave_meeting.merge_near
 local HOLDING={holding=true}
@@ -331,6 +334,30 @@ function wave_dispatch.waits(wave,tick,rules)
   return decisions.hold(storage.fed_combat,wave,tick)
 end
 
+-- The next step of a wave that waits for the others of a joint strike, in place of the stop it holds with: after
+-- each walk a rest. Its way back is the one it came. Other waves, and one without a base, just stand.
+local function strolls(wave)
+  local base=wave.blow and bases.get(storage.fed_combat,wave.base)
+  if not base then return end
+  local held,step=wave.steps[1],{type='stop',ticks=REST,distraction='by_damage'}
+  if held.type=='stop' and held.ticks==REST then
+    local at,point,home=wave.group.position,wave.staging,base.anchor
+    local length=math.sqrt((home.x-point.x)^2+(home.y-point.y)^2)
+    if length>STROLL then
+      local back={x=point.x+(home.x-point.x)*STROLL/length,y=point.y+(home.y-point.y)*STROLL/length}
+      local there=(at.x-point.x)^2+(at.y-point.y)^2<=(STROLL/2)^2 and back or point
+      step=orders.leg(wave,there,'by_damage')
+    end
+  end
+  wave.steps[1]=step
+end
+
+-- A holding wave does not get to the end of its stroll: it rests where it is.
+function wave_dispatch.balks(wave,tick)
+  strolls(wave)
+  wave_steps.advance(wave,tick)
+end
+
 -- The wave holds on, unless a turret it has learned of reaches its staging
 -- point (ruling N-3) or the place where it stands, which after a march lies on
 -- the turret's side of the point: then it stages again, at most twice for its
@@ -342,7 +369,9 @@ function wave_dispatch.stay(wave,tick,rules,renew)
     decisions.leave(wave)
     return wave_dispatch.go(wave,tick,rules)
   end
-  if renew then wave_steps.advance(wave,tick) end
+  if not renew then return end
+  strolls(wave)
+  wave_steps.advance(wave,tick)
 end
 
 -- At the staging point (5.2.9, 5.2.14 point 7): a wave whose card left the

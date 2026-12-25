@@ -323,7 +323,7 @@ equal(units.scout_name(0.5),"fed-scout-biter-3","scout at evolution 0.5")
 equal(units.scout_name(0.97),"fed-scout-biter-4","no tier-5 scout below Nightmare")
 equal(units.scout_name(0.97,true),"fed-scout-biter-5","tier-5 scout on Nightmare")
 equal(units.scout_name(0.9,true),"fed-scout-biter-4","tier-5 scout from 0.95")
-defines={command={stop=1,wander=2,compound=3},distraction={none=0,by_enemy=1}}
+defines={command={stop=1,wander=2,compound=3},compound_command={return_last=2},distraction={none=0,by_enemy=1}}
 local nest={force=enemy,unit_number=7,valid=true}
 storage.fed_brood={stock={},stock_size=0,local_count={},scout_jobs={},assault_jobs={}}
 local function stocked(name,number)

@@ -2985,11 +2985,14 @@ do
   assert(wave.phase=='gathering' and wave.gathers==0,'a wave below the mass does not wait at its base')
   assert(not storage.fed_link.pending['operation:wave:'..wave.id] and not wave.sent and row().owed.buyer==wave.id,'a waiting wave was counted as sent')
   -- It walks to a place beside a nest, rests there for some seconds and goes to the next one, far from the last.
-  local last,first=g.position,g.command.destination
+  local last,first=g.position,wave.steps[1].to
   for i=1,4 do
     local c=g.command
-    local p=c.destination
+    local p=wave.steps[1].to
     assert(c.type==defines.command.go_to_location and c.distraction==defines.distraction.by_enemy,'the wave does not prowl')
+    -- The engine ends a walk 8 tiles and the spread of the group before the goal, so the order goes beyond the place.
+    local d=c.destination
+    assert((d.x-last.x)^2+(d.y-last.y)^2>=(math.sqrt((p.x-last.x)^2+(p.y-last.y)^2)+6)^2,'the walk ends before it began')
     assert((p.x-last.x)^2+(p.y-last.y)^2>=10^2,'the next place is no walk')
     g.position={x=p.x,y=p.y}
     complete(g,120*i)
@@ -2998,7 +3001,16 @@ do
     complete(g,120*i+60)
     last=g.position
   end
-  assert(wave.phase=='gathering' and g.command.type==defines.command.go_to_location,'the wait was not renewed')
+  local c=g.command
+  assert(wave.phase=='gathering' and c.type==defines.command.go_to_location,'the wait was not renewed')
+  -- Where it does not get to the place it tries the next one.
+  local before=c.destination
+  g.command,game.tick=nil,590
+  waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.fail,tick=590}
+  g=wave.group
+  assert(g.command.type==defines.command.stop and g.command.ticks_to_wait==60,'it does not wait a second')
+  complete(g,650)
+  assert(g.command.type==defines.command.go_to_location and (g.command.destination.x~=before.x or g.command.destination.y~=before.y),'it tries the same place again')
   g.position={x=5,y=0}
   local orders=#g.log
   minute(660)
@@ -3012,7 +3024,7 @@ do
   base.book.defenses={gun}
   g=vanilla(5,0,3)
   musters(g,0)
-  local p=g.command.destination
+  local p=wave_registry.state().records[g.unique_id].steps[1].to
   assert(p and (p.x-first.x)^2+(p.y-first.y)^2>=12^2,'a wave on the prowl walks under a gun')
   reset{credits=0}
   f.awaited()
@@ -3446,12 +3458,12 @@ do
   deleted(15)
   deleted(30)
   assert(wave.phase=='home' and wave.group.command,'a wave whose group was deleted twice waits on')
-  -- The engine took the group back and gave it another order: the wave gets its stop again.
+  -- The engine took the group back and gave it another order: the wave gets its own again.
   fresh()
   waits()
   g.command={type=defines.command.attack_area}
   waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.success,tick=20}
-  assert(wave.phase=='gathering' and g.command.type==defines.command.stop,'the engine keeps the group of a waiting wave')
+  assert(wave.phase=='gathering' and g.command.type==defines.command.go_to_location,'the engine keeps the group of a waiting wave')
   -- A due release ends the wait at the next completion, and no group or clutch joins it.
   fresh()
   waits()
@@ -3473,7 +3485,7 @@ do
   wave.release_due=nil
   minute(60)
   assert(#units_out()==1 and units_out()[1]==larger and larger.slots==7 and larger.gathers==0 and larger.phase=='gathering'
-    and second.command.type==defines.command.stop,'two waves wait at one base')
+    and second.command.type==defines.command.go_to_location,'two waves wait at one base')
   -- The budget's pause changes nothing, peaceful mode and a switched-off map unlink the
   -- wave where it stands.
   fresh()

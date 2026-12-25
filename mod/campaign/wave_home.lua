@@ -9,7 +9,7 @@
 --   For all that waited by day (wave.by_day) the wait ends at once, and each weighs its targets and works
 --   out its way as it leaves: of those one leaves in a decision.
 -- * On the prowl: a wave that waits does not stand in a block beside its nests. It walks from one side of them to
---   another, out of the reach of the turrets its base knows, and rests a few seconds at each place.
+--   another, on ways out of the reach of the turrets its base knows, and rests a few seconds at each place.
 -- * At home (update 0.33, topic E): a wave that gathers answers a fight at a nest near it
 --   (nest_help, wave_home.defend_home; phase defending). It attacks around the fight for
 --   1,800 ticks, and for as long again while that goes on and it would only wait at home, then
@@ -108,7 +108,7 @@ local function next_place(wave)
     local nest=nests[n%#nests+1]
     local c=nest.position
     local p=nest.surface.find_non_colliding_position(name,{x=c.x+PROWL*math.cos(n*TURN),y=c.y+PROWL*math.sin(n*TURN)},4,1)
-    if p and (p.x-from.x)^2+(p.y-from.y)^2>=STEP^2 and not turret_cover.in_reach(seen,p)
+    if p and (p.x-from.x)^2+(p.y-from.y)^2>=STEP^2 and not turret_cover.near_walk(seen,{from,p},0)[1]
         and nest_posts.joined(nest.surface,name,c,nest.prototype.radius,p) then return point(p) end
   end
 end
@@ -116,9 +116,14 @@ end
 -- The steps of a wave that waits: the walk to its next place and the rest there. Without a place it just rests.
 local function prowl(wave)
   local place=next_place(wave)
-  local steps=place and orders.walk(wave,place,'by_enemy') or {}
-  steps[#steps+1]={type='stop',ticks=place and REST or orders.hold_ticks,distraction='by_enemy'}
-  return steps
+  local rest={type='stop',ticks=place and REST or orders.hold_ticks,distraction='by_enemy'}
+  return place and {orders.leg(wave,place,'by_enemy'),rest} or {rest}
+end
+
+-- The wave does not get to its place: it takes no second try there, but the next place in a second.
+function wave_home.balks(wave,tick)
+  wave.steps,wave.step={{type='stop',ticks=60,distraction='by_enemy'}},1
+  wave_steps.advance(wave,tick)
 end
 
 -- Mass: the wave joins with another that waits at its base. What stays goes, or waits

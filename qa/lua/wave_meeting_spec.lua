@@ -164,3 +164,39 @@ do
   assert(not list[1].strikes)
 end
 print('PASS a wave waits at its staging point for those that strike with it')
+
+-- While it waits for them it does not stand in a block: it rests for 4 seconds, walks 20 tiles back toward its base and
+-- to its staging point again. Its plan stays the next step.
+do
+  defines.behavior_result={success=0,fail=1,deleted=2,in_progress=3}
+  local wave=gathering(1)[1]
+  local g,plan=wave.group,{type='go_to',destination={x=0,y=500},radius=8,distraction='none'}
+  wave.staging,wave.hold_deadline,wave.blow={x=400,y=100},9000,{id=7,ends=9000}
+  wave.target={kind='trail'}
+  storage.fed_cycle={bases={[99]={clutch={ready=0,leaves=9000,blow={id=7,ends=9000}}}},ended={},outcomes={}}
+  g.position={x=400,y=100}
+  require('campaign.wave_orders').hold(wave,{plan})
+  local function ends(tick,result)
+    g=wave.group
+    g.command,game.tick=nil,tick
+    waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result[result or 'success'],tick=tick}
+    g=wave.group
+    assert(wave.phase=='holding' and wave.step==1 and wave.steps[2]==plan,'the wave lost its plan')
+    return wave.steps[1]
+  end
+  local function rests(step) return step.type=='stop' and step.ticks==240 and g.command.type==defines.command.stop end
+  assert(rests(ends(600)),'it does not rest first')
+  local step=ends(840)
+  assert(step.type=='go_to' and step.to.x==400 and step.to.y==80 and step.distraction=='by_damage','it does not walk toward its base')
+  g.position={x=400,y=80}
+  assert(rests(ends(960)),'it does not rest there')
+  step=ends(1200)
+  assert(step.type=='go_to' and step.to.y==100,'it does not walk back to its staging point')
+  assert(rests(ends(1260,'fail')),'a walk that failed is given again')
+  -- One that waits for another reason stands.
+  wave.blow=nil
+  require('campaign.target_order').coming=function() return true end
+  require('campaign.wave_orders').hold(wave,{plan})
+  assert(ends(1500).ticks==600,'a wave without a blow strolls')
+end
+print('PASS a wave that waits for a joint strike does not stand still')

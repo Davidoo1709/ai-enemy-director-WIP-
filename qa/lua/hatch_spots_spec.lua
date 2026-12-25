@@ -330,6 +330,19 @@ do
   brood.release(other,4360)
   local now=storage.fed_brood.stock[other.unit_number].post
   assert(now and distance(now,free)<4,"the post of one that left stays taken")
+  -- One of an older save that waits in a block goes to a post as well. It is asked once.
+  other.commandable.parent_group,gone.commandable.parent_group=nil,nil
+  local old=storage.fed_brood.stock[other.unit_number]
+  units.wait_at_nest(other)
+  for asked=0,1 do
+    if asked==0 then old.post=false else old.post=nil end
+    local find,times=posts.find,0
+    posts.find=function(...) times=times+1 return find(...) end
+    brood.update(4400,rules,east)
+    posts.find=find
+    equal(times,asked,"the posts looked for")
+  end
+  assert(old.post and other.commandable.command.type==defines.command.compound,"it stays in the block")
   -- Without room it waits where it stands.
   assert(not posts.find(west,"big-biter",taken,{{position={x=0,y=0},reach=60}}),"a post in the reach of a gun")
   surface.get_tile=tile
