@@ -2973,24 +2973,45 @@ end
 print('PASS the assault start rule, its card arithmetic and its cooldown are gone')
 
 -- Mass (ruling WS-1): a wave below 0.8 of its target size, 9.6 of 12 slots, waits at its
--- base in stops, and the next native group of its base leaves with it. A group of that
+-- base on the prowl, and the next native group of its base leaves with it. A group of that
 -- size leaves at once, and so does one whose base is gone.
 do
   reset{credits=0}
   f.awaited()
   local g=vanilla(5,0,9)
   local wave=musters(g,0)
-  local c=g.command
-  assert(wave.phase=='gathering' and wave.gathers==0 and c.type==defines.command.stop and c.ticks_to_wait<=600
-    and c.distraction==defines.distraction.by_enemy,'a wave below the mass does not wait at its base')
+  assert(wave.phase=='gathering' and wave.gathers==0,'a wave below the mass does not wait at its base')
   assert(not storage.fed_link.pending['operation:wave:'..wave.id] and not wave.sent and row().owed.buyer==wave.id,'a waiting wave was counted as sent')
-  complete(g,600)
-  assert(wave.phase=='gathering' and g.command.type==defines.command.stop,'the wait was not renewed')
+  -- It walks to a place beside a nest, rests there for some seconds and goes to the next one, far from the last.
+  local last,first=g.position,g.command.destination
+  for i=1,4 do
+    local c=g.command
+    local p=c.destination
+    assert(c.type==defines.command.go_to_location and c.distraction==defines.distraction.by_enemy,'the wave does not prowl')
+    assert((p.x-last.x)^2+(p.y-last.y)^2>=10^2,'the next place is no walk')
+    g.position={x=p.x,y=p.y}
+    complete(g,120*i)
+    c=g.command
+    assert(c.type==defines.command.stop and c.ticks_to_wait<=300 and c.distraction==defines.distraction.by_enemy,'it does not rest')
+    complete(g,120*i+60)
+    last=g.position
+  end
+  assert(wave.phase=='gathering' and g.command.type==defines.command.go_to_location,'the wait was not renewed')
+  g.position={x=5,y=0}
   local orders=#g.log
   minute(660)
   assert(#g.log==orders,'the minute gave a waiting wave an order')
   assert(musters(vanilla(5,0,1),670)==nil and wave.phase=='staging' and wave.slots==10 and #g.members==10,'the next group did not leave with the waiting wave')
   assert(wave.hold_from==670 and wave.hold_deadline==4270,'the hold does not count from the tick the wave set out')
+  -- It keeps out of the reach of a turret that its base knows.
+  reset{credits=0}
+  f.awaited()
+  local gun={id=90,name='gun-turret',type='ammo-turret',position=first,reach=12,seen=0}
+  base.book.defenses={gun}
+  g=vanilla(5,0,3)
+  musters(g,0)
+  local p=g.command.destination
+  assert(p and (p.x-first.x)^2+(p.y-first.y)^2>=12^2,'a wave on the prowl walks under a gun')
   reset{credits=0}
   f.awaited()
   assert(musters(vanilla(5,0,10),0).phase=='staging','a group of the mass did not leave at once')
@@ -3392,7 +3413,7 @@ do
   fresh()
   waits()
   deleted(15)
-  assert(wave.phase=='gathering' and wave.group~=g and wave.group.valid and wave.group.command.type==defines.command.stop
+  assert(wave.phase=='gathering' and wave.group~=g and wave.group.valid and wave.group.command.type==defines.command.go_to_location
     and wave.slots==3,'a wave whose group the engine deleted does not wait on')
   assert(musters(vanilla(5,0,8),30) and #units_out()==1 and units_out()[1].slots==11,'the next group did not take it along')
   -- A group that gathers before the check meets no group: the two join after it.

@@ -8,6 +8,8 @@
 --   One whose target is known to go dark soon waits for that, up to a minute more (night.departure).
 --   For all that waited by day (wave.by_day) the wait ends at once, and each weighs its targets and works
 --   out its way as it leaves: of those one leaves in a decision.
+-- * On the prowl: a wave that waits does not stand in a block beside its nests. It walks from one side of them to
+--   another, out of the reach of the turrets its base knows, and rests a few seconds at each place.
 -- * At home (update 0.33, topic E): a wave that gathers answers a fight at a nest near it
 --   (nest_help, wave_home.defend_home; phase defending). It attacks around the fight for
 --   1,800 ticks, and for as long again while that goes on and it would only wait at home, then
@@ -33,6 +35,9 @@ local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_meeting=require('campaign.wave_meeting')
 local wave_dispatch=require('campaign.wave_dispatch')
+local nest_posts=require('campaign.nest_posts')
+local roster=require('campaign.wave_roster')
+local turret_cover=require('field.turret_cover')
 local wave_home={}
 
 -- A wave below MASS of the
@@ -43,6 +48,11 @@ local MASS,GATHER_WINDOWS=0.8,{easy=3,medium=3,hard=2,nightmare=1}
 -- be within half of that.
 local DEFEND_TICKS=1800
 local HOLD_TICKS,LULL_TICKS=wave_dispatch.hold_ticks,wave_steps.lull_ticks
+
+-- A wave on the prowl goes to places PROWL tiles from a nest, turned by the golden angle from one to the next, so
+-- that two of one nest lie some 26 tiles apart, and rests there for REST ticks. One less than STEP tiles from where it
+-- stands is no walk. It looks at LOOKS of them at most.
+local PROWL,TURN,STEP,REST,LOOKS=14,math.pi*(3-math.sqrt(5)),10,240,6
 
 -- The attack around a fight at a nest.
 local function defense_at(p)
@@ -84,8 +94,35 @@ function wave_home.gathers(wave,tick,rules)
     and not breach.open_near(s,wave.base,wave.group.position,tick,rules)
 end
 
+-- The next place of a wave on the prowl (wave.prowled counts them), or nil where it finds none.
+local function next_place(wave)
+  local s=storage.fed_combat
+  local base,nests=bases.get(s,wave.base),{}
+  for _,e in ipairs(bases.members(s,base)) do
+    if e.nest.valid then nests[#nests+1]=e.nest end
+  end
+  local name,from,seen=roster.largest(wave),wave.group.position,targets.seen(s,wave.base)
+  for _=1,name and nests[1] and LOOKS or 0 do
+    local n=(wave.prowled or 0)+1
+    wave.prowled=n
+    local nest=nests[n%#nests+1]
+    local c=nest.position
+    local p=nest.surface.find_non_colliding_position(name,{x=c.x+PROWL*math.cos(n*TURN),y=c.y+PROWL*math.sin(n*TURN)},4,1)
+    if p and (p.x-from.x)^2+(p.y-from.y)^2>=STEP^2 and not turret_cover.in_reach(seen,p)
+        and nest_posts.joined(nest.surface,name,c,nest.prototype.radius,p) then return point(p) end
+  end
+end
+
+-- The steps of a wave that waits: the walk to its next place and the rest there. Without a place it just rests.
+local function prowl(wave)
+  local place=next_place(wave)
+  local steps=place and orders.walk(wave,place,'by_enemy') or {}
+  steps[#steps+1]={type='stop',ticks=place and REST or orders.hold_ticks,distraction='by_enemy'}
+  return steps
+end
+
 -- Mass: the wave joins with another that waits at its base. What stays goes, or waits
--- in stops renewed in each completion. With renew the given wave needs its order.
+-- on the prowl, which goes on in each completion. With renew the given wave needs its order.
 function wave_home.gather(wave,tick,rules,renew)
   wave.gathers,wave.by_day=wave.gathers or tick,wave.by_day or rules.by_day or nil
   local other=wave_home.waiting(wave.base,wave)
@@ -95,8 +132,10 @@ function wave_home.gather(wave,tick,rules,renew)
     return wave_dispatch.start(stays,tick,rules)
   end
   if not renew or stays~=wave then return end
+  -- At the end of its walk it rests.
+  if wave.phase=='gathering' and wave.steps[wave.step+1] then return wave_steps.next_step(wave,tick) end
   wave.phase='gathering'
-  wave.steps,wave.step={{type='stop',ticks=orders.hold_ticks,distraction='by_enemy'}},1
+  wave.steps,wave.step=prowl(wave),1
   wave_steps.advance(wave,tick)
 end
 

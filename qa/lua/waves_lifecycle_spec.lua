@@ -21,12 +21,13 @@ prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod
 local surface={name='nauvis',index=1,peaceful_mode=false}
 surface.find_non_colliding_position=function(_,p) return {x=p.x+3,y=p.y} end
 surface.is_chunk_generated=function() return true end
+surface.get_tile=function() return {name='grass-1',collides_with=function() return false end} end
 surface.entity_prototype_collides=function() return false end
 surface.get_pollution=function() return 0 end
 game={tick=0,connected_players={},forces={enemy={name='enemy'}},surfaces={nauvis=surface},map_settings={unit_group={max_unit_group_size=200}}}
 local enemy=game.forces.enemy
 enemy.get_evolution_factor=function() return 0 end
-local nest={valid=true,name='biter-spawner',type='unit-spawner',unit_number=1,active=true,force=enemy,surface=surface,
+local nest={valid=true,name='biter-spawner',type='unit-spawner',unit_number=1,active=true,force=enemy,surface=surface,prototype={radius=3.1},
   position={x=50,y=0}}
 storage.fed_combat={nests={{id=1,nest=nest,base=1}},index={[1]=1},
   bases={[1]={id=1,anchor={x=50,y=0},members={1},book={cards={},defenses={},visits={},radars={}}}}}
@@ -217,7 +218,7 @@ do
           assert(c.type==defines.command.stop and wave.step==1,label..': the hold was not renewed')
         end
         if phase=='gathering' and result=='success' and (variant=='middle' or variant=='last') then
-          assert(wave.phase=='gathering' and c.type==defines.command.stop and c.ticks_to_wait==600,label..': the wait was not renewed')
+          assert(wave.phase=='gathering' and c.type==defines.command.go_to_location and #wave.steps==2,label..': the wait was not renewed')
         end
       end
     end
@@ -751,7 +752,7 @@ do
   assert(wave.phase=='defending' and not wave.defense.base and c.type==defines.command.go_to_location and c.destination.x==0
     and c.distraction==defines.distraction.by_damage,'the wave did not walk back to its place')
   complete(g,'success',2300)
-  assert(wave.phase=='gathering' and g.command.type==defines.command.stop and g.command.ticks_to_wait==600 and wave.gathers==0,
+  assert(wave.phase=='gathering' and g.command.type==defines.command.go_to_location and g.command.distraction==defines.distraction.by_enemy and wave.gathers==0,
     'the wave does not wait on, or its wait began anew')
   -- 1,800 ticks after its call it may be called again.
   assert(not wave_home.defend_home(base,{base},fight(40,2790),0,2799) and wave_home.defend_home(base,{base},fight(40,2790),0,2800)==wave)
@@ -837,7 +838,7 @@ do
     g=wave.group
     if i<3 then complete(g,'success',1460+100*i) end
   end
-  assert(wave.phase=='gathering' and g.command.type==defines.command.stop and wave_registry.state().records[103],'the wave was lost on its way back')
+  assert(wave.phase=='gathering' and g.command.type==defines.command.go_to_location and wave_registry.state().records[103],'the wave was lost on its way back')
 
   -- Which waves come: only those that gather, at the bases given, the one that is there
   -- first, in time, not on call for something else, and not where half of it would have died.
