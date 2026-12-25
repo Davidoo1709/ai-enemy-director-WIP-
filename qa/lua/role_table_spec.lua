@@ -44,8 +44,8 @@ local function row(hp,speed,damage,cooldown,range,min_range,cost,resist)
 end
 -- The stat table (design 5.3.2) with tier 5: health, speed, damage (bite, or the
 -- spitter's damage_modifier), cooldown, range, min_attack_distance, pollution
--- cost, resistances as {flat, percent}. A scout has a harmless
--- bite and never joins an attack, so it has no cost.
+-- cost, resistances as {flat, percent}. A scout has a bite of its own, to get out where it is shut
+-- in, and never joins an attack, so it has no cost.
 local TABLE={
   spitter={
     row(10,.185,12,100,13,10,4,{}),
@@ -54,11 +54,11 @@ local TABLE={
     row(1500,.15,60,100,16,10,200,{explosion={0,30}}),
     row(2250,.15,75,100,16,10,300,{explosion={0,40}})},
   scout={
-    row(15,.3,0,35,.5,nil,nil,{}),
-    row(60,.3,0,35,1,nil,nil,{physical={2,10}}),
-    row(240,.3,0,35,1.5,nil,nil,{physical={4,15},explosion={0,10}}),
-    row(900,.3,0,50,1.5,nil,nil,{physical={8,20},explosion={4,20}}),
-    row(1350,.3,0,50,1.5,nil,nil,{physical={8,30},explosion={4,30}})},
+    row(15,.3,7,35,.5,nil,nil,{}),
+    row(60,.3,10,35,1,nil,nil,{physical={2,10}}),
+    row(240,.3,15,35,1.5,nil,nil,{physical={4,15},explosion={0,10}}),
+    row(900,.3,30,50,1.5,nil,nil,{physical={8,20},explosion={4,20}}),
+    row(1350,.3,37.5,50,1.5,nil,nil,{physical={8,30},explosion={4,30}})},
   biter={
     row(15,.2,7,35,.5,nil,4,{}),
     row(75,.24,15,35,1,nil,20,{physical={4,10},explosion={0,10}}),

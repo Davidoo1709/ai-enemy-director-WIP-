@@ -40,13 +40,16 @@ local VANILLA={
 }
 
 -- Tiers 1-4 of the stat table. A field a row leaves out is its anchor's. A
--- scout never joins an attack, so it has no pollution cost, and its bite is harmless.
+-- scout never joins an attack, so it has no pollution cost, and its bite is
+-- there to get it out where walls shut it in: the engine lets a unit tear down what bars
+-- its way, and without a bite it stood there for ever. It is well below its anchor's
+-- from tier 2 on.
 local TIERS={
   scout={
-    {hp=15,speed=0.3,damage=0,vision=40,resist={}},
-    {hp=60,speed=0.3,damage=0,vision=40,resist={physical=r(2,10)}},
-    {hp=240,speed=0.3,damage=0,vision=40,resist={physical=r(4,15),explosion=r(0,10)}},
-    {hp=900,speed=0.3,damage=0,vision=40,resist={physical=r(8,20),explosion=r(4,20)}}},
+    {hp=15,speed=0.3,damage=7,vision=40,resist={}},
+    {hp=60,speed=0.3,damage=10,vision=40,resist={physical=r(2,10)}},
+    {hp=240,speed=0.3,damage=15,vision=40,resist={physical=r(4,15),explosion=r(0,10)}},
+    {hp=900,speed=0.3,damage=30,vision=40,resist={physical=r(8,20),explosion=r(4,20)}}},
   biter=VANILLA.biter,
   spitter=VANILLA.spitter
 }

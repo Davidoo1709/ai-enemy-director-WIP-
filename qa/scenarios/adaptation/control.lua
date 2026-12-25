@@ -5,6 +5,7 @@
 --             has its units, and a shot of 100 does what the step says
 --   exchange  a wave of hurt and whole animals sets out: its members are exchanged one after another while it
 --             walks; it keeps its group, its order, its number, the health of each and its place in the stock
+--   shut-in   a scout inside a ring of walls gets a walk: it bites its way out and comes to the place
 --   written, loaded  a save of 0.40 with its special units on: in the stock, in a wave that walks, as eggs of a clutch, with
 --             the memory of its mixes. After the load each is the vanilla unit of its size, the wave goes on, the clutch
 --             hatches, and the base knows what it knew
@@ -166,6 +167,41 @@ function variants.exchange.update(q,tick)
   end
   expect(q,kept==5,kept..' of 5 kept their place in the stock')
   expect(q,names['fed-adapted-small-biter-physical-50']==12 and names['fed-adapted-big-biter-physical-90']==12,'the steps are wrong')
+  finish(q)
+end
+
+-- shut in -------------------------------------------------------------------
+
+variants['shut-in']={limit=12000}
+variants['shut-in'].setup=function(q)
+  local s=clear()
+  q.rows={}
+  for i,name in ipairs{'fed-scout-biter-1','fed-scout-biter-2','fed-scout-biter-4'} do
+    local y=-30+i*15
+    local u=s.create_entity{name=name,position={-60,y},force='enemy'}
+    for dx=-3,3 do for dy=-3,3 do
+      if math.abs(dx)==3 or math.abs(dy)==3 then s.create_entity{name='stone-wall',position={-60+dx,y+dy},force='player'} end
+    end end
+    local group=s.create_unit_group{position=u.position,force='enemy'}
+    group.add_member(u)
+    group.set_command{type=defines.command.go_to_location,destination={0,y},radius=2,distraction=defines.distraction.none}
+    q.rows[i]={unit=u,group=group,name=name}
+  end
+  q.walls=s.count_entities_filtered{name='stone-wall'}
+end
+variants['shut-in'].update=function(q,tick)
+  local out=0
+  for _,row in ipairs(q.rows) do
+    if row.unit.valid and row.unit.position.x>-20 then row.at=row.at or tick-q.start end
+    if row.at then out=out+1 end
+  end
+  if out<#q.rows and tick-q.start<12000 then return end
+  local s=game.surfaces.nauvis
+  for _,row in ipairs(q.rows) do
+    q.m[row.name]={at=row.at,x=row.unit.valid and row.unit.position.x,command=row.group.valid and row.group.command~=nil,state=row.group.valid and row.group.state}
+  end
+  q.m.walls=q.walls-s.count_entities_filtered{name='stone-wall'}
+  expect(q,out==#q.rows,out..' scouts came out')
   finish(q)
 end
 
