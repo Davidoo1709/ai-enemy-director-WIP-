@@ -2,10 +2,10 @@
   "entity":
   [
     ["fed-scout-biter", "fed-scout-biter-1"],
-    ["fed-runner-biter", "fed-runner-biter-3"],
-    ["fed-armored-biter", "fed-tank-biter-3"],
-    ["fed-siege-spitter", "fed-artillery-spitter-3"],
-    ["fed-siege-ii-spitter", "fed-artillery-spitter-4"],
+    ["fed-runner-biter", "big-biter"],
+    ["fed-armored-biter", "big-biter"],
+    ["fed-siege-spitter", "big-spitter"],
+    ["fed-siege-ii-spitter", "behemoth-spitter"],
     ["fed-reserve-spitter", "medium-spitter"]
   ]
 }

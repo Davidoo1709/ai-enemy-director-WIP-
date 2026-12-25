@@ -237,7 +237,8 @@ do
 end
 print("PASS a vanilla unit with several corpses or none")
 
--- The renames of the saves: those of 0.30 and those of 0.41, which end at units that exist.
+-- The renames of the saves: those of 0.30 and those of 0.41. The engine does not lead a unit through one
+-- file to a name that another file renames, so each ends at a unit that exists.
 do
   local function renames(path)
     local file=assert(io.open(path,"rb"))
@@ -261,7 +262,9 @@ do
       same(second["fed-"..role.."-"..chassis.."-"..tier],tier<5 and SIZES[tier].."-"..chassis or "fed-"..chassis.."-5",role.." "..tier)
     end
   end
-  for old,new in pairs(first) do assert(roles.of(second[new] or new),"the rename of "..old.." ends at no unit") end
+  for _,file in ipairs{first,second} do
+    for old,new in pairs(file) do assert(roles.of(new),"the rename of "..old.." ends at no unit") end
+  end
 end
 print("PASS the renames of old saves")
 
