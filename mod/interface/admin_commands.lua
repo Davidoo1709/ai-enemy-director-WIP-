@@ -57,7 +57,8 @@ local function answer(player,text)
   rcon.print(text)
 end
 
--- Every admin in the game and the log of the server read who did what.
+-- Every admin in the game and the log of the server read what was done, and whether an admin, the server or a mod did it. The mod
+-- reads no player names.
 local function tell_all(who,text)
   local line={'fed-admin.told',who,text}
   for _,player in ipairs(game.connected_players) do
@@ -83,7 +84,7 @@ local function command(event)
   if player and not player.admin then return answer(player,{'fed-admin.denied'}) end
   local name,value=(event.parameter or ''):match('^%s*(%S*)%s*(.-)%s*$')
   if not commands_of[name] then return answer(player,{'fed-admin.help'}) end
-  local done,text=run(name,value,player,player and player.name or {'fed-admin.console'})
+  local done,text=run(name,value,player,{player and 'fed-admin.admin' or 'fed-admin.console'})
   -- An admin has read it with the others.
   if not (done and player) or commands_of[name].quiet then answer(player,text) end
 end

@@ -1,6 +1,6 @@
 # Commands for admins
 
-One command gives orders to the AI Enemy Director: `/enemy-director`. Only admins can use it, and the console of a server. Every admin in the game reads who gave which order.
+One command gives orders to the AI Enemy Director: `/enemy-director`. Only admins can use it, and the console of a server. Every admin in the game reads each order, but not who gave it: the mod reads no player names.
 
 The orders use the normal rules of the mod. A strike needs credits and time to hatch, a scout needs a free place, and walls and turrets count as always. The orders work on Nauvis only.
 

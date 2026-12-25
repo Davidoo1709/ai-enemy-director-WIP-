@@ -68,12 +68,14 @@ building('ammo-turret','gun-turret',205,4)
 
 local people
 local function person(index,name,admin,x,y,surface)
-  local player={index=index,name=name,admin=admin,heard={},position={x=x or 0,y=y or 0},surface=surface or f.map}
+  local player={index=index,connected=true,name=name,admin=admin,heard={},position={x=x or 0,y=y or 0},surface=surface or f.map}
   player.print=function(text) player.heard[#player.heard+1]=flat(text) end
   people[index]=player
   return player
 end
-game.get_player=function(index) return people[index] end
+game.get_player=function(who)
+  for _,player in ipairs(people) do if who==player.index or who==player.name then return player end end
+end
 prey.players=function() return people end
 local tick=1000
 local anna,ben,carl
@@ -105,7 +107,7 @@ do
   reset()
   has(says(ben,'credits 50'),'fed-admin.denied')
   assert(storage.fed_director.credits==0 and #anna.heard==0 and #logged==0,'who is no admin gives orders')
-  has(says(anna,'credits 50'),'fed-admin.told|Anna|fed-admin.credits|50')
+  has(says(anna,'credits 50'),'fed-admin.told|fed-admin.admin|fed-admin.credits|50')
   assert(#anna.heard==1 and #carl.heard==1 and #ben.heard==1 and #logged==1,'not every admin reads an order once')
   has(says(nil,'credits 50'),'fed-admin.credits|100')
   has(anna.heard[2],'fed-admin.console')
@@ -222,6 +224,9 @@ do
   reset()
   has(says(anna,'hunt Dora'),'fed-admin.no-player|Dora')
   has(says(anna,'hunt Ben'),'fed-admin.not-on-foot|Ben')
+  ben.connected=false
+  has(says(anna,'hunt Ben'),'fed-admin.no-player|Ben','who left the game')
+  ben.connected=true
   ben.character=f.entity('character','character',201,0,f.player)
   has(says(anna,'hunt Ben'),'fed-admin.hunt|Ben')
   assert(wave_registry.state().wanted.player==2 and near.book.ordered==lab.unit_number,'the bases do not strike where he stands')

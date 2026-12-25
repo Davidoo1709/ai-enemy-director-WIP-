@@ -124,6 +124,9 @@ local function knows(q)
 end
 
 prey.players=function() return storage.qa_orders and storage.qa_orders.people or {} end
+prey.named=function(name)
+  for _,person in ipairs(prey.players()) do if person.name==name then return person.index end end
+end
 
 local steps={}
 -- The nests hatch their own units first.

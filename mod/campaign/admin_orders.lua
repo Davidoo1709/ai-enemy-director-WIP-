@@ -91,10 +91,7 @@ end
 function orders.hunt(name,tick)
   local no=off(tick)
   if no then return nil,no end
-  local index
-  for _,player in ipairs(prey.players()) do
-    if player.name==name then index=player.index end
-  end
+  local index=prey.named(name)
   if not index then return nil,{'fed-admin.no-player',name} end
   local body
   for _,row in ipairs(prey.all()) do
