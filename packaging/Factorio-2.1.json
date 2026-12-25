@@ -3,6 +3,10 @@
   "factorio_version": "2.1",
   "dependencies": [
     "base >= 2.1.28",
+    "? space-age",
+    "? quality",
+    "? elevated-rails",
+    "? recycler",
     "? Krastorio2",
     "? bobassembly",
     "? bobelectronics",

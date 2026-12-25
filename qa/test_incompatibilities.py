@@ -1,4 +1,4 @@
-"""Check that both editions name the mods they are adapted to as optional, and the enemy-AI mods and those that replace the nests
+"""Check that both editions name the expansion and the mods they are adapted to as optional, and the enemy-AI mods and those that replace the nests
 as incompatible, and say so."""
 
 from importlib.util import module_from_spec, spec_from_file_location
@@ -39,7 +39,8 @@ class IncompatibilityTests(unittest.TestCase):
         for path, series in EDITIONS:
             with self.subTest(path):
                 dependencies = manifest(path)["dependencies"]
-                self.assertEqual(dependencies, [f"base >= {ENGINES[series].version}"] + [f"? {name}" for name in archives.ADAPTED] +
+                self.assertEqual(dependencies, [f"base >= {ENGINES[series].version}"] +
+                                 [f"? {name}" for name in archives.OFFICIAL[series] + archives.ADAPTED] +
                                  [f"! {name}" for name in archives.INCOMPATIBLE])
                 self.assertEqual([dep for dep in dependencies if any(name in dep for name in NOT_BLOCKED)], [])
 
