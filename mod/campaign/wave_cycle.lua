@@ -67,7 +67,7 @@
 --   its base, also the one that bought it, is called to one on its way, or waits on.
 --   Only an open hole in reach lets it go without a wave, at once and in a pause too:
 --   the base bought it before, and the hole closes sooner than a pause ends. In the pause of an admin
---   (budget.held) it stays.
+--   (rules.held) it stays.
 --   One exception (ruling WS-6): a clutch that no native group of its base took along
 --   within ALONE_AFTER ticks of its being ready goes alone, a wave like any other, once
 --   the budget does not pause. Its places in the stock are free again once its units are
@@ -676,7 +676,7 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
   if #list==0 then return end
   local waiting=services.waiting(base_id,party_of(list,rules))
   if waiting then return join(waiting,row,brood.take(base_id,true,sorted)) end
-  if storage.fed_director and budget.held(storage.fed_director,tick) then return stay(clutch) end
+  if rules.held then return stay(clutch) end
   local hole=breach.open_near(s,base_id,list[1].position,tick,rules)
   local host=not hole and services.host(base_id,clutch,list,tick)
   local lone=not (hole or host) and (clutch.goes or departs(s,base_id,clutch,tick,rules,looks,sorted,list))

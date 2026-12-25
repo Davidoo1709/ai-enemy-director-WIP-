@@ -507,11 +507,13 @@ end
 -- The rules the wave layer decides under: the map's rules with the budget's
 -- pause (defense_only), which pauses Director clutches as it paused the 0.20
 -- assaults, and as long as the first attack waits (first_attack). early tells that no attack may leave
--- yet, whatever happens. Without a bank nothing pauses. by_day tells that waves wait for the dark (night).
+-- yet, whatever happens, and held that an admin holds them all at their nests. Without a
+-- bank nothing pauses. by_day tells that waves wait for the dark (night).
 function director.wave_rules(state,rules,tick)
   local paced={}
   for key,value in pairs(rules) do paced[key]=value end
-  paced.early=state~=nil and (tick<state.grace_until or state.unarmed==true or tick<rules.first_attack)
+  paced.held=state~=nil and director.held(state,tick)
+  paced.early=state~=nil and (paced.held or state.unarmed==true or tick<rules.first_attack)
   paced.by_day=rules.night_attacks and night.awaited(game.surfaces.nauvis) or false
   paced.defense_only=state~=nil and (paced.early or director.defense_only(state,rules,tick))
   return paced
