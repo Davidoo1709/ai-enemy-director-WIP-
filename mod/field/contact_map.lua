@@ -325,11 +325,12 @@ function observations.front_key(observer,target)
   end
   return observations.front_in(look,target,observations.cover_rows(look,shown),visible.saturated or #visible>=48)
 end
--- The parts of a railway, by their types: the rails on the ground, and those of Elevated Rails with what carries them. The engine
--- knows all of them, also without that mod.
-observations.rails={"straight-rail","curved-rail-a","curved-rail-b","half-diagonal-rail",
-  "legacy-straight-rail","legacy-curved-rail","elevated-straight-rail","elevated-curved-rail-a","elevated-curved-rail-b",
-  "elevated-half-diagonal-rail","rail-ramp","rail-support"}
+-- The parts of a railway, by their types: the rails on which a train meets units on the ground, and with them those of Elevated Rails
+-- and what carries them. The engine knows all of them, also without that mod.
+observations.ground_rails={"straight-rail","curved-rail-a","curved-rail-b","half-diagonal-rail",
+  "legacy-straight-rail","legacy-curved-rail","rail-ramp"}
+observations.rails={"elevated-straight-rail","elevated-curved-rail-a","elevated-curved-rail-b","elevated-half-diagonal-rail","rail-support"}
+for _,kind in ipairs(observations.ground_rails) do table.insert(observations.rails,kind) end
 local objectives={radar=true}
 for _,types in ipairs{industries,line_types} do
   for _,kind in ipairs(types) do objectives[kind]=true end
