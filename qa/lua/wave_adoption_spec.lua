@@ -118,7 +118,7 @@ do
   for tier=1,5 do scouts[tier]=unit(home,'fed-scout-biter-'..tier) end
   local ok,reason=adoption.eligible(vanilla(scouts),options)
   assert(not ok and reason=='recon','a group of scouts was eligible')
-  local fighter,tank=unit(home),unit(home,'fed-tank-biter-3')
+  local fighter,tank=unit(home),unit(home,'fed-biter-5')
   local mixed={fighter,tank}
   for tier=1,5 do mixed[#mixed+1]=unit(home,'fed-scout-biter-'..tier) end
   local g=vanilla(mixed)

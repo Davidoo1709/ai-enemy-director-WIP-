@@ -45,13 +45,12 @@ local sizes=waves and waves.target_slots and waves or optional('campaign.wave_bu
 local NAME='migration-030'
 local RUN=10000
 
--- mod/migrations/0.30.0.json, as this scene expects it. fed-siege-ii-spitter
--- (fed-artillery-spitter-4) exists in 0.20 only beside a combat mod, so no unit is stocked.
+-- What mod/migrations/0.30.0.json and 0.41.0.json make of them one after the other. fed-siege-ii-spitter exists in 0.20 only beside a combat mod, so no unit is stocked.
 local RENAMED={
   ['fed-scout-biter']='fed-scout-biter-1',
-  ['fed-runner-biter']='fed-runner-biter-3',
-  ['fed-armored-biter']='fed-tank-biter-3',
-  ['fed-siege-spitter']='fed-artillery-spitter-3',
+  ['fed-runner-biter']='big-biter',
+  ['fed-armored-biter']='big-biter',
+  ['fed-siege-spitter']='big-spitter',
   ['fed-reserve-spitter']='medium-spitter'}
 
 local function variant() return script.test_arg or checkpoint end

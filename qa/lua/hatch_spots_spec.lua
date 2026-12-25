@@ -7,8 +7,6 @@
 local function equal(v,w,label) assert(v==w,(label or "")..": expected "..tostring(w)..", got "..tostring(v)) end
 local function size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 
-local fair={["tank-3"]=true}
-package.loaded["campaign.brood_technology"]={allowed=function() return fair end,kept=function() return fair end}
 local brood=require("campaign.brood")
 local budget=require("campaign.wave_budget")
 
@@ -16,7 +14,7 @@ local enemy={index=2,get_evolution_factor=function() return 0.5 end,
   get_friend=function() return false end,get_cease_fire=function() return false end}
 local player_force={index=1,recipes={}}
 game={tick=0,forces={enemy=enemy,player=player_force},players={{force=player_force}},print=function() end}
-settings={global={["fed-experience"]={value=true}}}
+settings={global={["fed-experience"]={value=true},["fed-difficulty"]={value="medium"}}}
 defines={command={stop=6},distraction={by_enemy=3}}
 prototypes=dofile("qa/lua/roles_fixture.lua").install{entity={}}
 

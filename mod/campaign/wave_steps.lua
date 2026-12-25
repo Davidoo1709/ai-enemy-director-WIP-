@@ -106,7 +106,7 @@ end
 -- A wave whose living members all stand in other groups ends like a wave at its end
 -- (done): the cycle records its outcome.
 function wave_steps.vanish(wave,tick)
-  cycle.on_outcome(storage.fed_combat,wave,'done',tick)
+  cycle.on_outcome(wave,'done',tick)
   wave_registry.remove(wave)
 end
 
@@ -114,7 +114,7 @@ end
 -- loss record.
 function wave_steps.dead(wave,tick)
   notes.file_loss(storage.fed_combat,wave,tick)
-  cycle.on_outcome(storage.fed_combat,wave,'destroyed',tick)
+  cycle.on_outcome(wave,'destroyed',tick)
   wave.phase='dead'
   wave_registry.remove(wave)
 end
@@ -149,7 +149,7 @@ function wave_steps.dissolve(wave,reason)
   if reason=='home_unreachable' then blameless(wave) end
   if DISSOLVED[reason] then notes.file_loss(storage.fed_combat,wave,game.tick) end
   local returning=wave.clutch and reason=='home_unreachable' and roster.units(wave)
-  if not returning then cycle.on_outcome(storage.fed_combat,wave,DISSOLVED[reason] or 'dissolved',game.tick) end
+  if not returning then cycle.on_outcome(wave,DISSOLVED[reason] or 'dissolved',game.tick) end
   wave.phase='released'
   wave_registry.remove(wave)
   if wave.group.valid then wave.group.destroy() end

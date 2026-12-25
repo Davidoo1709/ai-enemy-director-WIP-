@@ -91,6 +91,7 @@ local weapons=require('compat.weapons')
 local defences=require('compat.defences')
 local traps=require('field.traps')
 local won_places=require('campaign.won_places')
+local adaptation=require('campaign.adaptation')
 local notes={call_radius={easy=96,medium=128,hard=160,nightmare=192}}
 local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
 -- A turret fires on while it hits again within its cooldown and a second. Its
@@ -574,7 +575,7 @@ end
 -- the slots the base has not been told are dead count as deaths in the sector it was
 -- sent to, those lost at a nest it defended also as helpers' deaths, and the base knows
 -- which way it sent it (ruling T37-12). Nothing else reaches the base, not even how they
--- died.
+-- died: it takes the turrets it knows there for their killers, by their fire.
 function notes.file_loss(s,wave,tick)
   local base,way=bases.get(s,wave.base),wave.way
   local came=way_in(wave)
@@ -587,7 +588,12 @@ function notes.file_loss(s,wave,tick)
   for _,place in ipairs(ordered.keys(rows)) do
     for _,kind in ipairs(ordered.keys(rows[place])) do slots=slots+rows[place][kind] end
   end
-  if sector and slots>0 then deaths.record(s,wave.base,sector,nil,slots,tick) end
+  if base and sector and slots>0 then
+    local place=wave.phase=='defending' and wave.defense.post or wave.target and wave.target.goal
+    local shares=adaptation.suspects(base.book,place,tick)
+    if not next(shares) then deaths.record(s,wave.base,sector,nil,slots,tick) end
+    for _,kind in ipairs(ordered.keys(shares)) do deaths.record(s,wave.base,sector,kind,slots*shares[kind],tick) end
+  end
   file_help(s,wave.base,own,tick)
 end
 

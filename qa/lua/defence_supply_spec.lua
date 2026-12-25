@@ -1,9 +1,7 @@
--- Role units reach the field only where every hostile force can counter them
--- (design 5.3.4): the counter-supply graph is built over the role units, a
--- role-tier is fielded once the evolution unlocks it and a turret of every
--- hostile force outranges it by 2 tiles, tier 5 only on Nightmare from 0.95.
--- Scouts hatch at the tier of the evolution and never join a group. The 0.20
--- brood branches, their research, their menu and their setting are retired.
+-- What the hostile forces can defend with (campaign/brood_technology): the supply graph knows what each needs
+-- to stand a turret for each type of damage, and the Director resists one type by more than half only
+-- while every hostile force has another. Beside it: scouts hatch at the tier of the evolution, and broods of
+-- old saves migrate.
 local function equal(v,w,label) assert(v==w,(label or "")..": expected "..tostring(w).." got "..tostring(v)) end
 
 -- The data stage on the vanilla fixture, with a gun turret firing magazines,
@@ -25,11 +23,12 @@ for _,name in ipairs{"gun-turret","laser-turret","flamethrower-turret","firearm-
   raw.recipe[name]={type="recipe",name=name,ingredients={},results={{type="item",name=name,amount=1}}}
 end
 raw.recipe["crude-oil"]={type="recipe",name="crude-oil",ingredients={},results={{type="fluid",name="crude-oil",amount=10}}}
-raw["ammo-turret"]={["gun-turret"]={name="gun-turret",attack_parameters={range=18,ammo_category="bullet"}}}
-raw["electric-turret"]={["laser-turret"]={name="laser-turret",energy_source={type="void"},
-  attack_parameters={range=24,ammo_type={action=hit("laser")}}}}
-raw["fluid-turret"]={["flamethrower-turret"]={name="flamethrower-turret",
-  attack_parameters={range=30,min_range=6,fluids={{type="crude-oil"}},ammo_type={action=hit("fire")}}}}
+local BUILT={"player-creation"}
+raw["ammo-turret"]={["gun-turret"]={name="gun-turret",type="ammo-turret",flags=BUILT,attack_parameters={cooldown=6,range=18,ammo_category="bullet"}}}
+raw["electric-turret"]={["laser-turret"]={name="laser-turret",type="electric-turret",flags=BUILT,energy_source={type="void"},
+  attack_parameters={cooldown=40,range=24,ammo_type={action=hit("laser")}}}}
+raw["fluid-turret"]={["flamethrower-turret"]={name="flamethrower-turret",type="fluid-turret",flags=BUILT,
+  attack_parameters={cooldown=4,range=30,min_range=6,fluids={{type="crude-oil"}},ammo_type={action=hit("fire")}}}}
 -- Recipes name their categories as a list on 2.1: the laser turret is made in a
 -- machine or by hand, the flamethrower turret in a machine only, which needs its own
 -- recipe.
@@ -38,39 +37,25 @@ raw.item.press={type="item",name="press",stack_size=50,place_result="press"}
 raw.recipe.press={type="recipe",name="press",ingredients={},results={{type="item",name="press",amount=1}}}
 raw.recipe["laser-turret"].categories={"pressing","crafting"}
 raw.recipe["flamethrower-turret"].categories={"pressing"}
--- A worm, which is outside the fairness rule, and a launcher whose rounds may only target worms.
-raw.turret={["small-worm-turret"]={name="small-worm-turret",attack_parameters={range=20}}}
+-- A worm, which is no defence of a player, and a launcher whose rounds may only target worms.
+raw.turret={["small-worm-turret"]={name="small-worm-turret",type="turret",attack_parameters={cooldown=90,range=20,ammo_type={action=hit("acid")}}}}
 raw.item["worm-launcher"]={type="item",name="worm-launcher",stack_size=50,place_result="worm-launcher"}
 raw.ammo["worm-round"]={type="ammo",name="worm-round",stack_size=200,ammo_category="worm",
   ammo_type={action=hit("explosion"),target_filter={"small-worm-turret"}}}
 for _,name in ipairs{"worm-launcher","worm-round"} do
   raw.recipe[name]={type="recipe",name=name,ingredients={},results={{type="item",name=name,amount=1}}}
 end
-raw["ammo-turret"]["worm-launcher"]={name="worm-launcher",attack_parameters={range=30,ammo_category="worm"}}
+raw["ammo-turret"]["worm-launcher"]={name="worm-launcher",type="ammo-turret",flags=BUILT,attack_parameters={cooldown=60,range=30,ammo_category="worm"}}
 dofile("mod/data.lua")
 dofile("mod/data-final-fixes.lua")
 local graph=raw["mod-data"]["fed-nauvis-counter-supply"].data
 local roles=raw["mod-data"]["fed-roles"].data
 
--- The graph holds counters for every fighting role unit, for the normal spitter's
--- vanilla tiers and nothing else.
-local countered={}
-for _,c in pairs(graph.counters) do countered[c.target]=true end
-local fighting=0
-for name,row in pairs(roles.units) do
-  local fights=row.role~="scout" and row.role~="biter"
-  equal(countered[name]==true,fights,name.." has a counter in the supply graph")
-  if fights then fighting=fighting+1 end
-end
-equal(fighting,35,"fighting role units: 7 roles x 5 tiers")
-assert(not countered["small-worm-turret"],"a worm is in the supply graph")
-for _,old in ipairs{"fed-reserve-spitter","fed-runner-biter","fed-armored-biter","fed-siege-spitter","fed-siege-ii-spitter"} do
-  assert(not countered[old],old.." is a retired unit")
-end
-for key,c in pairs(graph.counters) do
-  if c.target=="fed-artillery-spitter-2" and key:find("gun-turret",1,true) then equal(c.range,18,"gun range") end
-end
-print("PASS the counter-supply graph covers the fighting role units")
+local listed={}
+for kind in pairs(graph.defences) do listed[#listed+1]=kind end
+table.sort(listed)
+equal(table.concat(listed,","),"fire,laser,physical","the types of the turrets a player builds")
+print("PASS the graph holds each type of damage a turret of a player deals")
 
 -- The fed-roles fixture the other specs run on is, field by field, the
 -- catalog this data stage built.
@@ -79,7 +64,7 @@ local function same(v,w,label)
   for key,x in pairs(v) do same(x,w[key],label.."."..tostring(key)) end
   for key in pairs(w) do assert(v[key]~=nil,label.."."..tostring(key).." is missing from the fixture") end
 end
-same(dofile("qa/lua/roles_fixture.lua").units(),roles.units,"fed-roles")
+same(dofile("qa/lua/roles_fixture.lua").units{"physical","laser","fire"},roles.units,"fed-roles")
 print("PASS the roles fixture matches the built fed-roles")
 
 -- The runtime reads both tables only from the mod-data. LuaModData.data
@@ -106,174 +91,81 @@ end
 local nauvis={name="nauvis",map_gen_settings={},get_property=function() return 1000 end}
 local player=human(1,"gun-turret","firearm-magazine")
 game={tick=100,forces={enemy=enemy,player=player,neutral={index=3}},players={{force=player}},surfaces={nauvis=nauvis}}
-settings={global={["fed-difficulty"]={value="hard"},["fed-experience"]={value=true}},
-  startup={["fed-role-units"]={value="on"}}}
+settings={global={["fed-difficulty"]={value="hard"},["fed-experience"]={value=true},["fed-adaptation"]={value=true}}}
 storage={}
-local function allowed()
-  tech.invalidate()
-  return tech.allowed(enemy,true)
-end
-
-equal(units.branch("fed-tank-biter-3"),"tank-3","branch of a role unit")
-equal(units.branch("fed-spitter-5"),"spitter-5","branch of the tier-5 normal spitter")
-for _,name in ipairs{"small-biter","behemoth-spitter","fed-scout-biter-2","fed-siege-spitter","another-unit"} do
-  equal(units.branch(name),nil,name.." has no branch")
-end
-assert(units.is_siege("fed-artillery-spitter-1") and units.is_siege("fed-artillery-spitter-5"),"artillery is the long-range role")
-assert(not units.is_siege("big-spitter") and not units.is_siege("fed-spitter-5"),"normal spitters are no siege units")
-equal(units.role("fed-artillery-spitter-3"),"ranged","artillery fights at range")
-equal(units.role("fed-mirror-biter-4"),"melee","the laser-resistant biter fights in melee")
+-- The recognition of a unit, and the lists built with the one read of the catalog.
+equal(units.role("fed-adapted-big-spitter-laser-50"),"ranged","an adapted spitter fights at range")
+equal(units.role("fed-adapted-fed-biter-5-fire-90"),"melee","an adapted biter fights in melee")
 equal(units.role("fed-scout-biter-5"),"recon","scouts serve reconnaissance")
-
--- The sorted list of role units is built with that read and shared by every
--- caller; a new prototype set builds it again.
-local list=units.names()
-assert(rawequal(units.names(),list),"every caller shares one role list")
-equal(#list,36,"role units: 31 fighting units and 5 scouts")
-for i=2,#list do assert(list[i-1]<list[i],"the role list is sorted: "..list[i-1].." before "..list[i]) end
--- So is the list of the role-tiers that need a counter.
-local fighting_list=units.fighting()
-assert(rawequal(units.fighting(),fighting_list),"every caller shares one list of fighting role-tiers")
-equal(#fighting_list,35,"role-tiers that need a counter")
-for i=2,#fighting_list do
-  assert(fighting_list[i-1].name<fighting_list[i].name,"the fighting role-tiers are sorted: "..fighting_list[i].name)
-end
+equal(units.role("fed-siege-spitter"),nil,"a retired unit")
+equal(units.parent("fed-adapted-big-spitter-laser-50"),"big-spitter","the parent of an adapted unit")
+equal(units.parent("big-spitter"),"big-spitter","the parent of a unit that is none")
+equal(units.price("fed-adapted-behemoth-biter-laser-50"),5,"an adapted unit costs what its parent does")
+equal(units.against("big-biter","laser",70),"fed-adapted-big-biter-laser-70","the unit of a step")
+equal(units.against("small-biter","laser",90),"fed-adapted-small-biter-laser-50","the highest step of a small one")
+equal(units.against("behemoth-spitter","plasma",90),"behemoth-spitter","a type nobody resists")
+equal(units.against("wriggler","laser",90),"wriggler","a unit of another mod")
+local list=units.adapted()
+assert(rawequal(units.adapted(),list),"every caller shares one list")
+for i=2,#list do assert(list[i-1]<list[i],"the list is sorted: "..list[i-1].." before "..list[i]) end
 equal(reads,1,"fed-roles reads in one prototype set")
 prototypes={entity=prototypes.entity,mod_data=prototypes.mod_data}
-assert(not rawequal(units.names(),list),"a new prototype set builds a new role list")
+assert(not rawequal(units.adapted(),list),"a new prototype set builds a new list")
 equal(reads,2,"fed-roles reads after a new prototype set")
-print("PASS fed-roles is read once per prototype set into one sorted role list")
+print("PASS fed-roles is read once per prototype set")
 
--- Only gun turrets: the gun (18) outranges artillery tier 1 (16) by 2 tiles,
--- but not tiers 2-4 (18, 20, 22). Melee roles and normal spitters need the gun.
-local a=allowed()
-assert(a["artillery-1"],"the gun turret counters artillery tier 1")
-for tier=2,4 do assert(not a["artillery-"..tier],"a gun turret cannot counter artillery tier "..tier) end
-for _,role in ipairs{"tank","runner","swarm","mirror","ceramic"} do
-  for tier=1,4 do assert(a[role.."-"..tier],"the gun turret counters "..role.." tier "..tier) end
+-- With guns alone nobody has an answer to a swarm that resists bullets. Lasers are one, and a flamethrower,
+-- which a machine has to make.
+local function answers(kind,...)
+  local seated={}
+  for i,force in ipairs{...} do seated[i]={force=force} end
+  game.players=seated
+  tech.invalidate()
+  return tech.has_answer(kind)
 end
-for tier=1,4 do assert(a["spitter-"..tier],"the gun turret counters the normal spitter of tier "..tier) end
-for _,branch in ipairs{"tank-5","artillery-5","spitter-5"} do assert(not a[branch],branch.." is not fielded on Hard") end
+local function with(...) return human(1,"gun-turret","firearm-magazine",...) end
+equal(answers("physical",with()),false,"guns alone")
+equal(answers("laser",with()),true,"guns against a swarm that resists lasers")
+equal(answers("physical",with("laser-turret")),true,"guns and lasers")
+equal(answers("physical",with("flamethrower-turret","crude-oil")),false,"a flamethrower that no machine makes")
+equal(answers("physical",with("flamethrower-turret","crude-oil","press")),true,"guns and a flamethrower")
+equal(answers("laser",human(1,"gun-turret")),false,"a gun without a magazine")
+equal(answers("physical",human(1,"worm-launcher","worm-round","gun-turret","firearm-magazine")),false,"rounds for worms only")
+-- The least advanced hostile force decides, and a friend of the swarm says nothing.
+equal(answers("physical",with("laser-turret"),human(4,"gun-turret","firearm-magazine")),false,"a second team with guns alone")
+enemy.get_friend=function(force) return force.index==4 end
+equal(answers("physical",with("laser-turret"),human(4,"gun-turret","firearm-magazine")),true,"a friend of the swarm with guns alone")
+enemy.get_friend=function() return true end
+equal(answers("laser",with()),false,"no hostile force")
+enemy.get_friend=function() return false end
+-- Without a player the force of the players counts.
+game.forces.player=with("laser-turret")
+equal(answers("physical"),true,"a server without a player")
+game.forces.player=player
 
--- Lasers (24) outrange artillery tiers 2-4.
-player.recipes["laser-turret"]={enabled=true}
-a=allowed()
-for tier=1,4 do assert(a["artillery-"..tier],"lasers counter artillery tier "..tier) end
-player.recipes["laser-turret"]=nil
-
--- The result holds for 300 ticks; with the recipes of large mods, each time a long step, for a tick each three rules.
+-- The result holds for 300 ticks, with the recipes of large mods, each time a long step, for a tick each three
+-- rules; a defence that is gone is noticed at once.
 do
-  local function holds() allowed() return storage.fed_counter_supply.forces[1].expires-game.tick end
+  local function holds() answers("laser",player) return storage.fed_counter_supply.forces[1].expires-game.tick end
   equal(holds(),300,"ticks the result holds")
   local rules=#graph.rules
   for i=rules+1,3000 do graph.rules[i]=graph.rules[1] end
   equal(holds(),1000,"ticks the result holds with 3,000 rules")
   for i=rules+1,3000 do graph.rules[i]=nil end
-end
-
--- A flamethrower (30, minimum range 6) does as well; artillery stands beyond 6. The
--- force needs the machine that makes it.
-player.recipes["flamethrower-turret"],player.recipes["crude-oil"]={enabled=true},{enabled=true}
-a=allowed()
-for tier=2,4 do assert(not a["artillery-"..tier],"a flamethrower turret that no machine makes counters artillery tier "..tier) end
-player.recipes.press={enabled=true}
-a=allowed()
-for tier=2,4 do assert(a["artillery-"..tier],"a flamethrower counters artillery tier "..tier) end
-player.recipes["flamethrower-turret"],player.recipes["crude-oil"],player.recipes.press=nil,nil,nil
-
--- Melee closes in, so a turret's minimum range never shields a biter; a
--- ranged unit must stand at or beyond it. Flamethrowers alone, made to start
--- at 21: every melee tier-1 role is countered, artillery only at tier 4 (22).
-local flamers=human(1,"flamethrower-turret","crude-oil","press")
-game.players={{force=flamers}}
-local minimum={}
-for key,c in pairs(graph.counters) do
-  if key:find("flamethrower-turret",1,true) then minimum[key]=c.min c.min=21 end
-end
-a=allowed()
-for _,role in ipairs{"tank","runner","swarm"} do assert(a[role.."-1"],"a flamethrower counters "..role.." tier 1") end
-for tier=1,3 do assert(not a["artillery-"..tier],"artillery tier "..tier.." stands outside the flamethrower's reach") end
-assert(a["artillery-4"],"artillery tier 4 stands inside the flamethrower's reach")
-for key,min in pairs(minimum) do graph.counters[key].min=min end
-game.players={{force=player}}
-
--- No turret at all: nothing that fights is fielded.
-local unarmed=human(1)
-game.players={{force=unarmed}}
-a=allowed()
-for _,branch in ipairs{"tank-1","swarm-1","artillery-1","runner-3","spitter-1","spitter-4"} do assert(not a[branch],branch.." without a counter") end
-assert(a["small-worm-turret"]==nil,"the fairness rule speaks of a worm")
-
--- A defender that can hurt only worms gets no role units.
-game.players={{force=human(1,"worm-launcher","worm-round")}}
-a=allowed()
-assert(not a["tank-1"],"worm-only rounds do not arm the defender")
-
--- Every hostile force must hold the counter: a second team without lasers
--- keeps artillery tiers 2-4 out although the first has lasers.
-local lasers=human(1,"gun-turret","firearm-magazine","laser-turret")
-game.players={{force=lasers},{force=human(4,"gun-turret","firearm-magazine")}}
-a=allowed()
-assert(a["artillery-1"] and not a["artillery-2"],"the least armed hostile force decides")
-game.players={{force=lasers}}
-a=allowed()
-assert(a["artillery-2"] and a["artillery-4"],"a single armed force fields artillery tiers 2-4")
-
--- Tiers unlock by evolution: 0.00, 0.20, 0.50, 0.90.
-evolution=0.1
-a=allowed()
-assert(a["tank-1"] and not a["tank-2"] and not a["artillery-2"] and a["spitter-1"] and not a["spitter-2"],"tier 2 waits for evolution 0.2")
-evolution=0.5
-a=allowed()
-assert(a["tank-3"] and not a["tank-4"],"tier 3 from 0.5, tier 4 from 0.9")
-
--- Tier 5: never on Hard, on Nightmare from 0.95 and only with its counter.
-evolution=0.99
-a=allowed()
-for _,role in ipairs{"tank","runner","swarm","artillery","spitter","mirror","ceramic"} do
-  assert(not a[role.."-5"],role.." tier 5 is not fielded on Hard")
-end
-settings.global["fed-difficulty"].value="nightmare"
-evolution=0.94
-a=allowed()
-assert(a["tank-4"] and not a["tank-5"],"tier 5 waits for evolution 0.95 on Nightmare")
-evolution=0.95
-a=allowed()
-for _,role in ipairs{"tank","runner","swarm","artillery","spitter","mirror","ceramic"} do
-  assert(a[role.."-5"],role.." tier 5 is fielded on Nightmare at 0.95")
-end
-game.players={{force=player}}
-a=allowed()
-assert(a["tank-5"] and a["spitter-5"] and not a["artillery-5"],"artillery tier 5 (22) still needs a laser or flamethrower")
-settings.global["fed-difficulty"].value="hard"
-
--- Without a hostile force nothing is fielded.
-enemy.get_friend=function() return true end
-a=allowed()
-equal(next(a),nil,"no hostile force")
-enemy.get_friend=function() return false end
-print("PASS a role-tier is fielded only where every hostile force can counter it")
-
--- A clutch takes only a preset the swarm may field (5.5.3,
--- 5.5.4). Early game, with no turret researched and a low evolution, no
--- role-tier is fair: a front whose picture offers Flood gets the nests' mix
--- until a gun turret counters the swarm and the runner.
-do
-  local composition=require("campaign.composition")
-  local base={id=1,anchor={x=0,y=0},surface=1,members={},book={cards={{id=60,name="radar",kind="radar",
-    position={x=200,y=0},seen=0,purpose_rank=1}},defenses={}}}
-  local s={bases={[1]=base}}
-  local function choice()
-    tech.invalidate()
-    return (composition.choose(s,1,100))
-  end
-  evolution=0.1
-  game.players={{force=unarmed}}
-  equal(choice(),"nests","the early game")
+  local force=with("laser-turret")
+  equal(answers("physical",force),true,"the case")
+  force.recipes["laser-turret"].enabled=false
+  equal(tech.has_answer("physical"),true,"a second question in one tick asks again")
+  game.tick=game.tick+1
+  equal(tech.has_answer("physical"),false,"a laser that is gone is an answer")
+  force.recipes["laser-turret"].enabled=true
+  equal(tech.has_answer("physical"),false,"what was researched does not wait")
+  game.tick=game.tick+300
+  equal(tech.has_answer("physical"),true,"what was researched is never noticed")
   game.players={{force=player}}
-  equal(choice(),"flood","once a gun turret counters the swarm")
+  tech.invalidate()
 end
-print("PASS a clutch takes only a preset the swarm may field now")
+print("PASS a swarm resists one type to the full only where every hostile force can build another")
 
 -- Two ways of mods to a laser: 2.0 names further categories of a recipe beside the first, and a
 -- burner generator gives power for what it burns.
@@ -289,9 +181,8 @@ do
     raw.recipe[name]={type="recipe",name=name,ingredients={},results={{type="item",name=name,amount=1}}}
   end
   local function lasers()
-    local known=supply.known(catalog.build(raw),human(7,"laser-turret","pole","turbine","coal"),nauvis)
-    for key in pairs(known) do if key:find("^counter:.*:laser%-turret:") then return true end end
-    return false
+    local known=supply.known(catalog.build(raw,require("campaign.turret_priors").loads(raw)),human(7,"laser-turret","pole","turbine","coal"),nauvis)
+    return known["defence:laser"]~=nil
   end
   assert(lasers(),"the case")
   made.categories,made.category=nil,"sealed"
@@ -333,16 +224,13 @@ local function stocked(name,number)
   units.wait_at_nest(u)
   return u
 end
-evolution=0.92
-local fielded=allowed()
 for tier=1,5 do
   local scout=stocked("fed-scout-biter-"..tier,20+tier)
   assert(units.is_scout(scout.name),scout.name.." is a scout")
-  assert(not groups.eligible(scout,nest,nil,fielded),scout.name.." is never recruited")
-  assert(not groups.eligible(scout,nest,{valid=true},fielded),scout.name.." never joins a defense")
+  assert(not groups.eligible(scout,nest),scout.name.." is never recruited")
+  assert(not groups.eligible(scout,nest,{valid=true}),scout.name.." never joins a defense")
 end
-assert(groups.eligible(stocked("fed-tank-biter-3",30),nest,nil,fielded),"a fair waiting tank can join")
-assert(not groups.eligible(stocked("fed-artillery-spitter-3",31),nest,nil,fielded),"unfair artillery stays out")
+assert(groups.eligible(stocked("fed-adapted-big-biter-laser-50",30),nest),"a waiting adapted biter can join")
 assert(not units.is_scout("fed-scout-biter") and not units.is_scout("small-biter"),"the 0.20 name is gone")
 print("PASS scouts take the tier of the evolution and are never recruited")
 
@@ -380,29 +268,12 @@ equal(births[3].name,"fed-scout-biter-5","a Nightmare scout at evolution 0.96 is
 rules.difficulty="hard"
 print("PASS scout clutches hatch the scout of the evolution")
 
--- Assault clutches hatch the nest's role units only while they are fair.
-local spawner={valid=true,name="biter-spawner",active=true,surface=surface,force=enemy,position={x=0,y=0},unit_number=86,
-  prototype={result_units={{unit="big-biter",spawn_points={{evolution_factor=0.5,weight=0.3}}},
-    {unit="fed-tank-biter-3",spawn_points={{evolution_factor=0.5,weight=0.1}}},
-    {unit="fed-artillery-spitter-3",spawn_points={{evolution_factor=0.5,weight=0.1}}}}}}
-local function names(list) local set={} for _,n in ipairs(list) do set[n]=true end return set end
-local spawn=names(brood.assault_spawn(spawner,1))
-assert(spawn["big-biter"] and spawn["fed-tank-biter-3"],"the nest's vanilla and fair role units")
-assert(not spawn["fed-artillery-spitter-3"],"artillery tier 3 needs a laser or flamethrower")
-game.players={{force=lasers}}
-tech.invalidate()
-spawn=names(brood.assault_spawn(spawner,1))
-assert(spawn["fed-artillery-spitter-3"],"with lasers artillery tier 3 joins the clutch")
-game.players={{force=player}}
-tech.invalidate()
-print("PASS assault clutches hatch fair role units")
-
 -- The cases below run on Nightmare, with a funded bank.
 storage={fed_director={credits=80,income_tick=0,booked={},recon_credits=0,recon_booked={}}}
 rules.difficulty="nightmare"
 
 -- A 0.20 brood with spent branch research migrates without error or refund.
-local old_unit={valid=true,name="fed-tank-biter-3",unit_number=77,force=enemy,commandable={}}
+local old_unit={valid=true,name="big-biter",unit_number=77,force=enemy,commandable={}}
 old_unit.commandable.set_command=function(c) old_unit.commandable.command=c end
 storage={fed_director={credits=5,income_tick=0,booked={},recon_credits=0,recon_booked={}},
   fed_brood={research=3,research_tick=0,research_spent=26,spent=30,failed=1,born=9,spots=9,
@@ -422,41 +293,10 @@ brood.update(9000,rules,hatchery)
 assert(not storage.fed_brood.research and not storage.fed_brood.project,"no research accrues again")
 print("PASS a 0.20 brood migrates without refund")
 
--- Evolution only rises, so its unlock gates hatching alone. A 0.20 siege-ii
--- unit is artillery tier 4 now (unlock 0.9): at evolution 0.85 it stays after
--- the migration while every hostile force counters it. Below Nightmare a
--- tier-5 unit leaves, and so does a unit no hostile force can counter.
-local function held(name,number,quarantined)
-  local u={valid=true,name=name,unit_number=number,force=enemy,commandable={}}
-  u.commandable.set_command=function(c) u.commandable.command=c end
-  u.destroy=function() u.valid=false end
-  local s=storage.fed_brood
-  s.stock[number]={unit=u,origin=85,home=hatchery,quarantined=quarantined}
-  s.stock_size,s.local_count[85]=s.stock_size+1,s.local_count[85]+1
-  return u
-end
-evolution=0.85
-game.players={{force=lasers}}
-tech.invalidate()
-local siege=held("fed-artillery-spitter-4",78,true)
-brood.migrate()
-brood.update(10800,rules,hatchery)
-assert(siege.valid and storage.fed_brood.stock[78],"a migrated siege-ii unit stays below its evolution unlock")
-equal(storage.fed_brood.retired,nil,"no unit is retired")
-local behemoth=held("fed-tank-biter-5",79)
-brood.update(10860,rules,hatchery)
-assert(not behemoth.valid and siege.valid,"a tier-5 unit leaves below Nightmare")
-game.players={{force=player}}
-tech.invalidate()
-brood.update(10920,rules,hatchery)
-assert(not siege.valid and not storage.fed_brood.stock[78],"artillery tier 4 leaves when no laser counters it")
-equal(storage.fed_brood.retired,2,"both units are retired")
-print("PASS a stocked unit stays below its evolution unlock and leaves when unfair")
-
 -- A 0.11.21 brood, as its state() built it: no scout or assault clutches and
--- no hatch spots. Its 0.11 recall held back an armored biter, a tank tier 3
+-- no hatch spots. Its 0.11 recall held back an armored biter, a big biter
 -- now. It migrates the same way and plays on.
-local armored={valid=true,name="fed-tank-biter-3",unit_number=88,force=enemy,commandable={}}
+local armored={valid=true,name="big-biter",unit_number=88,force=enemy,commandable={}}
 armored.commandable.set_command=function(c) armored.commandable.command=c end
 storage={fed_director={credits=5,income_tick=0,booked={},recon_credits=0,recon_booked={}},
   fed_brood={research=2,research_tick=0,unlocked={ranged=true,runner=true,armored=true,stagger=true},
@@ -474,7 +314,7 @@ assert(s11.scout_jobs and s11.assault_jobs and not s11.stock[88].quarantined,"th
 equal(armored.commandable.command.type,defines.command.stop,"the held 0.11 unit waits at its nest")
 brood.update(12000,rules,hatchery)
 equal(next(s11.spots),nil,"the 0.11 brood has no hatch spot cursor yet")
-assert(armored.valid and s11.stock[88],"the fair 0.11 unit stays in the stock")
+assert(armored.valid and s11.stock[88],"the 0.11 unit stays in the stock")
 print("PASS a 0.11 brood migrates the same way")
 
 -- The 0.20 siege brood setting is retired: settings.lua declares it no more,

@@ -72,7 +72,7 @@ turret('ammo-turret','empty-turret',{cooldown=60,range=25,ammo_category='nothing
 
 local priors=require('campaign.turret_priors').build(raw)
 prototypes={entity={},quality={},mod_data={['fed-turret-priors']={data=priors},
-  ['fed-roles']={data={units={['fed-scout-biter-1']={role='scout'}}}}}}
+  ['fed-roles']={data={units={['fed-scout-biter-1']={role='scout',tier=1}}}}}}
 script.active_mods['space-age']='2.1.28'
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 for _,kind in ipairs{'ammo-turret','electric-turret','fluid-turret','turret'} do

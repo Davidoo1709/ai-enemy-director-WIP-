@@ -1,0 +1,272 @@
+-- The adapted units (campaign/adapted_prototypes) and their exchange (campaign/adaptation) in the real
+-- engine, beside a mod with a damage type and a turret of its own (data.lua).
+--
+--   units     every adapted unit is its parent but for the one resistance, the damage type of the other mod
+--             has its units, and a shot of 100 does what the step says
+--   exchange  a wave of hurt and whole animals sets out: its members are exchanged one after another while it
+--             walks; it keeps its group, its order, its number, the health of each and its place in the stock
+--   written, loaded  a save of 0.40 with its special units on: in the stock, in a wave that walks, as eggs of a clutch, with
+--             the memory of its mixes. After the load each is the vanilla unit of its size, the wave goes on, the clutch
+--             hatches, and the base knows what it knew
+--
+-- Every variant logs its measured values as ADAPTATION <variant> <json> and passes only when every
+-- expectation held.
+local NAME='adaptation'
+local units=require('campaign.brood_units')
+-- The package of 0.40 writes a save with this scene.
+local _,adaptation=pcall(require,'campaign.adaptation')
+local _,trials=pcall(require,'campaign.brood_trials')
+local checkpoint=require('enemy-director-qa-phase')
+local engagements=require('field.engagements')
+local bases=require('field.bases')
+local nest_registry=require('field.nest_registry')
+local wave_registry=require('campaign.wave_registry')
+local deaths=require('campaign.death_memory')
+
+local O={x=0,y=0}
+local variants={}
+
+local function expect(q,condition,message)
+  if not condition then q.failures[#q.failures+1]=message end
+  return condition
+end
+
+local function finish(q)
+  q.done=true
+  q.m.failures=q.failures
+  log('ADAPTATION '..q.variant..' '..helpers.table_to_json(q.m))
+  if #q.failures>0 then error(NAME..' '..q.variant..': '..table.concat(q.failures,'; ')) end
+  log('ENEMY-DIRECTOR-PASS '..NAME)
+  script.finish_test(true)
+end
+
+-- Open grass around the middle, without animals and their nests.
+local function clear()
+  local s=game.surfaces.nauvis
+  s.request_to_generate_chunks(O,8)
+  s.force_generate_chunk_requests()
+  local tiles={}
+  for x=-220,220 do for y=-60,60 do tiles[#tiles+1]={name='grass-1',position={x,y}} end end
+  s.set_tiles(tiles)
+  for _,e in ipairs(s.find_entities_filtered{area={{-220,-60},{220,60}}}) do if e.valid and e.type~='character' then e.destroy() end end
+  for _,e in ipairs(s.find_entities_filtered{force='enemy'}) do e.destroy() end
+  game.map_settings.enemy_expansion.enabled=false
+  return s
+end
+
+-- units ---------------------------------------------------------------------
+
+variants.units={}
+function variants.units.setup(q)
+  local s=clear()
+  local types,count={},0
+  for name,p in pairs(prototypes.get_entity_filtered{{filter='type',type='unit'}}) do
+    if units.is_adapted(name) then
+      count=count+1
+      local row=units.row(name)
+      local parent=prototypes.entity[row.parent]
+      types[row.against]=(types[row.against] or 0)+1
+      local mine,his=p.resistances[row.against],(parent.resistances or {})[row.against]
+      expect(q,math.abs(mine.percent-row.step/100)<1e-6,name..' resists '..mine.percent)
+      expect(q,mine.percent>(his and his.percent or 0) and mine.decrease>=(his and his.decrease or 0),name..' is weaker than its parent')
+      for kind,entry in pairs(parent.resistances or {}) do
+        expect(q,kind==row.against or p.resistances[kind].percent==entry.percent and p.resistances[kind].decrease==entry.decrease,name..' lost '..kind)
+      end
+      expect(q,p.get_max_health()==parent.get_max_health() and p.speed==parent.speed and p.vision_distance==parent.vision_distance
+        and p.attack_parameters.range==parent.attack_parameters.range,name..' is not its parent')
+    end
+  end
+  q.m.count,q.m.types=count,types
+  for _,kind in ipairs{'physical','laser','fire','explosion','qa-plasma'} do expect(q,(types[kind] or 0)>=40,'too few units against '..kind) end
+  -- One hit of 100 at whole animals of the largest size.
+  q.m.hits={}
+  for _,kind in ipairs{'laser','qa-plasma','physical'} do
+    for _,step in ipairs{50,90} do
+      local u=s.create_entity{name=units.against('fed-biter-5',kind,step),position={0,0},force='enemy'}
+      expect(q,u.name==('fed-adapted-fed-biter-5-%s-%d'):format(kind,step),'no unit of '..kind..' '..step)
+      local entry=u.prototype.resistances[kind]
+      local lost=u.damage(100,'player',kind)
+      q.m.hits[kind..step]=lost
+      expect(q,math.abs(lost-(100-entry.decrease)*(1-entry.percent))<0.01,u.name..' lost '..lost)
+      u.destroy()
+    end
+  end
+  expect(q,units.against('small-biter','laser',90)=='fed-adapted-small-biter-laser-50','a small one resists more than half')
+  finish(q)
+end
+
+-- exchange ------------------------------------------------------------------
+
+variants.exchange={}
+local GOAL={x=180,y=0}
+function variants.exchange.setup(q)
+  local s=clear()
+  local nest=s.create_entity{name='biter-spawner',position={-200,0},force='enemy'}
+  local combat=engagements.state()
+  nest_registry.remember(combat,nest,game.tick)
+  local base=assert(bases.of(combat,nest),'the nest has no base')
+  local group=s.create_unit_group{position={-180,0},force='enemy'}
+  q.names={'small-biter','big-biter','behemoth-spitter','fed-biter-5','medium-spitter'}
+  storage.fed_brood=storage.fed_brood or {scout_jobs={},assault_jobs={},stock={},stock_size=0,local_count={},born=0,spots={},spent=0,failed=0,lost=0}
+  for i=0,59 do
+    local u=s.create_entity{name=q.names[i%5+1],position={-180+i%10,-3+math.floor(i/10)},force='enemy'}
+    if i%2==0 then u.health=u.max_health*0.4 end
+    if i<5 then
+      storage.fed_brood.stock[u.unit_number]={unit=u,origin=nest.unit_number,home=nest,base=base.id}
+      storage.fed_brood.stock_size=storage.fed_brood.stock_size+1
+      storage.fed_brood.local_count[nest.unit_number]=i+1
+    end
+    group.add_member(u)
+  end
+  local wave=wave_registry.register(group,base.id,game.tick)
+  wave.phase,wave.steps,wave.sent='dispatched',{{type='go_to_location',destination=GOAL,radius=4,distraction='none'}},true
+  wave.command_point=GOAL
+  group.set_command{type=defines.command.go_to_location,destination=GOAL,radius=4,distraction=defines.distraction.none}
+  wave.issued=defines.command.go_to_location
+  -- Two waves of the largest size fell to guns and none to anything else.
+  deaths.record(combat,base.id,'nauvis/5,0','physical',400,game.tick)
+  game.forces.enemy.set_evolution_factor(0.99,s)
+  for _,recipe in pairs{'gun-turret','firearm-magazine','laser-turret','flamethrower-turret'} do game.forces.player.recipes[recipe].enabled=true end
+  game.forces.player.enable_all_recipes()
+  q.wave,q.group,q.id,q.slots,q.from=wave.id,group,group.unique_id,wave.slots,group.position
+  q.m.plan=adaptation.plan(combat,base,'nauvis/5,0',game.tick)
+  local profiler=helpers.create_profiler()
+  adaptation.leaves(wave,'nauvis/5,0',game.tick)
+  profiler.stop()
+  log{'','ADAPTATION-TIME leaves ',profiler}
+end
+function variants.exchange.update(q,tick)
+  local wave=storage.fed_waves.records[q.wave]
+  if not expect(q,wave and q.group.valid,'the wave or its group is gone') then return finish(q) end
+  local waiting=adaptation.status().waiting
+  if waiting>0 and tick-q.start<600 then return end
+  -- They heal on their way, so their health is read as the last one is exchanged.
+  if not q.ready then
+    q.ready,q.m.hurt=tick,0
+    for _,u in ipairs(q.group.members) do if u.get_health_ratio()<0.6 then q.m.hurt=q.m.hurt+1 end end
+  end
+  if tick-q.ready<400 then return end
+  local names,adapted,members={},0,q.group.members
+  for _,u in ipairs(members) do
+    names[u.name]=(names[u.name] or 0)+1
+    if units.is_adapted(u.name) then adapted=adapted+1 end
+    expect(q,wave.members[u.unit_number]==u,u.name..' is not tracked')
+  end
+  q.m.names,q.m.adapted,q.m.members,q.m.ticks=names,adapted,#members,q.ready-q.start
+  q.m.moved=q.group.position.x-q.from.x
+  q.m.status=adaptation.status()
+  expect(q,#members==60 and table_size(wave.members)==60 and wave.slots==q.slots,'the wave has '..#members..' members and '..wave.slots..' slots')
+  expect(q,adapted==60,adapted..' of 60 resist')
+  expect(q,q.m.hurt==30,q.m.hurt..' of 30 are hurt')
+  expect(q,q.group.unique_id==q.id and q.group.command and q.group.command.type==defines.command.go_to_location,'the group lost its order')
+  expect(q,q.m.moved>10,'the group came on '..q.m.moved..' tiles')
+  local kept=0
+  for number,record in pairs(storage.fed_brood.stock) do
+    if record.unit.valid and record.unit.unit_number==number and units.is_adapted(record.unit.name) then kept=kept+1 end
+  end
+  expect(q,kept==5,kept..' of 5 kept their place in the stock')
+  expect(q,names['fed-adapted-small-biter-physical-50']==12 and names['fed-adapted-big-biter-physical-90']==12,'the steps are wrong')
+  finish(q)
+end
+
+-- written, loaded -----------------------------------------------------------
+
+local EGGS={'fed-tank-biter-2','fed-artillery-spitter-3','fed-ceramic-biter-4','fed-spitter-5'}
+-- What becomes of each special unit.
+local HEIRS={['fed-tank-biter-3']='big-biter',['fed-artillery-spitter-4']='behemoth-spitter',['fed-swarm-biter-1']='small-biter',
+  ['fed-mirror-biter-5']='fed-biter-5',['fed-runner-biter-2']='medium-biter',['fed-spitter-5']='fed-spitter-5',
+  ['fed-tank-biter-2']='medium-biter',['fed-artillery-spitter-3']='big-spitter',['fed-ceramic-biter-4']='behemoth-biter'}
+
+variants.written={}
+function variants.written.setup(q)
+  local s=clear()
+  game.forces.player.enable_all_recipes()
+  game.forces.enemy.set_evolution_factor(0.99,s)
+  local nest=s.create_entity{name='biter-spawner',position={-200,0},force='enemy'}
+  local combat=engagements.state()
+  nest_registry.remember(combat,nest,game.tick)
+  local base=assert(bases.of(combat,nest),'the nest has no base')
+  base.book.defenses[1]={id=1,name='gun-turret',type='ammo-turret',position={x=900,y=900},reach=18,seen=game.tick}
+  deaths.record(combat,base.id,'nauvis/5,0','physical',40,game.tick)
+  trials.record(base.id,'nauvis/5,0','siege-line','failure',game.tick)
+  local kept={}
+  local brood=storage.fed_brood
+  for i,name in ipairs{'fed-tank-biter-3','fed-artillery-spitter-4','fed-swarm-biter-1','fed-mirror-biter-5'} do
+    local u=s.create_entity{name=name,position={-190+i,8},force='enemy'}
+    brood.stock[u.unit_number]={unit=u,origin=nest.unit_number,home=nest,base=base.id}
+    brood.stock_size,brood.local_count[nest.unit_number]=brood.stock_size+1,(brood.local_count[nest.unit_number] or 0)+1
+    units.wait_at_nest(u)
+    kept[i]={unit=u,number=u.unit_number,old=name,stocked=true}
+  end
+  local group=s.create_unit_group{position={-150,0},force='enemy'}
+  for i=1,12 do
+    local name=i%4==0 and 'fed-spitter-5' or 'fed-runner-biter-2'
+    local u=s.create_entity{name=name,position={-150+i%4,i},force='enemy'}
+    group.add_member(u)
+    kept[#kept+1]={unit=u,number=u.unit_number,old=name}
+  end
+  local wave=wave_registry.register(group,base.id,game.tick)
+  wave.phase,wave.sent,wave.mix,wave.mix_front='dispatched',true,'siege-line','nauvis/5,0'
+  wave.steps={{type='go_to_location',destination=GOAL,radius=4,distraction='none'}}
+  wave.command_point,wave.issued=GOAL,defines.command.go_to_location
+  group.set_command{type=defines.command.go_to_location,destination=GOAL,radius=4,distraction=defines.distraction.none}
+  storage.fed_cycle=storage.fed_cycle or {bases={},bought=0,alone=0,ended={},outcomes={}}
+  storage.fed_cycle.bases[base.id]={clutch={preset='siege-line',front='nauvis/5,0',bought=game.tick},owed=nil}
+  brood.assault_jobs[nest.unit_number]={nest=nest,units=EGGS,prices={4,5,8,6},remaining=4,due=game.tick+600,expires=game.tick+9000,assault=base.id}
+  storage.qa_kept={units=kept,nest=nest,base=base.id,wave=wave.id,generation=storage.fed_generation}
+  if checkpoint~='written' then return finish(q) end
+  q.done=true
+  game.server_save('qa-written')
+end
+
+variants.loaded={}
+function variants.loaded.setup(q)
+  local kept=assert(storage.qa_kept,'the save holds nothing')
+  local combat=storage.fed_combat
+  for _,row in ipairs(kept.units) do
+    expect(q,row.unit.valid and row.unit.name==HEIRS[row.old] and row.unit.unit_number==row.number,row.old..' is '..(row.unit.valid and row.unit.name or 'gone'))
+    local record=storage.fed_brood.stock[row.number]
+    expect(q,not row.stocked or record and record.unit==row.unit,row.old..' left the stock')
+  end
+  local job=storage.fed_brood.assault_jobs[kept.nest.unit_number]
+  for i,name in ipairs(EGGS) do expect(q,job and job.units[i]==HEIRS[name],'the egg of '..name..' is '..tostring(job and job.units[i])) end
+  expect(q,storage.fed_brood_trials==nil,'the memory of the mixes stayed')
+  local book=combat.bases[kept.base].book
+  expect(q,#book.defenses==1 and storage.fed_generation==kept.generation,'the base forgot what it knew')
+  expect(q,book.deaths['nauvis/5,0'].count>39 and #adaptation.plan(combat,combat.bases[kept.base],'nauvis/5,0',game.tick)==0,'the dead of the save')
+  local wave=storage.fed_waves.records[kept.wave]
+  expect(q,wave and wave.group.valid and table_size(wave.members)==12,'the wave of the save is gone')
+  q.from=wave and wave.group.valid and wave.group.position.x
+  -- What it loses from now on teaches the base.
+  deaths.record(combat,kept.base,'nauvis/5,0','physical',400,game.tick)
+end
+function variants.loaded.update(q,tick)
+  if tick-q.start<900 then return end
+  local kept,hatched=storage.qa_kept,{}
+  local wave=storage.fed_waves.records[kept.wave]
+  q.m.moved=wave and wave.group.valid and wave.group.position.x-q.from
+  expect(q,q.m.moved and q.m.moved>20,'the wave of the save does not go on')
+  for _,record in pairs(storage.fed_brood.stock) do
+    if record.unit.valid and units.is_adapted(record.unit.name) then hatched[#hatched+1]=record.unit.name end
+  end
+  for _,other in pairs(storage.fed_waves.records) do
+    for _,u in pairs(other.members) do if u.valid and units.is_adapted(u.name) then hatched[#hatched+1]=u.name end end
+  end
+  q.m.hatched,q.m.status=hatched,adaptation.status()
+  expect(q,#hatched>=4,#hatched..' of 4 eggs hatched adapted')
+  finish(q)
+end
+
+script.on_nth_tick(1,function(event)
+  local name=script.test_arg or checkpoint
+  if not name or event.tick<60 then return end
+  local row=assert(variants[name],NAME..': unknown variant '..tostring(name))
+  local q=storage.qa_adaptation
+  if q and q.variant~=name then q=nil end
+  if not q then
+    q={variant=name,start=event.tick,m={},failures={}}
+    storage.qa_adaptation=q
+    return row.setup(q)
+  end
+  if not q.done then row.update(q,event.tick) end
+end)

@@ -7,6 +7,8 @@
 --
 -- book.deaths = {[sector]={count=number, by_type={[damage_type]=number}, tick=integer, looked=tick|nil}}
 -- holds each sector's values as of its tick; reads decay them to the asked tick.
+-- book.lessons = {[damage_type]={count=, tick=}}: the same deaths by type alone, over all sectors, with
+-- a half-life of 72,000 ticks. It is what the base's animals adapt to (campaign.adaptation).
 -- looked is when a scout last looked there (or a probe left for it and was
 -- lost): a loss recorded later is open, and calls for a probe (intelligence).
 -- book.help_deaths holds rows of the same shape, with no damage types: what those lost who
@@ -14,11 +16,11 @@
 local bases=require('field.bases')
 local ordered=require('field.ordered')
 -- A decayed rest below least counts as no recent loss.
-local deaths={half_life=18000,limit=64,least=0.5}
+local deaths={half_life=18000,lesson_half_life=72000,limit=64,least=0.5}
 
 local HALF,LIMIT=deaths.half_life,deaths.limit
 
-local function factor(row,tick) return 0.5^((tick-row.tick)/HALF) end
+local function factor(row,tick,half) return 0.5^((tick-row.tick)/(half or HALF)) end
 
 -- The rows of the base's list (deaths or help_deaths) to write to.
 local function memory(s,base_id,list)
@@ -57,6 +59,17 @@ end
 -- the base does not know how they died (a loss record).
 function deaths.record(s,base_id,sector,damage_type,amount,tick)
   add(memory(s,base_id,'deaths'),sector,damage_type,amount,tick)
+  local learned=damage_type and damage_type~='unknown' and memory(s,base_id,'lessons')
+  if not learned then return end
+  local row=learned[damage_type]
+  learned[damage_type]={count=amount+(row and row.count*factor(row,tick,deaths.lesson_half_life) or 0),tick=tick}
+end
+
+-- What each type of damage killed of the base of the book, in slots.
+function deaths.lessons(book,tick)
+  local result={}
+  for kind,row in pairs(book.lessons or {}) do result[kind]=row.count*factor(row,tick,deaths.lesson_half_life) end
+  return result
 end
 
 -- So many of the recorded deaths were of units that came to help a nest there.

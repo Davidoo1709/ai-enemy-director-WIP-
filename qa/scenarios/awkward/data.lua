@@ -120,10 +120,10 @@ copy('simple-entity','big-rock','qa-rock-helper',{collision_mask={layers={qa_hel
 
 -- A mod of several thousand recipes ---------------------------------------------
 
--- In the variant with role units alone. Each part is made of up to four others, down to ore; every fourth has a
+-- In the variant with Nightmare hatching alone, the one startup setting there is. Each part is made of up to four others, down to ore; every fourth has a
 -- second way to it, and every eighth gives plates. The first part goes into a power plant, so the graph of what a
 -- player can build keeps them all.
-if settings.startup['fed-role-units'].value=='on' then
+if settings.startup['fed-native-hatching'].value=='nightmare' then
   local lists_categories=mods.base:find('^2%.1')~=nil
   local rows,count={},4000
   local function item(name) return {type='item',name=name,icon='__base__/graphics/icons/iron-plate.png',stack_size=100} end

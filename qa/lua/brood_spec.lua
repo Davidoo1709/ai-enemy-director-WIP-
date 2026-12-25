@@ -1,17 +1,14 @@
--- Fairness is stubbed here; role_fairness_spec runs it on a built supply graph.
-local fair={["tank-3"]=true,["artillery-3"]=true}
-package.loaded["campaign.brood_technology"]={allowed=function() return fair end,kept=function() return fair end}
 local brood=require("campaign.brood")
 local function reset()
   storage={fed_director={credits=80,income_tick=0,booked={},recon_credits=0,recon_booked={}}}
-  settings={global={["fed-experience"]={value=true}}}
+  settings={global={["fed-experience"]={value=true},["fed-difficulty"]={value="nightmare"}}}
 end
 reset()
 local rules=require("campaign.wave_budget").rules{experience=true,difficulty="nightmare",
   economy={start_credits=80,credit_cap=100}}
 rules.model_missions=true
-local sector,front="nauvis/1,2","east:gun:grass"
-local enemy={index=2,get_evolution_factor=function() return 0.95 end,
+local evolution=0.95
+local enemy={index=2,get_evolution_factor=function() return evolution end,
   get_friend=function() return false end,get_cease_fire=function() return false end}
 local player_force={index=1,recipes={}}
 game={tick=0,forces={enemy=enemy,player=player_force},players={{force=player_force}},print=function() end}
@@ -28,13 +25,13 @@ local surface={name="nauvis",find_non_colliding_position=function() if not block
     return u
   end}
 -- The spawning area and radius base-game spawners report on 2.1.25
--- (data/base/prototypes/entity/enemies.lua); a nest whose spawn holds a
--- vanilla biter and two role units.
+-- (data/base/prototypes/entity/enemies.lua); a nest whose spawn holds
+-- three kinds of units.
 local nest={valid=true,name="biter-spawner",active=true,surface=surface,force=enemy,position={x=0,y=0},unit_number=85,
   prototype={spawning_radius=2,spawning_spacing=1,radius=3.11,spawn_cooldown={min=360,max=150},
     result_units={{unit="big-biter",spawn_points={{evolution_factor=0.5,weight=0.3}}},
-      {unit="fed-tank-biter-3",spawn_points={{evolution_factor=0.5,weight=0.1}}},
-      {unit="fed-artillery-spitter-3",spawn_points={{evolution_factor=0.5,weight=0.1}}}}}}
+      {unit="medium-biter",spawn_points={{evolution_factor=0.5,weight=0.1}}},
+      {unit="big-spitter",spawn_points={{evolution_factor=0.5,weight=0.1}}}}}}
 local function step(tick)
   game.tick=tick
   brood.update(tick,rules)
@@ -46,61 +43,29 @@ local function count(list,name)
 end
 step(0)
 assert(brood.role("unknown-spitter")==nil and brood.role("big-spitter")=="ranged")
-assert(brood.role("fed-runner-biter-3")=="melee" and brood.role("fed-artillery-spitter-2")=="ranged")
+assert(brood.role("fed-biter-5")=="melee" and brood.role("fed-adapted-big-spitter-laser-50")=="ranged")
 assert(brood.role("fed-reserve-spitter")==nil,"the 0.20 brood is retired")
-assert(brood.is_siege("fed-artillery-spitter-3") and brood.siege_limit(60)==7 and brood.siege_limit(7)==0)
 
--- An assault clutch hatches the nest's own spawn, role units included while fair.
+-- An assault clutch hatches the nest's own spawn.
 local spawn=brood.assault_spawn(nest,1)
-assert(count(spawn,"big-biter")==1 and count(spawn,"fed-tank-biter-3")==1 and count(spawn,"fed-artillery-spitter-3")==1)
+assert(count(spawn,"big-biter")==1 and count(spawn,"medium-biter")==1 and count(spawn,"big-spitter")==1)
 local paid=storage.fed_director.credits
 local n,due,list=brood.start_assault(nest,4,510,rules,1,nil,2110)
 assert(n==4 and due==510+math.ceil(4*160.5),"four eggs at the nest's cooldown")
-assert(count(list,"big-biter")==2 and count(list,"fed-tank-biter-3")==1 and count(list,"fed-artillery-spitter-3")==1,
+assert(count(list,"big-biter")==2 and count(list,"medium-biter")==1 and count(list,"big-spitter")==1,
   "the clutch is split by spawn weight")
--- Each egg costs its fed-roles price: a big biter 3, tank tier 3 6 and
--- artillery tier 3 5 credits.
-assert(storage.fed_director.credits==paid-17 and brood.status(nil,nil,510,true).spent==17,
+-- Each egg costs its fed-roles price: a big one 3 and a medium one 2 credits.
+assert(storage.fed_director.credits==paid-11 and brood.status().spent==11,
   "the bank did not pay the clutch's prices")
 assert(brood.start_assault(nest,4,511,rules,2,nil,2110)==0,"one assault clutch per nest")
 step(570)
 assert(#births==0)
-fair["artillery-3"]=nil
 step(2000)
-assert(#births==3,"three eggs hatch")
-assert(count(births,"fed-artillery-spitter-3")==0,"an egg whose role-tier became unfair fails")
-assert(brood.status(nil,nil,2000,true).failed==1 and brood.status(nil,nil,2000,true).lost==5,
-  "the unfair egg's credits were not counted as lost")
-local tank,biter
-for _,u in ipairs(births) do
-  if u.name=="fed-tank-biter-3" then tank=u else biter=u end
-end
-assert(tank and brood.origin(tank)==85,"the role unit hatched from the clutch")
+assert(#births==4,"four eggs hatch")
+assert(brood.origin(births[1])==85,"the unit hatched from the clutch")
 local roster=require("campaign.brood_units")
 assert(roster.standby(births[1],births[1].commandable.command))
 assert(not roster.standby(births[1],births[2].commandable.command))
-spawn=brood.assault_spawn(nest,1)
-assert(count(spawn,"fed-artillery-spitter-3")==0,"an unfair role unit does not march with an assault")
-
--- The status carries the composition trials of every front, or of one
--- base's front, and none when compact.
-local trials=require("campaign.brood_trials")
-assert(trials.record(3,sector,"siege-line","failure",2100))
-assert(trials.record(3,sector,"flood","success",2400))
-assert(trials.record(4,"nauvis/-2,0","flood","success",2800))
-step(15000)
-local campaign=brood.status(nil,nil,15000)
-assert(campaign.fronts==2 and campaign.samples==3 and campaign.successes.flood==2 and campaign.failures["siege-line"]==1)
-local here=brood.status(3,sector,15000)
-assert(here.samples==2 and here.successes.flood==1 and here.failures["siege-line"]==1 and here.fronts==nil)
-assert(brood.status(nil,nil,15000,true).samples==nil,"the compact status read the trials")
-
--- A role unit the fairness rule no longer fields leaves the field.
-fair["tank-3"]=nil
-step(15060)
-assert(not tank.valid and brood.status(nil,nil,15060,true).retired==1,"an unfair stocked tank is retired")
-assert(biter.valid,"a vanilla unit from the clutch stays")
-fair["tank-3"]=true
 
 -- A blocked hatchery keeps its clutch until it hatches or expires.
 local old=#births
@@ -114,15 +79,48 @@ assert(#births==old+2)
 assert(brood.start_assault(nest,2,15560,rules,4,nil,16500)==2)
 nest.valid=false
 step(16000)
-assert(#births==old+2 and brood.status(nil,nil,16000).queued==0,"a dead nest's clutch is dropped")
+assert(#births==old+2 and brood.status().queued==0,"a dead nest's clutch is dropped")
 nest.valid=true
--- The composition outcomes do not depend on past experience.
-settings.global["fed-experience"].value=false
-assert(brood.status(nil,nil,16000).samples==3 and trials.record(3,sector,"flood","success",16000),
-  "a world without past experience hid or refused the composition outcomes")
-settings.global["fed-experience"].value=true
-assert(brood.status(nil,nil,16000).samples==4)
-assert(brood.status(nil,nil,999999).fronts==0,"expired outcomes are still evidence")
+
+-- On Nightmare the Nightmare tier takes over half of the behemoths by evolution 1, a tenth of that from 0.95 on
+-- for each hundredth of evolution, and none on Hard. A nest that hatches it by itself keeps its own share.
+do
+  local spawn_of=nest.prototype.result_units
+  local function shares()
+    local names={}
+    for _,name in ipairs(brood.assault_spawn(nest,99)) do names[#names+1]=name end
+    return table.concat(names,",")
+  end
+  nest.prototype.result_units={{unit="behemoth-biter",spawn_points={{evolution_factor=0.9,weight=0},{evolution_factor=1,weight=0.3}}}}
+  for _,case in ipairs{{0.94,"nightmare","behemoth-biter"},{0.97,"nightmare","behemoth-biter,fed-biter-5"},{1,"hard","behemoth-biter"}} do
+    evolution,settings.global["fed-difficulty"].value=case[1],case[2]
+    assert(shares()==case[3],case[1].." on "..case[2]..": "..shares())
+  end
+  evolution,settings.global["fed-difficulty"].value,storage.fed_director.credits=1,"nightmare",80
+  local _,_,eggs=brood.start_assault(nest,8,16000,rules,5,nil,99999)
+  assert(count(eggs,"fed-biter-5")==4 and count(eggs,"behemoth-biter")==4,"half of the behemoths at evolution 1: "..table.concat(eggs,","))
+  storage.fed_brood.assault_jobs={}
+  nest.prototype.result_units[2]={unit="fed-biter-5",spawn_points={{evolution_factor=0.9,weight=0.1}}}
+  storage.fed_director.credits=80
+  _,_,eggs=brood.start_assault(nest,8,16000,rules,5,nil,99999)
+  assert(count(eggs,"fed-biter-5")==2 and count(eggs,"behemoth-biter")==6,"the nest's own share: "..table.concat(eggs,","))
+  settings.global["fed-difficulty"].value="hard"
+  assert(shares()=="behemoth-biter","a clutch of Hard holds the Nightmare tier")
+  settings.global["fed-difficulty"].value,nest.prototype.result_units,evolution,storage.fed_brood.assault_jobs="nightmare",spawn_of,0.95,{}
+end
+
+-- What the eggs of a save from before 0.41 hatch, whose special units no longer exist: the unit of their size.
+do
+  reset()
+  storage.fed_brood={scout_jobs={},stock={},stock_size=0,local_count={},spots={},failed=0,spent=0,born=0,lost=0,retired=3,
+    assault_jobs={[85]={nest=nest,remaining=6,prices={2,2,2,2,2,2},due=0,expires=9,
+      units={"fed-tank-biter-1","fed-artillery-spitter-3","fed-swarm-biter-4","fed-ceramic-biter-5","fed-spitter-5","big-biter"}}}}
+  storage.fed_brood_trials={fronts={},order={}}
+  brood.migrate()
+  assert(table.concat(storage.fed_brood.assault_jobs[85].units,",")=="small-biter,big-spitter,behemoth-biter,fed-biter-5,fed-spitter-5,big-biter",
+    table.concat(storage.fed_brood.assault_jobs[85].units,","))
+  assert(not storage.fed_brood_trials and not storage.fed_brood.retired,"what only the special units needed is kept")
+end
 
 -- The order of pairs is no contract: animals get their orders by unit number, scouts
 -- whose walk home failed as well as fighters whose group ended.

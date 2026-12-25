@@ -5,6 +5,7 @@ local weapons=require('compat.weapons')
 local defences=require('compat.defences')
 local priorities=require('compat.turret_priorities')
 local technology=require('campaign.brood_technology')
+local adaptation=require('campaign.adaptation')
 local panel = require("interface.director_panel")
 local player_notice = require("interface.player_notice")
 local budget = require("campaign.wave_budget")
@@ -119,6 +120,7 @@ on_event(defines.events.on_tick,function(event)
   if not (options and options.enabled) then return end
   local before=storage.fed_link.status
   if model_enabled(options) then session.tick(event.tick) end
+  adaptation.work(event.tick)
   if before~=storage.fed_link.status or event.tick%120==0 then sync_players() end
 end)
 
@@ -169,7 +171,7 @@ local live_settings = {
   ["fed-native-map-pacing"] = true, ["fed-native-pathing"] = true,
   ["fed-difficulty"] = true, ["fed-dynamic-pauses"] = true, ["fed-exploring"] = true,
   ["fed-first-attack"] = true, ["fed-night-attacks"] = true, ["fed-outpost-nests"] = true,
-  ["fed-experience"] = true, ["fed-reference-mode"] = true,
+  ["fed-experience"] = true, ["fed-adaptation"] = true, ["fed-reference-mode"] = true,
   ["fed-host-port"]=true,["fed-game-port"]=true
 }
 on_event(defines.events.on_runtime_mod_setting_changed, function(event)
@@ -477,7 +479,8 @@ remote.add_interface("factorio-enemy-director", {
     result.pacing = budget.phase(state, rules, game.tick)
     result.combat = engagements.status()
     result.colonies=colonies.status()
-    result.brood=brood.status(nil,nil,game.tick)
+    result.brood=brood.status()
+    result.adaptation=adaptation.status()
     result.waves=waves.status()
     result.wave_log=wave_log.rows()
     result.questions=decisions.status()

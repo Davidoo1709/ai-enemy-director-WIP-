@@ -46,7 +46,7 @@ script.active_mods={base='2.1.28'}
 assert(rules.describe({}).signature==plain.signature,'a mod that changes nothing changed the memory profile')
 script.active_mods=combat_mods
 
--- A save from 0.20 forgets its trials and weapon knowledge once, and keeps
+-- A save from 0.20 forgets its weapon knowledge once, and keeps
 -- its witnessed cards with their dates.
 do
   local old={signature='p1-8e46460f',integrations={},profiles={}}
@@ -57,13 +57,13 @@ do
     lost_routes={{heading=30,seen=20}},danger={seen=20,turret_seen=true,source_class='gun'}}
   local op={trial={},battle={field_effects={line={direct=true}},source_class='gun'}}
   prototypes={entity={radar={}}}
-  storage={fed_generation=4,fed_compatibility=old,fed_brood_trials={fronts={west={trials=2}}},fed_brood_observations={},
+  storage={fed_generation=4,fed_compatibility=old,fed_brood_observations={},
     fed_turret_fire={active={},claims={}},fed_combat={operations={[42]=op},missions={},nests={},
     bases={{id=1,anchor={x=0,y=0},surface=1,members={},book=book}}}}
   local current=rules.describe({})
   assert(rules.install(current,true),'a save of 0.20 kept its old rules')
-  assert(storage.fed_generation==5 and not storage.fed_brood_trials and not storage.fed_brood_observations
-    and not storage.fed_turret_fire,'trials or turret memory survived')
+  assert(storage.fed_generation==5 and not storage.fed_brood_observations
+    and not storage.fed_turret_fire,'turret memory survived')
   assert(not op.battle.source_class,'a running defense kept its weapon evidence')
   assert(not book.weak_points and #book.defenses==0 and not book.returning_hits and not book.routes and not book.approved and not book.industry
     and not book.danger.turret_seen and #book.lost_routes==1,'weapon knowledge survived')
@@ -72,7 +72,7 @@ do
   assert(not rules.install(rules.describe({}),true) and storage.fed_generation==5,'the 0.30 reset ran twice')
 end
 storage={}
-print('PASS a pre-0.30 save forgets trials and weapon knowledge once and keeps dated cards')
+print('PASS a pre-0.30 save forgets weapon knowledge once and keeps dated cards')
 
 -- With combat mods loaded, every former gate takes its vanilla branch.
 assert(contacts.blocking_wall==nil and require('field.battle').wall_hit==nil,'the wall-blocking evidence survived')

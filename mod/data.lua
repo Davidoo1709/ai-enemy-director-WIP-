@@ -36,7 +36,6 @@ data:extend{sensor,item,count,{
 }}
 table.insert(data.raw.technology['circuit-network'].effects,{type='unlock-recipe',recipe=name})
 
--- The role units and their tinted corpses, built from the role table.
--- Normal nests hatch them only through spawner entries; vanilla units keep
--- their prototypes.
+-- The scouts and the Nightmare tier with their tinted corpses, built from the role table.
+-- Vanilla units keep their prototypes.
 data:extend(require("campaign.role_prototypes").units(data.raw))

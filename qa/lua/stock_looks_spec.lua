@@ -46,7 +46,7 @@ local function colony(count,size)
   local ids,records={},{}
   for i,nest in ipairs(homes) do
     ids[i],records[i]=of(s,nest).id,{}
-    storage.fed_cycle.bases[ids[i]]={clutch={preset='nests',bought=0,ready=0}}
+    storage.fed_cycle.bases[ids[i]]={clutch={bought=0,ready=0}}
   end
   -- The units of the bases hatched in turns, so their numbers interleave.
   for _=1,size do

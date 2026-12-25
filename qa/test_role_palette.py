@@ -51,48 +51,46 @@ class RolePaletteTests(unittest.TestCase):
         self.assertTrue(found[0].startswith("FAIL neighboring tiers: scout T1 #e3f0f4 - scout T2 #ccdadd: dE00 4.98"))
 
     def test_a_role_tint_on_a_vanilla_tint(self):
-        found = self.failures('runner={"#c79135","#ad7e2d"', 'runner={"#c79135","#cc7300"')
-        self.assertIn("FAIL against vanilla: runner T2 #cc7300 - small-spitter", "\n".join(found))
+        found = self.failures('"#ccdadd","#b6c3c7","#a1adb1"', '"#ccdadd","#cc7300","#a1adb1"')
+        self.assertIn("FAIL against vanilla: scout T3 #cc7300 - small-spitter", "\n".join(found))
 
     def test_a_role_tint_just_under_ten_from_vanilla(self):
-        found = self.failures('runner={"#c79135","#ad7e2d"', 'runner={"#c79135","#af7e2d"')
-        self.assertIn("FAIL against vanilla: runner T2 #af7e2d - small-spitter [0.8, 0.45, 0, 1]: dE00 9.47",
+        found = self.failures('"#ccdadd","#b6c3c7","#a1adb1"', '"#ccdadd","#af7e2d","#a1adb1"')
+        self.assertIn("FAIL against vanilla: scout T3 #af7e2d - small-spitter [0.8, 0.45, 0, 1]: dE00 9.47",
                       "\n".join(found))
 
-    def test_two_roles_alike(self):
-        found = self.failures('mirror={"#009694"', 'mirror={"#c79135"')
-        self.assertIn("FAIL across roles: runner T1 #c79135 - mirror T1 #c79135", "\n".join(found))
-
     def test_tier_five_accents_alike(self):
-        found = self.failures('"#27231e",accent="#ad7e2d"', '"#27231e",accent="#cd7400"')
-        self.assertIn("FAIL tier-5 accents: runner accent #cd7400 - spitter accent #cc7300", "\n".join(found))
+        found = self.failures('accent="#b65946"', 'accent="#cd7400"')
+        self.assertIn("FAIL tier-5 accents: biter accent #cd7400 - spitter accent #cc7300", "\n".join(found))
 
     def test_a_tier_five_tint_just_above_twenty(self):
-        found = self.failures('"#2d363d","#1f2429"', '"#2d363d","#313131"')
-        self.assertIn("FAIL tier 5 tint1: tank #313131 has L* 20.3", "\n".join(found))
+        found = self.failures('biter={[5]="#292220"', 'biter={[5]="#313131"')
+        self.assertIn("FAIL tier 5 tint1: biter #313131 has L* 20.3", "\n".join(found))
 
     def test_a_tier_five_tint_just_below_twenty(self):
-        found = self.failures('"#2d363d","#1f2429"', '"#2d363d","#303030"')
+        found = self.failures('biter={[5]="#292220"', 'biter={[5]="#303030"')
         self.assertNotIn("FAIL tier 5 tint1", "\n".join(found))
 
     def test_tier_four_and_five_too_alike(self):
-        found = self.failures('"#2d363d","#1f2429"', '"#2d363d","#283138"')
-        self.assertEqual(len(found), 1, found)
-        self.assertTrue(found[0].startswith("FAIL neighboring tiers: tank T4 #2d363d - tank T5 #283138: dE00 1.60"))
+        found = self.failures('"#a1adb1","#1d2527"', '"#22282a","#1d2527"')
+        self.assertIn("FAIL neighboring tiers: scout T4 #22282a - scout T5 #1d2527", "\n".join(found))
 
     def test_a_tier_five_body_on_a_vanilla_tint(self):
-        found = self.failures('"#2d363d","#1f2429"', '"#2d363d","#3a2a10"')
-        self.assertIn("FAIL against vanilla: tank T5 #3a2a10 - behemoth-spitter [0.3, 0.2, 0.06, 1]: dE00 5.549",
+        found = self.failures('biter={[5]="#292220"', 'biter={[5]="#3a2a10"')
+        self.assertIn("FAIL against vanilla: biter T5 #3a2a10 - behemoth-spitter [0.3, 0.2, 0.06, 1]: dE00 5.549",
                       "\n".join(found))
 
     def test_an_accent_on_a_vanilla_tint(self):
-        found = self.failures('"#27231e",accent="#ad7e2d"', '"#27231e",accent="#cc7300"')
-        self.assertIn("FAIL accent against vanilla: runner accent #cc7300 - small-spitter", "\n".join(found))
+        found = self.failures('accent="#b65946"', 'accent="#cc7300"')
+        self.assertIn("FAIL accent against vanilla: biter accent #cc7300 - small-spitter", "\n".join(found))
 
     def test_icons_alike_on_one_picture(self):
-        found = self.failures('"#1f2429",accent="#4a5661"', '"#1f2429",accent="#ccdadd"')
-        clash = [line for line in found if line.startswith("FAIL icons sharing __base__/graphics/icons/big-biter.png:")]
-        self.assertTrue(any("fed-scout-biter-3 #" in line and "fed-tank-biter-3 #" in line for line in clash), found)
+        found = self.failures('icon="#ff9a84"', 'icon="#c6d4d7"')
+        clash = [line for line in found if line.startswith("FAIL icons sharing __base__/graphics/icons/behemoth-biter.png:")]
+        self.assertTrue(any("fed-scout-biter-5 #" in line and "fed-biter-5 #" in line for line in clash), found)
+
+    def test_an_icon_too_dark(self):
+        self.assertIn("FAIL icon lightness: fed-biter-5 #804030", "\n".join(self.failures('icon="#ff9a84"', 'icon="#804030"')))
 
     def test_a_unit_the_role_table_does_not_know(self):
         roles = self.path / "roles.lua"

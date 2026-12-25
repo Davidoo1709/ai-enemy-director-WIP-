@@ -103,7 +103,7 @@ do
   local file=assert(io.open('mod/data-final-fixes.lua','rb'))
   local text=file:read('*a')
   file:close()
-  assert(text:find('name="fed-turret-priors",data=require("campaign.turret_priors").build(data.raw)',1,true),
+  assert(text:find('name="fed-turret-priors",data=turret_priors.build(data.raw)',1,true),
     'data-final-fixes does not publish the priors')
 end
 print('PASS the priors reach the runtime only as fed-turret-priors mod-data')

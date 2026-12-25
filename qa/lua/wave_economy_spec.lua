@@ -414,19 +414,12 @@ change('fed-wave-start',99)
 assert(api.status().credits==15,'changing the template granted an unearned opening balance')
 change('fed-wave-bank',13)
 assert(api.status().credits==13 and api.status().credit_cap==13,'live bank cap took effect too late')
--- The bank always holds the dearest unit a clutch may begin with, 12 credits at tier 5.
+-- The bank always holds the dearest unit a clutch may begin with.
 change('fed-wave-bank',3)
 assert(api.status().credits==12 and api.status().credit_cap==12,'the bank may be too small for a clutch of one unit')
 do
-  local roles,dearest=require('campaign.roles'),0
-  for _,preset in ipairs(require('campaign.composition').PRESETS) do
-    local most=0
-    for _,share in pairs(preset.shares or {}) do most=math.max(most,share) end
-    for role,share in pairs(preset.shares or {}) do
-      if share==most then for tier=1,5 do dearest=math.max(dearest,roles.price(role,tier)) end end
-    end
-  end
-  assert(dearest==12,'the dearest first unit of a clutch costs '..dearest)
+  local roles=require('campaign.roles')
+  for tier=1,5 do assert(roles.price('biter',tier)<=12 and roles.price('spitter',tier)<=12,'a unit of tier '..tier..' costs more') end
 end
 change('fed-wave-size',10)
 assert(api.status().economy.recruit_max==10 and api.status().generation==5,'stale setting or in-flight order generation')

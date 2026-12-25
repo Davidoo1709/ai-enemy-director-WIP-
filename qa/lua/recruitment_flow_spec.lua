@@ -34,19 +34,12 @@ for i=1,12 do birth(i*600) end
 assert(#s.recruitment_flow==6 and s.recruitment_flow[1].start_tick==4200)
 groups.eligible=old
 
--- Ruling T16-R1: fairness (tech.allowed) gates only the units the Director
--- creates. A role biter a nest hatched on its own is recruitable before any
--- turret exists: recruitment never consults the fairness gate for it. A
--- stocked unit of the Director's brood of the same branch still waits. The
--- role unit is named through the brood_units lookups, whatever the role
--- names are.
+-- An animal a nest hatched on its own is recruited, and so is a stocked one that waits there. The
+-- unit is named through the brood_units lookups.
 do
   local born=require("campaign.brood_units")
-  local tech=require("campaign.brood_technology")
-  local role,branch,allowed=born.role,born.branch,tech.allowed
+  local role=born.role
   born.role=function(name) if name=="role-biter" then return "melee" end return role(name) end
-  born.branch=function(name) if name=="role-biter" then return "runner" end return branch(name) end
-  tech.allowed=function() error("recruitment consulted the fairness gate for a nest-hatched unit") end
   storage={}
   local surface={}
   local nest={valid=true,unit_number=70,force="enemy",surface=surface,position={x=0,y=0}}
@@ -59,20 +52,17 @@ do
     g.destroy=function() end
     return g
   end
-  assert(groups.eligible(biter,nest),"a nest-hatched role biter was not eligible before any turret")
-  assert(#groups.free_units(nest)==1,"a nest-hatched role biter was not free before any turret")
+  assert(groups.eligible(biter,nest),"an animal of the nest was not eligible")
+  assert(#groups.free_units(nest)==1,"an animal of the nest was not free")
   biter.ai_settings.join_attacks=false
   assert(not groups.eligible(biter,nest),"an animal that joins no attack was recruited")
   biter.ai_settings.join_attacks=true
   local group,first,count=groups.recruit(nest,1,0)
-  assert(group and first==biter and count==1,"a nest-hatched role biter was not recruited before any turret")
+  assert(group and first==biter and count==1,"an animal of the nest was not recruited")
   local stocked={valid=true,type="unit",name="role-biter",unit_number=72,force="enemy",active=true,position={x=3,y=0},
     ai_settings={join_attacks=true,allow_try_return_to_spawner=true},commandable={}}
   storage={fed_brood={stock={[72]={unit=stocked,origin=70}}}}
-  tech.allowed=function() return {} end
-  assert(not groups.eligible(stocked,nest),"a stocked unit of an unfair branch was recruited")
-  tech.allowed=function() return {runner=true} end
-  assert(groups.eligible(stocked,nest),"a stocked unit of a fair branch waited")
-  born.role,born.branch,tech.allowed=role,branch,allowed
+  assert(groups.eligible(stocked,nest),"a stocked unit of the nest waited")
+  born.role=role
 end
 return true

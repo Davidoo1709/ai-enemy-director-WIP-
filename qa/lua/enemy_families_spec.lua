@@ -4,21 +4,22 @@ local brood=require("campaign.brood_units")
 local function same(a,b) assert(a==b,tostring(a).." ~= "..tostring(b)) end
 local function proto(name) return {name=name,type="unit"} end
 local base=proto("big-biter")
-local explicit=proto("fed-tank-biter-3")
+local explicit=proto("fed-adapted-big-biter-laser-50")
 local extra=proto("another-unit")
 prototypes=dofile("qa/lua/roles_fixture.lua").install{entity={}}
 for name in pairs(prototypes.mod_data["fed-roles"].data.units) do prototypes.entity[name]=proto(name) end
 prototypes.entity[explicit.name]=explicit
 same(brood.role("big-biter"),"melee")
 same(brood.role(extra.name),nil)
--- Every fighting role unit descends from the vanilla unit of its chassis and
--- tier, tier 5 from the behemoth; scouts are no variant.
+-- The adapted units descend from their parents, and the Nightmare tier with its own from the behemoths.
 local targets=families.targets()
-same(table.concat(targets["big-biter"],","),
-  "fed-ceramic-biter-3,fed-mirror-biter-3,fed-runner-biter-3,fed-swarm-biter-3,fed-tank-biter-3")
-same(table.concat(targets["small-spitter"],","),"fed-artillery-spitter-1")
-same(table.concat(targets["behemoth-spitter"],","),"fed-artillery-spitter-4,fed-artillery-spitter-5,fed-spitter-5")
-same(#targets["behemoth-biter"],10)
+same(table.concat(targets["big-biter"],","),"fed-adapted-big-biter-laser-25,fed-adapted-big-biter-laser-50,fed-adapted-big-biter-laser-70,"
+  .."fed-adapted-big-biter-laser-80,fed-adapted-big-biter-laser-90,fed-adapted-big-biter-physical-25,fed-adapted-big-biter-physical-50,"
+  .."fed-adapted-big-biter-physical-70,fed-adapted-big-biter-physical-80,fed-adapted-big-biter-physical-90")
+same(#targets["small-spitter"],4)
+same(#targets["fed-biter-5"],10)
+same(#targets["behemoth-biter"],21)
+same(targets["behemoth-spitter"][1],"fed-spitter-5")
 for _,list in pairs(targets) do
   for _,name in ipairs(list) do assert(not name:find("scout",1,true),name) end
 end
@@ -55,9 +56,9 @@ priorities.request{player_index=1}
 same(#turret.priority_targets,3)
 circuit.set_priority_list=false
 priorities.request{player_index=1}
-same(#turret.priority_targets,7)
-same(turret.priority_targets[4].name,"fed-ceramic-biter-3")
-same(turret.priority_targets[7].name,"fed-swarm-biter-3")
+same(#turret.priority_targets,12)
+same(turret.priority_targets[4].name,"fed-adapted-big-biter-laser-25")
+same(turret.priority_targets[12].name,"fed-adapted-big-biter-physical-90")
 same(turret.priority_targets[1],extra)
 same(turret.priority_targets[2],base)
 same(turret.priority_targets[3],explicit)
@@ -82,7 +83,8 @@ do
   same(slots[1].name,"small-spitter")
   same(slots[2],nil)
   same(slots[3],extra)
-  same(slots[4].name,"fed-artillery-spitter-1")
-  same(slots[5],nil)
+  same(slots[4].name,"fed-adapted-small-spitter-laser-25")
+  same(slots[7].name,"fed-adapted-small-spitter-physical-50")
+  same(slots[8],nil)
 end
 return true

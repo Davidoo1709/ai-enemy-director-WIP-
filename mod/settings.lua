@@ -20,10 +20,6 @@ data:extend{
     default_value = 'map-default', allowed_values = {'map-default', 'easy', 'medium', 'hard', 'nightmare'}, order = 'b-a-a'
   },
   {
-    type = 'string-setting', name = 'fed-role-units', setting_type = 'startup',
-    default_value = 'off', allowed_values = {'on', 'reduced', 'off'}, order = 'b-a-c'
-  },
-  {
     type = 'bool-setting', name = 'fed-native-map-pacing', setting_type = 'runtime-global',
     default_value = false, order = 'b-a-b'
   },
@@ -54,6 +50,10 @@ data:extend{
   {
     type = 'bool-setting', name = 'fed-experience', setting_type = 'runtime-global',
     default_value = true, order = 'b-d'
+  },
+  {
+    type = 'bool-setting', name = 'fed-adaptation', setting_type = 'runtime-global',
+    default_value = true, order = 'b-d-a'
   },
   {
     type='int-setting', name='fed-host-port', setting_type='runtime-global',
