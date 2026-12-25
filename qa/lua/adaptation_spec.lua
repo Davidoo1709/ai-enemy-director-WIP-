@@ -32,7 +32,7 @@ local s,base
 local function level(difficulty) map_rules.change('fed-difficulty',difficulty) end
 local function fresh(difficulty)
   base=base_of(1,0)
-  s={nests={},index={},bases={[1]=base},base_cells={['1:0:0']={1}}}
+  s={nests={},index={},bases={[1]=base}}
   storage.fed_combat,storage.fed_adaptation,storage.fed_waves,storage.fed_wave_log=s,nil,nil,nil
   alone={}
   level(difficulty or 'nightmare')
@@ -97,16 +97,19 @@ do
   is(plan(FAR),'laser 96 90','lasers at the other')
   is(plan('nauvis/40,40'),'laser 50 80, physical 50 80','a place nobody died at')
   is(plan(nil),'laser 50 80, physical 50 80','no place')
-  local near,out=base_of(2,200),base_of(3,900)
-  s.bases[2],s.bases[3],s.base_cells['1:3:0'],s.base_cells['1:14:0']=near,out,{2},{3}
   fresh()
-  s.bases[2],s.bases[3],s.base_cells['1:3:0'],s.base_cells['1:14:0']=near,out,{2},{3}
+  s.bases[2],s.bases[3]=base_of(2,200),base_of(3,900)
+  -- The links are bases_spec's: the base reaches the second one and not the third.
+  local bases=require('field.bases')
+  local links=bases.links
+  bases.links=function(_,from,radius) assert(from==base and radius==320) return {{base=2}} end
   deaths.record(s,3,HERE,'physical',9*wave_size(),0)
   is(plan(HERE),'','a base out of reach told of its dead')
   deaths.record(s,2,HERE,'physical',1.7*wave_size(),0)
   is(plan(HERE),'physical 100 50','the half of 1.7 waves of a neighbour')
   level('medium')
   is(plan(HERE),'','a base of Medium sends no messenger')
+  bases.links=links
 end
 print('PASS a base answers the defence at its target, from its own dead and those of its neighbours')
 

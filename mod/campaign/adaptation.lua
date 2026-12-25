@@ -72,13 +72,11 @@ function adaptation.suspects(book,place,tick)
   return sums
 end
 
--- What the base and those around it lost to each type, in slots.
+-- What the base and those that a messenger of it reaches lost to each type, in slots.
 local function lessons(s,base,tick,rules)
-  local sums={}
-  for _,other in ipairs(rules.relay_radius and bases.near(s,base,rules.relay_radius) or {base}) do
-    for kind,n in pairs(deaths.lessons(other.book,tick)) do
-      sums[kind]=(sums[kind] or 0)+n*(other==base and 1 or NEIGHBOURS)
-    end
+  local sums=deaths.lessons(base.book,tick)
+  for _,link in ipairs(rules.relay_radius and bases.links(s,base,rules.relay_radius,tick) or {}) do
+    for kind,n in pairs(deaths.lessons(bases.get(s,link.base).book,tick)) do sums[kind]=(sums[kind] or 0)+n*NEIGHBOURS end
   end
   return sums
 end
