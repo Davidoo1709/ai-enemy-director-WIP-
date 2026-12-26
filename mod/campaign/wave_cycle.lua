@@ -542,7 +542,7 @@ end
 -- home is there soon.
 local function hatched(base_id,tick,till) return (brood.hatched_by(base_id) or tick)<=till end
 
--- The bases that go for the leader's target with it (rules.strike_bases, a large factory): those with a ready clutch
+-- The bases that go for the leader's target with it (rules.joint_strikes, a large factory): those with a ready clutch
 -- whose anchors lie nearest to its own and that a messenger of theirs would reach. While fewer are ready than may strike
 -- and others around it hatch a clutch in time they wait, up to GANG_TICKS. Then the leader chooses the target, and who does not
 -- hold that card is told of it. The rows of the party, the leader first, or nil while it waits, or while its target is
@@ -559,7 +559,7 @@ local function gang(s,leader,tick,rules,sorted)
     -- One that knows no target yet will be told of one.
     hatches=hatches or other and not other.ready and hatched(base.id,tick,till)
   end
-  if hatches and #around+1<rules.strike_bases and tick<till then return end
+  if hatches and #around+1<rules.joint_strikes and tick<till then return end
   local list=brood.free(leader,true,sorted)
   root.leader=leader
   if not (clutch.target and clutch.walk) then
@@ -569,7 +569,7 @@ local function gang(s,leader,tick,rules,sorted)
   end
   local party,news,pace={{id=leader,clutch=clutch,units=list}},0,deadlines.pace(list)
   for _,base in ipairs(around) do
-    if #party==rules.strike_bases then break end
+    if #party==rules.joint_strikes then break end
     local held,free=#base.book.cards,brood.free(base.id,true,sorted)
     if free[1] and targets.takes(s,base.id,leader,clutch.target.card,tick) then
       local other=rows[base.id].clutch
@@ -867,7 +867,7 @@ local function next_buyer(s,owing,tick,rules)
   end
   if not buyer then
     buyer=first(owing)
-    if buyer then root.quarter={id=buyer,till=root.bought+rules.strike_bases,tick=tick} end
+    if buyer then root.quarter={id=buyer,till=root.bought+rules.joint_strikes,tick=tick} end
   end
   return looked(buyer or not rules.aimed and first(owing,true) or nil)
 end

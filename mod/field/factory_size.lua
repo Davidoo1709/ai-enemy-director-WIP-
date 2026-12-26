@@ -9,16 +9,20 @@
 --   end. What a player has to hold grows with about the root of his land, so with an exponent above a half
 --   each piece of his line is pressed harder the more land he takes.
 -- * What grows with it stands in campaign.wave_budget (rules).
+-- * From LARGE times as strong on the factory is a large one, until the factor falls below SMALL: a chunk more or less
+--   does not change back and forth how the enemy works.
 -- * The land also tells which nests are near the factory: those that stand in a cell of 8 by 8 chunks with a
 --   building in it or in a cell beside one, so all within 256 tiles (field.nest_registry).
+-- * A chunk that is no longer on the map leaves the count at the end of the round that did not come to it.
 --
--- storage.fed_factory = {count=the chunks with buildings, built={[chunk]=true}, cells={[cell]=how many of them},
--- chunks=the iterator of the round, rounds=}, nil while the setting is off.
+-- storage.fed_factory = {count=the chunks with buildings, built={[chunk]=the round that came to it last}, cells={[cell]=how many of them},
+-- chunks=the iterator of the round, rounds=, large=true with a large factory}, nil while the setting is off.
 local contacts=require('field.contact_map')
 local weapons=require('compat.weapons')
 local factory={free_chunks=30,exponents={easy=.25,medium=.42,hard=.58,nightmare=.728}}
 
 local CHUNKS,CELL=16,8
+local LARGE,SMALL=2,1.8
 local buildings
 
 -- Every type a building has here, read once: prototypes never change while a map runs.
@@ -45,12 +49,28 @@ local function holds_building(surface,chunk,forces)
   return surface.count_entities_filtered(filter)>0
 end
 
+local function count(s,x,y,step)
+  local cell=cell_key(x,y)
+  local left=(s.cells[cell] or 0)+step
+  s.count,s.cells[cell]=s.count+step,left>0 and left or nil
+end
+
 local function note(s,chunk,built)
   local id=key(chunk.x,chunk.y)
-  if built==(s.built[id]==true) then return end
-  local cell,step=cell_key(chunk.x,chunk.y),built and 1 or -1
-  local count=(s.cells[cell] or 0)+step
-  s.built[id],s.count,s.cells[cell]=built or nil,s.count+step,count>0 and count or nil
+  if built~=(s.built[id]~=nil) then count(s,chunk.x,chunk.y,built and 1 or -1) end
+  s.built[id]=built and s.rounds or nil
+end
+
+-- The round came to every chunk of the map.
+local function finish(s)
+  for id,round in pairs(s.built) do
+    if round~=s.rounds then
+      local x,y=id:match('(.+),(.+)')
+      count(s,tonumber(x),tonumber(y),-1)
+      s.built[id]=nil
+    end
+  end
+  s.chunks,s.rounds=nil,s.rounds+1
 end
 
 -- The next chunks of the round, every 15 ticks. Returns those of them near the factory that hold no building.
@@ -64,6 +84,7 @@ function factory.update(options)
     s={count=0,built={},cells={},rounds=0}
     storage.fed_factory=s
   end
+  s.large=factory.large(factory.factor(options)) or nil
   local surface=game.surfaces.nauvis
   local open={}
   if not surface then return open end
@@ -73,7 +94,7 @@ function factory.update(options)
   for _=1,CHUNKS do
     local chunk=s.chunks()
     if not chunk then
-      s.chunks,s.rounds=nil,s.rounds+1
+      finish(s)
       return open
     end
     if surface.is_chunk_generated(chunk) then
@@ -96,6 +117,12 @@ function factory.factor(options,chunks)
   if not options.factory_growth then return 1 end
   local exponent=factory.exponents[options.difficulty] or factory.exponents.medium
   return math.max(1,(chunks or factory.chunks())/factory.free_chunks)^exponent
+end
+
+-- Whether a factory of the factor is a large one.
+function factory.large(factor)
+  local s=storage and storage.fed_factory
+  return factor>=(s and s.large and SMALL or LARGE)
 end
 
 -- Whether the place is near the factory. Without a count every place is.

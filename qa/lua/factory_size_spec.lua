@@ -12,12 +12,14 @@ end,entity={},mod_data={}}
 
 -- A map of so many chunks in a row. built[x] is the list of the types of the player's entities in chunk x.
 local built,asked
+local gone
 local function world(count,hole)
+  gone=0
   built,asked,storage={},0,{}
   game={tick=0,forces=setmetatable({player=forces[1],enemy=forces[2],neutral=forces[3]},{__pairs=function() return ipairs(forces) end}),
     surfaces={nauvis={name='nauvis',
     get_chunks=function()
-      local x=-1
+      local x=gone-1
       return setmetatable({valid=true},{__call=function() x=x+1 if x<count then return {x=x,y=0} end end})
     end,
     is_chunk_generated=function(c) return c.x~=hole end,
@@ -61,11 +63,11 @@ do
   local function of(level,chunks,growth)
     storage={fed_factory={count=chunks,built={},cells={}}}
     local r=budget.rules{difficulty=level,economy=economy,factory_growth=growth~=false}
-    return table.concat({r.income,r.credit_cap,r.active_limit,r.brood_stock,r.brood_clutches,r.front_limit,r.recon_limit,r.recon_income,r.strike_bases},' ')
+    return table.concat({r.income,r.credit_cap,r.active_limit,r.brood_stock,r.brood_clutches,r.front_limit,r.recon_limit,r.recon_income,r.joint_strikes},' ')
   end
-  for _,row in ipairs{{'nightmare',30,'8 360 180 180 16 3 3 1 1'},{'nightmare',300,'42 1924 962 962 85 16 16 5 5'},{'nightmare',1700,'151 6803 3401 3401 302 56 56 18 18'},
+  for _,row in ipairs{{'nightmare',30,'8 360 180 180 16 3 3 1 3'},{'nightmare',300,'42 1924 962 962 85 16 16 5 5'},{'nightmare',1700,'151 6803 3401 3401 302 56 56 18 18'},
       {'nightmare',5000,'331 14921 7460 7460 663 124 124 41 41'},{'nightmare',20000,'909 40936 20468 20468 1819 341 341 113 113'},
-      {'hard',5000,'58 5248 3499 2799 233 38 38 19 19'},{'medium',5000,'17 1543 1543 823 68 8 17 8 8'},{'easy',5000,'7 646 646 344 28 3 3 3 3'}} do
+      {'hard',5000,'58 5248 3499 2799 233 38 38 19 19'},{'medium',5000,'17 1543 1543 823 68 8 17 8 1'},{'easy',5000,'7 646 646 344 28 3 3 3 1'}} do
     local got=of(row[1],row[2])
     assert(got==row[3],row[1]..' at '..row[2]..' chunks: '..got)
   end
@@ -95,6 +97,40 @@ do
 end
 print('PASS income, bank, animals, fronts and scouts follow the factor')
 
+-- Nothing that makes the enemy strong falls anywhere as the factory grows, whatever way of working it has, and a joint
+-- strike has the three waves of a small factory at least.
+do
+  local economy={}
+  for _,option in ipairs(require('campaign.wave_settings')) do economy[option.key]=option.default end
+  for _,level in ipairs{'easy','medium','hard','nightmare'} do
+    local before={}
+    for chunks=1,20000 do
+      storage={fed_factory={count=chunks}}
+      local r=budget.rules{difficulty=level,economy=economy,factory_growth=true}
+      for _,key in ipairs{'income','pollution_income','credit_cap','active_limit','brood_stock','brood_clutches','front_limit','recon_limit',
+          'recon_cap','recon_income','scouts_most','joint_strikes','heavy_attack'} do
+        assert(r[key]>=(before[key] or 0),level..' at '..chunks..' chunks: '..key..' falls to '..r[key])
+        before[key]=r[key]
+      end
+      if level=='nightmare' then assert(r.joint_strikes>=3) end
+    end
+  end
+end
+print('PASS nothing falls as the factory grows')
+
+-- The factory is a large one from twice as strong on, and stays one down to 1.8 times.
+do
+  world(0)
+  local got={}
+  for _,chunks in ipairs{77,78,77,68,67,77} do
+    storage.fed_factory={count=chunks,built={},cells={},rounds=0,large=storage.fed_factory and storage.fed_factory.large}
+    factory.update(on)
+    got[#got+1]=tostring(budget.rules{difficulty='nightmare',economy={},factory_growth=true}.large_factory)
+  end
+  assert(table.concat(got,' ')=='nil true true true nil nil',table.concat(got,' '))
+end
+print('PASS a chunk more or less does not change the way of working back and forth')
+
 -- The count: a chunk with any building counts one, a character is none; a chunk that is not generated is not read; 16
 -- chunks in a slot; the sum follows what is built and razed.
 do
@@ -114,6 +150,20 @@ do
   assert(storage.fed_factory==nil and factory.chunks()==0,'the setting off keeps the count')
 end
 print('PASS the chunks are counted a few at a time')
+
+-- Chunks that a mod takes off the map leave the count with the next whole round, and those of a round that is under way stay.
+do
+  world(64)
+  for x=0,63 do built[x]={'assembling-machine'} end
+  round(5)
+  assert(factory.chunks()==64)
+  gone=24
+  round(2)
+  assert(factory.chunks()==64)
+  round(6)
+  assert(factory.chunks()==40 and not storage.fed_factory.cells['0,0'] and storage.fed_factory.cells['3,0']==8,'chunks that are gone count: '..factory.chunks())
+end
+print('PASS a chunk that is gone leaves the count')
 
 -- A save without the count begins at factor 1 and climbs with each slot, never by more than its 16 chunks.
 do

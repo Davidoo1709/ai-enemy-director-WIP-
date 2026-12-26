@@ -127,7 +127,7 @@ end
 -- target, and one wave sets out in an update.
 do
   local r=rules(300)
-  assert(r.strike_bases==5 and r.large_factory)
+  assert(r.joint_strikes==5 and r.large_factory)
   local rows=colony({0,100,200,350,2000,250,300,-100},9)
   known[1]=card(7,0)
   s.bases[1].book.cards={known[1]}
@@ -152,6 +152,30 @@ do
   assert(rows[5].clutch and not known[5],'a base far away heard of the target: '..tostring(rows[5].clutch)..' '..tostring(known[5]))
 end
 print('PASS neighbours strike one place together')
+
+-- One chunk more never makes a strike smaller: six ready bases side by side, below and above the limit of a large factory.
+do
+  local last=3
+  for _,chunks in ipairs{30,77,78,150,274,400} do
+    local r=rules(chunks)
+    colony({0,100,200,300,-100,-200},9)
+    work.crowd(r.large_factory)
+    for id=1,6 do known[id]=card(7,0) s.bases[id].book.cards={known[id]} end
+    for tick=1200,7200,15 do
+      game.tick=tick
+      local phase=work.phase(tick)
+      if phase==0 then cycle.update(s,tick,r) elseif phase==1 then cycle.send_off(s,tick,r) end
+    end
+    local first=0
+    for _,wave in ipairs(started) do
+      if wave.blow and wave.blow.id==1 then first=first+1 end
+    end
+    assert(first>=last and #started==6,chunks..' chunks: '..first..' waves in the first strike, '..#started..' in all')
+    last=first
+  end
+  assert(last==6)
+end
+print('PASS a strike does not get smaller as the factory grows')
 
 -- A slot in which another piece of work had its turn lets nobody leave, and the clutch goes in the next one.
 do

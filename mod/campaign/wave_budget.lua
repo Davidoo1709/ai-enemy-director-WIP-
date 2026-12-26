@@ -94,20 +94,20 @@ director.income_period=income_period
 director.roam_round=8
 
 -- What the growth of the enemy with the factory (field.factory_size) multiplies: what the colony earns and
--- saves, the animals of the Director and their clutches, the fronts, the scouts with what they are paid
--- from, and the bases that strike together. growth is the factor, and so many bases, a whole number, go for
--- one place in a joint strike. None of them has an upper end, and the settings of the map are the values that it
--- multiplies. From twice as strong on the factory is a large one (large_factory): then the bases pass on what they know,
--- and what looks at each wave, animal and base does a share of them in each update.
+-- saves, the animals of the Director and their clutches, the fronts, and the scouts with what they are paid
+-- from. growth is the factor. As many bases as it says, a whole number, strike one place together where a messenger
+-- tells the others of it, and never fewer than without the growth. None of them has an upper end or falls as the factory
+-- grows, and the settings of the map are the values that it multiplies. From twice as strong on the factory is a large
+-- one (large_factory): then the bases pass on what they know, and what looks at each wave, animal and base does a share
+-- of them in each update.
 local growing={'income','pollution_income','credit_cap','active_limit','brood_stock','brood_clutches','front_limit',
   'recon_limit','recon_cap','recon_income','scouts_most'}
-local function grow(rules,joint,factor)
+local function grow(rules,factor)
   rules.growth=factor
-  rules.strike_bases=math.floor(factor)
-  rules.large_factory=factor>=2 or nil
+  rules.large_factory=factory_size.large(factor) or nil
   if factor==1 then return end
   for _,key in ipairs(growing) do rules[key]=math.floor(rules[key]*factor) end
-  if joint then rules.joint_strikes=math.floor(rules.joint_strikes*factor) end
+  if rules.relay_radius then rules.joint_strikes=math.max(rules.joint_strikes,math.floor(factor)) end
   -- What is a heavy attack to a small factory is one of many to a large one: the rest comes later and is shorter.
   rules.heavy_attack=math.floor(rules.heavy_attack*factor)
   rules.recovery_ticks,rules.joint_rest=math.floor(rules.recovery_ticks/factor),math.floor(rules.joint_rest/factor)
@@ -158,7 +158,7 @@ function director.rules(options)
   rules.front_limit=options.difficulty=='nightmare' and rules.max_fronts or math.min(tier.fronts,rules.max_fronts)
   rules.joint_strikes=wealth.joint and rules.max_fronts or 1
   rules.joint_rest=wealth.joint and wealth.joint.rest*60 or rules.recovery_ticks
-  grow(rules,wealth.joint,factory_size.factor(options))
+  grow(rules,factory_size.factor(options))
   return rules
 end
 
