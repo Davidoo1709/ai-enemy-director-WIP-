@@ -120,6 +120,21 @@ do
 end
 print('PASS the animals of fallen nests stay with their bases')
 
+-- An animal that the engine gave a spawner after it came home is still the stock's while it waits there. One that has
+-- another order is the engine's.
+do
+  local _,ids,records=colony(1,1)
+  local u,home=records[1][1].unit,records[1][1].home
+  assert(brood.free(ids[1],true)[1]==u,'the animal is not free')
+  for _,spawner in ipairs{home,f.entity('unit-spawner','biter-spawner',home.position.x+20,0,f.enemy)} do
+    u.commandable.spawner=spawner
+    assert(brood.free(ids[1],true)[1]==u,'an animal with a spawner never leaves again')
+  end
+  u.commandable.command={type=defines.command.wander,radius=10,ticks_to_wait=5}
+  assert(not brood.free(ids[1],true)[1],'an animal of the engine was taken')
+end
+print('PASS an animal at its nest stays in the stock whatever spawner it is given')
+
 -- A clutch that comes home while another one leaves in the same update is there for its base.
 do
   local rows,ids,records=colony(2,3)
