@@ -148,6 +148,9 @@ function director.target_slots(rules,evolution)
   return math.min(game.map_settings.unit_group.max_unit_group_size,size)
 end
 
+-- Whether a wave of the slots is only a few animals: less than a quarter of the target size.
+function director.few(slots,rules,evolution) return slots<director.target_slots(rules,evolution)/4 end
+
 function director.new(tick,rules)
   return {
     credits = rules and math.min(rules.start_credits,rules.credit_cap) or 12,

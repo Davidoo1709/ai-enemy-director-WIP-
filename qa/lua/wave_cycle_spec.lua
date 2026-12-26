@@ -856,7 +856,7 @@ do
       -- An egg of this base is left.
       if o.hatching==i then
         rows[b.id].clutch.ready=nil
-        storage.fed_brood.assault_jobs[n.unit_number]={nest=n,units={'small-biter'},prices={1},remaining=1,due=1e9,expires=1e9,assault=b.id}
+        storage.fed_brood.assault_jobs[n.unit_number]={nest=n,units={'small-biter'},prices={1},remaining=1,due=o.due or o.hatched or 1e9,expires=1e9,assault=b.id}
       end
     end
     if o.dark then
@@ -870,6 +870,9 @@ do
     -- The bases that work out their targets in one update.
     local targets=require('campaign.wave_targets')
     local weigh,asked=targets.candidates,{}
+    -- One animal stands for a whole clutch (joint_strike_spec weighs them).
+    local few=budget.few
+    budget.few=function() return false end
     targets.candidates=function(s,id,tick,slots)
       asked[id]=true
       return weigh(s,id,tick,slots)
@@ -887,7 +890,7 @@ do
         if not left[i] and not rows[b.id].clutch then left[i]=tick end
       end
     end
-    targets.candidates=weigh
+    targets.candidates,budget.few=weigh,few
     local blow=storage.fed_director.blow
     f.map.ticks_per_day,f.map.daytime=nil,nil
     for _,b in ipairs(homes) do b.book.industry=nil end
@@ -918,9 +921,11 @@ do
   expect('two fronts, the longest wait first',{at={{-100,0},{-200,0}},ready={0,1140,1080},fronts=2},'3120 2340 1320',true)
   expect('one front',{at={{-100,0}},ready={0,1140},fronts=1},'1200 2340')
   expect('not on Hard',{level='hard',at={{-100,0}},ready={0,3600},till=7260},'3600 7200')
-  -- A clutch waits up to 3,600 ticks for one that another base hatches, and goes with it.
+  -- A clutch waits up to 3,600 ticks for one that another base hatches, and goes with it. For one that hatches
+  -- later than that it does not wait at all.
   expect('the other hatches in time',{at={{-100,0}},ready={0},hatching=2,hatched=2400},'3600 2580',true)
-  expect('the other hatches too late',{at={{-100,0}},ready={0},hatching=2,till=6000},'3600 -')
+  expect('the other hatches too late',{at={{-100,0}},ready={0},hatching=2,till=6000},'1200 -')
+  expect('the nest of the other is shut in',{at={{-100,0}},ready={0},hatching=2,due=2400,till=6000},'3600 -')
   expect('one front waits for nobody',{at={{-100,0}},ready={0},hatching=2,fronts=1,till=3000},'1200 -')
   expect('Hard waits for nobody',{level='hard',at={{-100,0}},ready={0},hatching=2,till=4200},'3600 -')
   -- A pause takes the time to leave away: after it the base looks for a target again.
@@ -2878,24 +2883,57 @@ end
 print('PASS the assault start rule, its card arithmetic and its cooldown are gone')
 
 -- Mass (ruling WS-1): a wave below 0.8 of its target size, 9.6 of 12 slots, waits at its
--- base in stops, and the next native group of its base leaves with it. A group of that
+-- base on the prowl, and the next native group of its base leaves with it. A group of that
 -- size leaves at once, and so does one whose base is gone.
 do
   reset{credits=0}
   f.awaited()
   local g=vanilla(5,0,9)
   local wave=musters(g,0)
-  local c=g.command
-  assert(wave.phase=='gathering' and wave.gathers==0 and c.type==defines.command.stop and c.ticks_to_wait<=600
-    and c.distraction==defines.distraction.by_enemy,'a wave below the mass does not wait at its base')
+  assert(wave.phase=='gathering' and wave.gathers==0,'a wave below the mass does not wait at its base')
   assert(not storage.fed_link.pending['operation:wave:'..wave.id] and not wave.sent and row().owed.buyer==wave.id,'a waiting wave was counted as sent')
-  complete(g,600)
-  assert(wave.phase=='gathering' and g.command.type==defines.command.stop,'the wait was not renewed')
+  -- It walks to a place beside a nest, rests there for some seconds and goes to the next one, far from the last.
+  local last,first=g.position,wave.steps[1].to
+  for i=1,4 do
+    local c=g.command
+    local p=wave.steps[1].to
+    assert(c.type==defines.command.go_to_location and c.distraction==defines.distraction.by_enemy,'the wave does not prowl')
+    -- The engine ends a walk 8 tiles and the spread of the group before the goal, so the order goes beyond the place.
+    local d=c.destination
+    assert((d.x-last.x)^2+(d.y-last.y)^2>=(math.sqrt((p.x-last.x)^2+(p.y-last.y)^2)+6)^2,'the walk ends before it began')
+    assert((p.x-last.x)^2+(p.y-last.y)^2>=10^2,'the next place is no walk')
+    g.position={x=p.x,y=p.y}
+    complete(g,120*i)
+    c=g.command
+    assert(c.type==defines.command.stop and c.ticks_to_wait<=300 and c.distraction==defines.distraction.by_enemy,'it does not rest')
+    complete(g,120*i+60)
+    last=g.position
+  end
+  local c=g.command
+  assert(wave.phase=='gathering' and c.type==defines.command.go_to_location,'the wait was not renewed')
+  -- Where it does not get to the place it tries the next one.
+  local before=c.destination
+  g.command,game.tick=nil,590
+  waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.fail,tick=590}
+  g=wave.group
+  assert(g.command.type==defines.command.stop and g.command.ticks_to_wait==60,'it does not wait a second')
+  complete(g,650)
+  assert(g.command.type==defines.command.go_to_location and (g.command.destination.x~=before.x or g.command.destination.y~=before.y),'it tries the same place again')
+  g.position={x=5,y=0}
   local orders=#g.log
   minute(660)
   assert(#g.log==orders,'the minute gave a waiting wave an order')
   assert(musters(vanilla(5,0,1),670)==nil and wave.phase=='staging' and wave.slots==10 and #g.members==10,'the next group did not leave with the waiting wave')
   assert(wave.hold_from==670 and wave.hold_deadline==4270,'the hold does not count from the tick the wave set out')
+  -- It keeps out of the reach of a turret that its base knows.
+  reset{credits=0}
+  f.awaited()
+  local gun={id=90,name='gun-turret',type='ammo-turret',position=first,reach=12,seen=0}
+  base.book.defenses={gun}
+  g=vanilla(5,0,3)
+  musters(g,0)
+  local p=wave_registry.state().records[g.unique_id].steps[1].to
+  assert(p and (p.x-first.x)^2+(p.y-first.y)^2>=12^2,'a wave on the prowl walks under a gun')
   reset{credits=0}
   f.awaited()
   assert(musters(vanilla(5,0,10),0).phase=='staging','a group of the mass did not leave at once')
@@ -3281,7 +3319,7 @@ do
   fresh()
   waits()
   deleted(15)
-  assert(wave.phase=='gathering' and wave.group~=g and wave.group.valid and wave.group.command.type==defines.command.stop
+  assert(wave.phase=='gathering' and wave.group~=g and wave.group.valid and wave.group.command.type==defines.command.go_to_location
     and wave.slots==3,'a wave whose group the engine deleted does not wait on')
   assert(musters(vanilla(5,0,8),30) and #units_out()==1 and units_out()[1].slots==11,'the next group did not take it along')
   -- A group that gathers before the check meets no group: the two join after it.
@@ -3312,12 +3350,12 @@ do
   deleted(15)
   deleted(30)
   assert(wave.phase=='home' and wave.group.command,'a wave whose group was deleted twice waits on')
-  -- The engine took the group back and gave it another order: the wave gets its stop again.
+  -- The engine took the group back and gave it another order: the wave gets its own again.
   fresh()
   waits()
   g.command={type=defines.command.attack_area}
   waves.on_command_completed{unit_number=g.unique_id,result=defines.behavior_result.success,tick=20}
-  assert(wave.phase=='gathering' and g.command.type==defines.command.stop,'the engine keeps the group of a waiting wave')
+  assert(wave.phase=='gathering' and g.command.type==defines.command.go_to_location,'the engine keeps the group of a waiting wave')
   -- A due release ends the wait at the next completion, and no group or clutch joins it.
   fresh()
   waits()
@@ -3339,7 +3377,7 @@ do
   wave.release_due=nil
   minute(60)
   assert(#units_out()==1 and units_out()[1]==larger and larger.slots==7 and larger.gathers==0 and larger.phase=='gathering'
-    and second.command.type==defines.command.stop,'two waves wait at one base')
+    and second.command.type==defines.command.go_to_location,'two waves wait at one base')
   -- The budget's pause changes nothing, peaceful mode and a switched-off map unlink the
   -- wave where it stands.
   fresh()
@@ -3463,3 +3501,90 @@ do
   bases.get,bases.members,brood.places=get,members,places
 end
 print('PASS bases that owe a clutch take turns')
+
+-- A few animals before a line they cannot beat wait at their base for company, and go all the same after a time: a base
+-- sends about as many as if each few went alone.
+do
+  local function hits(amount)
+    return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type='physical'}}}}}}}
+  end
+  prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
+    attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
+  local function armed(u)
+    u.health,u.prototype.speed=75,.24
+    u.prototype.attack_parameters={cooldown=35,damage_modifier=1,range=1,ammo_type={action=hits(15)}}
+    u.prototype.resistances={physical={decrease=4,percent=.1}}
+    return u
+  end
+  local create=f.map.create_entity
+  f.map.create_entity=function(q) return armed(create(q)) end
+  -- What leaves the base in the ticks: the slots of each wave and all animals. Every order is carried out at once, and a
+  -- wave that was sent dies in the same minute. every: the base game sends a group of o.size so often.
+  local function play(o)
+    local wall={}
+    for y=-300,300,10 do
+      wall[#wall+1]=gun(1000+#wall,150,y)
+      wall[#wall+1]=gun(1000+#wall,154,y)
+    end
+    reset{difficulty=o.level,evolution=o.evolution,credits=o.credits,defenses=wall}
+    f.awaited()
+    storage.fed_cycle={bases={[base.id]={own=true,owed={from=base.anchor,last=0,tick=0}}},bought=0,alone=0,ended={},outcomes={}}
+    local sent,animals,longest={},0,0
+    for tick=60,o.ticks,60 do
+      storage.fed_director.credits=o.credits
+      base.book.cards,base.book.unreachable,base.book.fire={card(60,200,0,tick)},nil,{gun={rate=420,tick=tick}}
+      if o.every and tick%o.every==60 then
+        local g=vanilla(5,0,o.size)
+        for _,u in ipairs(g.members) do armed(u) end
+        musters(g,tick)
+      end
+      minute(tick)
+      for _,w in ipairs(units_out()) do
+        if w.phase=='gathering' then longest=math.max(longest,tick-w.gathers) end
+        local c=w.group.valid and w.group.command
+        if w.sent then
+          sent[#sent+1],animals=w.slots,animals+#w.group.members
+          for _,u in ipairs(w.group.members) do u.valid=false end
+          w.group.members={}
+          wave_registry.remove(w)
+        elseif c and c.type~=defines.command.stop then
+          if c.type==defines.command.compound then c=c.commands[#c.commands] end
+          if c.destination then move(w.group,c.destination) end
+          w.group.command=nil
+          waves.on_command_completed{unit_number=w.group.unique_id,result=defines.behavior_result.success,tick=tick}
+        end
+      end
+    end
+    return table.concat(sent,' '),animals,longest
+  end
+  -- One nest holds 14 fighters, a quarter is 16.5: two clutches leave together. Alone seven of 14 would.
+  local sent,animals,longest=play{level='nightmare',evolution=.45,credits=400,ticks=36000}
+  assert(animals>=84 and animals<=112 and not (' '..sent):find(' 14'),'a base with a full nest sent '..animals..': '..sent)
+  assert(longest<=10800,'a clutch waited '..longest)
+  -- The places in the stock are those of the living again.
+  local living,placed=0,0
+  brood.update(36060,rules(),home)
+  for _,r in pairs(storage.fed_brood.stock) do living=living+(r.placeless and 0 or 1) end
+  for _,n in pairs(storage.fed_brood.local_count) do placed=placed+n end
+  assert(storage.fed_brood.stock_size==living and placed==living,'the stock counts '..storage.fed_brood.stock_size..' and '..placed..' of '..living)
+  -- Rare groups of three on Easy, a quarter is 3.8.
+  sent,animals,longest=play{level='easy',evolution=.3,credits=0,ticks=36000,every=6000,size=3}
+  assert(sent=='6 6 6' and longest<=18000,'groups of three: '..sent..', the longest wait '..longest)
+  -- Nobody comes: it goes after five minutes in all, three on Nightmare.
+  for level,wait in pairs{easy=18000,hard=18000,nightmare=10800} do
+    sent,animals,longest=play{level=level,evolution=.3,credits=0,ticks=wait+9000,every=1e9,size=3}
+    assert(sent=='3' and longest==wait-60,level..': '..sent..' after '..longest)
+  end
+  -- One whose base falls meanwhile has no place to wait at: it goes.
+  reset{difficulty='nightmare',evolution=.3,credits=0}
+  local wave=musters(vanilla(5,0,3),0)
+  assert(wave.phase=='gathering')
+  -- It has seen a turret itself.
+  require('campaign.wave_notes').of(wave).defenses={gun(5000,150,0)}
+  s.bases[base.id]=nil
+  minute(60)
+  s.bases[base.id]=base
+  assert(wave.sent and wave.group.valid,'a few animals without a base are '..wave.phase)
+  f.map.create_entity=create
+end
+print('PASS a few animals wait for company, and not for ever')

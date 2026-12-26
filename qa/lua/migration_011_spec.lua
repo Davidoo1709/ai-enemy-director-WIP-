@@ -12,7 +12,7 @@ local nth,configure={},nil
 script={active_mods={base='2.1.28'},on_event=function() end,on_init=function() end,
   on_configuration_changed=function(f) configure=f end,on_nth_tick=function(n,f) nth[n]=f end}
 defines={events=setmetatable({},{__index=function(_,name) return name end}),
-  command={attack=1,go_to_location=2,wander=3,stop=4},distraction={none=0,by_enemy=1},
+  command={attack=1,go_to_location=2,wander=3,stop=4,compound=5},compound_command={return_last=2},distraction={none=0,by_enemy=1},
   group_state={moving=1,finished=4},entity_status={working=1},
   behavior_result={success=1,fail=2,deleted=3}}
 remote={add_interface=function() end}
@@ -61,7 +61,7 @@ game={tick=0,forces={enemy=enemy,player=player_force,neutral={is_chunk_visible=f
 
 local function nest(id,x)
   local n={name='biter-spawner',type='unit-spawner',unit_number=id,surface=surface,valid=true,active=true,
-    force=enemy,position=point(x),prototype={vision_distance=36},health=350,max_health=350}
+    force=enemy,position=point(x),prototype={vision_distance=36,radius=3.1},health=350,max_health=350}
   entities[#entities+1]=n
   return n
 end

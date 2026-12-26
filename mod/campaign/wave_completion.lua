@@ -144,11 +144,13 @@ function wave_completion.recover(wave,tick)
 end
 
 -- A failed order is retried; a failed attack on a turret that no longer
--- stands has done its work, and the wave takes its next step.
+-- stands has done its work, and the wave takes its next step. One on the prowl goes elsewhere.
 function wave_completion.failed(wave,tick)
   if wave.release_due then return wave_steps.release(wave,wave.release_due) end
   local step=wave.steps[wave.step]
   if step and orders.gone(step,wave) then return wave_steps.next_step(wave,tick) end
+  if wave.phase=='gathering' then return wave_home.balks(wave,tick) end
+  if wave.phase=='holding' and step and step.type=='go_to' then return wave_dispatch.balks(wave,tick) end
   retry.failed(wave,'wave',tick)
   if wave.phase=='home' and not digs(wave) and wave.retry.reissues>=HOME_REISSUES then return wave_steps.home_blocked(wave,tick) end
   wave_completion.recover(wave,tick)

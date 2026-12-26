@@ -3,10 +3,13 @@
 -- missing and what it does not go for again, and the order in which it razes them. What it does with
 -- them is the work of the modules that ask (wave_orders, field/breach).
 local bases=require('field.bases')
+local contacts=require('field.contact_map')
 local defences=require('compat.defences')
 local wave_cards={aside_limit=64,together=16}
 
 local ASIDE,TOGETHER=wave_cards.aside_limit,wave_cards.together
+local RAILS={}
+for _,kind in ipairs(contacts.rails) do RAILS[kind]=true end
 
 -- The targets a wave does not go for again (wave.aside, the 64 newest): {id=} of a
 -- building that was its goal or that it gave up, {position=} of a strike that could not
@@ -65,6 +68,10 @@ function wave_cards.known(s,wave,tick)
   end
   return list,again
 end
+
+-- Whether a wave that is done with its plan may go on to the card. Rails are nothing to go on to: on 2.1 an
+-- order on a place with rails alone never sets out, and a wave beside a railway would try one after another.
+function wave_cards.worth(card) return not RAILS[card.kind] end
 
 -- The turrets the wave counts as standing: its base book's seen turrets,
 -- less those its own notes (5.7.1, not delivered yet) saw destroyed or whose

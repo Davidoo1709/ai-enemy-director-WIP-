@@ -86,6 +86,11 @@ function wave_meeting.sets_out(wave,tick)
   if wave.blow then wave.strikes=tick+rest(wave) end
 end
 
+-- Whether a wave of the joint strike stands at its staging point.
+function wave_meeting.stands(blow)
+  return wave_meeting.lowest(function(wave) return wave.phase=='holding' and wave.blow~=nil and wave.blow.id==blow end)~=nil
+end
+
 -- The wave struck out together with others (wave_cycle, joint strikes) and waits for them at its
 -- staging point, no longer than the blow allows: while one of them has not left its nests or is on
 -- its way to its own point, and then until its own way takes no less than the longest one of those
@@ -168,6 +173,7 @@ function wave_meeting.merge(wave,other,tick)
   local host,donor=other,wave
   if wave.slots>other.slots or (wave.slots==other.slots and wave.id<other.id) then host,donor=wave,other end
   local holds,gathers=earlier(host.hold_from,donor.hold_from),earlier(host.gathers,donor.gathers)
+  local company=earlier(host.company,donor.company)
   orders.merge(host,donor,tick)
   if not host.group.valid then
     wave_steps.vanish(host,tick)
@@ -175,7 +181,7 @@ function wave_meeting.merge(wave,other,tick)
     return donor
   end
   if not donor.group.valid or next(donor.members)==nil then
-    host.hold_from,host.gathers,host.sent=holds,gathers,host.sent and donor.sent
+    host.hold_from,host.gathers,host.company,host.sent=holds,gathers,company,host.sent and donor.sent
     notes.absorb(storage.fed_combat,host,donor)
     wave_log.join(host,donor,tick)
     take_target(host,donor)
