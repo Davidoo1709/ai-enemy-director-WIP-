@@ -376,6 +376,15 @@ do
   brood.update(4460,rules,east)
   posts.find=find
   assert(#froms==2 and froms[1]==0 and froms[2]>0,"two that came back look for a post "..table.concat(froms," "))
+  -- One that waits for company with its wave has no place in the stock until it is home again.
+  local stock,origin=storage.fed_brood,storage.fed_brood.stock[other.unit_number].origin
+  local size,here=stock.stock_size,stock.local_count[origin]
+  brood.make_room{other}
+  brood.make_room{other}
+  assert(stock.stock_size==size-1 and stock.local_count[origin]==here-1,"it keeps its place, or gives two")
+  brood.release(other,4520)
+  brood.release(other,4520)
+  assert(stock.stock_size==size and stock.local_count[origin]==here,"it does not take its place again, or takes two")
   -- Without room it waits where it stands.
   assert(not posts.find(west,"big-biter",{},{{position={x=0,y=0},reach=60}}),"a post in the reach of a gun")
   -- Where many nests stand in one place the posts lie closer, and still where the nest finds its animals. A block it

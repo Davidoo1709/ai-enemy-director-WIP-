@@ -3690,6 +3690,8 @@ do
   reset{difficulty='nightmare',evolution=.3,credits=0}
   local wave=musters(vanilla(5,0,3),0)
   assert(wave.phase=='gathering')
+  -- It has seen a turret itself.
+  require('campaign.wave_notes').of(wave).defenses={gun(5000,150,0)}
   s.bases[base.id]=nil
   minute(60)
   s.bases[base.id]=base

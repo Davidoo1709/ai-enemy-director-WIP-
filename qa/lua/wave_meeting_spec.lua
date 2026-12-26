@@ -210,3 +210,13 @@ do
   assert(ends(1500).ticks==600,'a wave without a blow strolls')
 end
 print('PASS a wave that waits for a joint strike does not stand still')
+
+-- A larger wave that takes in one that waits for company waits no longer than that one would have.
+do
+  local list=gathering(2)
+  local larger,few=list[1],list[2]
+  larger.slots,few.slots,few.company=9,2,500
+  local stays=require('campaign.wave_meeting').merge(few,larger,60)
+  assert(stays==larger and larger.company==500,'the wait of the few is forgotten')
+end
+print('PASS a wait for company outlives a merge')
