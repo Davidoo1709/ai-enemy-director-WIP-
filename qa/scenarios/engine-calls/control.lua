@@ -2209,20 +2209,24 @@ function hole.update(q,tick)
   expect(q,#holes(q,book.breaches)>0,'the base knows no hole after wave '..n)
   if n==1 then
     expect(q,row.fell>0 and not row.way,'the first wave found a way in')
-    q.open={}
+    q.open,q.torn={},{}
     for i,b in ipairs(holes(q,book.breaches)) do q.open[i]=b.position.y-q.o.y end
+    for _,p in ipairs(q.all) do
+      if not q.s.find_entity('stone-wall',p) then q.torn[#q.torn+1]=p.y-q.o.y end
+    end
   elseif n==2 then
-    -- The first wave tore the wall open at several places side by side, and the second takes the one it gets to.
-    local function opened(place)
-      for _,y in ipairs(q.open) do
-        if place and math.abs(place-y)<=4 then return true end
+    -- Whether the place lies within so many tiles of one of the list.
+    local function near(list,place,tiles)
+      for _,y in ipairs(list) do
+        if place and math.abs(place-y)<=tiles then return true end
       end
       return false
     end
     -- Where the hole lies right before its staging point the fire behind it draws the wave in
-    -- from there, before it is sent.
-    expect(q,opened(row.way or row.inside and row.inside.y),'the second wave was not sent through a hole the first one opened')
-    expect(q,row.inside and opened(row.inside.y),'the second wave did not come in through one of them')
+    -- from there, before it is sent. Beside the hole that the base knows the first wave tore down more of the wall, and
+    -- the second comes in there.
+    expect(q,near(q.open,row.way or row.inside and row.inside.y,4),'the second wave was not sent through a hole the first one opened')
+    expect(q,row.inside and near(q.torn,row.inside.y,1),'the second wave did not come in where the first one tore the wall down')
     for _,p in ipairs(q.all) do
       if not q.s.find_entity('stone-wall',p) then build(q.s,'stone-wall',p) end
     end
