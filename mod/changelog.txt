@@ -32,6 +32,8 @@ Date: 2026-12-26
     - A scout that was shut in by walls could never leave. It has a small bite now and tears a gap
       into the wall.
     - A wave beside a railway could try one rail after the other.
+    - On Factorio 2.1 a wave that waited at its nests could lose its order at a building beside them
+      and stand there for good.
   Modding:
     - The orders of the command are functions of the remote interface factorio-enemy-director.
   Gui:
@@ -79,6 +81,8 @@ Date: 2026-12-26
     - A scout that was shut in by walls could never leave. It has a small bite now and tears a gap
       into the wall.
     - A wave beside a railway could try one rail after the other.
+    - On Factorio 2.1 a wave that waited at its nests could lose its order at a building beside them
+      and stand there for good.
   Modding:
     - The orders of the command are functions of the remote interface factorio-enemy-director.
   Gui:
