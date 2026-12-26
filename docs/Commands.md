@@ -2,7 +2,7 @@
 
 One command gives orders to the AI Enemy Director: `/enemy-director`. Only admins can use it, and the console of a server. Every admin in the game reads each order that was carried out, but not who gave it: the mod reads no player names. The answer to `status`, and why an order was refused, only the one who asked reads.
 
-The orders use the normal rules of the mod. A strike needs credits and time to hatch, a scout needs a free place, and walls and turrets count as always. The orders work on Nauvis only.
+The orders use the normal rules of the mod. A strike needs credits and time to hatch, a scout needs a free place, and walls and turrets count as always. The orders work on Nauvis only, also with Space Age.
 
 A place is one of these:
 
@@ -19,7 +19,7 @@ A place is one of these:
 | `scout [place]` | The next free scout looks at the place. If none is free for 5 minutes, the order ends. | `/enemy-director scout 100 -50` |
 | `pause MINUTES` | No own attack and no scout leaves for so many minutes, 1 to 1440, also not for a gap in a wall. Waves that are out go on, nests defend themselves, and the attack groups of the game keep coming. Such a group takes along what waits at its nest. | `/enemy-director pause 30` |
 | `resume` | Ends the pause. | `/enemy-director resume` |
-| `calm` | The colonies forget their targets and what killed them, and the bank is empty. Waves that are out go on, and what they and the scouts see is learned again. | `/enemy-director calm` |
+| `calm` | The colonies forget their targets and what killed them, so also the resistances they learned, and the bank is empty. Animals that live keep what they resist. Waves that are out go on, and what they and the scouts see is learned again. | `/enemy-director calm` |
 
 `/enemy-director` alone lists the orders. If something is wrong with an order, one line says what, and nothing changes. One order can be carried out in part: `hunt` marks the player also when the strike beside him cannot come, as in a pause. The answer says both.
 
