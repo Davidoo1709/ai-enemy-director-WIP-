@@ -61,7 +61,7 @@ When a wave is beaten, its base learns which type of damage killed it: from the 
 | Beaten waves until the first step, against one type | 6 | 3 | 2 | 2 |
 | Beaten waves until the highest step | 6 | 6 | 6 | 7 |
 
-- **Every step takes fewer beaten waves than the one before,** so a defense of one kind fails faster and faster. On Hard and Nightmare the bases that a messenger reaches learn from each other, so there it goes quicker still.
+- **Every step takes fewer beaten waves than the one before,** so a defense of one kind fails faster and faster. But a base climbs one step after the other, so you see it coming: the highest step takes at least five and a half minutes on Nightmare and nine on Hard. On Hard and Nightmare the bases that a messenger reaches learn from each other, so there it goes quicker still.
 - **It goes by damage types and not by names.** In the base game these are physical, laser, fire and explosion. Types that a mod adds count as well, if a turret or ammunition deals them, up to ten types in all.
 - **It is bounded.** Small animals never resist more than 50%. More than 50% comes only while you can build a turret that deals another type.
 - **Bullets and lasers** also lose a small fixed part of each hit, except at the highest step.

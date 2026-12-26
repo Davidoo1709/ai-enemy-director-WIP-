@@ -163,6 +163,7 @@ Nothing can change the resistance of a unit while the game runs. So the mod make
 - **How a base learns.** It keeps the last eight beaten waves and the damage that killed them. Survivors tell of it. When nobody comes back, the base shares the dead out by the fire of the turrets it knows on the way. A wave counts by the part of it that fell, so small waves teach as much as large ones, and it does not matter how long ago it was.
 - **Neighbours.** On Hard and Nightmare a base also counts the beaten waves of the bases that its messengers reach.
 - **Which step.** The first step comes after two beaten waves on Hard and Nightmare, three on Medium and six on Easy, when all died of one type. Each further one takes fewer. On Nightmare the highest comes with the seventh.
+- **In its time.** However many waves are beaten at once, a base climbs one step after the other: to 50% after four minutes, to 70% after three more, then two minutes for each further step. On Nightmare it takes half of that. A fall comes at once.
 - **How many kinds of defense.** The base looks at what kills at its target. Each type with at least 15% of the dead there counts, and the more there are, the lower the highest step:
 
 | Highest step | Easy | Medium | Hard | Nightmare |
