@@ -501,18 +501,21 @@ do
   end
   fresh()
   lose({physical=8},HERE,1000)
-  is(steps(1000,{0,14399,14400,25199,25200,32399,32400,39599,39600}),'25 25 50 50 70 70 80 80 90','the climb')
+  is(steps(1000,{0,7199,7200,12599,12600,16199,16200,19799,19800}),'25 25 50 50 70 70 80 80 90','the climb')
+  fresh('hard')
+  lose({physical=8},HERE,1000)
+  is(steps(1000,{0,14399,14400,25199,25200,32399,32400}),'25 25 50 50 70 70 80','the climb on Hard')
   fresh()
   lose({physical=8},HERE,0)
-  is(steps(0,{0,39600}),'25 90','a base that sends nothing meanwhile')
+  is(steps(0,{0,19800}),'25 90','a base that sends nothing meanwhile')
   for _=1,8 do deaths.learn(s,1,{laser=wave_size()},0) end
-  is(adaptation.plan(s,base,FAR,39601)[1].step,25,'another kind of defence begins below')
+  is(adaptation.plan(s,base,FAR,19801)[1].step,25,'another kind of defence begins below')
   fresh()
   alone={physical=true}
   lose({physical=8},HERE,0)
   is(steps(0,{0,60000}),'25 50','guns are all there is')
   alone={}
-  is(steps(60000,{1,10800}),'50 70','the first laser could be built')
+  is(steps(60000,{1,5400}),'50 70','the first laser could be built')
   deaths.forget(base.book)
   assert(not base.book.climbed,'calm leaves a step')
 end
