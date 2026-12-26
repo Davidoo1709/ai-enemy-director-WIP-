@@ -669,7 +669,7 @@ local function window(player,old)
     check(#tab.content.content.children>0,'the tab '..tab.content.name..' is empty')
     names[i]=tab.content.name
   end
-  check(table.concat(names,' ')=='overview settings help','the window has other tabs',names)
+  check(table.concat(names,' ')=='overview settings resistances help','the window has other tabs',names)
   return names
 end
 

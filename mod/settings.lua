@@ -81,3 +81,15 @@ for i,option in ipairs(require('campaign.wave_settings')) do
   }
 end
 data:extend(wave_settings)
+
+local resistance_settings,resistances={},require('campaign.resistance_settings')
+for i,option in ipairs(resistances.list) do
+  local words={{'string-mod-setting.fed-difficulty-'..option.difficulty},{'string-mod-setting.fed-resistance-types-'..option.types}}
+  resistance_settings[i]={
+    type='int-setting',name=option.name,setting_type='runtime-global',order=('b-d-a-%02d'):format(i),
+    localised_name={'mod-setting-name.fed-resistance',words[1],words[2]},
+    localised_description={'mod-setting-description.fed-resistance',words[1],words[2]},
+    default_value=option.default,allowed_values=resistances.steps
+  }
+end
+data:extend(resistance_settings)

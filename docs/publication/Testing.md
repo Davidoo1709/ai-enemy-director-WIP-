@@ -289,7 +289,7 @@ Add `--case scout-loop` to run one scene. The `--previous-package` files are old
 | `joint-strike` | Two bases strike together and arrive at about the same time. |
 | `idle-bank` | A full bank on a map without pollution: when Nightmare and Hard send their waves, and that on Medium a bought clutch waits ten minutes for a group of the game before it leaves alone. |
 | `pathing` | A wall dropped before a target, the end of a wall line and a closed ring of walls, with the path price on and off. |
-| `director-panel` | The window opens in every state of its three tabs, for an admin and for another player. |
+| `director-panel` | The window opens in every state of its four tabs, for an admin and for another player. Every control changes its setting, and a change in the game's own menu shows in the open window. |
 | `pacing`, `settings`, `live-difficulty` | The settings do what they say, also during play. |
 
 </details>

@@ -1,6 +1,6 @@
 -- The Director's window: it opens and closes it, keeps the open tab up to date and hands each
 -- click to what it is for. The tabs build and update their own content (overview_tab,
--- settings_tab, help_tab). Every control says by its tags what it does, which only this mod
+-- settings_tab, resistances_tab, help_tab). Every control says by its tags what it does, which only this mod
 -- can write and read.
 local mod_gui = require('mod-gui')
 local world = require('campaign.map_rules')
@@ -13,7 +13,7 @@ local ui = {}
 local open_name = 'enemy_director_open'
 local panel_name = 'enemy_director_panel'
 -- The shape of the window. One of another shape, kept open in a save, is built anew.
-local version = 2
+local version = 3
 -- The content of a tab is 512 units high, so that no tab needs a scroll bar. Where the screen
 -- has no room for that it is what the frame, the title and the tabs (112 units) leave of it.
 local content_height, frame_height, least_height = 512, 112, 120
@@ -21,19 +21,25 @@ local content_height, frame_height, least_height = 512, 112, 120
 local tabs = {
   {name = 'overview', content = require('interface.overview_tab')},
   {name = 'settings', content = require('interface.settings_tab')},
+  {name = 'resistances', content = require('interface.resistances_tab')},
   {name = 'help', content = require('interface.help_tab')}
 }
 
 local function fits(panel) return panel.tags.fed_version == version end
 
--- The tab each player chose last, by player index.
+-- The place of the tab each player chose last, kept by its name. Saves up to 0.40 kept its number among three tabs:
+-- those players begin with the first tab.
 local function chosen(index)
-  return storage.fed_panel_tabs and storage.fed_panel_tabs[index] or 1
+  local name = storage.fed_panel_tabs and storage.fed_panel_tabs[index]
+  for place, tab in ipairs(tabs) do
+    if tab.name == name then return place end
+  end
+  return 1
 end
 
-local function choose(index, tab)
+local function choose(index, place)
   storage.fed_panel_tabs = storage.fed_panel_tabs or {}
-  storage.fed_panel_tabs[index] = tab
+  storage.fed_panel_tabs[index] = tabs[place].name
 end
 
 function ui.forget(index)
@@ -184,6 +190,14 @@ function ui.checked(event, status)
   local player, element = source(event)
   if not player or not element.tags.fed_setting then return end
   change(player, element.tags, element.state)
+  update(player, player.gui.screen[panel_name], status)
+end
+
+-- A drop-down holds the value of each of its items in its tags.
+function ui.selected(event, status)
+  local player, element = source(event)
+  if not player or not element.tags.fed_values then return end
+  change(player, element.tags, element.tags.fed_values[element.selected_index])
   update(player, player.gui.screen[panel_name], status)
 end
 

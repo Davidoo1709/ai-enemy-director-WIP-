@@ -80,7 +80,7 @@ def enemies(game):
         if tier != "Small":
             sheet.text(MARGIN, level + 38, f"evolution {unlock:g}", NOTE - 2, color="#e8e4de", halo=4)
     table(sheet, game, TABLE, 300, WIDTH - MARGIN, HEIGHT - 240)
-    for index, value in enumerate(("A weapon that is new works in full until the enemy has learned it.",
+    for index, value in enumerate(("Against one or two types, a new weapon works in full until they learn it.",
                                    "Small animals stop at 50%. The scout learns nothing.",
                                    "The Nightmare size comes on Nightmare only.")):
         sheet.text(TABLE, HEIGHT - 170 + 44 * index, value, NOTE, halo=5)

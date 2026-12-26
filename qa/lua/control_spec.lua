@@ -155,7 +155,7 @@ local panel=assert(player.gui.screen.enemy_director_panel)
 -- The chosen tab through the real wiring.
 local function tab(name)
   local pane=player.gui.screen.enemy_director_panel.body.pane
-  pane.selected_tab_index=({overview=1,settings=2,help=3})[name]
+  pane.selected_tab_index=({overview=1,settings=2,resistances=3,help=4})[name]
   handlers.on_gui_selected_tab_changed{player_index=1,element=pane}
   return pane[name].content
 end
@@ -181,12 +181,22 @@ assert(toggle.enabled and toggle.state,'the new window lost the current map paci
 toggle.state=false
 handlers.on_gui_checked_state_changed{player_index=1,element=toggle}
 do
+  local rows=tab('resistances').rows
+  rows.easy_1.selected_index=1
+  handlers.on_gui_selection_state_changed{player_index=1,element=rows.easy_1}
+  assert(iface.status().resistances.easy[1]==0,'the drop-down set nothing')
+  -- A change in the game's own menu shows in the open window.
+  settings.global['fed-resistance-easy-1'].value=25
+  handlers.on_runtime_mod_setting_changed{setting='fed-resistance-easy-1',player_index=1}
+  assert(rows.easy_1.items[rows.easy_1.selected_index]=='25%','the window missed the change in the menu')
+end
+do
   local help=tab('help')
   assert(help.model.row.title.caption[1]=='fed-panel.model-ready','the window does not show the state of the model')
   local before=#wire
   handlers.on_gui_click{player_index=1,element=help.check}
   assert(#wire==before+1 and wire[#wire][1].kind=='hello','the connection check did not ask the host for its state')
-  assert(storage.fed_panel_tabs[1]==3)
+  assert(storage.fed_panel_tabs[1]=='help')
   handlers.on_player_removed{player_index=1,name=defines.events.on_player_removed}
   assert(storage.fed_panel_tabs[1]==nil,'a removed player left the chosen tab to the next one')
 end
@@ -876,6 +886,25 @@ do
       assert(rules.get()[row[1]]==value,'a change of '..name..' was not taken up')
     end
   end
+  for _,level in ipairs{'easy','medium','hard','nightmare'} do
+    for types=1,3 do
+      local name='fed-resistance-'..level..'-'..types
+      local before=raw[name].value
+      assert(rules.get().resistances[level][types]==before,name..' reads another value')
+      raw[name].value=0
+      handlers.on_runtime_mod_setting_changed{setting=name,player_index=1}
+      assert(rules.get().resistances[level][types]==0,'a change of '..name..' was not taken up')
+      -- A game that does not know the setting yet plays by its default.
+      raw[name]=nil
+      rules.init()
+      assert(rules.get().resistances[level][types]==before,'without '..name..' its default is lost')
+      raw[name]={value=before}
+      rules.init()
+    end
+  end
+  local r=rules.get().resistances
+  assert(table.concat(r.easy,' ')=='25 25 25' and table.concat(r.medium,' ')=='50 50 25' and table.concat(r.hard,' ')=='80 70 50'
+    and table.concat(r.nightmare,' ')=='90 80 75','the defaults of the resistances')
   raw['fed-wave-bank'].value=300
   handlers.on_runtime_mod_setting_changed{setting='fed-wave-bank',player_index=1}
   assert(rules.get().economy.credit_cap==300,'a change of the economy was not taken up')

@@ -1,20 +1,27 @@
--- The Director's window: its three tabs in every state, for admins and for others, and the
+-- The Director's window: its four tabs in every state, for admins and for others, and the
 -- support report's wave, question and work counts (spec 5.2.2, 5.2.13). Only engine services
 -- are simulated; the director status the report reads is stubbed.
 local gui=dofile('qa/lua/gui_fixture.lua')
 
 local snapshot={enabled=true,reference=false,difficulty='medium',exploring='scouts-and-attacks',recruitment='free-units',
-  surface_scope='nauvis',dynamic_pauses=true,experience=true,native_pathing=true,native_map_pacing=false,first_attack=0,night_attacks=false,outpost_nests=true,factory_growth=true,economy={}}
+  surface_scope='nauvis',dynamic_pauses=true,experience=true,native_pathing=true,native_map_pacing=false,first_attack=0,night_attacks=false,outpost_nests=true,factory_growth=true,adaptation=true,economy={},
+  resistances={easy={25,25,25},medium={50,50,25},hard={80,70,50},nightmare={90,80,75}}}
 local FIELDS={['fed-difficulty']='difficulty',['fed-exploring']='exploring',['fed-dynamic-pauses']='dynamic_pauses',
   ['fed-experience']='experience',['fed-native-pathing']='native_pathing',['fed-native-map-pacing']='native_map_pacing',
   ['fed-reference-mode']='reference',['fed-first-attack']='first_attack',['fed-night-attacks']='night_attacks',
-  ['fed-outpost-nests']='outpost_nests',['fed-factory-growth']='factory_growth'}
-settings={global=setmetatable({},{__index=function(_,key) return {value=snapshot[assert(FIELDS[key],key)]} end})}
+  ['fed-outpost-nests']='outpost_nests',['fed-factory-growth']='factory_growth',['fed-adaptation']='adaptation'}
+-- The place of a setting in the snapshot: a field of it, or one of the three values of a difficulty.
+local function place(key)
+  local level,types=key:match('^fed%-resistance%-(%a+)%-(%d)$')
+  if level then return snapshot.resistances[level],tonumber(types) end
+  return snapshot,assert(FIELDS[key],key)
+end
+settings={global=setmetatable({},{__index=function(_,key) local t,k=place(key) return {value=t[k]} end})}
 local toolbar=gui(nil,{})
 package.preload['mod-gui']=function() return {get_button_flow=function() return toolbar end,button_style='button'} end
 local changes=0
 package.loaded['campaign.map_rules']={get=function() return snapshot end,
-  change=function(key,value) changes,snapshot[FIELDS[key]]=changes+1,value end}
+  change=function(key,value) local t,k=place(key) changes,t[k]=changes+1,value end}
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 defines={group_state={moving=1,attacking_distraction=2,attacking_target=3}}
 
@@ -87,7 +94,7 @@ end
 
 local function is(v,w,label) assert(v==w,(label or '')..': expected '..tostring(w)..', got '..tostring(v)) end
 local function window() return assert(player.gui.screen.enemy_director_panel,'no window') end
-local TABS={overview=1,settings=2,help=3}
+local TABS={overview=1,settings=2,resistances=3,help=4}
 local function read(element)
   render(element.caption or '') render(element.tooltip or '')
   if element.type=='label' and element.style.maximal_width then
@@ -344,6 +351,7 @@ do
     for _,other in ipairs{'off','scouts','scouts-and-attacks'} do is(content.exploring[other].toggled,other==value,other) end
     is(render(content.effect.words.caption):find('without your pollution',1,true)~=nil,value=='scouts-and-attacks','what exploring lets the difficulty do')
   end
+  assert(not content.behaviour['fed-adaptation'],'the tick for the adapted enemies stands in two tabs')
   local before=changes
   click(content.exploring['scouts-and-attacks'],'waiting')
   is(changes,before,'a click on the chosen button changed the setting')
@@ -372,6 +380,68 @@ do
   tab('settings','waiting')
 end
 print('PASS every setting has its control, and the difficulty tells its effect from the rules')
+
+-- The resistances: the tick, a field for each setting with its value and its default, and the row of the difficulty in use.
+do
+  local STEPS={'0%','25%','50%','70%','75%','80%','90%'}
+  local DEFAULTS={easy={25,25,25},medium={50,50,25},hard={80,70,50},nightmare={90,80,75}}
+  local content=tab('resistances','waiting')
+  local rows,box=content.rows,content['fed-adaptation'].box
+  is(render(box.caption),locale['mod-setting-name.fed-adaptation'])
+  is(render(rows.types_1.caption)..'/'..render(rows.types_2.caption)..'/'..render(rows.types_3.caption),'1 damage type/2 damage types/3 or more')
+  is(#rows.children,rows.column_count*5,'a head and four rows')
+  for level,defaults in pairs(DEFAULTS) do
+    is(render(rows[level].word.caption),locale['string-mod-setting.fed-difficulty-'..level])
+    for types,default in ipairs(defaults) do
+      local field=rows[level..'_'..types]
+      is(table.concat(field.items,' '),table.concat(STEPS,' '))
+      is(field.items[field.selected_index],default..'%',level..types)
+      is(render(field.tooltip),'Default: '..default..'%')
+      for index,percent in ipairs{0,25,50,70,75,80,90} do
+        field.selected_index=index
+        panel_ui.selected({player_index=1,element=field},'waiting')
+        is(snapshot.resistances[level][types],percent,level..types)
+      end
+      -- A change in the game's own menu shows in the open window, and the default stays what it was.
+      for _,percent in ipairs{0,default} do
+        snapshot.resistances[level][types]=percent
+        tab('resistances','waiting')
+        is(field.items[field.selected_index],percent..'%','a change from outside')
+        is(render(field.tooltip),'Default: '..default..'%')
+      end
+    end
+  end
+  for level in pairs(DEFAULTS) do
+    snapshot.difficulty=level
+    tab('resistances','waiting')
+    for other in pairs(DEFAULTS) do
+      is(rows[other].light.sprite,'utility/status_'..(other==level and 'working' or 'inactive'),other)
+      is(render(rows[other].light.tooltip),other==level and 'The difficulty in use' or '')
+    end
+  end
+  snapshot.difficulty='nightmare'
+  -- With the tick off the whole table is grey.
+  for _,on in ipairs{false,true} do
+    box.state=on
+    panel_ui.checked({player_index=1,element=box},'waiting')
+    is(snapshot.adaptation,on)
+    for _,element in ipairs{rows.types_1,rows.types_3,rows.easy.word,rows.nightmare.word,rows.easy_1,rows.nightmare_3} do is(element.enabled,on,element.name) end
+  end
+  -- Another player reads the table and changes nothing.
+  player.admin=false
+  tab('resistances','waiting')
+  local before=changes
+  local field=rows.hard_1
+  assert(not field.enabled and not box.enabled and rows.hard.word.enabled,'another player can change the table, or it looks switched off')
+  is(render(field.tooltip),'Default: 80%\nOnly admins can change this.')
+  field.selected_index=1
+  panel_ui.selected({player_index=1,element=field},'waiting')
+  is(changes,before,'another player changed a resistance')
+  is(field.items[field.selected_index],'80%','the field of another player keeps a wrong value')
+  player.admin=true
+  tab('resistances','waiting')
+end
+print('PASS the resistances: a tick, twelve fields and the difficulty in use')
 
 -- The model and help: a sentence for every state.
 do
@@ -484,12 +554,15 @@ do
   is(window().body.pane.selected_tab_index,2,'the chosen tab')
   assert(window().body.pane.settings.content.difficulty.nightmare.button.toggled,'the tab it opens on is not up to date')
   player.index=2
-  storage.fed_panel_tabs[2]=3
-  player.gui.screen.enemy_director_panel.destroy()
-  panel_ui.open(player,'waiting')
-  is(window().body.pane.selected_tab_index,3,'the tab of the other player')
+  -- Up to 0.40 the number of the tab was kept, when there were three.
+  for tab_kept,index in pairs{help=4,[3]=1} do
+    storage.fed_panel_tabs[2]=tab_kept
+    player.gui.screen.enemy_director_panel.destroy()
+    panel_ui.open(player,'waiting')
+    is(window().body.pane.selected_tab_index,index,'the tab of the other player')
+  end
   panel_ui.forget(2)
-  is(storage.fed_panel_tabs[2],nil) is(storage.fed_panel_tabs[1],2)
+  is(storage.fed_panel_tabs[2],nil) is(storage.fed_panel_tabs[1],'settings')
   player.index=1
 end
 print('PASS the chosen tab stays and an update writes only what differs')
@@ -504,6 +577,11 @@ do
   assert(not old.valid and window().body,'the old window stayed')
   is(window().location,old.location,'the place of the window')
   is(player.opened,window())
+  -- So is one of three tabs, which 0.35 to 0.40 built.
+  local three=window()
+  three.tags={fed_version=2}
+  panel_ui.sync(player,'waiting')
+  assert(not three.valid and window().body.pane.resistances,'the window of three tabs stayed')
   click(window().titlebar.notice,'waiting')
   assert(player.gui.screen.enemy_director_notice and not player.gui.screen.enemy_director_panel,'the question mark shows no notice')
 end

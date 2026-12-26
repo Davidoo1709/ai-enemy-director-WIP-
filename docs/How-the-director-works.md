@@ -177,7 +177,7 @@ Nothing can change the resistance of a unit while the game runs. So the mod make
 - **One answer for the wave.** Every animal of a wave resists the same: one type, two types or all, at a step the base has earned against each of them. The base takes what stops the largest part of the damage at the target. So a weapon that is new there works in full at first: when guns do 85% of the killing and new lasers 15%, the wave resists the guns at their high step. When the lasers do more, the base learns them, and its waves resist both. Only against three types and more is it different: who resists all damage also resists a fourth type it has never met.
 - **Who.** All of a wave. A clutch hatches so already. The rest is exchanged as the wave sets out, with health and place in the group, and never within 64 tiles of a player. An animal that already stops as much keeps what it has.
 
-What the enemy plans with is real: a wave of adapted animals expects less harm from the guns it resists. The map setting **Adapt to your weapons** turns all of this off. [Adaptation](../mod/campaign/adaptation.lua)
+What the enemy plans with is real: a wave of adapted animals expects less harm from the guns it resists. The map setting **Adapt to your weapons** turns all of this off. Twelve more, on the tab **Resistances** of the window, hold the highest step for each difficulty and number of types. [Adaptation](../mod/campaign/adaptation.lua)
 
 ## How the enemy grows with the factory
 

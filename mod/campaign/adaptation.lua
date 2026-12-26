@@ -229,10 +229,6 @@ local function stopped(set,step,kinds)
   return sum
 end
 
--- The highest steps against one, two, and three or more kinds by difficulty: those of the map, or these.
-local DEFAULT={easy={25,25,25},medium={50,50,25},hard={80,70,50},nightmare={90,80,75}}
-function adaptation.highest(options) return options.resistances or DEFAULT end
-
 -- What every animal resists in a wave of the base for the sector, or for no place it knows:
 -- {against=the set of damage types, step=percent, kinds=the defence there}. Step 0 is plain animals. Nil
 -- where the base has nothing to say.
@@ -240,7 +236,7 @@ function adaptation.plan(s,base,sector,tick)
   local options=map_rules.get()
   if not (base and options and options.adaptation) then return end
   local rules=budget.rules(options)
-  local highest=adaptation.highest(options)[rules.difficulty]
+  local highest=options.resistances[rules.difficulty]
   local kinds=defence(s,base,sector,rules,highest,tick)
   if not kinds then return end
   local answer,most={step=0,kinds=kinds},0
