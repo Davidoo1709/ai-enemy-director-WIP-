@@ -1,8 +1,8 @@
 -- The adapted units (campaign/adapted_prototypes) and their exchange (campaign/adaptation) in the real
 -- engine, beside a mod with a damage type and a turret of its own (data.lua).
 --
---   units     every adapted unit is its parent but for the one resistance, the damage type of the other mod
---             has its units, and a shot of 100 does what the step says
+--   units     every adapted unit is its parent but for the resistances of its set, the damage type of the other mod
+--             has its units, and a shot of 100 does what the step says. The manual action on a turret's list of targets
 --   exchange  a wave of hurt and whole animals sets out: its members are exchanged one after another while it
 --             walks; it keeps its group, its order, its number, the health of each and its place in the stock
 --   left, gone  a save in which animals wait for their exchange for units against the damage of the other mod. That mod is
@@ -16,6 +16,7 @@
 -- expectation held.
 local NAME='adaptation'
 local units=require('campaign.brood_units')
+local turret_priorities=require('compat.turret_priorities')
 -- The package of 0.40 writes a save with this scene.
 local _,adaptation=pcall(require,'campaign.adaptation')
 local _,trials=pcall(require,'campaign.brood_trials')
@@ -63,37 +64,56 @@ variants.units={}
 function variants.units.setup(q)
   local s=clear()
   local types,count={},0
+  local everything=prototypes.mod_data['fed-roles'].data.all
   for name,p in pairs(prototypes.get_entity_filtered{{filter='type',type='unit'}}) do
     if units.is_adapted(name) then
       count=count+1
       local row=units.row(name)
       local parent=prototypes.entity[row.parent]
       types[row.against]=(types[row.against] or 0)+1
-      local mine,his=p.resistances[row.against],(parent.resistances or {})[row.against]
-      expect(q,math.abs(mine.percent-row.step/100)<1e-6,name..' resists '..mine.percent)
-      expect(q,mine.percent>(his and his.percent or 0) and mine.decrease>=(his and his.decrease or 0),name..' is weaker than its parent')
+      local kinds,within,stronger={},{},false
+      if row.against=='all' then kinds=everything else for kind in row.against:gmatch('[^+]+') do kinds[#kinds+1]=kind end end
+      for _,kind in ipairs(kinds) do
+        local mine,his=p.resistances[kind],(parent.resistances or {})[kind] or {percent=0,decrease=0}
+        within[kind],stronger=true,stronger or mine.percent>his.percent
+        expect(q,math.abs(mine.percent-math.max(row.step/100,his.percent))<1e-6 and mine.decrease>=his.decrease,name..' resists '..kind..' by '..mine.percent)
+      end
+      expect(q,stronger,name..' resists nothing better than its parent')
       for kind,entry in pairs(parent.resistances or {}) do
-        expect(q,kind==row.against or p.resistances[kind].percent==entry.percent and p.resistances[kind].decrease==entry.decrease,name..' lost '..kind)
+        expect(q,within[kind] or p.resistances[kind].percent==entry.percent and p.resistances[kind].decrease==entry.decrease,name..' lost '..kind)
       end
       expect(q,p.get_max_health()==parent.get_max_health() and p.speed==parent.speed and p.vision_distance==parent.vision_distance
         and p.attack_parameters.range==parent.attack_parameters.range,name..' is not its parent')
     end
   end
-  q.m.count,q.m.types=count,types
-  for _,kind in ipairs{'physical','laser','fire','explosion','qa-plasma'} do expect(q,(types[kind] or 0)>=40,'too few units against '..kind) end
+  q.m.count,q.m.types,q.m.all=count,types,everything
+  for _,set in ipairs{'physical','laser','fire','explosion','qa-plasma','laser+physical','physical+qa-plasma','all'} do
+    expect(q,(types[set] or 0)>=50,'too few units against '..set)
+  end
+  expect(q,count<=832,count..' units')
   -- One hit of 100 at whole animals of the largest size.
   q.m.hits={}
-  for _,kind in ipairs{'laser','qa-plasma','physical'} do
-    for _,step in ipairs{50,90} do
-      local u=s.create_entity{name=units.against('fed-biter-5',kind,step),position={0,0},force='enemy'}
-      expect(q,u.name==('fed-adapted-fed-biter-5-%s-%d'):format(kind,step),'no unit of '..kind..' '..step)
-      local entry=u.prototype.resistances[kind]
+  for _,row in ipairs{{'laser',50},{'laser',90},{'qa-plasma',90},{'physical',90},{'laser+physical',80},{'physical+qa-plasma',50},{'all',75}} do
+    local set,step=row[1],row[2]
+    for _,kind in ipairs{'laser','qa-plasma','physical'} do
+      local u=s.create_entity{name=units.against('fed-biter-5',set,step),position={0,0},force='enemy'}
+      expect(q,u.name=='fed-adapted-fed-biter-5-'..set:gsub('%+','-and-')..'-'..step,'no unit of '..set..' '..step)
+      local entry=u.prototype.resistances[kind] or {percent=0,decrease=0}
       local lost=u.damage(100,'player',kind)
-      q.m.hits[kind..step]=lost
+      q.m.hits[set..' '..step..' '..kind]=lost
       expect(q,math.abs(lost-(100-entry.decrease)*(1-entry.percent))<0.01,u.name..' lost '..lost)
+      if set=='all' or set:find(kind,1,true) then expect(q,entry.percent>=step/100-1e-6,u.name..' does not resist '..kind) end
       u.destroy()
     end
   end
+  -- The manual action on a turret whose list names every plain size.
+  local gun=s.create_entity{name='gun-turret',position={20,0},force='player'}
+  local PLAIN={'small-biter','medium-biter','big-biter','behemoth-biter','small-spitter','medium-spitter','big-spitter','behemoth-spitter'}
+  for i,name in ipairs(PLAIN) do gun.set_priority_target(i,name) end
+  q.m.priorities=turret_priorities.apply(gun)
+  q.m.listed=#gun.priority_targets
+  expect(q,q.m.listed==#PLAIN+count+2,'the turret lists '..q.m.listed..' of '..count)
+  gun.destroy()
   expect(q,units.against('small-biter','laser',90)=='fed-adapted-small-biter-laser-50','a small one resists more than half')
   finish(q)
 end
@@ -123,8 +143,8 @@ if adaptation.work then
   end
 end
 local GOAL={x=180,y=0}
--- A wave of 60 sets out for a target where all died to the type of damage. Returns the wave and its base.
-local function set_out(q,kind)
+-- A wave of 60 sets out for a target where so many waves fell to each type of damage. Returns the wave and its base.
+local function set_out(q,fell)
   local s=clear()
   local nest=s.create_entity{name='biter-spawner',position={-200,0},force='enemy'}
   local combat=engagements.state()
@@ -146,11 +166,11 @@ local function set_out(q,kind)
     group.add_member(u)
   end
   local wave=wave_registry.register(group,base.id,game.tick)
-  wave.phase,wave.steps,wave.sent='dispatched',{{type='go_to_location',destination=GOAL,radius=4,distraction='none'}},true
+  wave.phase,wave.steps,wave.sent='dispatched',{{type='go_to',destination=GOAL,radius=4,distraction='none'}},true
   wave.command_point=GOAL
   group.set_command{type=defines.command.go_to_location,destination=GOAL,radius=4,distraction=defines.distraction.none}
   wave.issued=defines.command.go_to_location
-  lose(combat,base.id,kind,8)
+  for kind,waves in pairs(fell) do lose(combat,base.id,kind,waves) end
   game.forces.enemy.set_evolution_factor(0.99,s)
   for _,recipe in pairs{'gun-turret','firearm-magazine','laser-turret','flamethrower-turret'} do game.forces.player.recipes[recipe].enabled=true end
   game.forces.player.enable_all_recipes()
@@ -159,7 +179,7 @@ local function set_out(q,kind)
   return wave,base
 end
 function variants.exchange.setup(q)
-  local wave=set_out(q,'physical')
+  local wave=set_out(q,{physical=4,laser=4})
   local profiler=helpers.create_profiler()
   adaptation.leaves(wave,'nauvis/5,0',game.tick)
   profiler.stop()
@@ -195,7 +215,7 @@ function variants.exchange.update(q,tick)
     if record.unit.valid and record.unit.unit_number==number and units.is_adapted(record.unit.name) then kept=kept+1 end
   end
   expect(q,kept==5,kept..' of 5 kept their place in the stock')
-  expect(q,names['fed-adapted-small-biter-physical-50']==12 and names['fed-adapted-big-biter-physical-90']==12,'the steps are wrong')
+  expect(q,names['fed-adapted-small-biter-laser-and-physical-50']==12 and names['fed-adapted-big-biter-laser-and-physical-80']==12,'the steps are wrong')
   finish(q)
 end
 
@@ -203,7 +223,7 @@ end
 
 variants.left={}
 function variants.left.setup(q)
-  local wave,base=set_out(q,'qa-plasma')
+  local wave,base=set_out(q,{['qa-plasma']=8})
   q.base=base.id
   lose(storage.fed_combat,base.id,'physical',4)
   adaptation.leaves(wave,'nauvis/5,0',game.tick)
@@ -233,7 +253,8 @@ function variants.gone.update(q,tick)
   local n=0
   for _,u in pairs(wave and wave.members or {}) do if u.valid then n=n+1 end end
   q.m.members=n
-  expect(q,n>=40,'the wave of the save has '..n..' members')
+  -- Those that were exchanged before the save was written went with the mod; how many depends on the engine.
+  expect(q,n>=20,'the wave of the save has '..n..' members')
   finish(q)
 end
 
@@ -310,7 +331,7 @@ function variants.written.setup(q)
   end
   local wave=wave_registry.register(group,base.id,game.tick)
   wave.phase,wave.sent,wave.mix,wave.mix_front='dispatched',true,'siege-line','nauvis/5,0'
-  wave.steps={{type='go_to_location',destination=GOAL,radius=4,distraction='none'}}
+  wave.steps={{type='go_to',destination=GOAL,radius=4,distraction='none'}}
   wave.command_point,wave.issued=GOAL,defines.command.go_to_location
   group.set_command{type=defines.command.go_to_location,destination=GOAL,radius=4,distraction=defines.distraction.none}
   storage.fed_cycle=storage.fed_cycle or {bases={},bought=0,alone=0,ended={},outcomes={}}
@@ -336,7 +357,7 @@ function variants.loaded.setup(q)
   expect(q,storage.fed_brood_trials==nil,'the memory of the mixes stayed')
   local book=combat.bases[kept.base].book
   expect(q,#book.defenses==1 and storage.fed_generation==kept.generation,'the base forgot what it knew')
-  expect(q,book.deaths['nauvis/5,0'].count>39 and #adaptation.plan(combat,combat.bases[kept.base],'nauvis/5,0',game.tick)==0,'the dead of the save')
+  expect(q,book.deaths['nauvis/5,0'].count>39 and not adaptation.plan(combat,combat.bases[kept.base],'nauvis/5,0',game.tick),'the dead of the save')
   local wave=storage.fed_waves.records[kept.wave]
   expect(q,wave and wave.group.valid and table_size(wave.members)==12,'the wave of the save is gone')
   q.from=wave and wave.group.valid and wave.group.position.x

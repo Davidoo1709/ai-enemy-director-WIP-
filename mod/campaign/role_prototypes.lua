@@ -10,9 +10,10 @@ local generator={}
 -- native attack ever takes a scout.
 local UNREACHABLE=1e9
 
-local function color(hex)
-  return {r=tonumber(hex:sub(2,3),16)/255,g=tonumber(hex:sub(4,5),16)/255,b=tonumber(hex:sub(6,7),16)/255}
+local function color(hex,alpha)
+  return {r=tonumber(hex:sub(2,3),16)/255,g=tonumber(hex:sub(4,5),16)/255,b=tonumber(hex:sub(6,7),16)/255,a=alpha}
 end
+local function opacity(tint) return tint.a or tint[4] or 1 end
 
 -- Calls visit once for every sprite (a table naming its image) below node.
 local function sprites(node,visit,seen)
@@ -22,19 +23,14 @@ local function sprites(node,visit,seen)
   for _,child in pairs(node) do sprites(child,visit,seen) end
 end
 
--- Gives every mask layer the color {r, g, b} that color_of makes for it from its tint {r, g, b, a}
--- and whether it is the overlay mask. Each keeps its opacity, so the blend reads like vanilla.
-function generator.paint(animation,color_of)
-  sprites(animation,function(sprite)
-    local t=sprite.tint
-    if not t or sprite.draw_as_shadow then return end
-    local c=color_of({r=t.r or t[1],g=t.g or t[2],b=t.b or t[3]},sprite.tint_as_overlay)
-    sprite.tint={r=c.r,g=c.g,b=c.b,a=t.a or t[4] or 1}
-  end,{})
-end
--- The mask layers take the role's colors; the overlay mask takes tint2.
+-- The mask layers take the role's colors; the overlay mask takes tint2. Each
+-- keeps the anchor's opacity, so the blend reads like vanilla.
 local function paint(animation,row)
-  generator.paint(animation,function(_,overlay) return color(overlay and row.tint2 or row.tint1) end)
+  sprites(animation,function(sprite)
+    if sprite.tint and not sprite.draw_as_shadow then
+      sprite.tint=color(sprite.tint_as_overlay and row.tint2 or row.tint1,opacity(sprite.tint))
+    end
+  end,{})
 end
 
 local function scaled(shift,factor)
@@ -63,7 +59,7 @@ local function box(area,factor)
 end
 
 -- An icon tint multiplies the whole picture.
-function generator.tint_icons(prototype,tint)
+local function tint_icons(prototype,tint)
   if prototype.icons then
     for _,layer in ipairs(prototype.icons) do layer.tint=tint end
   elseif prototype.icon then
@@ -128,7 +124,7 @@ local function corpse(raw,anchor,unit,row,factor)
   paint(copy.animation,row)
   paint(copy.decay_animation,row)
   resize({copy.animation,copy.decay_animation,copy.ground_patch},factor)
-  generator.tint_icons(copy,color(row.icon))
+  tint_icons(copy,color(row.icon))
   return copy
 end
 
@@ -168,7 +164,7 @@ local function build(raw,role,tier,index)
   -- box the engine uses that collision box.
   if unit.selection_box then unit.selection_box=box(unit.selection_box,factor) end
   if unit.sticker_box then unit.sticker_box=box(unit.sticker_box,factor) end
-  generator.tint_icons(unit,color(row.icon))
+  tint_icons(unit,color(row.icon))
   local body=corpse(raw,anchor,unit,row,factor)
   unit.corpse=body and body.name
   return unit,body
@@ -192,9 +188,10 @@ end
 
 -- The fed-roles mod-data (plan, Shared interfaces): the scouts, the biters and the spitters
 -- as the final data stage built them, and the adapted ones (adapted_prototypes), which are their
--- parent in everything but what they resist: {parent=, against=the damage type, step=percent}.
+-- parent in everything but what they resist: {parent=, against=the name of the set of damage types,
+-- step=percent}. all: the damage types of the set of that name.
 -- A unit without size_in_group fills the engine's default 1 slot.
-function generator.catalog(raw,adapted)
+function generator.catalog(raw,adapted,kinds)
   local units={}
   for _,role in ipairs(roles.ROLES) do
     for tier=1,5 do
@@ -212,6 +209,6 @@ function generator.catalog(raw,adapted)
     for key,value in pairs(units[variant.parent]) do row[key]=value end
     units[name]=row
   end
-  return {units=units}
+  return {units=units,all=kinds}
 end
 return generator

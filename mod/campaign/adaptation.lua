@@ -1,6 +1,7 @@
--- The enemy adapts to the damage that kills it. The data stage made units that resist one damage
--- type each, in steps (adapted_prototypes); this module says how many of a wave are such units, of
--- which type and step, and puts them in the place of their parents. Map setting fed-adaptation.
+-- The enemy adapts to the damage that kills it. The data stage made units that resist a set of damage
+-- types in steps: each type alone, each pair, and all of them (adapted_prototypes). This module says
+-- which set and step a wave gets, and puts these units in the place of their parents: every animal of
+-- a wave resists the same. Map setting fed-adaptation.
 --
 -- * Learning: what a type of damage killed goes into the lessons of the base (death_memory), in
 --   beaten waves, as survivors tell it. Of a wave nobody came back from, the base knows how many it
@@ -8,24 +9,34 @@
 --   last waves count, whatever their size and however long ago. Those of the bases that a messenger
 --   reaches count as well. One base after another hears them (hear), as that takes time.
 -- * Step: by beaten waves (STEPS). Each further step takes fewer of them than the one before, so that
---   a defence of one kind fails faster and faster. The highest of a difficulty takes six or seven,
---   half of it three.
+--   a defence of one kind fails faster and faster. Against guns alone the highest step of Nightmare takes
+--   seven, half of it three. Every difficulty has every step, as the player may set any as its highest.
 -- * Climb: however many waves are beaten at once, a base climbs one step at a time (CLIMB), so that who
 --   sees them resist can still build something else. The first step comes at once, a fall too.
 -- * Kinds of defence: the types that kill at the target, each with at least KIND_SHARE of the dead.
 --   Until enough died there the lessons fill in for it. The more kinds, the lower the highest
---   step (HIGHEST): guns alone are answered to the full, a mixed line holds.
+--   step, which a player can set (map_rules.resistances): guns alone are answered to the full, a mixed
+--   line holds.
+-- * Answer: a wave resists a set of these kinds at a step that the base has earned against each of them.
+--   It takes the set that stops the largest part of the damage: the share of its kinds times its step.
+--   Where two stop as much it is the smaller set. So a weapon that is new works in full at first:
+--   where guns, at step 80, do 85 of 100 and new lasers 15, the wave resists guns alone and stops 68, while
+--   both would share the step 25 of the lasers. As the lasers do more of the killing, the base learns
+--   them and turns to both. Only "all" holds types the base may never have met. It stays at the
+--   highest step against three kinds, however few there are.
+-- * Who is alive is never weakened: an animal that by what it resists already stops as much of the damage
+--   there keeps it, also when the player sets a lower step.
 -- * Fairness: more than FAIR percent only while every hostile force can build a turret that deals
 --   another type (brood_technology). Small animals have no higher step at all.
--- * Who: as many of a wave as the share of each type says. A bought clutch hatches so already.
+-- * Who: all of a wave. A bought clutch hatches so already.
 --   The rest is exchanged as the wave sets out, with its place, health, group and place in the stock;
 --   not where a player could watch it, nor so late that the wave is far away. In each tick one wave
 --   is planned and as many animals are exchanged as it takes for all to be done in DONE_TICKS, within
 --   PER_TICK. The waves take turns.
 --
 -- storage.fed_adaptation = {leaving={{tick=, wave=, sector=}}, queue={{tick=, rows={{unit=, name=}}}},
--- asked={the ids of bases that want to hear their neighbours}, exchanged={[type]={[step]=n}},
--- hatched={[type]={[step]=n}}}
+-- asked={the ids of bases that want to hear their neighbours}, exchanged={[set]={[step]=n}},
+-- hatched={[set]={[step]=n}}}, a set by its name, as "physical", "laser+physical" or "all"
 -- base.heard = {tick=, lessons={[type]=waves}}: what its neighbours told it last.
 -- book.climbed = {[type]={step=percent, tick=}}: the step the base has reached, and since when it climbs on.
 local map_rules=require('campaign.map_rules')
@@ -42,15 +53,14 @@ local ordered=require('field.ordered')
 local adaptation={}
 
 -- Percent, and the beaten waves from which on it is reached.
-local HEAVY={{percent=25,from=1.6},{percent=50,from=3},{percent=70,from=4.3},{percent=80,from=5.5},{percent=90,from=6.5}}
-local STEPS={easy={{percent=25,from=5.5}},medium={{percent=25,from=2.8},{percent=50,from=5.5}},hard=HEAVY,nightmare=HEAVY}
+local PERCENT={25,50,70,75,80,90}
+local HEAVY={1.6,3,4.2,5.1,5.9,6.5}
+local STEPS={easy={5.5,6.4,7,7.4,7.7,7.9},medium={2.8,5.5,6.5,7.1,7.5,7.8},hard=HEAVY,nightmare=HEAVY}
 -- The ticks a base stays on the step before it climbs to that of the percent: ever fewer. On Nightmare
 -- half of them.
-local CLIMB={[25]=0,[50]=14400,[70]=10800,[80]=7200,[90]=7200}
+local CLIMB={[25]=0,[50]=14400,[70]=10800,[75]=5400,[80]=4800,[90]=4200}
 local HASTE={nightmare=.5}
 adaptation.climb=CLIMB
--- The highest step against one, two, and three or more kinds of defence.
-local HIGHEST={easy={25,25,0},medium={50,50,25},hard={80,70,50},nightmare={90,80,70}}
 local KIND_SHARE,FAIR=0.15,50
 -- The lessons weigh as much in the mix at a target as the deaths of this part of a wave.
 local PRIOR=0.25
@@ -152,8 +162,8 @@ end
 -- The highest step of the beaten waves; 0 below the first.
 local function step_of(steps,waves)
   local percent=0
-  for _,step in ipairs(steps) do
-    if waves>=step.from then percent=step.percent end
+  for i,from in ipairs(steps) do
+    if waves>=from then percent=PERCENT[i] end
   end
   return percent
 end
@@ -164,11 +174,10 @@ local function climb(book,kind,step,rules,tick)
   book.climbed=book.climbed or {}
   local at=book.climbed[kind] or {step=0,tick=tick}
   if step<at.step then at={step=step} end
-  for _,next_step in ipairs(STEPS[rules.difficulty]) do
-    if next_step.percent>at.step and next_step.percent<=step then
-      local ticks=CLIMB[next_step.percent]*(HASTE[rules.difficulty] or 1)
-      if tick-at.tick<ticks then break end
-      at={step=next_step.percent,tick=tick}
+  for _,percent in ipairs(PERCENT) do
+    if percent>at.step and percent<=step then
+      if tick-at.tick<CLIMB[percent]*(HASTE[rules.difficulty] or 1) then break end
+      at={step=percent,tick=tick}
     end
   end
   -- Its time runs only while there is a higher step to climb to.
@@ -177,76 +186,85 @@ local function climb(book,kind,step,rules,tick)
   return at.step
 end
 
--- How the base answers the defence at the target's sector, or that of all it fought without one:
--- {kind=, share= of the wave, step=percent} for each kind of defence, the largest share first.
-function adaptation.plan(s,base,sector,tick)
-  local options=map_rules.get()
-  if not (base and options and options.adaptation) then return {} end
-  local rules=budget.rules(options)
+-- The defence at the target's sector, or that of all the base fought without one:
+-- {kind=, share= of the damage there, step=the percent the base has earned against it} for each kind,
+-- the largest share first. Nil while it learned nothing. highest: the highest step against one, two,
+-- and three or more kinds.
+local function defence(s,base,sector,rules,highest,tick)
   local learned=lessons(base,rules)
   local known=sum(learned)
-  if known<=0 then return {} end
+  if known<=0 then return end
   local wave=budget.target_slots(rules,game.forces.enemy.get_evolution_factor(game.surfaces.nauvis))
   local here=sector and deaths.by_type(s,base.id,sector,tick) or {}
   local prior=PRIOR*wave/known
   local dead=sum(here)+PRIOR*wave
-  local plan={}
+  local found={}
   for _,kind in ipairs(ordered.keys(learned)) do
     local share=((here[kind] or 0)+prior*learned[kind])/dead
-    if share>=KIND_SHARE then plan[#plan+1]={kind=kind,share=share} end
+    if share>=KIND_SHARE then found[#found+1]={kind=kind,share=share} end
   end
   -- The kinds among its lessons, wherever they come from: what a base has learned does not depend on where it goes.
   local kinds=0
   for _,kind in ipairs(ordered.keys(learned)) do
     if learned[kind]>=KIND_SHARE*known then kinds=kinds+1 end
   end
-  local most=HIGHEST[rules.difficulty][math.min(3,math.max(1,#plan))]
-  for _,row in ipairs(plan) do
+  local most=highest[math.min(3,math.max(1,#found))]
+  for _,row in ipairs(found) do
     -- Two kinds share the waves between them: each is judged as if it had its even part of them all.
-    local step=step_of(STEPS[rules.difficulty],math.min(known,learned[row.kind]*#plan))
+    local step=step_of(STEPS[rules.difficulty],math.min(known,learned[row.kind]*#found))
     local reach=math.max(step,step_of(STEPS[rules.difficulty],math.min(known,learned[row.kind]*kinds)))
     if reach>FAIR and not technology.has_answer(row.kind) then reach=FAIR end
     row.step=math.min(most,step,climb(base.book,row.kind,reach,rules,tick))
   end
-  table.sort(plan,function(a,b) return a.share>b.share or a.share==b.share and a.kind<b.kind end)
-  return plan
+  table.sort(found,function(a,b) return a.share>b.share or a.share==b.share and a.kind<b.kind end)
+  return found
 end
 
--- The names of the units as the plan wants them. One that resists a type of the plan keeps to it. The
--- others take turns between the types and none, so that each has its share of every kind of unit.
-local function wanted(names,plan)
-  local quota,given,result,rest={},{},{},{}
-  local plain=#names
-  for k,row in ipairs(plan) do
-    quota[k],given[k]=row.step>0 and math.floor(#names*row.share+0.5) or 0,0
-    plain=plain-quota[k]
+-- How much of the damage there the set stops at the step: the shares of its kinds times the percent.
+local function stopped(set,step,kinds)
+  local sum=0
+  for _,row in ipairs(kinds) do
+    if units.holds(set,row.kind) then sum=sum+row.share*step end
   end
-  -- Rounding up may give away one too many.
-  if plain<0 then quota[1],plain=quota[1]+plain,0 end
-  local none=#plan+1
-  quota[none],given[none]=plain,0
-  local function place(i,k)
-    given[k]=given[k]+1
-    local parent=units.parent(names[i])
-    result[i]=k==none and parent or units.against(parent,plan[k].kind,plan[k].step)
-  end
-  for i,name in ipairs(names) do
-    local row,kept=units.row(name),nil
-    for k,answer in ipairs(plan) do
-      if row and row.against==answer.kind and given[k]<quota[k] then kept=k end
+  return sum
+end
+
+-- The highest steps against one, two, and three or more kinds, where the rules of the map name none.
+local DEFAULT={easy={25,25,25},medium={50,50,25},hard={80,70,50},nightmare={90,80,75}}
+-- What every animal resists in a wave of the base for the sector, or for no place it knows:
+-- {against=the set of damage types, step=percent, kinds=the defence there}. Step 0 is plain animals. Nil
+-- where the base has nothing to say.
+function adaptation.plan(s,base,sector,tick)
+  local options=map_rules.get()
+  if not (base and options and options.adaptation) then return end
+  local rules=budget.rules(options)
+  local highest=(options.resistances or DEFAULT)[rules.difficulty]
+  local kinds=defence(s,base,sector,rules,highest,tick)
+  if not kinds then return end
+  local answer,most={step=0,kinds=kinds},0
+  local function weigh(set,step)
+    for _,row in ipairs(kinds) do
+      if units.holds(set,row.kind) then step=math.min(step,row.step) end
     end
-    if kept then place(i,kept) else rest[#rest+1]=i end
+    local stops=units.is_set(set) and stopped(set,step,kinds) or 0
+    if stops>most then answer.against,answer.step,most=set,step,stops end
   end
-  for k=1,none do quota[k],given[k]=quota[k]-given[k],0 end
-  for n,i in ipairs(rest) do
-    local best,most
-    for k=1,none do
-      local due=quota[k]*n/#rest-given[k]
-      if given[k]<quota[k] and (not best or due>most) then best,most=k,due end
-    end
-    place(i,best)
+  for _,row in ipairs(kinds) do weigh(row.kind,100) end
+  for i,row in ipairs(kinds) do
+    for j=i+1,#kinds do weigh(units.set_of{row.kind,kinds[j].kind},100) end
   end
-  return result
+  weigh('all',highest[3])
+  return answer
+end
+
+-- The unit that takes the place of the named one in a wave with the answer: itself where it stops as much.
+local function resisting(name,answer)
+  local function stops(unit)
+    local row=units.row(unit)
+    return row and row.against and stopped(row.against,row.step,answer.kinds) or 0
+  end
+  local fresh=units.against(units.parent(name),answer.against,answer.step)
+  return stops(fresh)>stops(name) and fresh or name
 end
 
 local function count(list,name)
@@ -259,10 +277,9 @@ end
 
 -- The units that hatch from the eggs left in the base's clutch.
 function adaptation.hatchlings(s,base,job,tick)
-  local names={}
-  for i=1,job.remaining do names[i]=job.units[i] end
-  local plan=adaptation.plan(s,base,nil,tick)
-  return plan[1] and wanted(names,plan) or names
+  local names,answer={},adaptation.plan(s,base,nil,tick)
+  for i=1,job.remaining do names[i]=answer and resisting(job.units[i],answer) or job.units[i] end
+  return names
 end
 function adaptation.hatched(name) count(state().hatched,name) end
 
@@ -274,20 +291,20 @@ function adaptation.leaves(wave,sector,tick)
   table.insert(state().leaving,{tick=tick,wave=wave,sector=sector})
 end
 
--- Plans the first wave that left and need not wait for what its base hears: those of it that are not what
--- the plan wants queue for their exchange. One the base has no lesson for goes as it is.
+-- Plans the first wave that left and need not wait for what its base hears: those of it that do not
+-- resist what its answer says queue for their exchange. One the base has no lesson for goes as it is.
 local function plan_next(q,radius,tick)
   local s=storage.fed_combat
   for i,row in ipairs(q.leaving) do
     local base=bases.get(s,row.wave.base)
     if not (base and radius) or base.heard or tick-row.tick>=HEAR_WAIT then
       table.remove(q.leaving,i)
-      local plan=row.wave.group.valid and adaptation.plan(s,base,row.sector,tick) or {}
-      if not plan[1] then return end
-      local members,names,rows=roster.units(row.wave),{},{}
-      for k,unit in ipairs(members) do names[k]=unit.name end
-      for k,name in ipairs(wanted(names,plan)) do
-        if name~=names[k] then rows[#rows+1]={unit=members[k],name=name} end
+      local answer=row.wave.group.valid and adaptation.plan(s,base,row.sector,tick)
+      if not answer then return end
+      local rows={}
+      for _,unit in ipairs(roster.units(row.wave)) do
+        local name=resisting(unit.name,answer)
+        if name~=unit.name then rows[#rows+1]={unit=unit,name=name} end
       end
       if rows[1] then table.insert(q.queue,{tick=row.tick,rows=rows}) end
       return
@@ -368,7 +385,7 @@ function adaptation.work(tick)
   end
 end
 
--- How many units were exchanged and hatched against each type and step, and how many wait: of a wave
+-- How many units were exchanged and hatched against each set of types and step, and how many wait: of a wave
 -- that is not planned yet all.
 function adaptation.status()
   local s=storage.fed_adaptation or {leaving={},queue={},exchanged={},hatched={}}

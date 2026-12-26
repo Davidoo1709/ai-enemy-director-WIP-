@@ -25,22 +25,31 @@ function units.own(name) return name:sub(1,4)=="fed-" end
 -- An adapted unit is its parent in everything but what it resists (adapted_prototypes).
 function units.is_adapted(name) return name:sub(1,12)=="fed-adapted-" end
 
+-- The name of a set of damage types, in whatever order they come. The set of all is called "all".
+function units.set_of(kinds)
+  local list={table.unpack(kinds)}
+  table.sort(list)
+  return table.concat(list,"+")
+end
+
 -- The Director's units come only from the fed-roles mod-data. It is read
 -- once per prototype set: LuaModData.data copies the table on every read, and
--- prototypes never change while a map runs. The sorted list of the adapted units, the scouts
--- and the adapted units of each parent by damage type and step are built with it.
-local source,catalog,names,scouts,variants
+-- prototypes never change while a map runs. The sorted list of the adapted units, the scouts,
+-- the adapted units of each parent by set of damage types and step, and the names of the sets are
+-- built with it. everything: the damage types of the set of all.
+local source,catalog,names,scouts,variants,sets,everything
 local function rows()
   if source~=prototypes then
-    source,catalog,names,scouts,variants=prototypes,prototypes.mod_data["fed-roles"].data.units,{},{},{}
+    local data=prototypes.mod_data["fed-roles"].data
+    source,catalog,names,scouts,variants,sets,everything=prototypes,data.units,{},{},{},{},data.all
     for name,row in pairs(catalog) do
       if row.role=="scout" then scouts[row.tier]=name end
       if row.parent then
         names[#names+1]=name
-        local types=variants[row.parent] or {}
-        variants[row.parent]=types
-        types[row.against]=types[row.against] or {}
-        types[row.against][row.step]=name
+        local own=variants[row.parent] or {}
+        variants[row.parent],sets[row.against]=own,true
+        own[row.against]=own[row.against] or {}
+        own[row.against][row.step]=name
       end
     end
     table.sort(names)
@@ -49,7 +58,8 @@ local function rows()
 end
 
 -- {role, tier, chassis, slots, price, evolution, nightmare, range} of a unit of the Director, and
--- {parent, against, step} with them for an adapted one; nil for any other unit or no name.
+-- {parent, against, step} with them for an adapted one, against being its set of damage types; nil for
+-- any other unit or no name.
 function units.row(name)
   return name and units.own(name) and rows()[name] or nil
 end
@@ -66,15 +76,31 @@ function units.parent(name)
   return row and row.parent or name
 end
 
--- The unit of the parent that resists the damage type by the given percent, or by the most below it
--- there is; the parent itself without any.
-function units.against(parent,kind,step)
+-- Whether there are units that resist this set of damage types.
+function units.is_set(set)
   rows()
-  local best
-  for own in pairs(variants[parent] and variants[parent][kind] or {}) do
-    if own<=step and (not best or own>best) then best=own end
+  return sets[set]==true
+end
+
+-- Whether the set of damage types holds this one.
+function units.holds(set,kind)
+  if set~="all" then return ("+"..set.."+"):find("+"..kind.."+",1,true)~=nil end
+  rows()
+  for _,own in ipairs(everything) do
+    if own==kind then return true end
   end
-  return best and variants[parent][kind][best] or parent
+  return false
+end
+
+-- The unit of the parent that resists the set of damage types by the given percent, or by the most below
+-- it there is; the parent itself without any.
+function units.against(parent,set,percent)
+  rows()
+  local own,best=variants[parent] and variants[parent][set] or {},0
+  for step in pairs(own) do
+    if step<=percent and step>best then best=step end
+  end
+  return own[best] or parent
 end
 
 -- The clutch price of a unit the fed-roles catalog lists, in main-bank

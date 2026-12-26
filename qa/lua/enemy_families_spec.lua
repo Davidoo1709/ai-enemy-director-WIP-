@@ -13,12 +13,16 @@ same(brood.role("big-biter"),"melee")
 same(brood.role(extra.name),nil)
 -- The adapted units descend from their parents, and the Nightmare tier with its own from the behemoths.
 local targets=families.targets()
-same(table.concat(targets["big-biter"],","),"fed-adapted-big-biter-laser-25,fed-adapted-big-biter-laser-50,fed-adapted-big-biter-laser-70,"
-  .."fed-adapted-big-biter-laser-80,fed-adapted-big-biter-laser-90,fed-adapted-big-biter-physical-25,fed-adapted-big-biter-physical-50,"
-  .."fed-adapted-big-biter-physical-70,fed-adapted-big-biter-physical-80,fed-adapted-big-biter-physical-90")
-same(#targets["small-spitter"],4)
-same(#targets["fed-biter-5"],10)
-same(#targets["behemoth-biter"],21)
+do
+  local names={}
+  for _,set in ipairs{"all","laser","laser-and-physical","physical"} do
+    for _,step in ipairs{25,50,70,75,80,90} do names[#names+1]="fed-adapted-big-biter-"..set.."-"..step end
+  end
+  same(table.concat(targets["big-biter"],","),table.concat(names,","))
+end
+same(#targets["small-spitter"],8)
+same(#targets["fed-biter-5"],24)
+same(#targets["behemoth-biter"],49)
 same(targets["behemoth-spitter"][1],"fed-spitter-5")
 for _,list in pairs(targets) do
   for _,name in ipairs(list) do assert(not name:find("scout",1,true),name) end
@@ -56,9 +60,9 @@ priorities.request{player_index=1}
 same(#turret.priority_targets,3)
 circuit.set_priority_list=false
 priorities.request{player_index=1}
-same(#turret.priority_targets,12)
-same(turret.priority_targets[4].name,"fed-adapted-big-biter-laser-25")
-same(turret.priority_targets[12].name,"fed-adapted-big-biter-physical-90")
+same(#turret.priority_targets,26)
+same(turret.priority_targets[4].name,"fed-adapted-big-biter-all-25")
+same(turret.priority_targets[26].name,"fed-adapted-big-biter-physical-90")
 same(turret.priority_targets[1],extra)
 same(turret.priority_targets[2],base)
 same(turret.priority_targets[3],explicit)
@@ -76,15 +80,21 @@ do
     {__index=function(_,key)
       assert(key=="priority_targets",key)
       local list={}
-      for i=1,8 do list[#list+1]=slots[i] end
+      for i=1,700 do list[#list+1]=slots[i] end
       return list
     end})
   same(priorities.apply(gapped),"added")
   same(slots[1].name,"small-spitter")
   same(slots[2],nil)
   same(slots[3],extra)
-  same(slots[4].name,"fed-adapted-small-spitter-laser-25")
-  same(slots[7].name,"fed-adapted-small-spitter-physical-50")
-  same(slots[8],nil)
+  same(slots[4].name,"fed-adapted-small-spitter-all-25")
+  same(slots[11].name,"fed-adapted-small-spitter-physical-50")
+  same(slots[12],nil)
+  -- A long list, as the action itself makes it: what comes later goes behind it, too.
+  for i=1,600 do slots[i]=proto("other-"..i) end
+  slots[600]=proto("small-spitter")
+  same(priorities.apply(gapped),"added")
+  same(slots[300].name,"other-300")
+  same(slots[601].name,"fed-adapted-small-spitter-all-25")
 end
 return true

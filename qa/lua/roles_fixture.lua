@@ -1,13 +1,16 @@
 -- The fed-roles mod-data as data-final-fixes writes it on 2.1.28, derived
 -- from the role table, for specs that run runtime code on the Director's units.
 -- install(prototypes) adds it and those units (walkers) to a prototypes fixture and returns
--- that fixture. types: the damage types that adapted units resist, physical and laser when not given.
+-- that fixture. types: the damage types that adapted units resist, alone, in pairs and all together,
+-- physical and laser when not given.
 local roles=require("campaign.roles")
 local adapted=require("campaign.adapted_prototypes")
 local fixture={}
 
 -- 2.1.28 size_in_group of the vanilla small, medium, big and behemoth units.
 local SLOTS={1,1,2,3,3}
+
+local TYPES={"physical","laser"}
 
 function fixture.units(types)
   local units={}
@@ -19,13 +22,14 @@ function fixture.units(types)
           price=roles.price(role,tier),evolution=roles.UNLOCK[tier],nightmare=tier==5,range=row.range}
       end
       units[name]=entry()
-      for _,kind in ipairs(role~="scout" and (types or {"physical","laser"}) or {}) do
-        local own=row.resist[kind] and row.resist[kind].percent or 0
+      for _,set in ipairs(role~="scout" and adapted.sets(types or TYPES) or {}) do
+        local least=100
+        for _,kind in ipairs(set.kinds) do least=math.min(least,row.resist[kind] and row.resist[kind].percent or 0) end
         for _,step in ipairs(adapted.steps) do
-          if step>own and (tier>1 or step<=adapted.small_most) then
+          if step>least and (tier>1 or step<=adapted.small_most) then
             local variant=entry()
-            variant.parent,variant.against,variant.step=name,kind,step
-            units["fed-adapted-"..name.."-"..kind.."-"..step]=variant
+            variant.parent,variant.against,variant.step=name,set.name,step
+            units["fed-adapted-"..name.."-"..set.name:gsub("%+","-and-").."-"..step]=variant
           end
         end
       end
@@ -43,7 +47,7 @@ end
 
 function fixture.install(prototypes,types)
   prototypes.mod_data=prototypes.mod_data or {}
-  prototypes.mod_data["fed-roles"]={data={units=fixture.units(types)}}
+  prototypes.mod_data["fed-roles"]={data={units=fixture.units(types),all=types or TYPES}}
   fixture.walkers(prototypes.entity)
   return prototypes
 end

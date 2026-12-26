@@ -1,7 +1,7 @@
--- The adapted units of the data stage (campaign/adapted_prototypes): for every biter and spitter one for each
--- damage type a player's turrets and ammunition deal and each step, its parent in everything else.
+-- The adapted units of the data stage (campaign/adapted_prototypes): every biter and spitter once more for each
+-- damage type a player's turrets and ammunition deal, each pair of them and all together, and each step. Each is its
+-- parent in everything else.
 local fixture=dofile("qa/lua/data_fixture.lua")
-local adapted=require("campaign.adapted_prototypes")
 local function same(actual,expected,what)
   assert(actual==expected,what..": got "..tostring(actual)..", want "..tostring(expected))
 end
@@ -35,6 +35,12 @@ local function arm(raw)
 end
 local PARENTS={"small-biter","medium-biter","big-biter","behemoth-biter","fed-biter-5",
   "small-spitter","medium-spitter","big-spitter","behemoth-spitter","fed-spitter-5"}
+-- What the four types make: a set, and how its units are named.
+local SETS={{{"physical"}},{{"laser"}},{{"fire"}},{{"explosion"}},
+  {{"physical","explosion"},"explosion-and-physical"},{{"physical","fire"},"fire-and-physical"},{{"physical","laser"},"laser-and-physical"},
+  {{"explosion","fire"},"explosion-and-fire"},{{"explosion","laser"},"explosion-and-laser"},{{"fire","laser"},"fire-and-laser"},
+  {{"physical","explosion","fire","laser"},"all"}}
+local STEPS={25,50,70,75,80,90}
 local function resistance(unit,kind)
   for _,entry in ipairs(unit.resistances or {}) do if entry.type==kind then return entry end end
   return {}
@@ -51,33 +57,37 @@ for _,engine in ipairs{"2.0","2.1"} do
   for _,name in ipairs(PARENTS) do
     local parent=raw.unit[name]
     equal(parent,before[name],engine.." "..name.." itself")
-    for _,kind in ipairs{"physical","laser","fire","explosion"} do
-      local own=resistance(parent,kind)
-      for _,step in ipairs{25,50,70,80,90} do
-        local full="fed-adapted-"..name.."-"..kind.."-"..step
+    for _,set in ipairs(SETS) do
+      local kinds,label=set[1],set[2] or set[1][1]
+      local least,within=100,{}
+      for _,kind in ipairs(kinds) do least,within[kind]=math.min(least,resistance(parent,kind).percent or 0),true end
+      for _,step in ipairs(STEPS) do
+        local full="fed-adapted-"..name.."-"..label.."-"..step
         local unit,what=raw.unit[full],engine.." "..full
-        if step<=(own.percent or 0) or name:find("^small") and step>50 then
+        if step<=least or name:find("^small") and step>50 then
           same(unit,nil,what.." is of no use, or too strong")
         else
           assert(unit,what.." is missing")
           count=count+1
-          local entry=resistance(unit,kind)
-          same(entry.percent,step,what.." percent")
-          assert(entry.decrease>=(own.decrease or 0),what.." lost its flat part")
+          local parts={""}
+          for _,kind in ipairs(kinds) do
+            local entry,own=resistance(unit,kind),resistance(parent,kind)
+            same(entry.percent,math.max(step,own.percent or 0),what.." percent of "..kind)
+            assert(entry.decrease>=(own.decrease or 0),what.." lost its flat part of "..kind)
+            if parts[2] then parts[#parts+1]=", " end
+            parts[#parts+1]={"fed-adapted.part",{"?",{"fed-damage-type."..kind},{"damage-type-name."..kind},kind},tostring(entry.percent)}
+          end
+          -- Its look is its parent's as well.
           for key,value in pairs(parent) do
-            if not ({name=1,order=1,resistances=1,localised_name=1,run_animation=1,attack_parameters=1,icon=1,icons=1,
-                hidden_in_factoriopedia=1})[key] then equal(unit[key],value,what.." "..key) end
+            if not ({name=1,order=1,resistances=1,localised_name=1,hidden_in_factoriopedia=1})[key] then equal(unit[key],value,what.." "..key) end
           end
           for _,other in ipairs(parent.resistances or {}) do
-            if other.type~=kind then equal(resistance(unit,other.type),other,what.." "..other.type) end
+            if not within[other.type] then equal(resistance(unit,other.type),other,what.." "..other.type) end
           end
-          same(unit.attack_parameters.range,parent.attack_parameters.range,what.." range")
-          equal(unit.attack_parameters.ammo_type,parent.attack_parameters.ammo_type,what.." bite")
-          same(unit.corpse,parent.corpse,what.." corpse")
           assert(unit.hidden_in_factoriopedia and unit.factoriopedia_alternative==name,what.." floods the Factoriopedia")
-          equal(unit.localised_name,{"fed-adapted.name",parent.localised_name or {"entity-name."..name},{"?",{"damage-type-name."..kind},kind},tostring(step)},what.." name")
+          equal(unit.localised_name,{"fed-adapted.name",parent.localised_name or {"entity-name."..name},label=="all" and {"fed-adapted.all",tostring(step)} or parts},what.." name")
           local row=catalog[full]
-          same(row.parent..row.against..row.step,name..kind..step,what.." in the catalog")
+          same(row.parent.." "..row.against.." "..row.step,name.." "..label:gsub("%-and%-","+").." "..step,what.." in the catalog")
           for _,key in ipairs{"role","tier","chassis","slots","price","range"} do same(row[key],catalog[name][key],what.." "..key) end
         end
       end
@@ -86,10 +96,12 @@ for _,engine in ipairs{"2.0","2.1"} do
       same(raw.unit["fed-adapted-"..name.."-"..kind.."-50"],nil,engine.." a unit against "..kind..", which nobody deals")
     end
   end
-  -- 4 types with 5 steps for 8 units and 2 for the small ones, less the explosions that spitters resist already.
-  same(count,4*(8*5+2*2)-2,engine.." adapted units")
+  -- 4 types, 6 pairs and all at 6 steps for 8 units and at 2 for the small ones, less the explosions that spitters
+  -- resist already.
+  same(count,(4+6+1)*(8*6+2*2)-2,engine.." adapted units")
+  equal(raw["mod-data"]["fed-roles"].data.all,{"physical","explosion","fire","laser"},engine.." the types of the set of all")
   -- The flat part answers many small hits by the size of the animal: the usual bullet is 5, the laser 20. It leaves
-  -- fire and heavy blasts alone, and the highest step has none beside that of the parent.
+  -- fire and heavy blasts alone, and from the highest step of Nightmare on there is none beside that of the parent.
   local function flat(name,kind) return resistance(raw.unit[name],kind).decrease end
   near(flat("fed-adapted-small-biter-laser-50","laser"),0,"a small biter against lasers")
   near(flat("fed-adapted-medium-biter-laser-80","laser"),1.8,"a medium biter against lasers")
@@ -99,27 +111,24 @@ for _,engine in ipairs{"2.0","2.1"} do
   near(flat("fed-adapted-fed-spitter-5-laser-50","laser"),2.8,"a lower step")
   near(flat("fed-adapted-behemoth-biter-physical-80","physical"),12.9,"a behemoth against bullets")
   near(flat("fed-adapted-behemoth-biter-physical-90","physical"),12,"the highest step against bullets")
+  -- Each type of a set by its own hits, and none from 80 on for a pair and from 75 on for all.
+  near(flat("fed-adapted-behemoth-biter-laser-and-physical-70","laser"),3.1,"a pair against lasers")
+  near(flat("fed-adapted-behemoth-biter-laser-and-physical-70","physical"),12.8,"a pair against bullets")
+  near(flat("fed-adapted-behemoth-biter-laser-and-physical-75","laser"),3.3,"a pair at 75")
+  near(flat("fed-adapted-behemoth-biter-laser-and-physical-80","laser"),0,"a pair at 80")
+  near(flat("fed-adapted-behemoth-biter-laser-and-physical-90","laser"),0,"a pair at 90")
+  near(flat("fed-adapted-behemoth-biter-all-50","laser"),2.2,"all against lasers")
+  near(flat("fed-adapted-behemoth-biter-all-70","laser"),3.1,"all at 70")
+  near(flat("fed-adapted-behemoth-biter-all-75","laser"),0,"all at 75")
   near(flat("fed-adapted-behemoth-biter-explosion-90","explosion"),12,"a behemoth against blasts")
   near(flat("fed-adapted-behemoth-biter-fire-90","fire"),0,"a behemoth against fire")
-  -- The colors lean to the type, more with each step; the shadow and the opacity stay.
-  local function red(name)
-    local tint
-    for _,layer in ipairs(raw.unit[name].run_animation.layers) do
-      if layer.draw_as_shadow then same(layer.tint,nil,name.." shadow") end
-      if layer.tint and not layer.tint_as_overlay then tint=layer.tint end
-    end
-    same(tint.a or tint[4],1,name.." opacity")
-    return tint.r or tint[1]
-  end
-  assert(red("big-biter")<red("fed-adapted-big-biter-laser-25") and red("fed-adapted-big-biter-laser-25")<red("fed-adapted-big-biter-laser-90"),
-    "a step against lasers does not show")
-  same(raw.unit["fed-adapted-big-biter-laser-90"].icons[1].icon,"__base__/graphics/icons/big-biter.png","the picture of the icon")
   data,settings,mods,table.deepcopy=nil,nil,nil,nil
 end
 print("PASS the adapted units on 2.0 and 2.1")
 
--- The types of another mod come in by themselves, with the name the mod gives them, those of the most turrets first, and
--- no more than ten; a type nobody defines and a minor part of a shot are none.
+-- The types of another mod come in by themselves, with the name the mod gives them, those of the most turrets first. No
+-- more than five have units of their own, so that there are not too many; the set of all holds the others as well. A type
+-- nobody defines and a minor part of a shot are none.
 do
   local raw=fixture("2.1").raw
   arm(raw)
@@ -133,15 +142,23 @@ do
       {type="damage",damage={type="impact",amount=5}},{type="damage",damage={type="gone",amount=50}}}}}}}}
   dofile("mod/data.lua")
   dofile("mod/data-final-fixes.lua")
-  local types,n={},0
-  for name,row in pairs(raw["mod-data"]["fed-roles"].data.units) do
-    if row.against and not types[row.against] then types[row.against],n=true,n+1 end
+  local data_of_mod=raw["mod-data"]["fed-roles"].data
+  local alone,count={},0
+  for _,row in pairs(data_of_mod.units) do
+    if row.against then
+      count=count+1
+      if not row.against:find("+",1,true) then alone[row.against]=true end
+    end
   end
-  same(n,adapted.most_types,"types")
-  for _,kind in ipairs{"physical","laser","fire","plasma","explosion","odd-1","odd-5"} do assert(types[kind],"no unit against "..kind) end
-  assert(not types.impact and not types.gone and not types["odd-6"],"a type too many")
-  equal(raw.unit["fed-adapted-big-biter-plasma-50"].localised_name,{"fed-adapted.name",{"entity-name.big-biter"},{"plasma-name"},"50"},"the name")
-  equal(raw.unit["fed-adapted-big-biter-odd-1-50"].localised_name[3],{"?",{"damage-type-name.odd-1"},"odd-1"},"a type its mod never named")
+  local names={}
+  for name in pairs(alone) do names[#names+1]=name end
+  table.sort(names)
+  same(table.concat(names," "),"all explosion fire laser physical plasma","who has units alone")
+  assert(count>800 and count<=832,"the number of units: "..count)
+  equal(data_of_mod.all,{"physical","explosion","fire","laser","plasma","odd-1","odd-2","odd-3","odd-4","odd-5","odd-6","odd-7","odd-8","odd-9"},"all")
+  same(resistance(raw.unit["fed-adapted-big-biter-all-75"],"odd-9").percent,75,"a type beyond the fifth")
+  same(resistance(raw.unit["fed-adapted-big-biter-all-75"],"impact").percent,nil,"a type nobody deals")
+  equal(raw.unit["fed-adapted-big-biter-plasma-50"].localised_name[3][2],{"fed-adapted.part",{"?",{"fed-damage-type.plasma"},{"plasma-name"},"plasma"},"50"},"the name")
   data,settings,mods,table.deepcopy=nil,nil,nil,nil
 end
 print("PASS the damage types of other mods")
