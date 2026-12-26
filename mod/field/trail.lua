@@ -34,8 +34,7 @@
 --   earlier trip stopped at, whether it took that out of the book, the place behind the end of
 --   a line it goes to, and that end once it goes round it.
 -- * filed, stops: what it knew of the gaps it filed, and the places a later trip goes on from.
--- * side, shores, water, failed: the side and number of its shore legs, the water that ended
---   it, and the leg ends it could not walk to.
+-- * side, shores, failed: the side and number of its shore legs, and the leg ends it could not walk to.
 -- * perimeter, rounded, sees, reopened, extensions, extended: the probe along a line and the one it
 --   left round an end, how far its last look for turrets went, that a turret is gone and it plans
 --   anew, and the look extensions with the tick of the last.

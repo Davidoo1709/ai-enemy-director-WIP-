@@ -235,7 +235,7 @@ end
 -- land leads on. A leg the scout could not walk is not offered again on the
 -- trip. A scout that roams (t.roam, from where and how far) goes on without a gain, until
 -- the first one makes its trip a trail like any other, whose legs count from there; the
--- trip's budget bounds both. At its end the third result is the water ahead.
+-- trip's budget bounds both.
 function trail_legs.plan_leg(notes,unit,length,probing)
   length=length or leg
   local t=notes.trail
