@@ -486,19 +486,24 @@ do
     assert(table_size(out)==table_size(s.missions),'a trip that waits for its turn does not count')
   end
   assert(most==3 and #gone>=6,'the trips had '..most..' looks at once and '..#gone..' in all')
-  -- With a large factory four at once, and none in phase 2, which is the planner's. Ten have it within a second, whichever
-  -- slot is the first.
+  -- With a large factory four at once, and none in phase 2, which is the planner's. Ten that go on have their look within
+  -- a second, whichever slot is the first.
   for first=0,3 do
     storage.fed_work,s.missions,gone=nil,{},{}
     work.crowd(true)
-    for id=1,10 do s.missions[id]={id=id,group={valid=false},scout={valid=false},spec={kind='scout'},cost=1,sector='s'} end
+    local function trip(id) s.missions[id]={id=id,group={valid=false},scout={valid=false},spec={kind='scout'},cost=1,sector='s'} end
+    for id=1,10 do trip(id) end
+    local looked={}
     for slot=first,first+3 do
-      game.tick=15*slot
-      local before=#gone
-      local out=missions.update(s,15*slot,{})
-      assert(#gone-before<=(work.phase(15*slot)==2 and 0 or 4) and table_size(out)==10-#gone,'slot '..slot..': '..#gone-before)
+      game.tick,gone=15*slot,{}
+      missions.update(s,15*slot,{})
+      assert(#gone<=(work.phase(15*slot)==2 and 0 or 4),'slot '..slot..': '..#gone)
+      for _,id in ipairs(gone) do
+        looked[id]=true
+        trip(id)
+      end
     end
-    assert(#gone>=8,'from slot '..first..' on '..#gone..' trips had a look in a second')
+    assert(table_size(looked)==10,'from slot '..first..' on '..table_size(looked)..' trips had a look in a second')
   end
 end
 print('PASS trips take turns')

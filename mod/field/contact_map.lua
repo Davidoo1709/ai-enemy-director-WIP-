@@ -539,10 +539,13 @@ function observations.vanished(unit,card)
   return seen and not building
 end
 
--- What stands of the types around the place, and of the fences.
+-- What stands around the place of the types, and of the fences, and belongs to a force that the enemy fights. The game
+-- picks them out, so that nobody asks each wall of a long line for its force.
 function observations.line_at(surface,p,radius,types)
-  local found,fences=surface.find_entities_filtered{position=p,radius=radius,type=types},defences.fences()
-  for _,e in ipairs(fences[1] and surface.find_entities_filtered{position=p,radius=radius,name=fences} or {}) do found[#found+1]=e end
+  local forces=hostile_forces{force=game.forces.enemy}
+  if not forces[1] then return {} end
+  local found,fences=surface.find_entities_filtered{position=p,radius=radius,type=types,force=forces},defences.fences()
+  for _,e in ipairs(fences[1] and surface.find_entities_filtered{position=p,radius=radius,name=fences,force=forces} or {}) do found[#found+1]=e end
   return found
 end
 
@@ -550,10 +553,7 @@ end
 local in_hole=.75
 function observations.closed(unit,p)
   if distance2(p,unit.position)>units.sight(unit)^2 then return false end
-  for _,e in ipairs(observations.line_at(unit.surface,p,in_hole,{'wall','gate'})) do
-    if observations.player_defense(e) then return true end
-  end
-  return false
+  return observations.line_at(unit.surface,p,in_hole,{'wall','gate'})[1]~=nil
 end
 
 -- The other turrets the unit sees standing within 3 tiles of a dead defense, as a set of

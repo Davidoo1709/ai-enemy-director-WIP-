@@ -38,13 +38,15 @@ surface.find_entities_filtered=function(q)
   end
   local kinds={}
   for _,k in ipairs(type(q.type)=='table' and q.type or {q.type}) do kinds[k]=true end
+  local forces={}
+  for _,force in ipairs(q.force or {}) do forces[force]=true end
   local found={}
   for _,e in ipairs(world) do
     local inside
     if q.area then
       inside=e.position.x>=q.area[1][1] and e.position.x<=q.area[2][1] and e.position.y>=q.area[1][2] and e.position.y<=q.area[2][2]
     else inside=dist(e.position,q.position)<=q.radius^2 end
-    if e.valid and (not q.type or kinds[e.type]) and inside then
+    if e.valid and (not q.type or kinds[e.type]) and (not next(forces) or forces[e.force]) and inside then
       found[#found+1]=e
       if #found==q.limit then break end
     end
