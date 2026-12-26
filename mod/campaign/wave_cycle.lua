@@ -581,6 +581,11 @@ local function gang(s,leader,tick,rules,sorted)
     if not work.claim(tick,true) then return end
     if not has_weighed(s,leader,clutch,list,tick,rules) then return end
     clutch.target,clutch.asked=clutch.view.weighed.list[1],{}
+    -- It weighed when it knew no target yet.
+    if not clutch.target then
+      clutch.view=nil
+      return
+    end
     clutch.walk=walk_to(clutch.target,list)
   end
   local party,left,pace={{id=leader,clutch=clutch}},ASKED,deadlines.pace(list)

@@ -303,6 +303,18 @@ do
 end
 print('PASS a leader without a target gives up its turn')
 
+-- A leader that weighed while it knew nothing weighs anew once it hears of a target.
+do
+  local r=rules(300)
+  local rows=colony({0},9)
+  rows[1].clutch.view={base=1,slots=9,weighed={tick=1200,slots=9,list={}}}
+  known[1]=card(7,0)
+  s.bases[1].book.cards={known[1]}
+  play(1215,1215+60*8,r)
+  assert(#started==1 and asked==1,'the leader without a list')
+end
+print('PASS an empty list is no choice')
+
 -- An admin's order takes a clutch out of a strike at another place, and it leaves now.
 do
   local r=rules(300)
