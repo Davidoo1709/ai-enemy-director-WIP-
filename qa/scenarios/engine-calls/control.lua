@@ -1878,13 +1878,14 @@ variants.corner_solid=of_panels({CORNER_OUTER,CORNER_INNER},29.5,10.5,46.5,2.5)
 -- medium biters and spitters comes from the east, and its base knows the mine but no turret. Units do
 -- not fell a wood, they squeeze through at an eighth of their pace: straight on, most of the wave dies between the
 -- trees before the guns. It goes for the cleared side.
--- Before the woods counted in its plans 16 units were left on 2.1.28 and 6 on 2.0.77, now 31 and 28.
+-- Before the woods counted in its plans 16 units were left on 2.1.28 and 6 on 2.0.77. Now 38 are on 2.1.28, and 12 on 2.0.77
+-- after they felled all eight turrets.
 local woods={limit=9000}
 variants.woods=woods
 local WOODS_HALF,WOODS_CLEARED,WOODS_TREES=30,14,{'tree-02','tree-03','tree-04','tree-08'}
 local WOODS_GUNS={{-26,-26},{0,-26},{26,-26},{-26,0},{26,0},{-26,26},{0,26},{26,26}}
 local WOODS_MINE={{-9.5,-9.5},{-4.5,-9.5},{.5,-9.5},{-9.5,.5},{-4.5,.5},{.5,.5}}
-local WOODS_LIVING=20
+local WOODS_LIVING=script.active_mods.base:sub(1,3)=='2.0' and 10 or 20
 
 function woods.setup(q)
   q.o={x=4000,y=4000}
