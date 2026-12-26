@@ -7,9 +7,9 @@
 --   damage type counts like the game's. A type that makes up less than PART of a shot is not what
 --   the shot is about.
 -- * Which sets: each type alone, each pair, and all of them together, each at every step a player can
---   set (campaign.map_rules). Only the MOST_TYPES types that most turrets deal are resisted alone and in
---   pairs, as the pairs grow with the square: five types make up to 832 units. The set of all holds the
---   others, too.
+--   set (campaign.map_rules). Only the MOST_PAIRED types that most turrets deal are resisted in pairs, as
+--   these grow with the square: five types make up to 832 units. Alone these are resisted, and any other that
+--   a turret deals, MOST_ALONE at most, 52 units for each. The set of all holds every type.
 -- * How much: the step in percent against every type of the set, or what the parent has where that
 --   is more. A unit that would resist nothing better than its parent is not made. A type that comes in
 --   many small hits, as from a gun or a laser, also loses a flat part of each hit, the more the larger
@@ -22,7 +22,7 @@
 --   what the animal resists.
 local roles=require("campaign.roles")
 local units=require("campaign.brood_units")
-local adapted={steps={25,50,70,75,80,90},most_types=5,small_most=50}
+local adapted={steps={25,50,70,75,80,90},most_paired=5,most_alone=10,small_most=50}
 
 local PART=0.15
 -- The share of a usual hit that the flat part takes off at FULL percent, by tier; less at a lower step.
@@ -63,12 +63,13 @@ local function types_of(raw,loads)
   return list
 end
 
--- The sets of the damage types, given with the most common first: {name=, kinds=, hard=}.
-function adapted.sets(kinds)
+-- The sets of the damage types, given with the most common first, so many of which turrets deal:
+-- {name=, kinds=, hard=}.
+function adapted.sets(kinds,of_turrets)
   local list={}
   local function add(name,of,size) list[#list+1]={name=name,kinds=of,hard=HARD[size]} end
-  local most=math.min(#kinds,adapted.most_types)
-  for i=1,most do add(units.set_of{kinds[i]},{kinds[i]},1) end
+  local most=math.min(#kinds,adapted.most_paired)
+  for i=1,math.max(most,math.min(of_turrets,adapted.most_alone)) do add(units.set_of{kinds[i]},{kinds[i]},1) end
   for i=1,most do
     for j=i+1,most do add(units.set_of{kinds[i],kinds[j]},{kinds[i],kinds[j]},2) end
   end
@@ -135,9 +136,12 @@ end
 -- The adapted units for data:extend, what each is by name: {parent=, against=the name of its set, step=},
 -- and the damage types of the set of all.
 function adapted.build(raw,loads)
-  local list,variants,kinds,hits={},{},{},{}
-  for i,row in ipairs(types_of(raw,loads)) do kinds[i],hits[row.kind]=row.kind,usual(row.hits) end
-  for _,set in ipairs(adapted.sets(kinds)) do
+  local list,variants,kinds,hits,of_turrets={},{},{},{},0
+  for i,row in ipairs(types_of(raw,loads)) do
+    kinds[i],hits[row.kind]=row.kind,usual(row.hits)
+    if row.guns>0 then of_turrets=i end
+  end
+  for _,set in ipairs(adapted.sets(kinds,of_turrets)) do
     for _,role in ipairs{"biter","spitter"} do
       for tier=1,5 do
         local parent=raw.unit[roles.name(role,tier)]

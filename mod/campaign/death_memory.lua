@@ -13,6 +13,7 @@
 -- hour learns as well. It is what the base's animals adapt to (campaign.adaptation).
 -- looked is when a scout last looked there (or a probe left for it and was
 -- lost): a loss recorded later is open, and calls for a probe (intelligence).
+-- counted, in a row of deaths and in the book, is the note of campaign.adaptation on what counts as a defence.
 -- book.help_deaths holds rows of the same shape, with no damage types: what those lost who
 -- came to help a nest under attack (nest_help), which counts among the deaths as well.
 local bases=require('field.bases')
@@ -136,7 +137,7 @@ function deaths.by_type(s,base_id,sector,tick)
 end
 
 -- The base forgets all its dead, and what killed them.
-function deaths.forget(book) book.deaths,book.help_deaths,book.lessons,book.climbed=nil,nil,nil,nil end
+function deaths.forget(book) book.deaths,book.help_deaths,book.lessons,book.climbed,book.counted=nil,nil,nil,nil,nil end
 
 -- A scout looked at the sector at the tick.
 function deaths.look(book,sector,tick)

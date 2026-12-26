@@ -2,7 +2,8 @@
 -- from the role table, for specs that run runtime code on the Director's units.
 -- install(prototypes) adds it and those units (walkers) to a prototypes fixture and returns
 -- that fixture. types: the damage types that adapted units resist, alone, in pairs and all together,
--- physical and laser when not given.
+-- physical and laser when not given. of_turrets: so many of them, from the first on, are dealt by
+-- turrets and have units of their own beyond the fifth.
 local roles=require("campaign.roles")
 local adapted=require("campaign.adapted_prototypes")
 local fixture={}
@@ -12,7 +13,7 @@ local SLOTS={1,1,2,3,3}
 
 local TYPES={"physical","laser"}
 
-function fixture.units(types)
+function fixture.units(types,of_turrets)
   local units={}
   for _,role in ipairs(roles.ROLES) do
     for tier=1,5 do
@@ -22,7 +23,7 @@ function fixture.units(types)
           price=roles.price(role,tier),evolution=roles.UNLOCK[tier],nightmare=tier==5,range=row.range}
       end
       units[name]=entry()
-      for _,set in ipairs(role~="scout" and adapted.sets(types or TYPES) or {}) do
+      for _,set in ipairs(role~="scout" and adapted.sets(types or TYPES,of_turrets or 0) or {}) do
         local least=100
         for _,kind in ipairs(set.kinds) do least=math.min(least,row.resist[kind] and row.resist[kind].percent or 0) end
         for _,step in ipairs(adapted.steps) do
@@ -45,9 +46,9 @@ function fixture.walkers(entity)
   entity['small-biter']=entity['small-biter'] or {collision_mask=mask}
 end
 
-function fixture.install(prototypes,types)
+function fixture.install(prototypes,types,of_turrets)
   prototypes.mod_data=prototypes.mod_data or {}
-  prototypes.mod_data["fed-roles"]={data={units=fixture.units(types),all=types or TYPES}}
+  prototypes.mod_data["fed-roles"]={data={units=fixture.units(types,of_turrets),all=types or TYPES}}
   fixture.walkers(prototypes.entity)
   return prototypes
 end

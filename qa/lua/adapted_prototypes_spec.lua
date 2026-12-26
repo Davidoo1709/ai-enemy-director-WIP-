@@ -2,6 +2,7 @@
 -- damage type a player's turrets and ammunition deal, each pair of them and all together, and each step. Each is its
 -- parent in everything else.
 local fixture=dofile("qa/lua/data_fixture.lua")
+local adapted=require("campaign.adapted_prototypes")
 local function same(actual,expected,what)
   assert(actual==expected,what..": got "..tostring(actual)..", want "..tostring(expected))
 end
@@ -127,8 +128,8 @@ end
 print("PASS the adapted units on 2.0 and 2.1")
 
 -- The types of another mod come in by themselves, with the name the mod gives them, those of the most turrets first. No
--- more than five have units of their own, so that there are not too many; the set of all holds the others as well. A type
--- nobody defines and a minor part of a shot are none.
+-- more than five have units in pairs, so that there are not too many. Alone they have, and any further type that a turret
+-- deals, up to ten. The set of all holds every type. A type nobody defines and a minor part of a shot are none.
 do
   local raw=fixture("2.1").raw
   arm(raw)
@@ -140,26 +141,42 @@ do
   raw["electric-turret"].plasma={name="plasma",flags=BUILT,attack_parameters={cooldown=30,range=20,ammo_type={action={
     type="direct",action_delivery={type="instant",target_effects={{type="damage",damage={type="plasma",amount=50}},
       {type="damage",damage={type="impact",amount=5}},{type="damage",damage={type="gone",amount=50}}}}}}}}
+  for i=1,2 do
+    raw["electric-turret"]["odd-"..i]={name="odd-"..i,flags=BUILT,attack_parameters={cooldown=30,range=20,ammo_type={action=hit("odd-"..i,50)}}}
+  end
   dofile("mod/data.lua")
   dofile("mod/data-final-fixes.lua")
   local data_of_mod=raw["mod-data"]["fed-roles"].data
-  local alone,count={},0
+  local alone,pairs_of,count={},{},0
   for _,row in pairs(data_of_mod.units) do
     if row.against then
       count=count+1
-      if not row.against:find("+",1,true) then alone[row.against]=true end
+      local one,two=row.against:match("^([^+]+)%+?(.*)$")
+      if two=="" then alone[one]=true else pairs_of[one],pairs_of[two]=true,true end
     end
   end
-  local names={}
-  for name in pairs(alone) do names[#names+1]=name end
-  table.sort(names)
-  same(table.concat(names," "),"all explosion fire laser physical plasma","who has units alone")
-  assert(count>800 and count<=832,"the number of units: "..count)
-  equal(data_of_mod.all,{"physical","explosion","fire","laser","plasma","odd-1","odd-2","odd-3","odd-4","odd-5","odd-6","odd-7","odd-8","odd-9"},"all")
-  same(resistance(raw.unit["fed-adapted-big-biter-all-75"],"odd-9").percent,75,"a type beyond the fifth")
+  local function names(set)
+    local list={}
+    for name in pairs(set) do list[#list+1]=name end
+    table.sort(list)
+    return table.concat(list," ")
+  end
+  same(names(alone),"all explosion fire laser odd-1 odd-2 physical plasma","who has units alone")
+  same(names(pairs_of),"explosion fire odd-1 odd-2 physical","who has units in pairs")
+  same(count,(5+10+1+2)*52-2,"the number of units")
+  equal(data_of_mod.all,{"physical","explosion","odd-1","odd-2","fire","laser","plasma","odd-3","odd-4","odd-5","odd-6","odd-7","odd-8","odd-9"},"all")
+  same(resistance(raw.unit["fed-adapted-big-biter-all-75"],"odd-9").percent,75,"a type of ammunition alone")
   same(resistance(raw.unit["fed-adapted-big-biter-all-75"],"impact").percent,nil,"a type nobody deals")
   equal(raw.unit["fed-adapted-big-biter-plasma-50"].localised_name[3][2],{"fed-adapted.part",{"?",{"fed-damage-type.plasma"},{"plasma-name"},"plasma"},"50"},"the name")
   data,settings,mods,table.deepcopy=nil,nil,nil,nil
+end
+-- However many types the turrets of a mod deal, ten have units alone.
+do
+  local kinds={}
+  for i=1,12 do kinds[i]="kind-"..i end
+  same(#adapted.sets(kinds,12),10+10+1,"the sets of twelve types")
+  same(#adapted.sets(kinds,0),5+10+1,"the sets of twelve types that no turret deals")
+  same(#adapted.sets({"physical"},1),1+1,"the sets of one type")
 end
 print("PASS the damage types of other mods")
 return true

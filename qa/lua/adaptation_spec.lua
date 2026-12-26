@@ -8,8 +8,9 @@ dofile('mod/settings.lua')
 data=nil
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 prototypes.mod_data={['fed-turret-priors']=f.priors}
--- Five types have units of their own; the sixth is only among those that the units against all damage resist.
-dofile('qa/lua/roles_fixture.lua').install(prototypes,{'physical','laser','fire','explosion','electric','plasma'})
+-- Five types have units alone and in pairs, the sixth alone, and the seventh is only among those that the units against
+-- all damage resist.
+dofile('qa/lua/roles_fixture.lua').install(prototypes,{'physical','laser','fire','explosion','electric','plasma','odd'},6)
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret'}
 prototypes.entity['laser-turret']={name='laser-turret',type='electric-turret'}
 f.priors.data.turrets['laser-turret']={hits={{amount=20,type='laser'}},cooldown=40,category='laser'}
@@ -144,31 +145,6 @@ do
 end
 print('PASS a wave resists all kinds of the defence, less the more there are and the lower the difficulty')
 
--- Kinds that the base learned unequally: the set that stops the largest part of the damage at a step earned against each.
-do
-  -- So many waves fell to each type before, and so many in a hundred do so at the place now.
-  local function answer(waves,now)
-    fresh()
-    for _,kind in ipairs{'physical','laser','fire','poison','plasma'} do
-      for _=1,waves[kind] or 0 do deaths.learn(s,1,{[kind]=wave_size()},0) end
-      if now[kind] then deaths.record(s,1,HERE,kind,now[kind]*wave_size(),0) end
-    end
-    return plan(HERE):match('^[^:]+')
-  end
-  is(answer({physical=7,laser=1},{physical=84,laser=16}),'physical 80','a weapon that is new works in full')
-  is(answer({physical=7,laser=1},{physical=20,laser=80}),'laser+physical 25','it does the most, and the base begins to learn it')
-  is(answer({physical=6,laser=2},{physical=50,laser=50}),'laser+physical 50','it knows it half')
-  is(answer({physical=4,laser=3,fire=1},{physical=40,laser=40,fire=20}),'laser+physical 75','a third kind is new')
-  is(answer({physical=3,laser=3,fire=2},{physical=34,laser=33,fire=33}),'all 75','it is learned as well')
-  -- One of the types that have no units of their own, and one that nobody resists.
-  is(answer({plasma=8},{plasma=100}),'all 75','a type beyond the fifth')
-  is(answer({poison=8},{poison=100}),'nothing 0','a type that no turret and no ammunition deals')
-  is(answer({physical=4,poison=4},{physical=50,poison=50}),'physical 80','and it beside guns')
-  level('hard')
-  is(plan(HERE):match('^[^:]+'),'physical 70','the same on Hard')
-end
-print('PASS what is new to a base works in full until it is learned')
-
 -- A player sets the highest step for each difficulty and number of kinds: any of them can be reached on any difficulty, 0 is
 -- no adaptation, and small animals and those who can build nothing else are spared as before.
 do
@@ -203,10 +179,10 @@ do
   fresh()
   lose{physical=4}
   lose({laser=4},FAR)
-  is(plan(HERE),'physical 50: physical 97 50','guns at the target')
-  is(plan(FAR),'laser 50: laser 97 50','lasers at the other')
-  is(plan('nauvis/40,40'),'laser+physical 80: laser 50 80, physical 50 80','a place nobody died at')
-  is(plan(nil),'laser+physical 80: laser 50 80, physical 50 80','no place')
+  is(plan(HERE),'physical 90: physical 97 90','guns at the target')
+  is(plan(FAR),'laser 90: laser 97 90','lasers at the other')
+  is(plan('nauvis/40,40'),'laser+physical 80: laser 50 90, physical 50 90','a place nobody died at')
+  is(plan(nil),'laser+physical 80: laser 50 90, physical 50 90','no place')
   fresh()
   s.bases[2],s.bases[3]=base_of(2,200),base_of(3,900)
   -- The links are bases_spec's: the base reaches the second one and not the third.
@@ -245,7 +221,7 @@ end
 print('PASS a base answers the defence at its target, from its own dead and those of its neighbours')
 
 -- The mix at a place fades with the death memory, the lessons not by time but as later defeats take their place: a
--- defence that changed is answered anew. A kind with less than its even part of the dead has a lower step.
+-- defence that changed is answered anew.
 do
   fresh()
   lose{physical=8}
@@ -256,8 +232,9 @@ do
     lose({laser=1},HERE,4000000+i*36000)
     steps[i]=plan(HERE,4000000+i*36000)
   end
-  is(steps[1],'laser+physical 25: laser 83 25, physical 18 80','one wave after the change')
-  is(steps[3],'laser 50: laser 90 50','three waves after it')
+  is(steps[1],'laser+physical 80: laser 83 90, physical 18 90','one wave after the change')
+  is(steps[3],'laser+physical 80: laser 90 90, physical 10 90','guns count until they do less than a tenth')
+  is(steps[4]:match('^[^:]+'),'laser 90','four waves after it')
   is(steps[8],'laser 90: laser 100 90','eight waves after it')
 end
 print('PASS a changed defence is answered anew')
@@ -414,7 +391,7 @@ do
   local wave=wave_of(names)
   adaptation.leaves(wave,HERE,0)
   for tick=6,10 do adaptation.work(tick) end
-  is(counted(wave),'big-biter-laser-and-physical-70 10, big-spitter-laser-and-physical-70 10','guns and lasers')
+  is(counted(wave),'big-biter-laser-and-physical-80 10, big-spitter-laser-and-physical-80 10','guns and lasers')
   fresh()
   lose{fire=8}
   wave=wave_of{'fed-adapted-big-biter-physical-90','fed-adapted-big-biter-all-50','fed-adapted-big-biter-fire-and-laser-90','small-biter','wriggler','fed-scout-biter-1'}
@@ -597,4 +574,119 @@ do
   is(reached,80,'two places')
 end
 print('PASS a base climbs one step after the other')
+
+-- Waves leave one after the other for one place and fall there, so many parts of a hundred to each kind. What each of them
+-- resists, one after another, the same ones once.
+local clock
+local function war(shares,waves,minutes)
+  local got={}
+  for _=1,waves do
+    clock=clock+(minutes or 1)*3600
+    local answer=adaptation.plan(s,base,HERE,clock)
+    local text=answer and (answer.against or 'nothing')..' '..answer.step or 'none'
+    if text~=got[#got] then got[#got+1]=text end
+    -- A clutch that hatches asks for no place, and changes nothing for the others.
+    adaptation.hatchlings(s,base,{remaining=1,units={'big-biter'}},clock)
+    local fell={}
+    for kind,part in pairs(shares) do
+      fell[kind]=part/100*wave_size()
+      deaths.record(s,1,HERE,kind,fell[kind],clock)
+    end
+    deaths.learn(s,1,fell,0)
+  end
+  return table.concat(got,', ')
+end
+local function begin(difficulty) fresh(difficulty) clock=0 end
+
+-- However uneven the mix, both kinds are resisted, and for good.
+begin()
+is(war({physical=80,laser=20},40),'none, nothing 0, laser+physical 25, laser+physical 50, laser+physical 70, laser+physical 75, laser+physical 80','80 to 20')
+begin('medium')
+is(war({physical=80,laser=20},40),'none, nothing 0, laser+physical 25, laser+physical 50','80 to 20 on Medium')
+begin()
+is(war({physical=50,laser=30,fire=20},30),'none, nothing 0, all 25, all 50, all 70, all 75','three kinds')
+print('PASS an uneven mix is resisted as a whole')
+
+-- What is new works in full until it counts and is half learned; then the base catches up with it. A kind that swings round the
+-- share from which it counts stays, until it does less than a tenth.
+begin()
+war({physical=100},10)
+is(war({physical=80,laser=20},2),'physical 90','the first waves that meet lasers')
+is(war({physical=80,laser=20},8),'physical 90, laser+physical 50','a few minutes later')
+war({physical=80,laser=20},9)
+for _=1,4 do
+  is(war({physical=87,laser=13},3),'laser+physical 80','few lasers')
+  is(war({physical=83,laser=17},3),'laser+physical 80','some more')
+end
+is(war({physical=94,laser=6},12),'laser+physical 80, physical 90','next to none')
+is(war({physical=87,laser=13},9),'physical 90','few come back')
+-- Where the highest step for one more kind is lower than that, the kind joins at once.
+begin('medium')
+war({physical=100},14)
+is(war({physical=50,laser=50},8),'physical 50, laser+physical 50','lasers on Medium')
+is(war({physical=34,laser=33,fire=33},8),'laser+physical 50, all 25','flames on Medium')
+print('PASS a new weapon works in full until the base has half learned it')
+
+-- A fourth kind does not pull the three others down.
+begin()
+war({physical=34,laser=33,fire=33},12)
+is(war({physical=20,laser=20,fire=20,electric=40},20),'all 75','a fourth weapon')
+print('PASS a fourth weapon does not undo what was learned')
+
+-- A mod's type that a turret deals is resisted alone, though it is not among the first five. Its pairs, and a type of
+-- ammunition alone, are answered by the units against all damage, under the highest step for the number of kinds.
+begin()
+is(war({plasma=100},10),'none, nothing 0, plasma 25, plasma 50, plasma 70, plasma 75, plasma 80, plasma 90','a sixth type')
+is(war({plasma=70,physical=30},14),'plasma 90, all 50, all 70, all 75, all 80','with guns beside it')
+begin('hard')
+war({plasma=100},14)
+is(war({plasma=70,physical=30},14),'plasma 80, all 50, all 70','the same on Hard')
+begin()
+is(war({odd=100},10):match('[^,]+$'),' all 90','a type that no turret deals')
+-- What neither turrets nor ammunition deal is a kind of defence, but nobody resists it.
+begin()
+is(war({poison=100},10),'none, nothing 0','poison')
+is(war({poison=70,physical=30},14):match('[^,]+$'),' physical 80','guns beside it')
+print('PASS the types of mods are resisted without what the base never met')
+
+-- Whatever a player sets and whatever the base went through: no step above the highest one for the kinds that count, and
+-- none above what the base has reached.
+do
+  local seed=7
+  local function draw(n) seed=(seed*16807)%2147483647 return seed%n+1 end
+  local PERCENTS,KINDS={0,25,50,70,75,80,90},{'physical','laser','fire','electric','plasma','poison'}
+  local answers=0
+  for _=1,300 do
+    local difficulty=({'easy','medium','hard','nightmare'})[draw(4)]
+    begin(difficulty)
+    local steps={PERCENTS[draw(7)],PERCENTS[draw(7)],PERCENTS[draw(7)]}
+    highest{[difficulty]=steps}
+    for _=1,3 do
+      local shares,left={},100
+      for i=1,draw(4) do
+        local part=draw(left)
+        shares[KINDS[draw(6)]],left=part,math.max(1,left-part)
+      end
+      war(shares,draw(6),draw(5))
+      local answer=adaptation.plan(s,base,HERE,clock)
+      if answer and answer.step>0 then
+        answers=answers+1
+        local counted,learned,held=#answer.kinds,true,0
+        for _,row in ipairs(answer.kinds) do
+          learned=learned and row.step>=50
+          if units.holds(answer.against,row.kind) and row.step>=answer.step then held=held+1 end
+        end
+        local most=0
+        for n=1,math.min(3,counted) do most=math.max(most,steps[n]) end
+        if learned then most=steps[math.min(3,counted)] end
+        local what=difficulty..' '..table.concat(steps,'/')..': '..answer.against..' '..answer.step
+        assert(answer.step<=most,what..' is above the highest step against '..counted..' kinds')
+        assert(held>=(answer.against=='all' and 1 or answer.against:find('+',1,true) and 2 or 1),what..' is not learned')
+      end
+    end
+  end
+  highest()
+  assert(answers>300,'the sweep says little: '..answers)
+end
+print('PASS no step is above the one a player set')
 return true

@@ -9,21 +9,22 @@
 --   last waves count, whatever their size and however long ago. Those of the bases that a messenger
 --   reaches count as well. One base after another hears them (hear), as that takes time.
 -- * Step: by beaten waves (STEPS). Each further step takes fewer of them than the one before, so that
---   a defence of one kind fails faster and faster. Against guns alone the highest step of Nightmare takes
---   seven, half of it three. Every difficulty has every step, as the player may set any as its highest.
--- * Climb: however many waves are beaten at once, a base climbs one step at a time (CLIMB), so that who
---   sees them resist can still build something else. The first step comes at once, a fall too.
--- * Kinds of defence: the types that kill at the target, each with at least KIND_SHARE of the dead.
---   Until enough died there the lessons fill in for it. The more kinds, the lower the highest
---   step, which a player can set (map_rules.resistances): guns alone are answered to the full, a mixed
---   line holds.
--- * Answer: a wave resists a set of these kinds at a step that the base has earned against each of them.
---   It takes the set that stops the largest part of the damage: the share of its kinds times its step.
---   Where two stop as much it is the smaller set. So a weapon that is new works in full at first:
---   where guns, at step 80, do 85 of 100 and new lasers 15, the wave resists guns alone and stops 68, while
---   both would share the step 25 of the lasers. As the lasers do more of the killing, the base learns
---   them and turns to both. Only "all" holds types the base may never have met. It stays at the
---   highest step against three kinds, however few there are.
+--   a defence fails faster and faster. The highest step of Nightmare takes seven, half of it three, whatever
+--   killed them. Every difficulty has every step, as the player may set any as its highest.
+-- * Kinds of defence: the types that kill at the target. One counts from COUNTS of the dead on and until it
+--   falls below LEAVES, so that none comes and goes with every wave. Until enough died there the lessons
+--   fill in for it. How large its share is matters for nothing else.
+-- * Climb: the base climbs against each kind on its own, one step at a time (CLIMB), from 25 percent when the
+--   kind first counts. So a weapon that is new works in full until it counts, and who sees them resist
+--   can still build something else. A base forgets a kind that killed none of its last waves.
+-- * Answer: a wave resists all kinds that count, at the lowest of their steps and at most at the highest
+--   step for their number, which a player can set (map_rules.resistances): guns alone are answered to
+--   the full, a mixed line holds. A kind joins the others at the step JOINS, or at that highest step where
+--   it is lower. Until then the wave goes as if it were not there, or two lasers would undo what was
+--   learned against guns.
+-- * Three kinds and more: the units that resist all damage, at the step that three of the kinds have
+--   reached, so a fourth one does not pull it down. They resist it from the start, though the base never met it.
+--   They also stand in for a single kind or a pair that has no units of its own.
 -- * Who is alive is never weakened: an animal that by what it resists already stops as much of the damage
 --   there keeps it, also when the player sets a lower step.
 -- * Fairness: more than FAIR percent only while every hostile force can build a turret that deals
@@ -39,6 +40,8 @@
 -- hatched={[set]={[step]=n}}}, a set by its name, as "physical", "laser+physical" or "all"
 -- base.heard = {tick=, lessons={[type]=waves}}: what its neighbours told it last.
 -- book.climbed = {[type]={step=percent, tick=}}: the step the base has reached, and since when it climbs on.
+-- counted = {[type]=true}: the kinds that count, in the row of book.deaths of a sector, and in the book for all
+-- places where nobody died yet.
 local map_rules=require('campaign.map_rules')
 local budget=require('campaign.wave_budget')
 local units=require('campaign.brood_units')
@@ -61,7 +64,7 @@ local STEPS={easy={5.5,6.4,7,7.4,7.7,7.9},medium={2.8,5.5,6.5,7.1,7.5,7.8},hard=
 local CLIMB={[25]=0,[50]=14400,[70]=10800,[75]=5400,[80]=4800,[90]=4200}
 local HASTE={nightmare=.5}
 adaptation.climb=CLIMB
-local KIND_SHARE,FAIR=0.15,50
+local COUNTS,LEAVES,JOINS,FAIR=0.15,0.10,50,50
 -- The lessons weigh as much in the mix at a target as the deaths of this part of a wave.
 local PRIOR=0.25
 -- The turrets so near to its target count for the end of a wave.
@@ -171,7 +174,6 @@ end
 -- The step the base has reached against the type, on its way to the given one. It climbs one at a time, however
 -- long nobody asked.
 local function climb(book,kind,step,rules,tick)
-  book.climbed=book.climbed or {}
   local at=book.climbed[kind] or {step=0,tick=tick}
   if step<at.step then at={step=step} end
   for _,percent in ipairs(PERCENT) do
@@ -182,42 +184,56 @@ local function climb(book,kind,step,rules,tick)
   end
   -- Its time runs only while there is a higher step to climb to.
   if at.step==step then at.tick=tick end
-  book.climbed[kind]=at.step>0 and at or nil
+  book.climbed[kind]=at
   return at.step
 end
 
 -- The defence at the target's sector, or that of all the base fought without one:
--- {kind=, share= of the damage there, step=the percent the base has earned against it} for each kind,
--- the largest share first. Nil while it learned nothing. highest: the highest step against one, two,
--- and three or more kinds.
-local function defence(s,base,sector,rules,highest,tick)
+-- {kind=, share= of the damage there, step=the percent the base has reached against it} for each kind that
+-- counts, the highest step first, then the largest share. Nil while it learned nothing.
+local function defence(s,base,sector,rules,tick)
+  local book=base.book
   local learned=lessons(base,rules)
   local known=sum(learned)
+  book.climbed=book.climbed or {}
+  for _,kind in ipairs(ordered.keys(book.climbed)) do
+    if not learned[kind] then book.climbed[kind]=nil end
+  end
   if known<=0 then return end
   local wave=budget.target_slots(rules,game.forces.enemy.get_evolution_factor(game.surfaces.nauvis))
   local here=sector and deaths.by_type(s,base.id,sector,tick) or {}
   local prior=PRIOR*wave/known
   local dead=sum(here)+PRIOR*wave
-  local found={}
+  local reach=step_of(STEPS[rules.difficulty],known)
+  local place=book.deaths and book.deaths[sector] or book
+  local before,found=place.counted or {},{}
+  place.counted={}
   for _,kind in ipairs(ordered.keys(learned)) do
     local share=((here[kind] or 0)+prior*learned[kind])/dead
-    if share>=KIND_SHARE then found[#found+1]={kind=kind,share=share} end
+    if share>=(before[kind] and LEAVES or COUNTS) then
+      place.counted[kind]=true
+      local most=reach>FAIR and not technology.has_answer(kind) and FAIR or reach
+      found[#found+1]={kind=kind,share=share,step=climb(book,kind,most,rules,tick)}
+    end
   end
-  -- The kinds among its lessons, wherever they come from: what a base has learned does not depend on where it goes.
-  local kinds=0
-  for _,kind in ipairs(ordered.keys(learned)) do
-    if learned[kind]>=KIND_SHARE*known then kinds=kinds+1 end
-  end
-  local most=highest[math.min(3,math.max(1,#found))]
-  for _,row in ipairs(found) do
-    -- Two kinds share the waves between them: each is judged as if it had its even part of them all.
-    local step=step_of(STEPS[rules.difficulty],math.min(known,learned[row.kind]*#found))
-    local reach=math.max(step,step_of(STEPS[rules.difficulty],math.min(known,learned[row.kind]*kinds)))
-    if reach>FAIR and not technology.has_answer(row.kind) then reach=FAIR end
-    row.step=math.min(most,step,climb(base.book,row.kind,reach,rules,tick))
-  end
-  table.sort(found,function(a,b) return a.share>b.share or a.share==b.share and a.kind<b.kind end)
+  table.sort(found,function(a,b)
+    if a.step~=b.step then return a.step>b.step end
+    if a.share~=b.share then return a.share>b.share end
+    return a.kind<b.kind
+  end)
   return found
+end
+
+-- The highest step a player lets so many kinds have.
+local function cap(highest,kinds) return highest[math.min(3,math.max(1,kinds))] end
+
+-- Those of the kinds that the wave answers: the ones that joined, or all while none has.
+local function joined(kinds,highest)
+  local list={}
+  for _,row in ipairs(kinds) do
+    if row.step>=math.min(JOINS,cap(highest,#list+1)) then list[#list+1]=row end
+  end
+  return list[1] and list or kinds
 end
 
 -- How much of the damage there the set stops at the step: the shares of its kinds times the percent.
@@ -237,22 +253,18 @@ function adaptation.plan(s,base,sector,tick)
   if not (base and options and options.adaptation) then return end
   local rules=budget.rules(options)
   local highest=options.resistances[rules.difficulty]
-  local kinds=defence(s,base,sector,rules,highest,tick)
+  local kinds=defence(s,base,sector,rules,tick)
   if not kinds then return end
-  local answer,most={step=0,kinds=kinds},0
-  local function weigh(set,step)
-    for _,row in ipairs(kinds) do
-      if units.holds(set,row.kind) then step=math.min(step,row.step) end
-    end
-    local stops=units.is_set(set) and stopped(set,step,kinds) or 0
-    if stops>most then answer.against,answer.step,most=set,step,stops end
+  local answered,held=joined(kinds,highest),{}
+  for _,row in ipairs(answered) do
+    if units.holds('all',row.kind) then held[#held+1]=row end
   end
-  for _,row in ipairs(kinds) do weigh(row.kind,100) end
-  for i,row in ipairs(kinds) do
-    for j=i+1,#kinds do weigh(units.set_of{row.kind,kinds[j].kind},100) end
-  end
-  weigh('all',highest[3])
-  return answer
+  -- What no turret and no ammunition deals counts as a kind, but no unit resists it.
+  local step=held[1] and math.min(held[math.min(3,#held)].step,cap(highest,#answered)) or 0
+  if step==0 then return {step=0,kinds=kinds} end
+  local set=held[3] and 'all' or units.set_of{held[1].kind,held[2] and held[2].kind}
+  if not units.is_set(set) then set='all' end
+  return {against=set,step=step,kinds=kinds}
 end
 
 -- The unit that takes the place of the named one in a wave with the answer: itself where it stops as much.
