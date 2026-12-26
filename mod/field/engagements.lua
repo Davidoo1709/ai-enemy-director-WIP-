@@ -294,7 +294,7 @@ local function register(s,surface,chunk,tick)
   end
 end
 
--- a large factory (rules.large_factory) has thousands of nests around it, and one chunk a second would take hours to
+-- A large factory (rules.large_factory) has thousands of nests around it, and one chunk a second would take hours to
 -- find them. The count of its land comes to every chunk, and those beside the factory without a building are looked at.
 function engagements.survey(chunks,tick)
   local surface=game.surfaces.nauvis

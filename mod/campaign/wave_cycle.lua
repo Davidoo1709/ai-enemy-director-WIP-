@@ -400,7 +400,7 @@ end
 -- The clutch stays at its nests: when, with whom and for what it was to leave is forgotten.
 local function stay(clutch)
   clutch.leaves,clutch.goes,clutch.blow,clutch.walk,clutch.dark=nil,nil,nil,nil,nil
-  clutch.target,clutch.view,clutch.weighed,clutch.asked=nil,nil,nil,nil
+  clutch.target,clutch.view,clutch.asked=nil,nil,nil
 end
 
 -- An admin orders the bases, which know a target, to strike (campaign.admin_orders), on every difficulty: one without a cycle begins its
@@ -545,10 +545,20 @@ end
 -- home is there soon.
 local function hatched(base_id,tick,till) return (brood.hatched_by(base_id) or tick)<=till end
 
+-- Whether the base has weighed its targets lately for its clutch, the given units (clutch.view, the party of
+-- targets.inquire). Else it takes one more turn at that.
+local function has_weighed(s,base_id,clutch,units,tick,rules)
+  local view=clutch.view or {base=base_id}
+  clutch.view,view.slots=view,party_of(units,rules).slots
+  if not view.asks and targets.kept(view,tick) then return true end
+  targets.inquire(s,view,tick)
+  return false
+end
+
 -- The bases that go for the leader's target with it (rules.joint_strikes, a large factory): those with a ready clutch
 -- whose anchors lie nearest to its own and that a messenger of theirs would reach. While fewer are ready than may strike
 -- and others around it hatch a clutch in time they wait, up to GANG_TICKS. Then the leader weighs its targets as a wave
--- does (targets.inquire), and who does not hold that card is told of it, ASKED bases in an update (clutch.asked: who of them comes along).
+-- does (has_weighed), and who does not hold that card is told of it, ASKED bases in an update (clutch.asked: who of them comes along).
 -- One whose animals are in a fight or that does not take the card stays at home. The rows of the party, the leader
 -- first, or nil while it waits, or while its target is not worked out or not everybody was asked: then the leader has the
 -- next look as well (root.leader). The walk of the others is the straight one from their anchors at its pace: they set
@@ -569,10 +579,8 @@ local function gang(s,leader,tick,rules,sorted)
   local list=brood.free(leader,true,sorted)
   if not clutch.target then
     if not work.claim(tick,true) then return end
-    local view=clutch.view or {base=leader}
-    clutch.view,view.slots=view,party_of(list,rules).slots
-    if not targets.inquire(s,view,tick) then return end
-    clutch.target,clutch.weighed,clutch.asked,clutch.view=view.weighed.list[1],view.weighed,{},nil
+    if not has_weighed(s,leader,clutch,list,tick,rules) then return end
+    clutch.target,clutch.asked=clutch.view.weighed.list[1],{}
     clutch.walk=walk_to(clutch.target,list)
   end
   local party,left,pace={{id=leader,clutch=clutch}},ASKED,deadlines.pace(list)
@@ -743,7 +751,9 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
   -- One that leaves alone works out its target and its way at once, up to 23 ms of Lua: one in an update, and none
   -- beside the way of a joint strike (walks_known). The others that may go now (clutch.goes) follow in the next ones,
   -- also when a pause has begun meanwhile, else the wave is lost.
-  if lone and (state().left==tick or not work.claim(tick,true)) then
+  -- With a large factory the choice of the target has turns of its own before that, unless its strike has one.
+  if lone and (state().left==tick or not work.claim(tick,true)
+      or rules.large_factory and not (clutch.blow and clutch.blow.shared) and not has_weighed(s,base_id,clutch,list,tick,rules)) then
     clutch.goes=true
     return
   end
@@ -761,7 +771,7 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
   end
   local root=state()
   root.alone,root.left=root.alone+1,tick
-  wave.alone,wave.weighed=true,clutch.weighed
+  wave.alone,wave.weighed=true,clutch.view and clutch.view.weighed
   if clutch.blow then
     wave.blow=clutch.blow
     wave_log.event(wave,'blow',first.position,wave.blow.id,tick)
@@ -996,9 +1006,13 @@ function cycle.send_off(s,tick,rules)
   for _,id in ipairs(looking) do leads=leads or id==leader end
   if leads then looks[leader]=true elseif share[1] then looks[share[1]]=true end
   local sorted,asked={free={}},false
-  -- One of those whose tick to leave has come sets out, in turns. The others are not looked at before.
+  -- One of those whose tick to leave has come sets out, in turns, before anybody chooses a target: that takes the turn of
+  -- the tick as well. The others are not looked at before.
   share,root.leaver=work.share(leaving,1,root.leaver or 0)
-  if share[1] then clutches[#clutches+1],visits[share[1]]=share[1],true end
+  if share[1] then
+    table.insert(clutches,1,share[1])
+    visits[share[1]]=true
+  end
   for _,id in ipairs(clutches) do
     local row=root.bases[id]
     local clutch=row.clutch

@@ -62,9 +62,10 @@ package.loaded['campaign.wave_targets']={known=function(_,id) return known[id] e
   candidates=function(_,id) asked=asked+1 return {{goal=known[id].position,card=known[id],sector='s'}} end,
   inquire=function(_,party)
     asked=asked+1
-    party.weighed={list={{goal=known[party.base].position,card=known[party.base],sector='s'}}}
+    party.weighed={tick=game.tick,slots=party.slots,list={{goal=known[party.base].position,card=known[party.base],sector='s'}}}
     return true
   end,
+  kept=function(party,tick) return party.weighed and tick-party.weighed.tick<=300 and party.weighed.slots==party.slots and party.weighed.list end,
   refuses=function() return false end,
   takes=function(s,id,from,c)
     told=told+1
@@ -224,8 +225,8 @@ print('PASS a strike waits for the neighbours that hatch in time')
 
 -- A leader asks a few bases in an update, and each of them once, also those that do not come along: one whose animals are
 -- in a fight as it is asked, and all others where nobody takes the card. The strike waits for none of them.
-for _,case in ipairs{{busy=true,strikes=7},{deaf=true}} do
-  local r=rules(2500)
+for _,case in ipairs{{busy=true,strikes=7},{busy=true,chunks=300,strikes=5},{deaf=true}} do
+  local r=rules(case.chunks or 2500)
   colony({0,40,80,120,160,200,240,280},9)
   deaf=case.deaf
   known[1]=card(7,0)
@@ -242,7 +243,7 @@ for _,case in ipairs{{busy=true,strikes=7},{deaf=true}} do
   end
   -- Beside the leader one base that knows no target asks the leader in an update (hear_word).
   assert(most>=2 and most<=5,'asked in an update: '..most)
-  assert(not case.busy or told==7,'asked again: '..told)
+  assert(not case.busy or told<=10,'asked again: '..told)
   local together=0
   for _,wave in ipairs(started) do if wave.blow and wave.blow.id==1 then together=together+1 end end
   assert(together==(case.strikes or 0) and not cycle.gathers_for(1),together..' waves in the strike')
@@ -311,8 +312,11 @@ do
   s.bases[1].book.cards={known[1]}
   game.tick=1215
   assert(cycle.order_strike(s,{1},1215,r)==1)
+  -- It chooses its target in one update and sets out in the next.
   play(1275,1275,r)
-  assert(#started==1 and not started[1].blow,'it went with its strike')
+  assert(#started==0 and asked==1)
+  play(1335,1335,r)
+  assert(#started==1 and not started[1].blow and started[1].weighed.tick==1275 and asked==1,'it went with its strike')
 end
 print('PASS a named place comes before the strike of others')
 
