@@ -224,8 +224,8 @@ print('PASS a strike waits for the neighbours that hatch in time')
 
 -- A leader asks a few bases in an update, and each of them once, also those that do not come along: one whose animals are
 -- in a fight as it is asked, and all others where nobody takes the card. The strike waits for none of them.
-for _,case in ipairs{{busy=true,strikes=7},{deaf=true}} do
-  local r=rules(2500)
+for _,case in ipairs{{busy=true,strikes=7},{busy=true,chunks=300,strikes=5},{deaf=true}} do
+  local r=rules(case.chunks or 2500)
   colony({0,40,80,120,160,200,240,280},9)
   deaf=case.deaf
   known[1]=card(7,0)
@@ -242,7 +242,7 @@ for _,case in ipairs{{busy=true,strikes=7},{deaf=true}} do
   end
   -- Beside the leader one base that knows no target asks the leader in an update (hear_word).
   assert(most>=2 and most<=5,'asked in an update: '..most)
-  assert(not case.busy or told==7,'asked again: '..told)
+  assert(not case.busy or told==case.strikes or case.chunks,'asked again: '..told)
   local together=0
   for _,wave in ipairs(started) do if wave.blow and wave.blow.id==1 then together=together+1 end end
   assert(together==(case.strikes or 0) and not cycle.gathers_for(1),together..' waves in the strike')

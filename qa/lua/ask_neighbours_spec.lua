@@ -593,11 +593,14 @@ do
 end
 print('PASS told turrets push out none of the base, and the questions about them end')
 
--- In turns (targets.inquire) each works out one list, and the last one is that of a wave that weighs at once.
-do
+-- In turns (targets.inquire) each works out one list, and the last one is that of a wave that weighs at once. Where the
+-- neighbour knows a gun on the way as well as an open target both questions bring news, in a turn each.
+for want,guns in pairs{[2]={},[3]={gun(630,point(50,5))}} do
   local s,_,books=pair()
+  books[2].defenses=guns
   local at_once=weigh(s)
   s,_,books=pair()
+  books[2].defenses=guns
   local lists,candidates=0,targets.candidates
   targets.candidates=function(...) lists=lists+1 return candidates(...) end
   local view,turns={base=1,slots=40},0
@@ -606,11 +609,11 @@ do
     lists=0
     local done=targets.inquire(s,view,TICK+60*turns)
     assert(lists==1,'a turn works out '..lists..' lists')
-    assert(done or turns<3)
+    assert(done or turns<4)
   until done
   targets.candidates=candidates
-  assert(turns==2 and #view.weighed.list==#at_once and view.weighed.list[1].card.id==510 and at_once[1].card.id==510,'after '..turns..' turns another choice')
-  assert(get(books[1].cards,510) and not view.asks)
+  assert(turns==want and #view.weighed.list==#at_once and view.weighed.list[1].card.id==510 and at_once[1].card.id==510,'after '..turns..' turns another choice')
+  assert(get(books[1].cards,510) and (not guns[1] or get(books[1].defenses,630)) and not view.asks)
 end
 print('PASS what a wave weighs at once a large factory weighs in turns')
 
