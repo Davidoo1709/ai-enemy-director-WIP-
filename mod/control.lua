@@ -6,6 +6,7 @@ local defences=require('compat.defences')
 local priorities=require('compat.turret_priorities')
 local technology=require('campaign.brood_technology')
 local adaptation=require('campaign.adaptation')
+local resistance_settings=require('campaign.resistance_settings')
 local panel = require("interface.director_panel")
 local player_notice = require("interface.player_notice")
 local admin_commands = require("interface.admin_commands")
@@ -169,6 +170,7 @@ on_event(defines.events.on_player_removed, function(event)
   panel.forget(event.player_index)
 end)
 on_event(defines.events.on_gui_checked_state_changed, function(event) panel.checked(event, mode(map_rules.get())) end)
+on_event(defines.events.on_gui_selection_state_changed, function(event) panel.selected(event, mode(map_rules.get())) end)
 on_event(defines.events.on_gui_selected_tab_changed, function(event) panel.selected_tab(event, mode(map_rules.get())) end)
 
 local live_settings = {
@@ -179,6 +181,7 @@ local live_settings = {
   ["fed-experience"] = true, ["fed-adaptation"] = true, ["fed-reference-mode"] = true,
   ["fed-host-port"]=true,["fed-game-port"]=true
 }
+for _,setting in ipairs(resistance_settings.list) do live_settings[setting.name] = true end
 on_event(defines.events.on_runtime_mod_setting_changed, function(event)
   if not (live_settings[event.setting] or map_rules.economy_setting[event.setting]) or not storage.fed_director then return end
   if not map_rules.accept_change(event.setting,event.player_index) then return end

@@ -71,12 +71,17 @@ function elements.checkbox(parent,setting,caption)
   return row
 end
 
--- The note, if there is one, is for everybody, also for those who may not change the box.
+-- The tooltip of a control. Its note, if there is one, is for everybody, also for those who may not change it.
+function elements.hint(admin,note)
+  local locked={'fed-panel.admin-required'}
+  return admin and (note or '') or note and {'',note,'\n',locked} or locked
+end
+
 function elements.update_checkbox(parent,setting,state,admin,note)
-  local box,locked=parent[setting].box,{'fed-panel.admin-required'}
+  local box=parent[setting].box
   elements.put(box,'state',state)
   elements.put(box,'enabled',admin)
-  elements.put(box,'tooltip',admin and (note or '') or note and {'',note,'\n',locked} or locked)
+  elements.put(box,'tooltip',elements.hint(admin,note))
 end
 
 return elements

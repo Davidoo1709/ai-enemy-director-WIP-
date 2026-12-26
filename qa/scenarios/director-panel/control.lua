@@ -4,6 +4,7 @@
 local elements=require('interface.elements')
 local panel=require('interface.director_panel')
 local map_rules=require('campaign.map_rules')
+local resistance_settings=require('campaign.resistance_settings')
 local mod_gui=require('mod-gui')
 local e=defines.events
 
@@ -193,8 +194,33 @@ local function controls(player)
       assert(settings.global[setting].value==value,setting..' did not change')
     end
   end
+  tab=content(player,'resistances')
+  local box=tab['fed-adaptation'].box
+  for _,on in ipairs{false,true} do
+    box.state=on
+    raise('on_gui_checked_state_changed',player,box)
+    assert(settings.global['fed-adaptation'].value==on and tab.rows.hard_1.enabled==on and tab.rows.hard.word.enabled==on,'the tick set nothing')
+    show(player,'waiting')
+  end
+  for _,setting in ipairs(resistance_settings.list) do
+    local field=tab.rows[setting.difficulty..'_'..setting.types]
+    local function shown() return field.get_item(field.selected_index) end
+    assert(shown()==setting.default..'%','the field of '..setting.name..' shows '..shown())
+    -- The words of the setting in the game's own menu.
+    local menu=prototypes.mod_setting[setting.name]
+    log({'',setting.name,' = ',menu.localised_name,' = ',menu.localised_description})
+  end
+  local field=tab.rows.hard_1
+  field.selected_index=1
+  raise('on_gui_selection_state_changed',player,field)
+  assert(settings.global['fed-resistance-hard-1'].value==0 and map_rules.get().resistances.hard[1]==0,'the field set nothing')
+  show(player,'waiting')
+  -- A change from outside shows in the open window.
+  settings.global['fed-resistance-hard-1']={value=80}
+  assert(field.get_item(field.selected_index)=='80%','the open window missed a change of the setting')
+  assert(not pcall(function() settings.global['fed-resistance-hard-1']={value=60} end),'a value without a prototype was taken')
   tab=content(player,'help')
-  local box=tab.test['fed-reference-mode'].box
+  box=tab.test['fed-reference-mode'].box
   box.state=true
   raise('on_gui_checked_state_changed',player,box)
   assert(settings.global['fed-reference-mode'].value and tab.model.row.title.caption[1]=='fed-panel.model-reference')
@@ -223,6 +249,12 @@ local function other_player(player)
   raise('on_gui_checked_state_changed',player,box)
   assert(box.state==settings.global['fed-experience'].value,'the box kept what another player clicked')
   show(player,'waiting')
+  local rows=content(player,'resistances').rows
+  assert(not rows.easy_1.enabled and rows.easy.word.enabled,'another player can change the table, or it looks switched off')
+  rows.easy_1.selected_index=1
+  raise('on_gui_selection_state_changed',player,rows.easy_1)
+  assert(settings.global['fed-resistance-easy-1'].value==25 and rows.easy_1.get_item(rows.easy_1.selected_index)=='25%','another player changed a resistance')
+  show(player,'waiting')
   local help=content(player,'help')
   assert(not help.check.enabled and help.export.enabled)
   show(player,'waiting')
@@ -239,7 +271,7 @@ local function open_and_close(player)
   assert(window(player).body.pane.selected_tab_index==2,'the chosen tab was forgotten')
   assert(player.opened==window(player),'ESC would not close the window')
   local kept=window(player).body.pane.settings.content.difficulty.easy.button
-  for _,tab in ipairs{'overview','settings','help'} do
+  for _,tab in ipairs{'overview','settings','resistances','help'} do
     content(player,tab)
     local n=writes(function() panel.sync(player,'waiting') end)
     assert(n==0,'an update of '..tab..' without news wrote '..n..' times')
@@ -267,8 +299,9 @@ script.on_event(e.on_tick,function(event)
   controls(player)
   other_player(player)
   storage.qa_tree_settings=content(player,'settings') and read(window(player),true)
+  storage.qa_tree_resistances=content(player,'resistances') and read(window(player),true)
   storage.qa_tree_help=content(player,'help') and read(window(player),true)
-  helpers.write_file('panel-tree.json',helpers.table_to_json{overview=storage.qa_tree,settings=storage.qa_tree_settings,help=storage.qa_tree_help})
+  helpers.write_file('panel-tree.json',helpers.table_to_json{overview=storage.qa_tree,settings=storage.qa_tree_settings,resistances=storage.qa_tree_resistances,help=storage.qa_tree_help})
   open_and_close(player)
   log('ENEMY-DIRECTOR-PASS director-panel')
   script.finish_test(true)

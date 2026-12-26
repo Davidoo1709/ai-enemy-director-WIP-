@@ -15,7 +15,7 @@ local BEHAVIOUR={{setting='fed-dynamic-pauses',field='dynamic_pauses',note={'fed
   {setting='fed-night-attacks',field='night_attacks'},
   {setting='fed-outpost-nests',field='outpost_nests',note={'fed-panel.note-fed-outpost-nests'}},
   {setting='fed-factory-growth',field='factory_growth',note={'fed-panel.note-fed-factory-growth'}},
-  {setting='fed-experience',field='experience'},{setting='fed-adaptation',field='adaptation'},
+  {setting='fed-experience',field='experience'},
   {setting='fed-native-pathing',field='native_pathing'},
   {setting='fed-native-map-pacing',field='native_map_pacing',note={'fed-panel.note-fed-native-map-pacing'},
     caption={'fed-panel.box-fed-native-map-pacing'}}}
