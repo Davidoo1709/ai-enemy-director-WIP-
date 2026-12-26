@@ -404,8 +404,8 @@ do
 end
 print('PASS a wave that leaves is exchanged bit by bit and stays what it was')
 
--- Every animal of the wave resists the same, a small one no more than half; a type the defence gave up is let go. Who has no
--- such unit goes as it is.
+-- Every animal of the wave resists the same, a small one no more than half; a type the defence gave up is let go. Who
+-- stops as much already or has no such unit goes as it is.
 do
   fresh()
   lose{physical=6,laser=3,fire=1}
@@ -417,10 +417,10 @@ do
   is(counted(wave),'big-biter-laser-and-physical-70 10, big-spitter-laser-and-physical-70 10','guns and lasers')
   fresh()
   lose{fire=8}
-  wave=wave_of{'fed-adapted-big-biter-physical-90','fed-adapted-big-biter-all-50','small-biter','wriggler','fed-scout-biter-1'}
+  wave=wave_of{'fed-adapted-big-biter-physical-90','fed-adapted-big-biter-all-50','fed-adapted-big-biter-fire-and-laser-90','small-biter','wriggler','fed-scout-biter-1'}
   adaptation.leaves(wave,HERE,0)
   adaptation.work(6)
-  is(counted(wave),'big-biter-fire-90 2, fed-scout-biter-1 1, small-biter-fire-50 1, wriggler 1','the new defence')
+  is(counted(wave),'big-biter-fire-90 2, big-biter-fire-and-laser-90 1, fed-scout-biter-1 1, small-biter-fire-50 1, wriggler 1','the new defence')
 end
 print('PASS all animals of a wave get the same')
 
