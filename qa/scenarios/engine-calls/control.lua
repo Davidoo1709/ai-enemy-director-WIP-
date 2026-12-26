@@ -1366,7 +1366,8 @@ local function hatched(q,p,count)
     s.stock[unit.unit_number]={unit=unit,origin=nest.unit_number,home=nest,base=q.base.id,clutch=true}
     units.wait_at_nest(unit)
   end
-  s.stock_size,s.local_count[nest.unit_number]=count,count
+  -- The brood notes the animals of each nest anew at its next look.
+  s.stock_size,s.local_count[nest.unit_number],s.herds=count,count,nil
   storage.fed_cycle.bases[q.base.id].clutch={preset='nests',bought=game.tick}
 end
 
@@ -2211,13 +2212,17 @@ function hole.update(q,tick)
     q.open={}
     for i,b in ipairs(holes(q,book.breaches)) do q.open[i]=b.position.y-q.o.y end
   elseif n==2 then
-    local known=false
+    -- The first wave tore the wall open at several places side by side, and the second takes the one it gets to.
+    local function opened(place)
+      for _,y in ipairs(q.open) do
+        if place and math.abs(place-y)<=4 then return true end
+      end
+      return false
+    end
     -- Where the hole lies right before its staging point the fire behind it draws the wave in
     -- from there, before it is sent.
-    local way=row.way or row.inside and row.inside.y
-    for _,y in ipairs(q.open) do known=known or way and math.abs(way-y)<=4 end
-    expect(q,known,'the second wave was not sent through a hole the first one opened')
-    expect(q,row.inside and math.abs(row.inside.y-way)<=4,'the second wave did not come in through it')
+    expect(q,opened(row.way or row.inside and row.inside.y),'the second wave was not sent through a hole the first one opened')
+    expect(q,row.inside and opened(row.inside.y),'the second wave did not come in through one of them')
     for _,p in ipairs(q.all) do
       if not q.s.find_entity('stone-wall',p) then build(q.s,'stone-wall',p) end
     end

@@ -137,6 +137,8 @@ local function set_out(q,kind)
     if i<5 then
       storage.fed_brood.stock[u.unit_number]={unit=u,origin=nest.unit_number,home=nest,base=base.id}
       storage.fed_brood.stock_size=storage.fed_brood.stock_size+1
+      -- The brood notes the animals of each nest anew at its next look.
+      storage.fed_brood.herds=nil
       storage.fed_brood.local_count[nest.unit_number]=i+1
     end
     group.add_member(u)

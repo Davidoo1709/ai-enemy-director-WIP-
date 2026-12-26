@@ -143,7 +143,8 @@ local function stock(q)
   if not (brood and brood.stock) then return end
   local u=build(q.nest.surface,name,q.nest.surface.find_non_colliding_position(name,at(q.o,-12,0),4,1),'enemy')
   brood.stock[u.unit_number]={unit=u,origin=q.nest.unit_number,home=q.nest}
-  brood.stock_size=brood.stock_size+1
+  -- The brood notes the animals of each nest anew at its next look.
+  brood.stock_size,brood.herds=brood.stock_size+1,nil
   brood.local_count[q.nest.unit_number]=(brood.local_count[q.nest.unit_number] or 0)+1
   units.wait_at_nest(u)
   q.scout=u
