@@ -54,12 +54,15 @@ end
 print('PASS the waves of a strike wait side by side')
 
 -- The cycle. Bases of one nest each stand at x; known holds the card of a base.
-local known,asked,deaf,standing,weight
+local known,asked,told,deaf,standing,weight
 local function card(id,x) return {id=id,seen=0,position={x=x,y=2000}} end
 package.loaded['field.breach']={open_near=function() end}
 package.loaded['campaign.wave_targets']={known=function(_,id) return known[id] end,
   candidates=function(_,id) asked=asked+1 return {{goal=known[id].position,card=known[id],sector='s'}} end,
+  weigh=function(_,wave) asked=asked+1 return {{goal=known[wave.base].position,card=known[wave.base],sector='s'}} end,
+  refuses=function() return false end,
   takes=function(s,id,from,c)
+    told=told+1
     assert(known[from].id==c.id,'a base told of a card it does not hold')
     if deaf then return false end
     if not known[id] then
@@ -96,7 +99,7 @@ local function animal(nest,record)
 end
 -- size animals at each base: a ready clutch, or with returned such as came home, while the base owes a clutch.
 local function colony(places,size,returned)
-  known,asked,started,standing={},0,{},nil
+  known,asked,told,started,standing={},0,0,{},nil
   storage={fed_combat=s,fed_work=nil}
   s.nests,s.index,s.bases,s.base_cells,s.queues,s.next_base={},{},nil,nil,nil,nil
   storage.fed_brood={scout_jobs={},assault_jobs={},stock={},stock_size=0,local_count={},born=0,spots={},spent=0,failed=0,lost=0}
@@ -213,6 +216,48 @@ for _,case in ipairs{{due=7000,waits=true},{due=7300}} do
   assert(#started==2,'they wait for ever')
 end
 print('PASS a strike waits for the neighbours that hatch in time')
+
+-- A leader asks a few bases in an update, and each of them once, also those that do not come along: one whose animals are
+-- in a fight as it is asked, and all others where nobody takes the card. The strike waits for none of them.
+for _,case in ipairs{{busy=true,strikes=7},{deaf=true}} do
+  local r=rules(2500)
+  colony({0,40,80,120,160,200,240,280},9)
+  deaf=case.deaf
+  known[1]=card(7,0)
+  s.bases[1].book.cards={known[1]}
+  for _,record in pairs(storage.fed_brood.stock) do
+    if case.busy and record.origin==s.nests[3].id then record.unit.commandable.distraction_command={} end
+  end
+  local most=0
+  for tick=1215,1215+60*30,60 do
+    game.tick=tick
+    local before=told
+    cycle.send_off(s,tick,r)
+    most=math.max(most,told-before)
+  end
+  -- Beside the leader one base that knows no target asks the leader in an update (hear_word).
+  assert(most>=2 and most<=5,'asked in an update: '..most)
+  assert(not case.busy or told==7,'asked again: '..told)
+  local together=0
+  for _,wave in ipairs(started) do if wave.blow and wave.blow.id==1 then together=together+1 end end
+  assert(together==(case.strikes or 0) and not cycle.gathers_for(1),together..' waves in the strike')
+end
+deaf=nil
+print('PASS a leader asks each base around it once, a few at a time')
+
+-- A clutch whose animals fight as its strike leaves is not waited for.
+do
+  local r=rules(300)
+  local rows=colony({0},9)
+  rows[1].clutch.leaves,rows[1].clutch.blow=1200,{id=4,ends=9000,shared=true}
+  known[1]=card(7,0)
+  s.bases[1].book.cards={known[1]}
+  for _,record in pairs(storage.fed_brood.stock) do record.unit.commandable.distraction_command={} end
+  assert(cycle.gathers_for(4))
+  play(1215,1215,r)
+  assert(#started==0 and rows[1].clutch and not cycle.gathers_for(4),'the strike waits for one that fights at home')
+end
+print('PASS a strike does not wait for who fights at home')
 
 -- Bases that have only a few animals between them open no strike together: each goes by itself, weighed as it leaves.
 do

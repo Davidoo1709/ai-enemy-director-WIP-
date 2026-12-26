@@ -87,6 +87,7 @@ local OUTPOST_GAP,OUTPOST_CHAIN=targets.outpost_gap,targets.outpost_chain
 -- A base asks its neighbours for the turrets on the ways to so many of its first targets: the one a wave takes, the
 -- three of a peripheral strike (target_order), and as many that may take their places once it knows more.
 local WARNED=8
+local KEPT=300
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function point(p) return {x=p.x,y=p.y} end
@@ -243,10 +244,16 @@ function targets.known(s,base_id,tick)
   return best and best.card
 end
 
+-- Whether the base has nothing of a card it is told: its waves could not get there, or it knows that the building is gone.
+function targets.refuses(s,base_id,card,tick)
+  local book=bases.get(s,base_id).book
+  return unreachable(book,contacts.sector(card.position),tick) or intel.gone(book,card)
+end
+
 -- Whether the base holds the card, or takes it in now that the other base tells of it, and may send a wave there.
 function targets.takes(s,base_id,teller_id,card,tick)
+  if targets.refuses(s,base_id,card,tick) then return false end
   local base=bases.get(s,base_id)
-  if unreachable(base.book,contacts.sector(card.position),tick) then return false end
   local function held()
     for _,own in ipairs(base.book.cards) do
       if own.id==card.id and current(own,tick) then return true end
@@ -395,20 +402,19 @@ function targets.weigh(s,wave,tick)
   local radius=budget.rules(map_rules.get()).relay_radius
   intel.hear_shelling(s,wave.base,radius,tick)
   local list=targets.candidates(s,wave.base,tick,wave.slots)
-  -- With a large factory the list is worked out once: each question to the neighbours would do it anew.
-  if not work.crowded() then list=warned(s,wave,tick,radius,list) end
-  if not work.crowded() and list[1] and list[1].score>0 and intel.ask(s,wave.base,radius,tick) then
+  list=warned(s,wave,tick,radius,list)
+  if list[1] and list[1].score>0 and intel.ask(s,wave.base,radius,tick) then
     list=targets.candidates(s,wave.base,tick,wave.slots)
   end
   wave.weighed={tick=tick,slots=wave.slots,list=list}
   return list
 end
 
--- The same where one decision asks again: the list the wave keeps from this tick, else a new
--- one.
+-- The same where one decision asks again: the list the wave keeps from this tick, with a large factory from the last
+-- KEPT ticks (the wave of a clutch leaves some seconds after its base chose for it), else a new one.
 function targets.weighed(s,wave,tick)
   local kept=wave.weighed
-  if kept and kept.tick==tick and kept.slots==wave.slots then return kept.list end
+  if kept and tick-kept.tick<=(work.crowded() and KEPT or 0) and kept.slots==wave.slots then return kept.list end
   return targets.weigh(s,wave,tick)
 end
 
@@ -419,7 +425,8 @@ function targets.choose(s,wave,tick,rules)
   if entry then return {kind='breach',entry=entry.id,sector=contacts.sector(entry.position),goal=point(entry.position)} end
   local plan=strike_plan.of(wave)
   if plan then return plan.target end
-  return targets.weigh(s,wave,tick)[1] or {kind='trail'}
+  local list=work.crowded() and targets.weighed(s,wave,tick) or targets.weigh(s,wave,tick)
+  return list[1] or {kind='trail'}
 end
 
 return targets

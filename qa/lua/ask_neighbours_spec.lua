@@ -593,4 +593,28 @@ do
 end
 print('PASS told turrets push out none of the base, and the questions about them end')
 
+-- A card that goes from base to base (targets.takes) names on each copy the nest that saw it and the one that was told, not
+-- all those before, and leaves the card of who told it as it was. A base that knows that the building is gone is told nothing.
+do
+  local places={}
+  for i=1,12 do places[i]=point(70*i) end
+  local s,nests,books=world(places)
+  books[1].cards={card(500,point(-100),nil,3)}
+  books[12].vanished={{id=500,seen=19000}}
+  local first=nests[1].unit_number
+  books[1].cards[1].trail={first}
+  local told,tell=0,intel.tell
+  intel.tell=function(...) told=told+1 return tell(...) end
+  for i=2,12 do
+    assert(targets.takes(s,i,i-1,books[i-1].cards[1],TICK)==(i<12),'base '..i)
+  end
+  for i=2,11 do
+    local own=books[i].cards[1]
+    assert(own.hops==i-1 and own.trail[1]==first and own.trail[2]==nests[i].unit_number and not own.trail[3],'base '..i..' names '..#own.trail..' nests')
+  end
+  assert(#books[1].cards[1].trail==1 and told==10 and #books[12].cards==0)
+  intel.tell=tell
+end
+print('PASS a card that is passed on stays small')
+
 print('PASS a base under fire on every way asks its neighbours for an open target')

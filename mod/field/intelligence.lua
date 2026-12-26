@@ -743,9 +743,14 @@ local function confirm_trip(notes,book,unit,tick)
   if notes.missing then notes.bearer=unit.unit_number end
 end
 
-local function file_card(book,card,from,tick,held)
+-- Whether the base heard that the building is gone, and the card is no newer than that.
+function intel.gone(book,card)
   local gone=get(book.vanished or {},card.id)
-  if gone and card.seen<=gone.seen then return false end
+  return gone~=nil and gone.seen>=card.seen
+end
+
+local function file_card(book,card,from,tick,held)
+  if intel.gone(book,card) then return false end
   if not record(book.cards,card,math.huge) then return false end
   bound_cards(book,from,tick,held)
   return get(book.cards,card.id)==card
@@ -1405,9 +1410,9 @@ end
 local function open_news(book,guns,theirs,tick)
   local list,lured,others={},contacts.lured(theirs.cards,bases.lures(theirs,tick)),standing(theirs)
   for _,card in ipairs(theirs.cards) do
-    local own,gone=get(book.cards,card.id),get(book.vanished or {},card.id)
+    local own=get(book.cards,card.id)
     if card.hops==0 and not card.shelled and card.guns==0 and not lured[card.id] and tick-card.seen<=memory_ticks
-        and not (own and own.seen>=card.seen or gone and gone.seen>=card.seen)
+        and not (own and own.seen>=card.seen or intel.gone(book,card))
         and not turret_cover.in_reach(others,card.position) and not turret_cover.in_reach(guns,card.position) then list[#list+1]=card end
   end
   return list
@@ -1465,14 +1470,17 @@ function intel.ask(s,base_id,radius,tick,links)
   return true
 end
 
--- One base tells another of the card in its book, dated as it was seen and with the turrets around it. False when no nest
--- of the other lives.
+-- One base tells another of the card in its book, dated as it was seen and with the turrets around it. The copy names only
+-- the nest that saw the building and the one that is told now: such a word goes through hundreds of bases, and with all of
+-- them on each copy the save would grow with their square. False when no nest of the other lives.
 function intel.tell(s,from_id,to_id,card,tick)
   local from,base=bases.get(s,from_id),bases.get(s,to_id)
   for _,entry in ipairs(bases.members(s,base)) do
     if live(entry.nest) then
       local guns,gap,reaches=parcel(from.book,card)
-      take_in(s,entry.nest,card,guns,gap,reaches,tick,learning(),{[card.id]=true})
+      local word=clone(card)
+      word.trail={card.trail[1]}
+      take_in(s,entry.nest,word,guns,gap,reaches,tick,learning(),{[card.id]=true})
       settle_defenses(base.book,base.anchor)
       return true
     end
@@ -1558,8 +1566,7 @@ function intel.hear_shelling(s,base_id,radius,tick)
   for i=1,math.min(asked_bases,#links) do
     local other=bases.get(s,links[i].base)
     local card=other.shelled and shooter_card(other)
-    local gone=card and get(base.book.vanished or {},card.id)
-    if card and card.hops==0 and not (gone and gone.seen>=card.seen) then
+    if card and card.hops==0 and not intel.gone(base.book,card) then
       local guns,gap,reaches=parcel(other.book,card)
       base.shelled={id=other.shelled.id,tick=other.shelled.tick,at=links[i].base}
       take_in(s,links[i].from,card,guns,gap,reaches,tick,learning())
