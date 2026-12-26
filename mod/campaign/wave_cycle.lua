@@ -299,7 +299,7 @@ local function proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
   end)
   local nursery=budget.scout_nursery(director,s,tick,rules)
   local by=services.hold_deadline(rules,tick)
-  local room,most=brood.places(nests,nursery,by-tick,rules,sorted)
+  local room,most=brood.places(nests,nursery,by-tick,rules)
   local free,places,slots=0,0,0
   for i,n in ipairs(nests) do
     free=free+room[i]
@@ -481,10 +481,11 @@ function cycle.on_adopted(s,wave,tick,rules)
     return order(s,wave,tick,rules,wave.slots)
   end
   row.own=nil
-  local joins=ready(row,wave.base,tick)
+  local sorted={}
+  local joins=ready(row,wave.base,tick,sorted)
   local all=joins or not row.clutch
-  if wave_services().overfull(wave,party_of(brood.free(wave.base,all),rules)) then return end
-  local list=brood.take(wave.base,all)
+  if wave_services().overfull(wave,party_of(brood.free(wave.base,all,sorted),rules)) then return end
+  local list=brood.take(wave.base,all,sorted)
   if #list==0 then return end
   if joins then row.clutch=nil end
   wave_services().take(wave,list)

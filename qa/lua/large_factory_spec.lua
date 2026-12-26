@@ -374,10 +374,11 @@ print('PASS bases tell their neighbours of a target')
 -- The stock is looked at in turns, and an animal that dies leaves it at once.
 do
   local r=rules(300)
-  local _,nests=colony({0},100)
-  local spawner=nests[1]
-  spawner.prototype={spawn_cooldown={min=360,max=150},result_units={}}
-  for _,record in pairs(storage.fed_brood.stock) do storage.fed_brood.local_count[record.origin]=100 end
+  local _,nests=colony({0,100,200,300,400,500,600,700,800,900},10)
+  for _,nest in ipairs(nests) do
+    nest.prototype={spawn_cooldown={min=360,max=150},result_units={}}
+    storage.fed_brood.local_count[nest.unit_number]=10
+  end
   local ids=require('field.ordered').keys(storage.fed_brood.stock)
   storage.fed_brood.stock[ids[100]].unit.valid=false
   r.model_missions=true

@@ -120,6 +120,51 @@ do
 end
 print('PASS the animals of fallen nests stay with their bases')
 
+-- The herds, the stock by nests, hold just the animals of the stock whatever becomes of them: one is exchanged for an
+-- adapted one, one dies, a nest falls whose base has another one, and a whole base falls.
+do
+  local _,ids,records=colony(3,3)
+  local function herds()
+    local held=0
+    for nest,herd in pairs(storage.fed_brood.herds) do
+      for id,record in pairs(herd) do
+        assert(record.origin==nest and storage.fed_brood.stock[id]==record,'a herd holds an animal that is not its own')
+        held=held+1
+      end
+    end
+    assert(held==table_size(storage.fed_brood.stock),held..' animals in the herds')
+    return held
+  end
+  for _,rows in ipairs(records) do
+    for _,record in ipairs(rows) do record.post=false end
+    storage.fed_brood.local_count[rows[1].origin]=3
+  end
+  assert(brood.clutch(ids[1])==3 and herds()==9)
+  local old=records[1][1].unit
+  local fresh=f.entity('unit','small-biter',old.position.x,0,f.enemy)
+  fresh.commandable,fresh.ai_settings=old.commandable,old.ai_settings
+  units.stand_in(fresh,old)
+  assert(records[1][1].unit==fresh and herds()==9)
+  records[1][2].unit.valid=false
+  brood.update(60)
+  assert(herds()==8)
+  -- The second and the third nest are one base. The animals of the one that falls belong to the other from the next look on.
+  local second,third=records[2][1].home,records[3][1].home
+  third.position={x=second.position.x+20,y=0}
+  s.nests[3].base=nil
+  bases.assign(s,s.nests[3])
+  assert(bases.of(s,third)==bases.of(s,second))
+  second.valid=false
+  brood.update(120)
+  assert(records[2][1].home==third and storage.fed_brood.local_count[third.unit_number]==6 and herds()==8)
+  assert(brood.clutch(bases.of(s,third).id)==6,'the base lost the animals of its nest that fell')
+  records[1][1].home.valid=false
+  bases.remove(s,records[1][1].origin)
+  brood.update(180)
+  assert(herds()==6)
+end
+print('PASS the herds follow the stock')
+
 -- An animal that the engine gave a spawner after it came home is still the stock's while it waits there. One that has
 -- another order is the engine's.
 do

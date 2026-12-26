@@ -137,6 +137,8 @@ function units.stand_in(unit,other)
   if not record then return end
   record.unit=unit
   s.stock[other.unit_number],s.stock[unit.unit_number]=nil,record
+  local herd=s.herds and s.herds[record.origin]
+  if herd then herd[other.unit_number],herd[unit.unit_number]=nil,record end
 end
 local function standby_duration(unit)
   return 2147480000+unit.unit_number%8191
