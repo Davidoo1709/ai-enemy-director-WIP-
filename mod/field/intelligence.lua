@@ -849,9 +849,9 @@ function intel.order_strike(s,base,e,tick)
   accept(book,card,false,base.anchor,tick)
 end
 
--- The base forgets its targets, what an admin or a gun made of them, and its dead.
+-- The base forgets its targets, what an admin or a gun made of them, its dead, and what its neighbours told of theirs.
 function intel.calm(base)
-  base.book.cards,base.book.ordered,base.shelled={},nil,nil
+  base.book.cards,base.book.ordered,base.shelled,base.heard={},nil,nil,nil
   deaths.forget(base.book)
 end
 

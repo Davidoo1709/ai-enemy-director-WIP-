@@ -9,6 +9,7 @@
 -- * credits, pause and calm change the bank, its wait and what the bases know.
 --
 -- Whoever calls has checked the arguments. An order returns true, or nil when it could not be given, and a text that says what comes of it.
+local adaptation=require('campaign.adaptation')
 local map_rules=require('campaign.map_rules')
 local budget=require('campaign.wave_budget')
 local cycle=require('campaign.wave_cycle')
@@ -135,6 +136,7 @@ function orders.calm(tick)
   for _,id in ipairs(ordered.keys(s.bases)) do intelligence.calm(s.bases[id]) end
   s.scout_order=nil
   cycle.calm()
+  adaptation.stop()
   wave_hunt.want(nil,tick)
   return true,{'fed-admin.calm'}
 end
