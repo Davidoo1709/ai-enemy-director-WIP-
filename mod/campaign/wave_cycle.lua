@@ -819,15 +819,16 @@ end
 -- Who may buy now with a large factory, or nil: of the bases that owe a clutch and hold a card the one that waits for
 -- the bank already, then the one whose last look is the oldest (ties to the lowest id). One begins a quarter, and those
 -- around it that a messenger of its reaches come first after it, until as many as strike together have bought: their
--- clutches hatch at the same time, near enough to each other for one strike.
+-- clutches hatch at the same time, near enough to each other for one strike. Where a base buys without a target too
+-- (rules.aimed) those that know none come after all others.
 local function next_buyer(s,owing,tick,rules)
   local root=state()
   local rows=root.bases
-  local function first(ids)
+  local function first(ids,blind)
     local list={}
     for _,id in ipairs(ids) do
       local base=bases.get(s,id)
-      if base and next(base.book.cards) then list[#list+1]=id end
+      if base and (blind or next(base.book.cards)) then list[#list+1]=id end
     end
     table.sort(list,function(a,b)
       local x,y=rows[a],rows[b]
@@ -835,6 +836,7 @@ local function next_buyer(s,owing,tick,rules)
       if (x.looked or 0)~=(y.looked or 0) then return (x.looked or 0)<(y.looked or 0) end
       return a<b
     end)
+    if blind then return list[1] end
     -- Many hold nothing but old cards. A few of them are asked in an update, and have had their look.
     for i=1,math.min(TRIED,#list) do
       if targets.known(s,list[i],tick) then return list[i] end
@@ -867,7 +869,7 @@ local function next_buyer(s,owing,tick,rules)
     buyer=first(owing)
     if buyer then root.quarter={id=buyer,till=root.bought+rules.strike_bases,tick=tick} end
   end
-  return looked(buyer)
+  return looked(buyer or not rules.aimed and first(owing,true) or nil)
 end
 
 -- Every 60 ticks, after the brood hatched: a base that owes a clutch buys it when it

@@ -78,9 +78,9 @@ cycle.bind{waiting=function() end,host=function() end,stands=function(blow) retu
   target_slots=function() return 40 end,hold_deadline=function(_,tick) return tick+3000 end,register=function(group,id) return {id=id,base=id,group=group} end}
 local economy={}
 for _,option in ipairs(require('campaign.wave_settings')) do economy[option.key]=option.default end
-local function rules(chunks)
+local function rules(chunks,level)
   storage.fed_factory={count=chunks,built={},cells={}}
-  local r=budget.rules{difficulty='nightmare',economy=economy,factory_growth=true}
+  local r=budget.rules{difficulty=level or 'nightmare',economy=economy,factory_growth=true}
   r.joint_rest=0
   return r
 end
@@ -308,6 +308,27 @@ for _,rest in ipairs{false,true} do
   assert((rows[1].clutch~=nil or rows[3].clutch~=nil)==not rest,'who buys in a rest')
 end
 print('PASS who is told to strike buys first')
+
+-- On Medium and Easy a base buys without a target too: after those that know one, and one after another.
+for _,case in ipairs{{'medium',30},{'medium',160},{'easy',500}} do
+  local r=rules(case[2],case[1])
+  assert((r.large_factory~=nil)==(case[2]>30))
+  local rows=colony({0,400,800},0,true)
+  work.crowd(r.large_factory)
+  for _,nest in ipairs(s.nests) do nest.nest.prototype={spawn_cooldown={min=360,max=150},result_units={{unit='small-biter',spawn_points={{evolution_factor=0,weight=1}}}}} end
+  known[3]=card(3,0)
+  s.bases[3].book.cards={known[3]}
+  storage.fed_director.credits,storage.fed_director.maturity=1000,100
+  local at={}
+  for tick=0,600,60 do
+    game.tick=tick
+    cycle.update(s,tick,r)
+    for id,row in ipairs(rows) do if row.clutch and not at[id] then at[id]=tick end end
+  end
+  assert(at[1] and at[2] and at[3],case[1]..' at '..case[2]..' chunks: a base without a target buys nothing')
+  assert(case[2]==30 or at[3]<at[1] and at[1]<at[2],'who knows a target comes first')
+end
+print('PASS bases without a target buy on Medium and Easy')
 
 -- Who knows a target tells the nearest base that knows none, one in an update.
 do
