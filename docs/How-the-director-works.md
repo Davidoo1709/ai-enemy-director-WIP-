@@ -159,12 +159,12 @@ Nothing can change the resistance of a unit while the game runs. So the mod make
 
 ![The biter, the spitter and the scout in five sizes, and beside them how much of the damage they resist against a defense of one, two and three types on each difficulty.](publication/gallery/enemies.png)
 
-- **Which types.** Those that turrets and ammunition deal in your game, mods included. In the base game these are physical, laser, fire and explosion, and Space Age adds electric. The five that most turrets deal have units alone and in pairs. Any further type is resisted only by the animals that resist all damage, and all damage means all of these types.
+- **Which types.** Those that turrets and ammunition deal in your game, mods included. In the base game these are physical, laser, fire and explosion, and Space Age adds electric. Every type that a turret deals has units alone, up to ten, and the five that most turrets deal also have units in pairs. All damage means all types of the list. Where a type or a pair has no units of its own, the animals that resist all damage stand in for it, under the highest step for the real number of types.
 - **How a base learns.** It keeps the last eight beaten waves and the damage that killed them. Survivors tell of it. When nobody comes back, the base shares the dead out by the fire of the turrets it knows on the way. A wave counts by the part of it that fell, so small waves teach as much as large ones, and it does not matter how long ago it was.
 - **Neighbours.** On Hard and Nightmare a base also counts the beaten waves of the bases that its messengers reach.
-- **Which step.** The first step comes after two beaten waves on Hard and Nightmare, three on Medium and six on Easy, when all died of one type. Each further one takes fewer. On Nightmare the highest comes with the seventh.
-- **In its time.** However many waves are beaten at once, a base climbs one step after the other: to 50% after four minutes, to 70% after three more, then in one to one and a half minutes for each further step. On Nightmare it takes half of that. A fall comes at once.
-- **How many kinds of defense.** The base looks at what kills at its target. Each type with at least 15% of the dead there counts, and the more there are, the lower the highest step:
+- **Which step.** The first step comes after two beaten waves on Hard and Nightmare, three on Medium and six on Easy, whatever killed them. Each further one takes fewer. On Nightmare the highest comes with the seventh.
+- **In its time.** However many waves are beaten at once, a base climbs one step after the other: to 50% after four minutes, to 70% after three more, then in one to one and a half minutes for each further step. On Nightmare it takes half of that. It climbs against each type on its own, from the wave on in which that type first counts. A type that killed none of the last eight waves is new again.
+- **How many kinds of defense.** The base looks at what kills at its target. A type counts from 15% of the dead there on, and until it falls below 10%. How far it goes beyond that does not matter. The more types count, the lower the highest step:
 
 | Highest step | Easy | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: | ---: |
@@ -174,8 +174,10 @@ Nothing can change the resistance of a unit while the game runs. So the mod make
 
 - **Fairness.** More than 50% comes only while every hostile force can build a turret that deals another type. Small animals never have more than 50%.
 - **Small hits.** Against a type that comes in many small hits, as from guns and lasers, an animal also takes a fixed part off each hit, more for larger animals. From the highest steps of Nightmare on (90% for one type, 80% for two, 75% for all) it does without.
-- **One answer for the wave.** Every animal of a wave resists the same: one type, two types or all, at a step the base has earned against each of them. The base takes what stops the largest part of the damage at the target. So a weapon that is new there works in full at first: when guns do 85% of the killing and new lasers 15%, the wave resists the guns at their high step. When the lasers do more, the base learns them, and its waves resist both. Only against three types and more is it different: who resists all damage also resists a fourth type it has never met.
-- **Who.** All of a wave. A clutch hatches so already. The rest is exchanged as the wave sets out, with health and place in the group, and never within 64 tiles of a player. An animal that already stops as much keeps what it has.
+- **One answer for the wave.** Every animal of a wave resists all types that count, at the lowest step the base has reached against any of them.
+- **A new weapon.** It works in full until it counts and the base has climbed to 50% against it, or to the highest step where that is lower. Until then the waves go on resisting the others as if it were not there. Then they resist it as well.
+- **Three types and more.** These animals resist all damage, at the step that the base has reached against three of the types. So they also resist a fourth type it has never met.
+- **Who.** All of a wave. A clutch hatches so already. The rest is exchanged as the wave sets out, with health and place in the group, and never within 64 tiles of a player. An animal that already stops as much of the damage at the target keeps what it has. So after a change of the defense or of the settings some animals can still resist more than the table says, until they die.
 
 What the enemy plans with is real: a wave of adapted animals expects less harm from the guns it resists. The map setting **Adapt to your weapons** turns all of this off. Twelve more, on the tab **Resistances** of the window, hold the highest step for each difficulty and number of types. [Adaptation](../mod/campaign/adaptation.lua)
 

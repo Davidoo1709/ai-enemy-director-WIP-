@@ -111,7 +111,7 @@ The attackers are biters and spitters in five sizes: those of the base game, and
 | Two types | 25% | 50% | 70% | 80% |
 | Three or more | 25% | 25% | 50% | 75% |
 
-**So mix your defenses.** A type counts when it does at least 15% of the killing at a place. A weapon that is new to a base works in full until the base has learned it. The enemy goes by damage types and not by names, so the turrets of other mods count as well. It gets no more than 50% while you cannot build a turret that deals another type, and small animals never get more.
+**So mix your defenses.** A type counts when it does at least 15% of the killing at a place. A weapon that is new to a base works in full until the base has learned it, except against waves that already resist all damage, as they do against three types and more. The enemy goes by damage types and not by names, so the turrets of other mods count as well. It gets no more than 50% while you cannot build a turret that deals another type, and small animals never get more.
 
 ![The biter, the spitter and the scout in five sizes, and beside them how much of the damage they resist against a defense of one, two and three types on each difficulty.](docs/publication/gallery/enemies.png)
 *The enemies in five sizes, and what each of them resists at most.*

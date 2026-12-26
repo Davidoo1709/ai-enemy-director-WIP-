@@ -11,7 +11,8 @@ Date: 2026-12-26
       hatches on Nightmare from evolution 0.95.
     - The highest resistance is 25% on Easy, 50% on Medium, 80% on Hard and 90% on Nightmare, and
       25, 25, 50 and 75% against a defense of three or more damage types.
-    - A weapon that is new to a base works in full until the base has learned it.
+    - A weapon that is new to a base works in full until the base has learned it, except as a fourth
+      damage type: against three and more the animals resist all damage.
     - Damage types of other mods count, too. An adapted animal looks like any other, and its name
       says what it resists.
     - The command /enemy-director for admins: status, credits, attack, hunt, scout, pause, resume
@@ -64,7 +65,8 @@ Date: 2026-12-26
       hatches on Nightmare from evolution 0.95.
     - The highest resistance is 25% on Easy, 50% on Medium, 80% on Hard and 90% on Nightmare, and
       25, 25, 50 and 75% against a defense of three or more damage types.
-    - A weapon that is new to a base works in full until the base has learned it.
+    - A weapon that is new to a base works in full until the base has learned it, except as a fourth
+      damage type: against three and more the animals resist all damage.
     - Damage types of other mods count, too. An adapted animal looks like any other, and its name
       says what it resists.
     - The command /enemy-director for admins: status, credits, attack, hunt, scout, pause, resume

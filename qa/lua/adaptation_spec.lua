@@ -559,8 +559,9 @@ do
   is(steps(0,{0,60000}),'25 50','guns are all there is')
   alone={}
   is(steps(60000,{1,5400}),'50 70','the first laser could be built')
+  adaptation.plan(s,base,nil,60000)
   deaths.forget(base.book)
-  assert(not base.book.climbed,'calm leaves a step')
+  assert(not base.book.climbed and not base.book.counted,'calm leaves a step')
   -- One that goes to two places, guns alone here and lasers beside them there, keeps what it has reached.
   fresh()
   lose({physical=4},HERE,0)
@@ -620,6 +621,20 @@ for _=1,4 do
 end
 is(war({physical=94,laser=6},12),'laser+physical 80, physical 90','next to none')
 is(war({physical=87,laser=13},9),'physical 90','few come back')
+-- Each place by itself: thirteen of a hundred count where there were more before, and not where there never were.
+begin()
+war({physical=100},10)
+war({physical=75,laser=25},12)
+is(war({physical=87,laser=13},8),'laser+physical 80','the place that had more')
+deaths.record(s,1,FAR,'physical',87*wave_size(),clock)
+deaths.record(s,1,FAR,'laser',13*wave_size(),clock)
+is(plan(FAR,clock):match('^[^:]+'),'physical 90','another place')
+is(plan(HERE,clock):match('^[^:]+'),'laser+physical 80','the first one again')
+-- A kind that killed none of the last waves is new again.
+begin()
+war({physical=100},10)
+war({laser=100},30)
+is(war({laser=60,physical=40},7),'laser 90, laser+physical 50','guns come back')
 -- Where the highest step for one more kind is lower than that, the kind joins at once.
 begin('medium')
 war({physical=100},14)

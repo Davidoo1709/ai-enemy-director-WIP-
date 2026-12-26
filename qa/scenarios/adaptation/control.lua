@@ -3,6 +3,8 @@
 --
 --   units     every adapted unit is its parent but for the resistances of its set, the damage type of the other mod
 --             has its units, and a shot of 100 does what the step says. The manual action on a turret's list of targets
+--             takes them all
+--   units-space-age  the same with Space Age, which has a type of its own: the sixth one has units alone, but none in pairs
 --   exchange  a wave of hurt and whole animals sets out: its members are exchanged one after another while it
 --             walks; it keeps its group, its order, its number, the health of each and its place in the stock
 --   left, gone  a save in which animals wait for their exchange for units against the damage of the other mod. That mod is
@@ -87,15 +89,15 @@ function variants.units.setup(q)
     end
   end
   q.m.count,q.m.types,q.m.all=count,types,everything
-  for _,set in ipairs{'physical','laser','fire','explosion','qa-plasma','laser+physical','physical+qa-plasma','all'} do
-    expect(q,(types[set] or 0)>=50,'too few units against '..set)
-  end
-  expect(q,count<=832,count..' units')
+  for _,set in ipairs(everything) do expect(q,(types[set] or 0)>=50,'too few units against '..set) end
+  local sets=table_size(types)
+  expect(q,#everything==(script.active_mods['space-age'] and 6 or 5) and sets==#everything+10+1 and types.all==52 and count<=52*sets,
+    count..' units against '..sets..' sets')
   -- One hit of 100 at whole animals of the largest size.
   q.m.hits={}
   for _,row in ipairs{{'laser',50},{'laser',90},{'qa-plasma',90},{'physical',90},{'laser+physical',80},{'physical+qa-plasma',50},{'all',75}} do
     local set,step=row[1],row[2]
-    for _,kind in ipairs{'laser','qa-plasma','physical'} do
+    for _,kind in ipairs(units.is_set(set) and {'laser','qa-plasma','physical'} or {}) do
       local u=s.create_entity{name=units.against('fed-biter-5',set,step),position={0,0},force='enemy'}
       expect(q,u.name=='fed-adapted-fed-biter-5-'..set:gsub('%+','-and-')..'-'..step,'no unit of '..set..' '..step)
       local entry=u.prototype.resistances[kind] or {percent=0,decrease=0}
@@ -117,6 +119,8 @@ function variants.units.setup(q)
   expect(q,units.against('small-biter','laser',90)=='fed-adapted-small-biter-laser-50','a small one resists more than half')
   finish(q)
 end
+
+variants['units-space-age']=variants.units
 
 -- exchange ------------------------------------------------------------------
 

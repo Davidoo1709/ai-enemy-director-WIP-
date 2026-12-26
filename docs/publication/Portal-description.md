@@ -74,7 +74,7 @@ The enemy is not all-knowing. It goes by what its own units have seen or felt, a
 
 When a wave is beaten, its base learns which type of damage killed it. The animals of its next waves resist it, every one of them, and the longer you kill them in the same way, the more they resist. If you use two types, each animal resists both. Its name says what it resists.
 
-**So mix your defenses.** A weapon that is new to a base works in full until the base has learned it. On Hard and Nightmare the highest resistance falls with a second type of damage and again with a third, on Medium with a third. It goes by damage types, so the turrets of other mods count as well. It gets no more than 50% while you cannot build a turret that deals another type.
+**So mix your defenses.** A weapon that is new to a base works in full until the base has learned it, except against waves that already resist all damage, as they do against three types and more. On Hard and Nightmare the highest resistance falls with a second type of damage and again with a third, on Medium with a third. It goes by damage types, so the turrets of other mods count as well. It gets no more than 50% while you cannot build a turret that deals another type.
 
 ## Land costs
 

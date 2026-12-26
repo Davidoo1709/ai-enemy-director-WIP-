@@ -59,13 +59,13 @@ When a wave is beaten, its base learns which type of damage killed it: from the 
 | Highest step against one type of damage | 25% | 50% | 80% | 90% |
 | Against two types | 25% | 50% | 70% | 80% |
 | Against three or more | 25% | 25% | 50% | 75% |
-| Beaten waves until the first step, against one type | 6 | 3 | 2 | 2 |
+| Beaten waves until the first step | 6 | 3 | 2 | 2 |
 | Beaten waves until the highest step | 6 | 6 | 6 | 7 |
 
 - **Every step takes fewer beaten waves than the one before,** so a defense of one kind fails faster and faster. But a base climbs one step after the other, so you see it coming: the highest step takes at least five and a half minutes on Nightmare and almost ten on Hard. On Hard and Nightmare the bases that a messenger reaches learn from each other, so there it goes quicker still.
-- **A new weapon works in full at first.** The base has to learn it from beaten waves. The one exception: against three types and more the animals resist all damage, so also a fourth type that is new.
-- **It goes by damage types and not by names.** In the base game these are physical, laser, fire and explosion, and Space Age adds electric. Types that a mod adds count as well, if a turret or ammunition deals them. The five that most turrets deal are resisted alone and in pairs, any others only by animals that resist all damage.
-- **It is bounded.** Small animals never resist more than 50%. More than 50% comes only while you can build a turret that deals another type.
+- **A new weapon works in full at first.** The base has to learn it from beaten waves: when it does 15% of the killing at a place, the base begins with it, and from 50% on (or the highest step, if that is lower) its waves resist it as well. The one exception: against three types and more the animals resist all damage, so also a fourth type that is new.
+- **It goes by damage types and not by names.** In the base game these are physical, laser, fire and explosion, and Space Age adds electric. Types that a mod adds count as well, if a turret or ammunition deals them. Against a rare pair of types from mods the animals resist all damage instead of the two.
+- **It is bounded.** The table holds for every wave that hatches or sets out. An animal that already resists more keeps it until it dies. Small animals never resist more than 50%. More than 50% comes only while you can build a turret that deals another type.
 - **Bullets and lasers** also lose a small fixed part of each hit, except at the highest steps.
 - **A base remembers** the last eight beaten waves, however long ago they were. A changed defense is answered anew once new waves have died at it.
 
@@ -73,7 +73,7 @@ A turret with a manual target list that ignores everything else does not fire at
 
 ## How do I beat adapted enemies?
 
-Mix your defenses. A second kind of turret at the same place works in full until the base has learned it. After that the animals resist both, but less: the highest step falls from one type to two and again to three. On Nightmare a quarter of the damage gets through at three types, a tenth at one. A type counts from 15% of the dead at that place on. A few turrets of another kind that hardly hit anything change little. Research on damage still helps, because the resistance takes a share of the damage after your bonuses.
+Mix your defenses. A second kind of turret at the same place works in full until the base has learned it. After that every animal resists both, but less: on Hard and Nightmare the highest step falls from one type to two and again to three, on Medium with the third. On Nightmare a quarter of the damage gets through at three types, a tenth at one. A type counts from 15% of the dead at that place on, so a few turrets of another kind that hardly hit anything change nothing. Research on damage still helps, because the resistance takes a share of the damage after your bonuses.
 
 ## How does the enemy grow with my factory?
 
