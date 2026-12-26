@@ -38,6 +38,10 @@ end
 -- peripheral one.
 function wave_meeting.stages_for(wave) return wave.aim or wave.target end
 
+local pull_out
+-- The service of the groups: pull_out(wave, command) gives an order to a wave that may be in a fight.
+function wave_meeting.bind(given) pull_out=given.pull_out end
+
 -- A base gathers its groups for a whole day where waves wait for the dark (wave.by_day). Whether two waves, or a
 -- wave and a party={slots, members, by_day} that would join it, are then more than one wave may have
 -- (orders.split). They stay two. The clutch called to a wave is no part of that.
@@ -145,8 +149,9 @@ function wave_meeting.follow(clutch,tick,stands)
     return wave_steps.advance(clutch,tick)
   end
   local wave=wave_meeting.host(clutch.base,clutch.clutch,roster.units(clutch),tick)
-  if wave then return wave_meeting.call(clutch,wave,tick) end
-  wave_steps.walk_home(clutch,tick)
+  pull_out(clutch,function()
+    if wave then wave_meeting.call(clutch,wave,tick) else wave_steps.walk_home(clutch,tick) end
+  end)
 end
 
 -- The clutch called to the wave's staging point.

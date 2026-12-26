@@ -57,6 +57,10 @@ local HOLD_TICKS,LULL_TICKS=wave_dispatch.hold_ticks,wave_steps.lull_ticks
 -- stands is no walk. It looks at LOOKS of them at most.
 local PROWL,TURN,STEP,REST,LOOKS=14,math.pi*(3-math.sqrt(5)),10,240,6
 
+local pull_out
+-- The service of the groups: pull_out(wave, command) gives an order to a wave that may be in a fight.
+function wave_home.bind(given) pull_out=given.pull_out end
+
 -- The attack around a fight at a nest.
 local function defense_at(p)
   return {type='attack_area',destination=point(p),radius=engagements.help_radius,distraction='by_enemy'}
@@ -151,7 +155,7 @@ function wave_home.gather(wave,tick,rules,renew)
   local stays=other and wave_meeting.merge(wave,other,tick) or wave
   if not wave_home.gathers(stays,tick,rules) and has_chosen(stays,tick,rules) then
     if stays.by_day then wave_registry.state().left=tick end
-    return wave_dispatch.start(stays,tick,rules)
+    return pull_out(stays,function() wave_dispatch.start(stays,tick,rules) end)
   end
   if not renew or stays~=wave then return end
   -- At the end of its walk it rests.
@@ -182,8 +186,10 @@ function wave_home.turn_back(wave,tick)
   wave.defense.base=nil
   local rules=wave_dispatch.rules_now(tick)
   if not wave_home.gathers(wave,tick,rules) then return wave_home.gather(wave,tick,rules,true) end
-  wave.steps,wave.step=orders.walk(wave,wave.defense.post,'by_damage'),1
-  wave_steps.advance(wave,tick)
+  pull_out(wave,function()
+    wave.steps,wave.step=orders.walk(wave,wave.defense.post,'by_damage'),1
+    wave_steps.advance(wave,tick)
+  end)
 end
 
 -- The steps of a defending wave are done: the engine ends an attack on an area after one

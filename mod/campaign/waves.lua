@@ -19,6 +19,9 @@
 --   every completion of a wave's order gives the next order in the same event:
 --   the next step, a renewed hold, a re-issue (waiting as a stop of at most 60
 --   ticks), the way home, or destroy(). The poll is only a safety net.
+-- * A group of the engine takes in more units while it stands near the nests. It
+--   gathers again then, and at the end the engine sends it at what pollutes: the wave gets
+--   its own order back in that event (on_gathered).
 -- * Death: the last tracked member dying or leaving marks the wave, and the
 --   next 15-tick check finds it dead outside the poll budget.
 --   on_object_destroyed arrives 43-56 ticks later and only cleans up.
@@ -107,6 +110,11 @@ function waves.is_wave(group)
   return wave_of(group) and true or false
 end
 
+-- The engine replaced the wave's order by one of its own: the wave gets its order back.
+local function restore(wave,tick)
+  if wave.waiting then wave_completion.recover(wave,tick) else wave_steps.advance(wave,tick) end
+end
+
 -- Factorio clears a group's command before it reports the completion. A group
 -- that already holds a command of the type the Director last gave it reports
 -- an order the Director replaced, and a unit's own completion may carry the
@@ -134,8 +142,7 @@ function waves.on_command_completed(event)
   local step=wave.steps[wave.step]
   if not (wave.turn or step and step.dig) then wave.stale=0 end
   wave.completed=event.tick
-  if current then
-    if wave.waiting then wave_completion.recover(wave,event.tick) else wave_steps.advance(wave,event.tick) end
+  if current then restore(wave,event.tick)
   elseif wave.waiting and not wave.release_due then wave_completion.recover(wave,event.tick)
   elseif event.result==defines.behavior_result.success then
     wave_completion.succeeded(wave)
@@ -147,10 +154,14 @@ end
 
 -- A vanilla group finished gathering: adoption decides whether it becomes a
 -- wave, and a new wave gets its first order in the same tick, or joins the one that
--- waits at its base. A group that
--- belongs to a wave already (a support group that starts) is none.
+-- waits at its base. A group that belongs to a wave already is none. The one the wave came with has
+-- taken in more units and holds the engine's order by now; any other was made by the Director and starts on its own.
 function waves.on_gathered(event)
-  if waves.is_wave(event.group) then return end
+  local known=wave_of(event.group)
+  if known then
+    if known.id==event.group.unique_id then restore(known,event.tick) end
+    return
+  end
   local options=map_rules.get()
   local wave=options and adoption.adopt(event.group,event.tick,budget.rules(options),wave_registry.register,waves.is_wave)
   if not wave then return end
@@ -345,7 +356,10 @@ function waves.poll(tick,rules)
     -- A wave that ended there has no record any more.
     local wave=s.records[id]
     if wave and wave.group.valid then
-      if roster.fights(wave.group) then wave.fought=tick end
+      if roster.fights(wave.group) then
+        if not wave.engaged or tick-(wave.fought or 0)>wave_steps.lull_ticks then wave.engaged=tick end
+        wave.fought=tick
+      end
       local why=(fights(wave,tick) or turned(wave)) and wave_watch.stuck(wave,tick)
       if why then wave_watch.lift(wave,tick,why)
       elseif wave.focus then followed=followed+wave_watch.watch(wave,tick) end
@@ -354,8 +368,15 @@ function waves.poll(tick,rules)
   return n,followed
 end
 
+-- A wave that waits is held by a fight in which nobody hits anything: for 200 ticks no member hit or was hit.
+local function idles(wave,tick)
+  return roster.fights(wave.group) and wave.engaged~=nil
+    and tick-math.max(wave.engaged,wave.struck or 0,wave.shot or 0,wave.hurt or 0)>wave_steps.lull_ticks
+end
+
 -- Decisions due every 60 ticks, under the current difficulty and evolution: a wave that
--- waits at its base or in front of the defence goes once it waits no longer, and a
+-- waits at its base or in front of the defence goes once it waits no longer, out of the fight it is in, and before
+-- that it leaves a fight that is none (idles); a
 -- holding one under a turret moves off. One that defends a nest leaves the fight once that
 -- is over, and its way back once it waits no longer. A called clutch follows its wave. One whose
 -- group is gone waits for its check.
@@ -371,7 +392,9 @@ function waves.decide(tick,rules)
   for _,id in ipairs(ids) do
     local wave=s.records[id]
     if wave and wave.clutch and STAYING[wave.phase] and wave.group.valid then wave_meeting.follow(wave,tick)
-    elseif wave and wave.phase=='gathering' and wave.group.valid and not wave.release_due then wave_home.gather(wave,tick,rules)
+    elseif wave and wave.phase=='gathering' and wave.group.valid and not wave.release_due then
+      if idles(wave,tick) then wave_groups.pull_out(wave,function() wave_home.gather(wave,tick,rules,true) end)
+      else wave_home.gather(wave,tick,rules) end
     elseif wave and wave.phase=='defending' and wave.group.valid and not wave.release_due then
       if wave.defense.base then
         if not wave_home.defends(wave,tick) then wave_home.turn_back(wave,tick) end
@@ -504,5 +527,7 @@ cycle.bind{register=wave_registry.register,start=wave_dispatch.start,waiting=wav
   slots_of=wave_registry.slots_of}
 order.bind{slots_of=wave_registry.slots_of,coming=coming}
 decisions.bind{awaits=wave_meeting.awaits}
+wave_meeting.bind{pull_out=wave_groups.pull_out}
+wave_home.bind{pull_out=wave_groups.pull_out}
 
 return waves
