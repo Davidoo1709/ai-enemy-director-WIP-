@@ -62,6 +62,10 @@ local function plan(sector,tick)
 end
 local function is(got,want,what) assert(got==want,what..': '..tostring(got)..', want '..tostring(want)) end
 
+-- What a base learns is looked at without the time it takes to climb; that has a row of its own at the end.
+local CLIMB={}
+for percent,ticks in pairs(adaptation.climb) do CLIMB[percent],adaptation.climb[percent]=ticks,0 end
+
 -- One kind of defence: each further step takes fewer deaths than the one before, up to 90 on Nightmare.
 do
   fresh()
@@ -485,4 +489,32 @@ do
   is(table.concat(adaptation.hatchlings(s,nil,job,0),','),table.concat(rep('big-biter',4),','),'a nest without a base')
 end
 print('PASS a clutch hatches adapted')
+
+-- However many waves are beaten at once, a base climbs in its time, each step in less than the one before,
+-- and falls at once. Who can build nothing else is not surprised by what was saved up meanwhile.
+do
+  for percent,ticks in pairs(CLIMB) do adaptation.climb[percent]=ticks end
+  local function steps(from,ticks)
+    local got={}
+    for i,tick in ipairs(ticks) do got[i]=adaptation.plan(s,base,HERE,from+tick)[1].step end
+    return table.concat(got,' ')
+  end
+  fresh()
+  lose({physical=8},HERE,1000)
+  is(steps(1000,{0,14399,14400,25199,25200,32399,32400,39599,39600}),'25 25 50 50 70 70 80 80 90','the climb')
+  fresh()
+  lose({physical=8},HERE,0)
+  is(steps(0,{0,39600}),'25 90','a base that sends nothing meanwhile')
+  for _=1,8 do deaths.learn(s,1,{laser=wave_size()},0) end
+  is(adaptation.plan(s,base,FAR,39601)[1].step,25,'another kind of defence begins below')
+  fresh()
+  alone={physical=true}
+  lose({physical=8},HERE,0)
+  is(steps(0,{0,60000}),'25 50','guns are all there is')
+  alone={}
+  is(steps(60000,{1,10800}),'50 70','the first laser could be built')
+  deaths.forget(base.book)
+  assert(not base.book.climbed,'calm leaves a step')
+end
+print('PASS a base climbs one step after the other')
 return true
