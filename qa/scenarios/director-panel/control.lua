@@ -184,7 +184,7 @@ local function controls(player)
     assert(settings.global['fed-first-attack'].value==minute and button.toggled,'the button for minute '..minute..' set nothing')
     show(player,'waiting')
   end
-  for _,setting in ipairs{'fed-dynamic-pauses','fed-night-attacks','fed-outpost-nests','fed-experience','fed-native-pathing','fed-native-map-pacing'} do
+  for _,setting in ipairs{'fed-dynamic-pauses','fed-night-attacks','fed-outpost-nests','fed-factory-growth','fed-experience','fed-native-pathing','fed-native-map-pacing'} do
     local box=tab.behaviour[setting].box
     local before=settings.global[setting].value
     for _,value in ipairs{not before,before} do

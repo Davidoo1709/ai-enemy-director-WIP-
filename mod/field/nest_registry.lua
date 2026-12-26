@@ -1,5 +1,5 @@
--- The nest registry: s.nests is a dense array of at most 512 entries and
--- s.index maps a nest's unit number to its slot. remember is the only path
+-- The nest registry: s.nests is a dense array of at most 512 entries, more where the enemy
+-- grows with the factory (registry.grow), and s.index maps a nest's unit number to its slot. remember is the only path
 -- that writes either. A full registry evicts from its least recently
 -- witnessed base (spec 5.2.1): a delivery or observation at one member
 -- (registry.witness) witnesses every member of its base at that tick, and a
@@ -15,11 +15,17 @@
 -- cursor over it stays valid. Before all that, and before a new slot is opened, a
 -- new nest takes the entry of one that left its base (s.cleared, bases.remove):
 -- cleared nests never cost a living one its place.
+-- Nests near the factory (field.factory_size) come first: a third queue, s.queues.far, holds
+-- those never witnessed that stand far from it. It is emptied before the others, and a nest that stands
+-- far away takes a place from it alone. As the factory grows or shrinks an entry changes its
+-- queue when the look at the quiet nests comes to it (registry.place).
 local contacts=require('field.contact_map')
 local bases=require('field.bases')
 local budget=require('campaign.wave_budget')
+local factory_size=require('field.factory_size')
 local registry={limit=512}
 local LIMIT=registry.limit
+local ORDER={'far','fresh','seen'}
 local REFUSAL_TICKS=60
 
 local function entry_of(s,id) return s.nests[s.index[id] or 0] end
@@ -59,8 +65,25 @@ local function queues(s)
     s.queues={fresh={},seen={}}
     for _,e in ipairs(s.nests) do append(s,'fresh',e) end
   end
+  s.queues.far=s.queues.far or {}
   return s.queues
 end
+
+-- The queue of a nest that witnessed nothing yet.
+local function unseen(nest) return factory_size.near(nest.position) and 'fresh' or 'far' end
+
+-- The entry moves to the other queue of the unwitnessed once the factory came near its nest or left it.
+function registry.place(s,e)
+  if not (e.queue and e.queue~='seen' and e.nest.valid) then return end
+  local name=unseen(e.nest)
+  if e.queue==name then return end
+  queues(s)
+  unlink(s,e)
+  append(s,name,e)
+end
+
+-- How many nests the registry may hold for the growth of the enemy. One that holds more keeps them.
+function registry.grow(s,growth) s.room=growth>1 and math.floor(LIMIT*growth) or nil end
 
 -- The nest delivered or observed something at the tick; its whole base
 -- witnessed it. Costs one move per member, at most 16.
@@ -82,7 +105,7 @@ local function enqueue(s,e)
   for _,member in ipairs(base_entries(s,e)) do
     if member~=e and member.witnessed and (not mate or member.witnessed>mate.witnessed) then mate=member end
   end
-  if not mate then return append(s,'fresh',e) end
+  if not mate then return append(s,unseen(e.nest),e) end
   e.witnessed=mate.witnessed
   insert_after(s,mate,e)
 end
@@ -122,8 +145,9 @@ end
 -- an active job, a commanded wave or a card younger than report_ticks. The
 -- protected run the walk passed
 -- moves as one block to the newest end of its queue, so every entry is read
--- at most once per walk and the block costs two more reads.
-local function victim(s,tick)
+-- at most once per walk and the block costs two more reads. A nest that stands far from the factory frees
+-- none but its like.
+local function victim(s,tick,far)
   local busy,fresh,scented=busy_bases(s),{},{}
   local director=storage.fed_director
   for _,e in ipairs(director and budget.scent_origins(director,s,tick) or {}) do scented[e.id]=true end
@@ -133,7 +157,7 @@ local function victim(s,tick)
     return fresh[base.id]
   end
   local all=queues(s)
-  for _,name in ipairs{'fresh','seen'} do
+  for _,name in ipairs(far and {'far'} or ORDER) do
     local q=all[name]
     local first,passed
     local id=q.oldest
@@ -173,11 +197,13 @@ function registry.remember(s,nest,tick)
   if s.index[id] then return s.nests[s.index[id]] end
   queues(s)
   local slot,old=#s.nests+1,cleared(s)
-  if not old and slot>LIMIT then
-    if s.refused_until and tick<s.refused_until then return end
-    old=victim(s,tick)
+  if not old and slot>(s.room or LIMIT) then
+    local far=not factory_size.near(nest.position)
+    local refused=far and 'far_refused_until' or 'refused_until'
+    if s[refused] and tick<s[refused] then return end
+    old=victim(s,tick,far)
     if not old then
-      s.refused_until=tick+REFUSAL_TICKS
+      s[refused]=tick+REFUSAL_TICKS
       return
     end
     -- The nest gives its entry away now and may live and come back: it does not wait in

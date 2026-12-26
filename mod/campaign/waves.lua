@@ -40,6 +40,7 @@ local cycle=require('campaign.wave_cycle')
 local decisions=require('campaign.wave_decisions')
 local order=require('campaign.target_order')
 local roster=require('campaign.wave_roster')
+local work=require('campaign.work_phases')
 local chain=require('campaign.wave_chain')
 local wave_log=require('campaign.wave_log')
 local wave_registry=require('campaign.wave_registry')
@@ -57,6 +58,13 @@ local engagements=require('field.engagements')
 local waves={poll_budget=4}
 
 local BUDGET,STALE=waves.poll_budget,wave_steps.stale_ticks
+-- With a large factory (rules.large_factory) dozens of waves are out at once: so many are watched in a slot of 15
+-- ticks, and so many of those that hold are asked each second whether they go.
+local WATCHED,HOLDERS=12,6
+-- Of the full checks, each with a look around, it has so many in a slot then, and so many support groups follow
+-- their front.
+local CHECKED=2
+local FOLLOWED=2
 local STAYING,COMING,MERGE_NEAR=wave_meeting.staying,wave_meeting.coming,wave_meeting.merge_near
 -- No completed order for 18,000 ticks makes a wave stale even while it fights.
 local STALE_CEILING=18000
@@ -278,6 +286,7 @@ end
 -- under fire, and every focused wave's turret is watched. A marked wave stays
 -- in the round-robin, so every wave gets a full check within ceil(n/4) slots. Returns
 -- the number of distinct waves visited and the follow steps the watch gave.
+-- With a large factory the watches over walls, fire and fights take turns, WATCHED waves in a slot.
 function waves.poll(tick,rules)
   local s=wave_registry.state()
   local visited,n={},0
@@ -297,7 +306,7 @@ function waves.poll(tick,rules)
   for i,id in ipairs(ids) do
     if id>s.cursor then first=i break end
   end
-  for i=0,math.min(BUDGET,#ids)-1 do
+  for i=0,math.min(rules.large_factory and CHECKED or BUDGET,#ids)-1 do
     local id=ids[(first-1+i)%#ids+1]
     s.cursor=id
     local wave=s.records[id]
@@ -318,17 +327,21 @@ function waves.poll(tick,rules)
       end
     end
   end
-  for _,id in ipairs(wave_dig.turns(s.records)) do
+  local watched
+  watched,s.watch_turn=work.share(ids,rules.large_factory and WATCHED or #ids,s.watch_turn or 0)
+  local looks={}
+  for _,id in ipairs(watched) do looks[id]=s.records[id] end
+  for _,id in ipairs(wave_dig.turns(looks)) do
     local wave=s.records[id]
     if wave and wave.group.valid then wave_dig.watch(wave,tick) end
   end
-  for _,id in ipairs(ids) do
+  for _,id in ipairs(watched) do
     local wave=s.records[id]
     if wave and wave.group.valid then wave_march.watch(wave,tick) end
   end
   wave_hunt.poll(ids,tick)
   local followed=0
-  for _,id in ipairs(ids) do
+  for _,id in ipairs(watched) do
     -- A wave that ended there has no record any more.
     local wave=s.records[id]
     if wave and wave.group.valid then
@@ -348,7 +361,14 @@ end
 -- group is gone waits for its check.
 function waves.decide(tick,rules)
   local s=wave_registry.state()
-  for _,id in ipairs(ordered.keys(s.records)) do
+  local ids,holders,asked=ordered.keys(s.records),{},{}
+  for _,id in ipairs(ids) do
+    if s.records[id].phase=='holding' then holders[#holders+1]=id end
+  end
+  local share
+  share,s.holder_turn=work.share(holders,rules.large_factory and HOLDERS or #holders,s.holder_turn or 0)
+  for _,id in ipairs(share) do asked[id]=true end
+  for _,id in ipairs(ids) do
     local wave=s.records[id]
     if wave and wave.clutch and STAYING[wave.phase] and wave.group.valid then wave_meeting.follow(wave,tick)
     elseif wave and wave.phase=='gathering' and wave.group.valid and not wave.release_due then wave_home.gather(wave,tick,rules)
@@ -356,7 +376,7 @@ function waves.decide(tick,rules)
       if wave.defense.base then
         if not wave_home.defends(wave,tick) then wave_home.turn_back(wave,tick) end
       elseif not wave_home.gathers(wave,tick,rules) then wave_home.gather(wave,tick,rules,true) end
-    elseif wave and wave.phase=='holding' and wave.group.valid then
+    elseif wave and wave.phase=='holding' and asked[id] and wave.group.valid then
       wave_dispatch.refresh(wave,rules)
       if wave.hold_deadline then
         if wave_dispatch.waits(wave,tick,rules) then wave_dispatch.stay(wave,tick,rules) else wave_dispatch.go(wave,tick,rules) end
@@ -370,8 +390,29 @@ local function take_call(row,tick,rules)
   wave_groups.pull_out(row.wave,function() wave_dispatch.to_breach(row.wave,row.order,tick,rules) end)
 end
 
--- The next waves of a breach call that is under way take their orders.
+-- Each chain takes its follow step when 120 ticks have passed since its last, with a large factory FOLLOWED of them in
+-- a slot. Returns how many did.
+local function follow(tick)
+  local s,due=wave_registry.state(),{}
+  for _,id in ipairs(ordered.keys(s.records)) do
+    local support=s.records[id].support
+    if support and tick-support.followed>=chain.follow_ticks then due[#due+1]=id end
+  end
+  if work.crowded() then due,s.follow_turn=work.share(due,FOLLOWED,s.follow_turn or 0) end
+  local steps=0
+  for _,id in ipairs(due) do
+    local wave=s.records[id]
+    if wave and wave.support then
+      chain.follow(s,wave,tick)
+      steps=steps+1
+    end
+  end
+  return steps
+end
+
+-- The next waves of a breach call that is under way take their orders. With a large factory the chains follow in every slot.
 function waves.call(tick,rules)
+  if work.crowded() then work.count('follow_steps',follow(tick)) end
   for _,row in ipairs(breach.calls(storage.fed_combat,tick,rules)) do take_call(row,tick,rules) end
 end
 
@@ -385,14 +426,7 @@ function waves.field(tick,rules)
   for _,row in ipairs(breach.update(storage.fed_combat,tick,rules)) do take_call(row,tick,rules) end
   -- An entry that calls no wave is processed too.
   if breach.state().processed==tick then done.breach=1 end
-  local s=wave_registry.state()
-  for _,id in ipairs(ordered.keys(s.records)) do
-    local wave=s.records[id]
-    if wave.support and tick-wave.support.followed>=chain.follow_ticks then
-      chain.follow(s,wave,tick)
-      done.follow=done.follow+1
-    end
-  end
+  done.follow=follow(tick)
   return done
 end
 

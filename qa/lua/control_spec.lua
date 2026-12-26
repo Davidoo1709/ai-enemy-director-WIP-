@@ -24,7 +24,7 @@ data={extend=function(_,entries) for _,v in ipairs(entries) do settings.global[v
 dofile('mod/settings.lua')
 local enemy = {index=2,get_friend=function() return false end,get_cease_fire=function() return false end,
   get_evolution_factor=function() return 0 end}
-local surface = {name='nauvis',index=1,count_tiles_filtered=function() return 0 end,count_entities_filtered=function() return 0 end,get_random_chunk=function() end,peaceful_mode=false,
+local surface = {name='nauvis',index=1,count_tiles_filtered=function() return 0 end,count_entities_filtered=function() return 0 end,get_chunks=function() return setmetatable({valid=true},{__call=function() end}) end,get_random_chunk=function() end,peaceful_mode=false,
   get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   is_chunk_generated=function() return true end,find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end}
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}},['laserfence-beam']={collision_mask={layers={player=true}}}},
@@ -867,7 +867,7 @@ do
   local sync=economy.sync
   economy.sync=function() end
   for name,row in pairs{['fed-difficulty']={'difficulty','hard'},['fed-native-map-pacing']={'native_map_pacing',true},
-      ['fed-native-pathing']={'native_pathing',false},['fed-exploring']={'exploring','off'},['fed-first-attack']={'first_attack',30},['fed-night-attacks']={'night_attacks',true},['fed-outpost-nests']={'outpost_nests',false},['fed-dynamic-pauses']={'dynamic_pauses',false},
+      ['fed-native-pathing']={'native_pathing',false},['fed-exploring']={'exploring','off'},['fed-first-attack']={'first_attack',30},['fed-night-attacks']={'night_attacks',true},['fed-outpost-nests']={'outpost_nests',false},['fed-factory-growth']={'factory_growth',false},['fed-dynamic-pauses']={'dynamic_pauses',false},
       ['fed-experience']={'experience',false},['fed-reference-mode']={'reference',true}} do
     local before=raw[name].value
     for _,value in ipairs{row[2],before} do

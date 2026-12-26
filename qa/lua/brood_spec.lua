@@ -64,6 +64,11 @@ assert(count(list,"big-biter")==2 and count(list,"medium-biter")==1 and count(li
 assert(storage.fed_director.credits==paid-11 and brood.status().spent==11,
   "the bank did not pay the clutch's prices")
 assert(brood.start_assault(nest,4,511,rules,2,nil,2110)==0,"one assault clutch per nest")
+-- With dear every egg is the dearest unit of the nest itself, of two that cost the same the first by name.
+storage.fed_brood.assault_jobs,storage.fed_director.credits={},7
+local _,_,dear,cost=brood.start_assault(nest,4,511,rules,2,nil,2110,nil,true)
+assert(count(dear,"big-biter")==2 and #dear==2 and cost==6,"the dear clutch: "..table.concat(dear,","))
+storage.fed_brood.assault_jobs={[85]={nest=nest,units=list,prices={3,3,2,3},remaining=4,due=due,expires=due+1800,assault=1}}
 step(570)
 assert(#births==0)
 step(2000)

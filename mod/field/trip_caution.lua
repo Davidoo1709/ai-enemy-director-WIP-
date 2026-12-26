@@ -47,7 +47,8 @@ end
 function trip_caution.kept(t,turret,home)
   local actual=turret.actual or turret.reach
   local off=math.max(turret.reach+t.margin,actual)
-  if trip_caution.changes(t)>=3 then off=math.min(off,actual+t.margin/2) end
+  local homing=t.homing
+  if homing and homing.changes and homing.changes>=3 then off=math.min(off,actual+t.margin/2) end
   return home and math.min(off,math.sqrt(dist2(home,turret.position))) or off
 end
 

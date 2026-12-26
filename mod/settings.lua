@@ -48,6 +48,10 @@ data:extend{
     default_value = true, order = 'b-c-c'
   },
   {
+    type = 'bool-setting', name = 'fed-factory-growth', setting_type = 'runtime-global',
+    default_value = true, order = 'b-c-d'
+  },
+  {
     type = 'bool-setting', name = 'fed-experience', setting_type = 'runtime-global',
     default_value = true, order = 'b-d'
   },

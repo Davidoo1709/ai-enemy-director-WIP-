@@ -29,10 +29,14 @@ function groups.eligible(unit, nest, defending_against)
     return false
   end
   local ai = unit.commandable
-  if not ai or ai.parent_group or not unit.ai_settings.join_attacks or
-    (ai.spawner and ai.spawner ~= nest) then return false end
+  if not ai or ai.parent_group or not unit.ai_settings.join_attacks then return false end
+  -- The engine gives an animal of the stock that came home to a spawner there. While it waits at its nest as it was
+  -- told it still is the stock's: else it would hold its place there and never leave again.
+  local stocked=brood.origin(unit)
+  local waits=stocked~=nil and ai.command~=nil and brood.standby(unit,ai.command)
+  if ai.spawner and ai.spawner ~= nest and not waits then return false end
   if groups.pledged(unit.unit_number) then return false end
-  local origin=not ai.spawner and brood.origin(unit)
+  local origin=(waits or not ai.spawner) and stocked
   if origin and origin~=nest.unit_number then return false end
   local distraction = ai.distraction_command
   if distraction and (not defending_against or distraction.target ~= defending_against) then

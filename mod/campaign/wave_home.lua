@@ -22,6 +22,7 @@
 --   staging point, there, or sent keeps its order, whatever happens at home, and so does a
 --   called clutch; one that waits at its nests is among the units a nest sends.
 local ordered=require('field.ordered')
+local work=require('campaign.work_phases')
 local bases=require('field.bases')
 local breach=require('field.breach')
 local engagements=require('field.engagements')
@@ -140,7 +141,8 @@ function wave_home.gather(wave,tick,rules,renew)
   wave.gathers,wave.by_day=wave.gathers or tick,wave.by_day or rules.by_day or nil
   local other=wave_home.waiting(wave.base,wave)
   local stays=other and wave_meeting.merge(wave,other,tick) or wave
-  if not wave_home.gathers(stays,tick,rules) then
+  -- With a large factory one wave works out where it goes in a slot. The others wait on.
+  if not wave_home.gathers(stays,tick,rules) and work.claim(tick) then
     if stays.by_day then wave_registry.state().left=tick end
     return wave_dispatch.start(stays,tick,rules)
   end

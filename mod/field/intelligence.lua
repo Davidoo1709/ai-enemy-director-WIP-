@@ -226,9 +226,10 @@ end
 -- looks far at the end of a walk and once in 30 ticks. It runs 9 tiles meanwhile at most, so it sees every gun
 -- of up to 83 tiles while it still is outside its reach + 8. While its last far look was full, and with every
 -- other carrier, the 40 tiles in view are read every 15 ticks: at 0.30 tiles per tick a turret is seen at
--- most 4.5 tiles inside them, outside the reach of any turret up to 35 tiles.
+-- most 4.5 tiles inside them, outside the reach of any turret up to 35 tiles. Where trips take turns it looks in each of its
+-- own.
 local function looks_out(notes,unit,tick,arrived)
-  return arrived or tick%30==0 or tick%15==0 and (units.gun_sight(unit)<=units.sight(unit) or notes.dense)
+  return arrived or tick%30==0 or work.crowded() or tick%15==0 and (units.gun_sight(unit)<=units.sight(unit) or notes.dense)
 end
 
 -- The scan without the turrets within 36 tiles of the home; standing still names them.
@@ -356,9 +357,9 @@ end
 -- The turrets of the book that should stand where the unit's turret scan looked and that it
 -- does not show, however long ago they were seen. A full scan shows no spot empty.
 function intel.missing_defenses(book,unit,defenses)
-  local list,sight={},(defenses.radius or units.sight(unit))^2
+  local list,sight,here={},(defenses.radius or units.sight(unit))^2,unit.position
   for _,d in ipairs(defenses.blind and {} or book.defenses) do
-    if bases.standing(d) and not defenses.standing[d.id] and dist(unit.position,d.position)<=sight then list[#list+1]=d.id end
+    if dist(here,d.position)<=sight and bases.standing(d) and not defenses.standing[d.id] then list[#list+1]=d.id end
   end
   return list
 end
@@ -585,7 +586,7 @@ end
 -- saw, nil without a look.
 local function look_far(op,book,unit,tick,defenses,lures)
   local notes,radius=op.field_notes,math.min(units.building_sight(unit),defenses.radius)
-  if radius<=units.sight(unit) or op.spec.kind=='relay' or tick%30~=0 or work.phase(tick)==2 then return end
+  if radius<=units.sight(unit) or op.spec.kind=='relay' or not work.crowded() and (tick%30~=0 or work.phase(tick)==2) then return end
   local last=notes.looked
   if last and (notes.stage~='out' or dist(last,unit.position)<far_step^2) then return end
   notes.looked=point(unit.position)
@@ -1464,6 +1465,21 @@ function intel.ask(s,base_id,radius,tick,links)
   return true
 end
 
+-- One base tells another of the card in its book, dated as it was seen and with the turrets around it. False when no nest
+-- of the other lives.
+function intel.tell(s,from_id,to_id,card,tick)
+  local from,base=bases.get(s,from_id),bases.get(s,to_id)
+  for _,entry in ipairs(bases.members(s,base)) do
+    if live(entry.nest) then
+      local guns,gap,reaches=parcel(from.book,card)
+      take_in(s,entry.nest,card,guns,gap,reaches,tick,learning(),{[card.id]=true})
+      settle_defenses(base.book,base.anchor)
+      return true
+    end
+  end
+  return false
+end
+
 -- The turrets that the nearest 8 bases a messenger would reach know to stand beside one of the walks, as a way round
 -- meets them, and that the base does not know, or saw longer ago. It takes them in dated as they were seen, at most 64 at
 -- a question, those it does not know first and of them the nearest to it. True when that changes what it counts on: a
@@ -1760,7 +1776,7 @@ end
 local function follow_trail(s,op,unit,tick,arrived,rules)
   local notes,book=op.field_notes,bases.book(s,op.nest)
   local t,cards,defenses,seen=notes.trail
-  if notes.stage=='out' and (arrived or work.phase(tick)==2) then
+  if notes.stage=='out' and (arrived or work.second(notes,tick)) then
     cards,defenses=inspect(unit,tick,op.nest.unit_number,nil,false,op.nest.position,read_guns(notes,unit,tick))
     if arrived then notes.looked=nil end
     if #cards>0 or #defenses>0 then
@@ -1869,8 +1885,8 @@ function intel.step(s,op,unit,tick,arrived,rules)
   local guns,turrets
   -- A scout can see useful ground before the engine finishes its group walk.
   -- Keep a real witness and require the same return trip as a waypoint sighting.
-  if not arrived and work.phase(tick)==2 and rules and rules.alternate_route and
-      v.kind=="scout" and notes.stage=="out" and not v.shift_goal and not v.prediction then
+  if not arrived and rules and rules.alternate_route and v.kind=="scout" and notes.stage=="out"
+      and not v.shift_goal and not v.prediction and work.second(notes,tick) then
     guns,turrets=read_guns(notes,unit,tick)
     local cards,defenses=inspect(unit,tick,op.nest.unit_number,nil,false,op.nest.position,guns,turrets)
     if #cards>0 or #defenses>0 then
@@ -1889,7 +1905,7 @@ function intel.step(s,op,unit,tick,arrived,rules)
   -- it goes around nothing, so a turret near home would stop it there for good:
   -- it does not judge its way by those. A messenger goes round, and judges its walk at every
   -- update as a trail does.
-  if caution and notes.stage=="out" and (arrived and notes.standoff or not arrived and tick%15==0) then
+  if caution and notes.stage=="out" and (arrived and notes.standoff or not arrived and (tick%15==0 or work.crowded())) then
     if not guns and looks_out(notes,unit,tick,arrived) then guns,turrets=read_guns(notes,unit,tick) end
     local defenses=guns and without_home(guns,op.nest.position)
     if defenses and #defenses>0 then

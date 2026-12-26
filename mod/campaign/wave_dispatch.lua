@@ -4,6 +4,7 @@
 -- only while another of its base is on its way to it, or for those of a joint strike.
 local bases=require('field.bases')
 local turret_cover=require('field.turret_cover')
+local strike_plan=require('campaign.strike_plan')
 local breach=require('field.breach')
 local crossing=require('field.line_crossing')
 local ordered=require('field.ordered')
@@ -122,7 +123,7 @@ end
 -- next candidates in the default order, at most three targets in all. The
 -- wave keeps the target it found one for; nil when none has one. A clutch that went alone
 -- notes those without one as out of reach: its base would send the next one there as well. It does not
--- wait among buildings it knows of (wave_staging.apart).
+-- wait among buildings it knows of (wave_staging.apart). The waves of a strike wait beside each other.
 local function own_staging(wave,target,tick)
   local tried,taken=0,{}
   local s=storage.fed_combat
@@ -134,8 +135,14 @@ local function own_staging(wave,target,tick)
     if corridor then return staging.apart(base,corridor,wave_cards.known(s,wave),roster.largest(wave),order.seen(s,wave)) end
     if wave.alone and base then bases.note_unreachable(base.book,t.sector,tick) end
   end
+  local plan=strike_plan.of(wave)
+  if plan and (target~=plan.target or wave.restaged) then plan=nil end
+  if plan and plan.staging then return strike_plan.place(plan,target.goal,roster.largest(wave),order.seen(s,wave)) end
   local point=try(target)
-  if point then return point end
+  if point then
+    if plan then plan.staging,plan.places=point,1 end
+    return point
+  end
   for _,c in ipairs(targets.weighed(s,wave,tick)) do
     if tried>=STAGING_TARGETS then return end
     if not taken[c.card.id] then
