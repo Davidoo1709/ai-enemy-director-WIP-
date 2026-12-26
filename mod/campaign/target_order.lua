@@ -1043,7 +1043,8 @@ function order.options(s,wave,tick,leaving,sent)
   end
   local chosen=default(options)
   if not chosen then
-    local strike=not sent and order.peripheral(s,wave,tick,view)
+    -- What strikes a place together with other bases (wave_cycle) looks for no other one.
+    local strike=not (sent or wave.blow and wave.blow.shared) and order.peripheral(s,wave,tick,view)
     if strike then
       chosen=option('peripheral',strike.corridor,strike.corridor.estimate)
       chosen.target=strike.target

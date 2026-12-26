@@ -37,7 +37,7 @@ local enemy={name='enemy',index=2,get_friend=function() return false end,get_cea
 local player_force={name='player',index=1,is_chunk_visible=function() return false end}
 local entities={}
 local surface={name='nauvis',index=1,count_tiles_filtered=function() return 0 end,peaceful_mode=false,no_enemies_mode=false,
-  is_chunk_generated=function() return true end,get_random_chunk=function() end,get_pollution=function() return 0 end,
+  is_chunk_generated=function() return true end,get_chunks=function() return setmetatable({valid=true},{__call=function() end}) end,get_random_chunk=function() end,get_pollution=function() return 0 end,
   get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   entity_prototype_collides=function() return false end,
   -- The free tile next to a spawner lies three tiles east of its centre.

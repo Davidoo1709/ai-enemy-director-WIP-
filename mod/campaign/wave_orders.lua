@@ -35,6 +35,7 @@ local defences=require('compat.defences')
 local deadlines=require('field.deadlines')
 local bases=require('field.bases')
 local turret_cover=require('field.turret_cover')
+local strike_plan=require('campaign.strike_plan')
 local route=require('field.route')
 local exposure=require('field.walk_exposure')
 local notes=require('campaign.wave_notes')
@@ -622,9 +623,12 @@ end
 -- The default plan (5.2.14 point 7): the steps of the default option
 -- (target_order), which the wave takes; nil when no corridor leads to its
 -- target. A wave that goes now (leaving) is offered no wait to merge, and one
--- the operation model sent at its target (sent) no peripheral strike.
+-- the operation model sent at its target (sent) no peripheral strike. The waves of a strike take the plan of the first.
 function orders.plan_default(s,wave,tick,leaving,sent)
+  local plan=strike_plan.of(wave)
+  if plan and plan.option and wave.target==plan.target then return orders.take(wave,plan.option) end
   local _,option=order.options(s,wave,tick,leaving,sent)
+  if plan and option and option.kind~='merge' and wave.target==plan.target then plan.option=option end
   return option and orders.take(wave,option)
 end
 
@@ -810,7 +814,8 @@ end
 local function turns(s,wave,step,walks)
   local marches,kind=orders.marches(wave),wave.corridor.kind
   local under_fire=turret_cover.in_reach(order.seen(s,wave),wave.group.position)
-  if wave.inside or under_fire and orders.worn(wave) then return false end
+  -- The waves of a strike go in where the others do.
+  if wave.inside or strike_plan.of(wave) or under_fire and orders.worn(wave) then return false end
   if walks then return true end
   return step.type~='attack' and kind~='weak' and wave.target.kind~='further'
     and (marches or kind~='peripheral' and not under_fire)

@@ -61,6 +61,7 @@ local night = require("campaign.night")
 local income_period = 1800
 local census_interval = 120
 local census_batch = 8
+local census_pass = 64
 local census_lifetime = 6 * income_period
 local scent_rows = 8
 local min_wave_spacing = 300
@@ -86,10 +87,31 @@ local heavy_loss, loss_gap = 8, 1800
 local armed_after = 216000
 local recruitment=require('field.recruitment')
 local open_ground=require('field.open_ground')
+local factory_size=require('field.factory_size')
 local bases=require('field.bases')
 director.income_period=income_period
 -- The trips of a round of roaming scouts, one in each direction of the compass.
 director.roam_round=8
+
+-- What the growth of the enemy with the factory (field.factory_size) multiplies: what the colony earns and
+-- saves, the animals of the Director and their clutches, the fronts, the scouts with what they are paid
+-- from, and the bases that strike together. growth is the factor, and so many bases, a whole number, go for
+-- one place in a joint strike. None of them has an upper end, and the settings of the map are the values that it
+-- multiplies. From twice as strong on the factory is a large one (large_factory): then the bases pass on what they know,
+-- and what looks at each wave, animal and base does a share of them in each update.
+local growing={'income','pollution_income','credit_cap','active_limit','brood_stock','brood_clutches','front_limit',
+  'recon_limit','recon_cap','recon_income','scouts_most'}
+local function grow(rules,joint,factor)
+  rules.growth=factor
+  rules.strike_bases=math.floor(factor)
+  rules.large_factory=factor>=2 or nil
+  if factor==1 then return end
+  for _,key in ipairs(growing) do rules[key]=math.floor(rules[key]*factor) end
+  if joint then rules.joint_strikes=math.floor(rules.joint_strikes*factor) end
+  -- What is a heavy attack to a small factory is one of many to a large one: the rest comes later and is shorter.
+  rules.heavy_attack=math.floor(rules.heavy_attack*factor)
+  rules.recovery_ticks,rules.joint_rest=math.floor(rules.recovery_ticks/factor),math.floor(rules.joint_rest/factor)
+end
 
 -- Whether the Director defends attacked nests on the difficulty.
 function director.defends(level) return (difficulty[level] or difficulty.medium).help~=nil end
@@ -105,6 +127,9 @@ function director.rules(options)
     recon_limit = tier.recon,
     recon_cap = tier.recon_cap,
     scout_minimum = tier.scouts,
+    scouts_most = 6,
+    recon_income = 1,
+    heavy_attack = 3,
     recovery_ticks = tier.recovery * 60,
     mercy_ticks = tier.mercy and tier.mercy * 60,
     alternate_route = tier.route,
@@ -133,6 +158,7 @@ function director.rules(options)
   rules.front_limit=options.difficulty=='nightmare' and rules.max_fronts or math.min(tier.fronts,rules.max_fronts)
   rules.joint_strikes=wealth.joint and rules.max_fronts or 1
   rules.joint_rest=wealth.joint and wealth.joint.rest*60 or rules.recovery_ticks
+  grow(rules,wealth.joint,factory_size.factor(options))
   return rules
 end
 
@@ -267,10 +293,12 @@ local function observe_nests(state,registry,tick,payday)
   if not payday and tick-(state.census_tick or state.income_tick)<census_interval then return 0 end
   local slot=math.min(state.census_next or 1,#nests)
   local sampled,scent={},{}
-  for _=1,math.min(census_batch,#nests) do
+  -- A pass takes no longer with more nests than 512: the air at them is read in larger batches, the animals of no more.
+  for i=1,math.min(math.max(census_batch,math.ceil(#nests/census_pass)),#nests) do
     local entry=nests[slot]
     local n=entry.nest
-    entry.census,entry.air=nil,nil
+    entry.air=nil
+    if i<=census_batch then entry.census=nil end
     if not n.valid then bases.remove(registry,entry.id) end
     if usable(n) then
       sampled[n.unit_number]=true
@@ -280,8 +308,8 @@ local function observe_nests(state,registry,tick,payday)
         entry.air={tick=tick,value=math.min(100,raw)}
         if raw>0 then scent[#scent+1]={id=n.unit_number,value=raw,tick=tick} end
       end
-      local units=recruitment.free_units(n,nil,48)
-      if #units>0 then entry.census={tick=tick,units=units} end
+      local units=i<=census_batch and recruitment.free_units(n,nil,48)
+      if units and #units>0 then entry.census={tick=tick,units=units} end
     end
     slot=slot%#nests+1
   end
@@ -291,8 +319,8 @@ local function observe_nests(state,registry,tick,payday)
   local pollution=0
   for _,entry in ipairs(nests) do
     local air=entry.air
-    if air and current(air,tick) and usable(entry.nest) then
-      pollution=math.max(pollution,air.value)
+    if air and air.value>pollution and current(air,tick) and usable(entry.nest) then
+      pollution=air.value
     end
   end
   return math.floor(pollution)
@@ -370,7 +398,7 @@ function director.advance(state,rules,tick,registry)
     state.credits=state.credits+income
     state.recent_losses=math.max(0,losses-1)
     -- Reconnaissance has its own trickle. It is not a share of the main income.
-    state.recon_credits=state.recon_credits+periods
+    state.recon_credits=state.recon_credits+periods*rules.recon_income
   end
   state.credits=math.min(director.cap(state,rules),state.credits)
   state.recon_credits=math.min(rules.recon_cap,state.recon_credits)
@@ -513,7 +541,7 @@ end
 function director.blow(state,tick) state.blow=tick end
 
 -- A hit of a Director attack counts by its impact, within a second only the
--- heaviest one. Impacts of three in all, with no gap above 600 ticks, start the
+-- heaviest one. Impacts of three in all (rules.heavy_attack, more with a large factory), with no gap above 600 ticks, start the
 -- pause.
 function director.pressure(state, tick, rules, impact)
   impact=impact or 1
@@ -528,7 +556,7 @@ function director.pressure(state, tick, rules, impact)
   end
   state.pressure_weight=impact
   state.pressure_count=state.pressure_count+impact-previous
-  if state.pressure_count >= 3 then
+  if state.pressure_count >= (rules and rules.heavy_attack or 3) then
     state.peak_tick = tick
     state.after_blow,state.blow = state.blow~=nil and tick-state.blow<=blow_lifetime,nil
     state.pressure_count = 0

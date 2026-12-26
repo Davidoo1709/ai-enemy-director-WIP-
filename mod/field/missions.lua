@@ -378,10 +378,24 @@ local function left_behind(op,unit,tick)
   return true
 end
 
+-- So many trips have their look in one update, every 15 ticks: each takes a millisecond of Lua where the line is long.
+-- With more of them out they take turns, and in that turn a trip looks for all it would look for in between (work.second).
+local TRIPS=3
+
+-- The trips whose turn it is, by id.
+local function turn(ids,tick)
+  if #ids<=TRIPS then return ids end
+  local round,share=math.ceil(#ids/TRIPS),{}
+  for i=math.floor(tick/15)%round+1,#ids,round do share[#share+1]=ids[i] end
+  return share
+end
+
 function missions.update(s,tick,rules)
   local active,regrouped={},{}
+  local ids=ordered.keys(s.missions)
+  for _,id in ipairs(ids) do active[id]=true end
   -- Trips can compete for one goal in one tick: they move by id.
-  for _,id in ipairs(ordered.keys(s.missions)) do
+  for _,id in ipairs(turn(ids,tick)) do
     local op=s.missions[id]
     local result
     local unit=op.scout
@@ -471,11 +485,12 @@ function missions.update(s,tick,rules)
           march(op,op.command_point)
         end
       end
-      if arrived or work.phase(tick)==2 then
+      if arrived or work.second(op,tick) then
         op.colony_report=colonies.observe(op.nest,unit,tick) or op.colony_report
       end
+      -- What a scout does at a point and at home, a new leg or its whole report, waits for its turn with a large factory.
       if lost then result={outcome='failure',reason='group lost'}
-      else result=intelligence.step(s,op,unit,tick,arrived,rules) end
+      elseif not arrived or work.claim(tick) then result=intelligence.step(s,op,unit,tick,arrived,rules) end
       if result and result.position then
         -- The next walk starts at the group's centre: one that stands in a reach comes back to
         -- its scout first.
@@ -501,14 +516,14 @@ function missions.update(s,tick,rules)
         colonies.deliver(op.nest,op.colony_report,tick)
       end
       finish(s,op,tick,result.outcome,result.reason or op.spec.kind)
-    else
-      active[op.id]=true
+      active[id]=nil
     end
   end
   -- Re-key after the walk over the missions: the booking and the campaign
   -- order follow the party to its new group.
   for _,row in ipairs(regrouped) do
     s.missions[row.old],s.missions[row.op.id]=nil,row.op
+    active[row.old],active[row.op.id]=nil,active[row.old]
     if storage.fed_director then budget.rebook(storage.fed_director,row.old,row.op.id) end
     bridge.regroup(row.old,row.op.id)
   end

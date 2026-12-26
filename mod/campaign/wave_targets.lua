@@ -76,6 +76,8 @@ local intel=require('field.intelligence')
 local budget=require('campaign.wave_budget')
 local map_rules=require('campaign.map_rules')
 local wave_registry=require('campaign.wave_registry')
+local strike_plan=require('campaign.strike_plan')
+local work=require('campaign.work_phases')
 local targets={card_ticks=36000,unreachable_ticks=18000,death_weight=0.5,weak_point=2,outpost_gap=64,outpost_chain=32}
 
 local CARD_TICKS,DEATH_WEIGHT,WEAK_POINT=targets.card_ticks,targets.death_weight,targets.weak_point
@@ -236,6 +238,19 @@ function targets.known(s,base_id,tick)
   return best and best.card
 end
 
+-- Whether the base holds the card, or takes it in now that the other base tells of it, and may send a wave there.
+function targets.takes(s,base_id,teller_id,card,tick)
+  local base=bases.get(s,base_id)
+  if unreachable(base.book,contacts.sector(card.position),tick) then return false end
+  local function held()
+    for _,own in ipairs(base.book.cards) do
+      if own.id==card.id and current(own,tick) then return true end
+    end
+    return false
+  end
+  return held() or intel.tell(s,teller_id,base_id,card,tick) and held()
+end
+
 -- The ways from the base's anchor round its seen turrets and traps to the cards of the rows,
 -- searched at the first call: way(card) is the way to the card, or nil. They are those of a
 -- lone unit, so that waves of every size share a search; the plan of a wave counts its own.
@@ -373,8 +388,10 @@ end
 function targets.weigh(s,wave,tick)
   local radius=budget.rules(map_rules.get()).relay_radius
   intel.hear_shelling(s,wave.base,radius,tick)
-  local list=warned(s,wave,tick,radius,targets.candidates(s,wave.base,tick,wave.slots))
-  if list[1] and list[1].score>0 and intel.ask(s,wave.base,radius,tick) then
+  local list=targets.candidates(s,wave.base,tick,wave.slots)
+  -- With a large factory the list is worked out once: each question to the neighbours would do it anew.
+  if not work.crowded() then list=warned(s,wave,tick,radius,list) end
+  if not work.crowded() and list[1] and list[1].score>0 and intel.ask(s,wave.base,radius,tick) then
     list=targets.candidates(s,wave.base,tick,wave.slots)
   end
   wave.weighed={tick=tick,slots=wave.slots,list=list}
@@ -390,10 +407,12 @@ function targets.weighed(s,wave,tick)
 end
 
 -- The wave's target under the wave rules: a breach in reach, the first
--- candidate of its base for the wave's slots, or the pollution trail.
+-- candidate of its base for the wave's slots, or the pollution trail. The waves of a strike have one target.
 function targets.choose(s,wave,tick,rules)
   local entry=breach.open_near(s,wave.base,wave.group.position,tick,rules)
   if entry then return {kind='breach',entry=entry.id,sector=contacts.sector(entry.position),goal=point(entry.position)} end
+  local plan=strike_plan.of(wave)
+  if plan then return plan.target end
   return targets.weigh(s,wave,tick)[1] or {kind='trail'}
 end
 

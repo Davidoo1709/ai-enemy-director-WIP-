@@ -101,6 +101,7 @@ local composition=require('campaign.composition')
 local budget=require('campaign.wave_budget')
 local night=require('campaign.night')
 local breach=require('field.breach')
+local strike_plan=require('campaign.strike_plan')
 local decisions=require('campaign.wave_decisions')
 local targets=require('campaign.wave_targets')
 local bases=require('field.bases')
@@ -128,6 +129,18 @@ local ALONE_AFTER=36000
 -- 32 bases each have their turn within 480 ticks. As many with a clutch that has waited its
 -- time look for a target, and as many without a cycle.
 local ORDERS=4
+-- With a large factory a bank this full tells that the animals the Director may lead run short before the credits do.
+local RICH=1/4
+-- With a large factory so many hatched or hatching clutches are looked at in an update, in turns: each look reads all
+-- its animals. One whose tick to leave has come is looked at beside them (cycle.send_off).
+local CLUTCHES=4
+-- So many fighters that came home are a clutch of their base again there: hundreds of bases wait for minutes until one
+-- buys again, and the animals would hold their places in the stock meanwhile.
+local RETURNED,RETURNED_TURNS=8,4
+-- So many bases are told of the place of a strike in an update.
+local NEWS=3
+-- So many of the bases that hold a card are asked in an update whether they know a target still.
+local TRIED=8
 -- In a young colony (budget.grown) the wait alone grows in a line to ALONE_AFTER at evolution
 -- 0, so that the first scouts of a new map do not bring an attack every few minutes. A base
 -- that never had a native group waits for none longer than 24,000 ticks: it may have seen
@@ -136,6 +149,9 @@ local OWN_AFTER=24000
 -- A ready clutch waits so long for one that another base hatches, and at most so long for
 -- those with a longer walk.
 local PARTNER_TICKS,JOINT_TICKS=3600,1800
+-- With a large factory a clutch waits so long while bases around it hatch and fewer are ready than may strike together,
+-- and those around one buy for so long before another quarter has its turn.
+local GANG_TICKS,QUARTER_TICKS=7200,3600
 -- The bank saves for two whole waves no longer than this. After it one base buys alone: a small
 -- colony would save for ten minutes.
 local SAVE_TICKS=5400
@@ -220,7 +236,7 @@ end
 -- The other base with room that has waited longest for the bank (ties to the lowest id), where
 -- bases strike together.
 local function partner(base_id,rules)
-  if rules.joint_strikes<2 then return end
+  if rules.joint_strikes<2 or rules.large_factory then return end
   local best
   local rows=state().bases
   for _,id in ipairs(ordered.keys(rows)) do
@@ -297,6 +313,7 @@ local function proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
   local services=wave_services()
   local director=storage.fed_director
   local mix=composition.clutch(purchase.chosen)
+  local rich=rules.large_factory and director.credits>=budget.cap(director,rules)*RICH
   local target=target_slots(rules)
   local half=math.ceil(target/2)
   local from=purchase.from
@@ -305,9 +322,11 @@ local function proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
     local da,db=dist2(a.position,from),dist2(b.position,from)
     return da<db or (da==db and a.unit_number<b.unit_number)
   end)
+  -- The places are what runs short: each goes to the strongest animal.
+  if rich and nests[1] then mix=brood.dearest(nests[1]) or mix end
   local nursery=budget.scout_nursery(director,s,tick,rules)
   local by=services.hold_deadline(rules,tick)
-  local room,most=brood.places(nests,nursery,by-tick,rules)
+  local room,most=brood.places(nests,nursery,by-tick,rules,sorted)
   local free,places,slots=0,0,0
   for i,n in ipairs(nests) do
     free=free+room[i]
@@ -336,15 +355,17 @@ local function proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
   end
   row.waits=row.waits or tick
   -- Another base that could buy with it may not have had its look yet.
-  if rules.joint_strikes>1 and row.waits==tick and not paid then return end
+  if rules.joint_strikes>1 and not rules.large_factory and row.waits==tick and not paid then return end
   local other=not (paid or now) and partner(base_id,rules)
   if now then
     if director.credits<least then return end
   elseif not paid then
     local buys,shares=ripe(director,rules,other,tick-row.waits)
-    if not buys or not in_turn(base_id,row) then return end
+    if not buys or not (state().buyer==base_id or in_turn(base_id,row)) then return end
     other=shares and other
   end
+  -- That choice weighs every target of the base, which is too dear for hundreds of bases.
+  if not purchase.chosen and rules.large_factory then purchase.chosen=NESTS end
   if not purchase.chosen then
     purchase.chosen,purchase.front=composition.choose(s,base_id,tick)
     return proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
@@ -353,6 +374,7 @@ local function proceed(s,base_id,row,purchase,tick,rules,sorted,paid)
   local gap=math.min(most_slots,math.max(target-purchase.last,least))
   local credits=other and math.floor(director.credits/2) or director.credits
   local preset,front=purchase.chosen,purchase.front
+  if rich then preset,front=NESTS,nil end
   local bought=buy(base_id,nests,gap,mix,nursery,by,tick,rules,credits)
   if not bought and mix then
     bought=buy(base_id,nests,gap,nil,nursery,by,tick,rules,credits)
@@ -381,7 +403,8 @@ local function order(s,wave,tick,rules,last)
   root.bases[wave.base]=row
   if not storage.fed_director then return end
   local purchase={buyer=wave.id,from=point(wave.staging or base.anchor),last=last,tick=tick}
-  if cycle.called(wave.base) then row.owed=purchase
+  -- With a large factory a hundred bases stand in the line, and the update looks at it (first_in_line).
+  if cycle.called(wave.base) or rules.large_factory then row.owed=purchase
   else proceed(s,wave.base,row,purchase,tick,rules) end
 end
 
@@ -505,6 +528,7 @@ function cycle.on_returned(wave,list,tick)
   local row=state().bases[wave.base]
   if row and not row.closed then
     wave.clutch.leaves,wave.clutch.goes,wave.clutch.blow,wave.clutch.walk,wave.clutch.now,wave.clutch.dark=nil,nil,nil,nil,nil,nil
+    wave.clutch.target=nil
     row.clutch,row.owed=wave.clutch,nil
   end
 end
@@ -515,12 +539,54 @@ local function patience(row,rules)
   return row.own and math.min(ticks,OWN_AFTER) or ticks
 end
 
--- The ticks the units of the base take to the first target of its order, by the way it knows there, and its goal.
+-- The ticks the units of the base take to the first target of its order, by the way it knows there, its goal and that target.
 local function walk_of(s,base_id,units,tick)
   local slots=0
   for _,unit in ipairs(units) do slots=slots+wave_services().slots_of(unit.name) end
   local target=targets.candidates(s,base_id,tick,slots)[1]
-  return woods.length(target.way or {units[1].position,target.goal})/deadlines.pace(units),target.goal
+  return woods.length(target.way or {units[1].position,target.goal})/deadlines.pace(units),target.goal,target
+end
+
+-- The bases that go for the leader's target with it (rules.strike_bases, a large factory): those with a ready clutch
+-- whose anchors lie nearest to its own and that a messenger of theirs would reach. While fewer are ready than may strike
+-- and others around it hatch a clutch they wait, up to GANG_TICKS. Then the leader chooses the target, and who does not
+-- hold that card is told of it. The rows of the party, the leader first, or nil while it waits, or while its target is
+-- not worked out or not everybody was told: then the leader has the next look as well (root.leader). The walk of
+-- the others is the straight one from their anchors at its pace: they set out over the same ground.
+local function gang(s,leader,tick,rules,sorted)
+  local root=state()
+  local rows=root.bases
+  local clutch=rows[leader].clutch
+  local around,hatches={},false
+  for _,base in ipairs(bases.near(s,bases.get(s,leader),rules.relay_radius or 0)) do
+    local other=base.id~=leader and rows[base.id] and rows[base.id].clutch
+    if other and other.ready and not (other.leaves or other.goes) then around[#around+1]=base end
+    hatches=hatches or other and not other.ready
+  end
+  root.leader=nil
+  if hatches and #around+1<rules.strike_bases and tick-clutch.ready<GANG_TICKS then return end
+  root.leader=leader
+  local list=brood.free(leader,true,sorted)
+  if not (clutch.target and clutch.walk) then
+    if not work.claim(tick,true) then return end
+    local _
+    clutch.walk,_,clutch.target=walk_of(s,leader,list,tick)
+  end
+  local party,news,pace={{id=leader,clutch=clutch}},0,deadlines.pace(list)
+  for _,base in ipairs(around) do
+    if #party==rules.strike_bases then break end
+    local held=#base.book.cards
+    if targets.takes(s,base.id,leader,clutch.target.card,tick) then
+      local other=rows[base.id].clutch
+      other.walk=woods.length{base.anchor,clutch.target.goal}/pace
+      party[#party+1]={id=base.id,clutch=other}
+    end
+    -- The books of a few bases take in a report in one look, the others in the next.
+    if #base.book.cards~=held then news=news+1 end
+    if news==NEWS then return end
+  end
+  root.leader=nil
+  return party
 end
 
 -- The clutches of the party that have none get the ticks they walk (clutch.walk). That takes as much Lua as
@@ -539,26 +605,34 @@ end
 -- it those of other bases that know one, at most rules.joint_strikes in all, those that have
 -- waited longest (ties to the lowest base id). One that cannot go takes no place from them.
 -- The one with the longest walk leaves now, and nobody waits for it longer than JOINT_TICKS after
--- it should be there (clutch.blow={id, ends}). While another base hatches a clutch they wait for it.
+-- it should be there (clutch.blow={id, ends, shared=true where all strike
+-- one place by one plan, campaign.strike_plan}). While another base hatches a clutch they wait for it.
 local function strike_together(s,base_id,tick,rules,sorted)
   if not targets.known(s,base_id,tick) then return end
   local rows,ids=state().bases,{}
-  local waits=rules.joint_strikes>1 and tick-rows[base_id].clutch.ready<PARTNER_TICKS
+  local waits,hatches=rules.joint_strikes>1 and tick-rows[base_id].clutch.ready<PARTNER_TICKS,false
   for _,id in ipairs(ordered.keys(rows)) do
     local clutch=rows[id].clutch
-    if waits and clutch and not clutch.ready then return end
+    hatches=hatches or clutch and not clutch.ready
     if id~=base_id and clutch and clutch.ready and not clutch.leaves then ids[#ids+1]=id end
   end
+  if waits and hatches and not rules.large_factory then return end
   table.sort(ids,function(a,b)
     local x,y=rows[a].clutch.ready,rows[b].clutch.ready
     return x<y or (x==y and a<b)
   end)
   table.insert(ids,1,base_id)
   local party,longest={},0
-  for _,id in ipairs(ids) do
-    if #party==rules.joint_strikes then break end
-    local list=brood.free(id,true,sorted)
-    if #list>0 and targets.known(s,id,tick) then party[#party+1]={id=id,clutch=rows[id].clutch,units=list} end
+  if rules.large_factory then
+    -- One place for all of them. The bases too far away for it strike another, once the first of those has its look.
+    party=gang(s,base_id,tick,rules,sorted)
+    if not party then return end
+  else
+    for _,id in ipairs(ids) do
+      if #party==rules.joint_strikes then break end
+      local list=brood.free(id,true,sorted)
+      if #list>0 and targets.known(s,id,tick) then party[#party+1]={id=id,clutch=rows[id].clutch,units=list} end
+    end
   end
   if not party[2] then
     party[1].clutch.leaves=tick
@@ -570,8 +644,9 @@ local function strike_together(s,base_id,tick,rules,sorted)
   for _,row in ipairs(party) do longest=math.max(longest,row.clutch.walk) end
   for _,row in ipairs(party) do
     row.clutch.leaves=tick+math.min(JOINT_TICKS,math.floor(longest-row.clutch.walk))
-    row.clutch.blow={id=root.blows,ends=tick+math.ceil(longest)+JOINT_TICKS}
+    row.clutch.blow={id=root.blows,ends=tick+math.ceil(longest)+JOINT_TICKS,shared=rules.large_factory}
   end
+  if rules.large_factory then strike_plan.open(root.blows,party[1].clutch.target,party[1].clutch.blow.ends,tick) end
   budget.blow(storage.fed_director,tick)
 end
 
@@ -608,7 +683,7 @@ end
 local function departs(s,base_id,clutch,tick,rules,looks,sorted,units)
   if hastens(clutch,tick) and not (rules.early or rules.by_day) and targets.known(s,base_id,tick) then return true end
   if rules.defense_only then
-    clutch.leaves,clutch.blow,clutch.walk,clutch.dark=nil,nil,nil,nil
+    clutch.leaves,clutch.blow,clutch.walk,clutch.dark,clutch.target=nil,nil,nil,nil,nil
     return false
   end
   -- A joint strike that began in the dark goes on.
@@ -643,7 +718,7 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
   -- One that leaves alone works out its target and its way at once, up to 23 ms of Lua: one in an update, and none
   -- beside the way of a joint strike (walks_known). The others that may go now (clutch.goes) follow in the next ones,
   -- also when a pause has begun meanwhile, else the wave is lost.
-  if lone and state().left==tick then
+  if lone and (state().left==tick or not work.claim(tick,true)) then
     clutch.goes=true
     return
   end
@@ -679,6 +754,97 @@ function cycle.strikes(unit,target)
   return raids and units.origin(unit)~=nil,raids
 end
 
+-- A base that knows no target hears of one from the nearest that does, in the reach of a messenger.
+local function hear_word(s,base_id,tick,rules)
+  for _,base in ipairs(bases.near(s,bases.get(s,base_id),rules.relay_radius or 0)) do
+    local card=base.id~=base_id and next(base.book.cards)~=nil and targets.known(s,base.id,tick)
+    if card and targets.takes(s,base_id,base.id,card,tick) then return end
+  end
+end
+
+-- The fighters that came home are the clutch of their base, which costs nothing and waits for nobody.
+local function enlist_returned(owing,tick,sorted)
+  local counts,rows=brood.returned(sorted),state().bases
+  for _,id in ipairs(owing) do
+    if (counts[id] or 0)>=RETURNED then
+      local row=rows[id]
+      brood.enlist(id,sorted)
+      row.clutch={preset=NESTS,bought=tick,buyer=row.owed.buyer}
+      row.owed,row.waits,row.strike=nil,nil,nil
+    end
+  end
+end
+
+-- With a large factory (rules.large_factory) the colonies earn more than the few bases can spend whose scouts came home.
+-- So one base after another that knows a target tells the nearest one that knows none, in the reach of a messenger:
+-- one in an update. The ids are those of the bases that hold a card.
+local function spread_word(s,ids,tick,rules)
+  local root=state()
+  local share,teller,card
+  share,root.word=work.share(ids,TRIED,root.word or 0)
+  for _,id in ipairs(share) do
+    card=targets.known(s,id,tick)
+    if card then
+      teller,root.word=id,id
+      break
+    end
+  end
+  if not teller then return end
+  for _,base in ipairs(bases.near(s,bases.get(s,teller),rules.relay_radius or 0)) do
+    if not targets.known(s,base.id,tick) and targets.takes(s,base.id,teller,card,tick) then return end
+  end
+end
+
+-- Whether the bank holds what the least clutch of a base that strikes now costs, and the stock has room for a good part of one.
+local function pays(rules)
+  local least=least_slots(rules,target_slots(rules))
+  return storage.fed_director~=nil and storage.fed_director.credits>=least and brood.vacant(rules)>=least/4
+end
+
+-- Who may buy now with a large factory, or nil: of the bases that owe a clutch and hold a card the one that waits for
+-- the bank already, then the one whose last look is the oldest (ties to the lowest id). One begins a quarter, and those
+-- around it that a messenger of its reaches come first after it, until as many as strike together have bought: their
+-- clutches hatch at the same time, near enough to each other for one strike.
+local function next_buyer(s,owing,tick,rules)
+  local root=state()
+  local rows=root.bases
+  local function first(ids)
+    local list={}
+    for _,id in ipairs(ids) do
+      local base=bases.get(s,id)
+      if base and next(base.book.cards) then list[#list+1]=id end
+    end
+    table.sort(list,function(a,b)
+      local x,y=rows[a],rows[b]
+      if (x.waits~=nil)~=(y.waits~=nil) then return x.waits~=nil end
+      if (x.looked or 0)~=(y.looked or 0) then return (x.looked or 0)<(y.looked or 0) end
+      return a<b
+    end)
+    -- Many hold nothing but old cards. A few of them are asked in an update, and have had their look.
+    for i=1,math.min(TRIED,#list) do
+      if targets.known(s,list[i],tick) then return list[i] end
+      rows[list[i]].looked=tick
+    end
+  end
+  local quarter=root.quarter
+  local centre=quarter and root.bought<quarter.till and tick-quarter.tick<QUARTER_TICKS and bases.get(s,quarter.id)
+  local buyer
+  if centre then
+    local owes,around={},{}
+    for _,id in ipairs(owing) do owes[id]=true end
+    for _,base in ipairs(bases.near(s,centre,rules.relay_radius or 0)) do
+      if owes[base.id] then around[#around+1]=base.id end
+    end
+    buyer=first(around)
+  end
+  if not buyer then
+    buyer=first(owing)
+    if buyer then root.quarter={id=buyer,till=root.bought+rules.strike_bases,tick=tick} end
+  end
+  if buyer then rows[buyer].looked=tick end
+  return buyer
+end
+
 -- Every 60 ticks, after the brood hatched: a base that owes a clutch buys it when it
 -- can, a ready clutch leaves with a wave, for a hole or alone, and a base without a cycle
 -- may start its own, which ends when the rules change. A base that left the registry ends
@@ -693,25 +859,80 @@ function cycle.update(s,tick,rules)
     if row.owed and not cycle.called(id) then owing[#owing+1]=id end
     if row.clutch and row.clutch.ready and tick-row.clutch.ready>=patience(row,rules) then looking[#looking+1]=id end
   end
-  local due,looks,share={},{},nil
-  share,root.turn=work.share(owing,ORDERS,root.turn or 0)
-  for _,id in ipairs(share) do due[id]=true end
-  share,root.look=work.share(looking,ORDERS,root.look or 0)
-  for _,id in ipairs(share) do looks[id]=true end
+  local due,looks,share={},{},{}
+  root.buyer=nil
+  if not rules.large_factory then
+    share,root.turn=work.share(owing,ORDERS,root.turn or 0)
+    for _,id in ipairs(share) do due[id]=true end
+  elseif pays(rules) and work.claim(tick,true) then
+    -- With hundreds of bases in the line the one that may buy is looked at, and none while the bank could not pay it.
+    root.buyer=next_buyer(s,owing,tick,rules)
+    if root.buyer then due[root.buyer]=true end
+  end
+  if not rules.large_factory then
+    share,root.look=work.share(looking,ORDERS,root.look or 0)
+    for _,id in ipairs(share) do looks[id]=true end
+  end
   if rules.own_cycle and not rules.defense_only and storage.fed_director then
+    local informed={}
     for _,id in ipairs(ordered.keys(s.bases or {})) do
-      if not root.bases[id] or root.bases[id].closed then idle[#idle+1]=id end
+      local knows=next(s.bases[id].book.cards)~=nil
+      if knows then informed[#informed+1]=id end
+      -- Of hundreds of bases only those that hold a card take turns.
+      if (knows or not rules.large_factory) and (not root.bases[id] or root.bases[id].closed) then idle[#idle+1]=id end
     end
+    if rules.large_factory then spread_word(s,informed,tick,rules) end
     share,root.idle=work.share(idle,ORDERS,root.idle or 0)
     for _,id in ipairs(share) do open_cycle(s,id,tick) end
   end
-  local sorted={}
+  local sorted={free=rules.large_factory and {} or nil}
+  if rules.large_factory and math.floor(tick/60)%RETURNED_TURNS==0 then enlist_returned(owing,tick,sorted) end
   for _,id in ipairs(ids) do
     local row=root.bases[id]
     if not bases.get(s,id) then root.bases[id]=nil
     elseif row.owed then
       if due[id] then proceed(s,id,row,row.owed,tick,rules,sorted) end
-    elseif ready(row,id,tick,sorted) then send(s,id,row,tick,rules,looks[id],sorted) end
+    elseif not rules.large_factory and ready(row,id,tick,sorted) then send(s,id,row,tick,rules,looks[id],sorted) end
+  end
+end
+
+-- With a large factory the clutches leave in a slot of their own: what a base buys and the way of a wave each take
+-- milliseconds. Of the clutches so many are looked at, in turns, beside those whose tick to leave has come.
+function cycle.send_off(s,tick,rules)
+  local root=storage.fed_cycle
+  if not (root and rules.large_factory) then return end
+  local clutches,looking,leaving,visits,looks={},{},{},{},{}
+  for _,id in ipairs(ordered.keys(root.bases)) do
+    local row=root.bases[id]
+    if row.clutch and not row.owed and bases.get(s,id) then
+      local clutch=row.clutch
+      if clutch.goes or clutch.leaves then
+        if clutch.goes or tick>=clutch.leaves then leaving[#leaving+1]=id end
+      else clutches[#clutches+1]=id end
+      if not (clutch.goes or clutch.leaves) and clutch.ready and tick-clutch.ready>=patience(row,rules) then looking[#looking+1]=id end
+    end
+  end
+  local share
+  share,root.visit=work.share(clutches,CLUTCHES,root.visit or 0)
+  for _,id in ipairs(share) do visits[id]=true end
+  share,root.look=work.share(looking,1,root.look or 0)
+  -- A leader that gathers its party goes on with it.
+  local leads=false
+  for _,id in ipairs(looking) do leads=leads or id==root.leader end
+  if leads then looks[root.leader]=true elseif share[1] then looks[share[1]]=true end
+  local sorted,asked={free={}},false
+  -- One of those whose tick to leave has come sets out, in turns. The others are not looked at before.
+  share,root.leaver=work.share(leaving,1,root.leaver or 0)
+  if share[1] then clutches[#clutches+1],visits[share[1]]=share[1],true end
+  for _,id in ipairs(clutches) do
+    local row=root.bases[id]
+    local clutch=row.clutch
+    -- One base in an update asks: it looks at the books of all those around it.
+    if visits[id] and not asked and clutch.ready and not targets.known(s,id,tick) then
+      asked=true
+      hear_word(s,id,tick,rules)
+    end
+    if (visits[id] or looks[id]) and ready(row,id,tick,sorted) then send(s,id,row,tick,rules,looks[id],sorted) end
   end
 end
 
