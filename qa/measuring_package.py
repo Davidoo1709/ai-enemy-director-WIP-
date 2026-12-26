@@ -41,10 +41,10 @@ def before(file, line, call):
 TITLE = 'QA MEASURING BUILD, DO NOT PUBLISH: '
 
 TRACE = [
-    Change('field/intelligence.lua', '  if not record(book.cards,card,math.huge) then return false end\n',
-           '  local traced=get(book.cards,card.id)\n  if not record(book.cards,card,math.huge) then return false end\n'),
-    before('field/intelligence.lua', '  return get(book.cards,card.id)==card\n',
-           '  if get(book.cards,card.id)==card then qa_trace.card(book,card,traced) end\n'),
+    before('field/intelligence.lua', '    if not intel.gone(book,card) and record(book.cards,card,math.huge) then filed[#filed+1]=card end\n',
+           '    filed[card]=get(book.cards,card.id) or false\n'),
+    before('field/intelligence.lua', '    if get(book.cards,card.id)==card then stay[#stay+1]=card end\n',
+           '    if get(book.cards,card.id)==card then qa_trace.card(book,card,filed[card] or nil) end\n'),
     after('field/intelligence.lua', '  local old=get(book.defenses,sighting.id)\n', '  qa_trace.gun(book,sighting,old)\n'),
     after('field/intelligence.lua', '  if not best[1] then return false end\n', '  qa_trace.asked(base,best)\n'),
     before('campaign/wave_dig.lua', "  if way[1] then wave_log.event(wave,'dig',way[1].position,#way,tick) end\n",

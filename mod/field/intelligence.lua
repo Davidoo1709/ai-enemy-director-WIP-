@@ -749,16 +749,21 @@ function intel.gone(book,card)
   return gone~=nil and gone.seen>=card.seen
 end
 
--- Takes the card in beside the others, unless it is no news. Whoever files cards bounds the book after the last one.
-local function note_card(book,card)
-  return not intel.gone(book,card) and record(book.cards,card,math.huge)
+-- Files the cards in their order, but for those that are no news, and lets the book choose once which of them and of the
+-- others it keeps. Returns those it kept.
+local function file_cards(book,cards,from,tick,held)
+  local filed,stay={},{}
+  for _,card in ipairs(cards) do
+    if not intel.gone(book,card) and record(book.cards,card,math.huge) then filed[#filed+1]=card end
+  end
+  if filed[1] then bound_cards(book,from,tick,held) end
+  for _,card in ipairs(filed) do
+    if get(book.cards,card.id)==card then stay[#stay+1]=card end
+  end
+  return stay
 end
 
-local function file_card(book,card,from,tick,held)
-  if not note_card(book,card) then return false end
-  bound_cards(book,from,tick,held)
-  return get(book.cards,card.id)==card
-end
+local function file_card(book,card,from,tick,held) return file_cards(book,{card},from,tick,held)[1]~=nil end
 
 -- Delivery at the base dates the card (searchable counts from it). The same
 -- sighting delivered again keeps its first delivery.
@@ -1595,20 +1600,17 @@ end
 -- were stored and are still kept after the notebook dropped its worst.
 -- The newest defense sighting goes in last and leads its list.
 local function deliver_sightings(s,member,book,cards,defenses,from,tick,learn,kind,held)
-  local filed={}
+  local news={}
   for i=#cards,1,-1 do
     local card=cards[i]
     if tick-card.seen<=memory_ticks then
       date(book,card,tick)
-      if note_card(book,card) then filed[#filed+1]=card end
+      news[#news+1]=card
     end
   end
-  if filed[1] then bound_cards(book,from,tick,held) end
-  for _,card in ipairs(filed) do
-    if get(book.cards,card.id)==card then
-      if learn then mark_radar(book,card) end
-      delivered(s,member,kind,tick)
-    end
+  for _,card in ipairs(file_cards(book,news,from,tick,held)) do
+    if learn then mark_radar(book,card) end
+    delivered(s,member,kind,tick)
   end
   for i=#defenses,1,-1 do file_defense(book,defenses[i]) end
 end
