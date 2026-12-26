@@ -403,9 +403,12 @@ do
         is(snapshot.resistances[level][types],percent,level..types)
       end
       -- A change in the game's own menu shows in the open window, and the default stays what it was.
-      snapshot.resistances[level][types]=default
-      tab('resistances','waiting')
-      is(field.items[field.selected_index],default..'%','a change from outside')
+      for _,percent in ipairs{0,default} do
+        snapshot.resistances[level][types]=percent
+        tab('resistances','waiting')
+        is(field.items[field.selected_index],percent..'%','a change from outside')
+        is(render(field.tooltip),'Default: '..default..'%')
+      end
     end
   end
   for level in pairs(DEFAULTS) do
