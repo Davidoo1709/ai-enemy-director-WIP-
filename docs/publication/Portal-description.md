@@ -17,7 +17,7 @@ The aliens on Nauvis attack together. Scouts search your walls, waves strike one
 **The aliens on Nauvis attack together.** They scout your factory, gather at home, strike one point with everything they have, and when a wall falls, the others come through the same hole.
 
 - **Works on its own.** Install it from the Mods menu and play, alone or in multiplayer, on Windows or Linux. No AI model is needed.
-- **Biters and spitters.** The attackers are those of the base game, with colors for what they resist, and a fifth size on Nightmare. They know only what their own units have seen.
+- **Biters and spitters.** The attackers are those of the base game, and a fifth size on Nightmare. What kills them, they learn to resist. They know only what their own units have seen.
 - **Four difficulties**, from Easy to Nightmare, which you can change during play.
 - **Works in a running save.** Keep a backup.
 
@@ -34,7 +34,7 @@ The aliens on Nauvis attack together. Scouts search your walls, waves strike one
 
 ## What is new in 0.41
 
-- **The enemy adapts to your weapons.** What kills its waves teaches a base. Its next waves bring more and more biters and spitters that resist that type of damage: up to 90% on Nightmare, 80% on Hard, 50% on Medium and 25% on Easy. See "It learns from what kills it".
+- **The enemy adapts to your weapons.** What kills its waves teaches a base. Every animal of its next waves resists the damage that your defense there deals: up to 90% on Nightmare, 80% on Hard, 50% on Medium and 25% on Easy, and less the more types of damage you use. See "It learns from what kills it".
 - **It grows with your factory.** From 30 chunks with buildings on, more land means more waves, more scouts and more animals. There is no upper end: at 2,500 chunks the enemy is 25 times as strong on Nightmare and 3 times on Easy. See "Land costs".
 - **Biters and spitters in five sizes, and the scout.** The Nightmare biter is new. The special units of before (tank, runner, swarm, artillery, laser- and fire-resistant) and their startup setting are gone.
 - **Waiting animals do not stand in a block.** They spread out around their nests, and waiting waves walk about. A few animals wait for company before they go at a line they cannot beat.
@@ -54,7 +54,7 @@ The aliens on Nauvis attack together. Scouts search your walls, waves strike one
 | Attacks on a factory without pollution at a nest | no | no | yes | yes |
 | Who helps an attacked nest | nobody | its own base | bases within 96 tiles | bases within 160 tiles |
 | Bases strike together | no | no | with a large factory | yes |
-| Highest resistance against one, two, three types of damage | 25%, 25%, none | 50%, 50%, 25% | 80%, 70%, 50% | 90%, 80%, 70% |
+| Highest resistance against one, two, three types of damage | 25%, 25%, 25% | 50%, 50%, 25% | 80%, 70%, 50% | 90%, 80%, 75% |
 | Strength with 300 and with 2,500 chunks built on | 1.8 and 3 times | 2.6 and 6.4 times | 3.8 and 13 times | 5.3 and 25 times |
 | A wave hunts a player on foot | no | with up to 8 animals | with up to 24 | with up to 24 |
 | Attacks while you are away at a nest | no | no | yes | yes |
@@ -72,9 +72,9 @@ The enemy is not all-knowing. It goes by what its own units have seen or felt, a
 
 ## It learns from what kills it
 
-When a wave is beaten, its base learns which type of damage killed it. The next waves bring animals that resist this type, and the longer you kill them in the same way, the more they resist. An animal's color and name say what it resists.
+When a wave is beaten, its base learns which type of damage killed it. The animals of its next waves resist it, every one of them, and the longer you kill them in the same way, the more they resist. If you use two types, each animal resists both. Its name says what it resists.
 
-**So mix your defenses.** Against two types of damage the enemy resists less than against one, and against three less again. It goes by damage types, so the turrets of other mods count as well. It gets no more than 50% while you cannot build a turret that deals another type.
+**So mix your defenses.** A weapon that is new to a base works in full until the base has learned it. On Hard and Nightmare the highest resistance falls with a second type of damage and again with a third, on Medium with a third. It goes by damage types, so the turrets of other mods count as well. It gets no more than 50% while you cannot build a turret that deals another type.
 
 ## Land costs
 
@@ -112,7 +112,7 @@ Admins find the map settings below on the tab **Settings** of the mod's window, 
 - **First own attack not before minute** (map setting, 0 by default): the Director sends no attack of its own before that minute of the map. Attack groups that your pollution raises keep coming.
 - **Attack at night only** (map setting, off by default): waves set out in the dark only. An open hole in a wall still draws them out by day, and those that are out fight on.
 - **Nests at won outposts** (map setting, on by default): on Hard and Nightmare the enemy may settle where it destroyed an outpost. It needs enemy expansion on the map.
-- **Adapt to your weapons** (map setting, on by default): waves bring animals that resist the damage they die of most. When you switch it off, no new ones come, and those that live stay as they are.
+- **Adapt to your weapons** (map setting, on by default): the animals of a wave resist the damage that your defense deals. When you switch it off, no new ones come, and those that live stay as they are.
 - **Enemy grows with your factory** (map setting, on by default): switch it off, and the size of your factory does not matter.
 
 ## Commands for admins

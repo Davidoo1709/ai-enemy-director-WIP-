@@ -6,7 +6,7 @@ A host program for Windows adds one small model, Liquid d1-2B. It may answer two
 
 ## What is new in 0.41?
 
-- **The enemy adapts to your weapons.** What kills its waves teaches a base. Its next waves bring more and more biters and spitters that resist that type of damage: up to 90% on Nightmare, 80% on Hard, 50% on Medium and 25% on Easy. See "How does the enemy adapt to my weapons?".
+- **The enemy adapts to your weapons.** What kills its waves teaches a base. Every animal of its next waves resists the damage that your defense there deals: up to 90% on Nightmare, 80% on Hard, 50% on Medium and 25% on Easy, and less the more types of damage you use. See "How does the enemy adapt to my weapons?".
 - **It grows with your factory.** From 30 chunks with buildings on, more land means more waves, more scouts and more animals. There is no upper end: at 2,500 chunks the enemy is 25 times as strong on Nightmare and 3 times on Easy. See "How does the enemy grow with my factory?".
 - **Biters and spitters in five sizes, and the scout.** The Nightmare biter is new. The special units of before (tank, runner, swarm, artillery, laser- and fire-resistant) and their startup setting are gone.
 - **Waiting animals do not stand in a block.** They spread out around their nests, and waiting waves walk about. A few animals wait for company before they go at a line they cannot beat.
@@ -51,27 +51,28 @@ On Hard and Nightmare the colony also notices when you attack a nest for longer.
 
 ## How does the enemy adapt to my weapons?
 
-When a wave is beaten, its base learns which type of damage killed it: from the survivors, or, when nobody came back, from the turrets it knows on the way. The next waves bring biters and spitters that resist this type. An animal resists one type, more with each step: 25, 50, 70, 80 and 90%. The rest of it is as before: health, speed and damage. Its color shows the type, and its name says type and step, such as "Big biter (Physical resistance 50%)".
+When a wave is beaten, its base learns which type of damage killed it: from the survivors, or, when nobody came back, from the turrets it knows on the way. Every animal of its next waves resists what your defense there deals, more with each step: 25, 50, 70, 75, 80 and 90%. If you use guns and lasers, each animal resists both. The rest of it is as before: look, health, speed and damage. Its name says what it resists, such as "Big biter (resists physical 80%, laser 80%)" or "Big biter (resists all damage 75%)".
 
 | | Easy | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: | ---: |
 | Highest step against one type of damage | 25% | 50% | 80% | 90% |
 | Against two types | 25% | 50% | 70% | 80% |
-| Against three or more | none | 25% | 50% | 70% |
+| Against three or more | 25% | 25% | 50% | 75% |
 | Beaten waves until the first step, against one type | 6 | 3 | 2 | 2 |
 | Beaten waves until the highest step | 6 | 6 | 6 | 7 |
 
-- **Every step takes fewer beaten waves than the one before,** so a defense of one kind fails faster and faster. But a base climbs one step after the other, so you see it coming: the highest step takes at least five and a half minutes on Nightmare and nine on Hard. On Hard and Nightmare the bases that a messenger reaches learn from each other, so there it goes quicker still.
-- **It goes by damage types and not by names.** In the base game these are physical, laser, fire and explosion. Types that a mod adds count as well, if a turret or ammunition deals them, up to ten types in all.
+- **Every step takes fewer beaten waves than the one before,** so a defense of one kind fails faster and faster. But a base climbs one step after the other, so you see it coming: the highest step takes at least five and a half minutes on Nightmare and almost ten on Hard. On Hard and Nightmare the bases that a messenger reaches learn from each other, so there it goes quicker still.
+- **A new weapon works in full at first.** The base has to learn it from beaten waves. The one exception: against three types and more the animals resist all damage, so also a fourth type that is new.
+- **It goes by damage types and not by names.** In the base game these are physical, laser, fire and explosion, and Space Age adds electric. Types that a mod adds count as well, if a turret or ammunition deals them. The five that most turrets deal are resisted alone and in pairs, any others only by animals that resist all damage.
 - **It is bounded.** Small animals never resist more than 50%. More than 50% comes only while you can build a turret that deals another type.
-- **Bullets and lasers** also lose a small fixed part of each hit, except at the highest step.
+- **Bullets and lasers** also lose a small fixed part of each hit, except at the highest steps.
 - **A base remembers** the last eight beaten waves, however long ago they were. A changed defense is answered anew once new waves have died at it.
 
 A turret with a manual target list that ignores everything else does not fire at the adapted animals. Select it and run `/enemy-director-target-families`, or bind **Include enemy variants in selected turret priorities**. It adds them behind your own priorities.
 
 ## How do I beat adapted enemies?
 
-Mix your defenses. An animal resists one type of damage, so a second kind of turret at the same place hits it as hard as before, and the enemy's highest step falls with every type that does its share of the killing. A type counts from 15% of the dead at that place on. A few turrets of another kind that hardly hit anything change little. Research on damage still helps, because the resistance takes a share of the damage after your bonuses.
+Mix your defenses. A second kind of turret at the same place works in full until the base has learned it. After that the animals resist both, but less: the highest step falls from one type to two and again to three. On Nightmare a quarter of the damage gets through at three types, a tenth at one. A type counts from 15% of the dead at that place on. A few turrets of another kind that hardly hit anything change little. Research on damage still helps, because the resistance takes a share of the damage after your bonuses.
 
 ## How does the enemy grow with my factory?
 

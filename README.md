@@ -13,7 +13,7 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age, Quality and Elevated 
 
 ## What is new in 0.41
 
-- **The enemy adapts to your weapons.** What kills its waves teaches a base. Its next waves bring more and more biters and spitters that resist that type of damage: up to 90% on Nightmare, 80% on Hard, 50% on Medium and 25% on Easy. [How it learns](#it-learns-from-what-kills-it)
+- **The enemy adapts to your weapons.** What kills its waves teaches a base. Every animal of its next waves resists the damage that your defense there deals: up to 90% on Nightmare, 80% on Hard, 50% on Medium and 25% on Easy, and less the more types of damage you use. [How it learns](#it-learns-from-what-kills-it)
 - **It grows with your factory.** From 30 chunks with buildings on, more land means more waves, more scouts and more animals. There is no upper end: at 2,500 chunks the enemy is 25 times as strong on Nightmare and 3 times on Easy. [How much](#land-costs)
 - **Biters and spitters in five sizes, and the scout.** The Nightmare biter is new. The special units of before (tank, runner, swarm, artillery, laser- and fire-resistant) and their startup setting are gone.
 - **Waiting animals do not stand in a block.** They spread out around their nests, and waiting waves walk about. A few animals wait for company before they go at a line they cannot beat.
@@ -103,18 +103,18 @@ On Nightmare, 0.41 destroys more than the base game on @@MORE_THAN_BASE@@ bases.
 
 ## It learns from what kills it
 
-The attackers are biters and spitters in five sizes: those of the base game, and on Nightmare a fifth. When a wave is beaten, its base learns which type of damage killed it. The next waves bring animals that resist this type, and the longer you kill them in the same way, the more they resist. Each animal resists one type. Its color shows it, and its name says it, such as "Big biter (Physical resistance 50%)".
+The attackers are biters and spitters in five sizes: those of the base game, and on Nightmare a fifth. When a wave is beaten, its base learns which type of damage killed it. The animals of its next waves resist it, every one of them, and the longer you kill them in the same way, the more they resist. Against guns and lasers together each animal resists both. They look as before, and the name says what they resist, such as "Big biter (resists physical 80%, laser 80%)".
 
 | Highest resistance | Easy | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: | ---: |
 | Your defense deals one type of damage | 25% | 50% | 80% | 90% |
 | Two types | 25% | 50% | 70% | 80% |
-| Three or more | none | 25% | 50% | 70% |
+| Three or more | 25% | 25% | 50% | 75% |
 
-**So mix your defenses.** A type counts when it does at least 15% of the killing at a place. The enemy goes by damage types and not by names, so the turrets of other mods count as well. It gets no more than 50% while you cannot build a turret that deals another type, and small animals never get more.
+**So mix your defenses.** A type counts when it does at least 15% of the killing at a place. A weapon that is new to a base works in full until the base has learned it. The enemy goes by damage types and not by names, so the turrets of other mods count as well. It gets no more than 50% while you cannot build a turret that deals another type, and small animals never get more.
 
-![Biters and spitters in five sizes, plain and in the colors of those that resist bullets, lasers, fire and explosions, with the scout beside them.](docs/publication/gallery/enemies.png)
-*The biters and spitters, the colors of what they resist, and the scout.*
+![The biter, the spitter and the scout in five sizes, and beside them how much of the damage they resist against a defense of one, two and three types on each difficulty.](docs/publication/gallery/enemies.png)
+*The enemies in five sizes, and what each of them resists at most.*
 
 To play without it, switch off **Adapt to your weapons** on the tab **Settings** of the mod's window.
 

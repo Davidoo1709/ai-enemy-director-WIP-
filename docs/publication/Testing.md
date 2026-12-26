@@ -219,7 +219,7 @@ python qa/lua/test_replicas.py
 | `focus_way`, `killing_ground`, `fire_weight` | The front row first, the dead behind the same turrets, a turret counted by its damage. |
 | `breach`, `line_crossing` | The hole, the call, and the way inside. |
 | `traps`, `probe` | What a base avoids, and how it looks again. |
-| `adaptation`, `adapted_prototypes`, `role_table`, `nightmare_nests` | What a base learns from beaten waves, which step it answers with and who is exchanged; the units of each size, type and step; the Nightmare sizes in ordinary nests. |
+| `adaptation`, `adapted_prototypes`, `role_table`, `nightmare_nests` | What a base learns from beaten waves, which step it answers with and who is exchanged; the units of each size, set of damage types and step; the Nightmare sizes in ordinary nests. |
 | `factory_size`, `large_factory`, `strike_share` | The count of the built chunks, the factor, what it multiplies, and how the bases share word, purchases and strikes with a large factory. |
 | `hatch_spots`, `weak_wave` | Where waiting animals stand, and what a few animals do before a strong line. |
 | `admin_commands` | The orders of an admin and of other mods, their answers and their limits. |

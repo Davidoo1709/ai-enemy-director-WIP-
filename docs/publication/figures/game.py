@@ -54,13 +54,11 @@ mods={core="",base=""}
 settings={startup={}}
 feature_flags=setmetatable({},{__index=function() return false end})
 for _,path in ipairs{"core/lualib/dataloader","core/data","base/data"} do run(path) end
--- From here on for the mod: its units, then those of them that resist what turrets and ammunition deal.
+-- From here on for the mod: its units, and how much of the damage they come to resist.
 folders[1]="mod/campaign"
 roles=require("campaign.roles")
 data:extend(require("campaign.role_prototypes").units(data.raw))
-local resisting,variants=require("campaign.adapted_prototypes").build(data.raw,require("campaign.turret_priors").loads(data.raw))
-data:extend(resisting)
-adapted=variants
+highest=require("campaign.adaptation").highest{}
 far_sight=require("campaign.brood_units").far_sight
 -- How many times as strong the enemy is on a difficulty, by the chunks with buildings.
 function growth(difficulty,chunks)
@@ -174,7 +172,7 @@ class Game:
         # How far a scout makes out turrets and important buildings: farther than the vision of its prototype.
         self.far_sight = lua.globals().far_sight
         # The units that resist a type of damage: {name: {parent, against, step}}.
-        self.adapted = plain(lua.globals().adapted)
+        self.highest = plain(lua.globals().highest)
         self.growth = lua.globals().growth
 
     @lru_cache(None)
