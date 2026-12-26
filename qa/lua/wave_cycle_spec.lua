@@ -291,9 +291,13 @@ do
   local adaptation=require('campaign.adaptation')
   local leaves,seen=adaptation.leaves,{}
   adaptation.leaves=function(wave,sector,tick) seen[#seen+1]=wave.id..' '..tostring(sector) return leaves(wave,sector,tick) end
+  local ask,asked=adaptation.ask,{}
+  adaptation.ask=function(base,tick) asked[#asked+1]=base.id..' '..tick return ask(base,tick) end
   reset()
   local sector=contacts.sector({x=200,y=0})
   local first=gathered(vanilla(5,0,5),0)
+  adaptation.ask=ask
+  assert(#asked==3 and asked[1]==first.base..' 0','as it buys, as a wave gathers and as it leaves a base asks its neighbours: '..table.concat(asked,', '))
   assert(#seen==1 and seen[1]==first.id..' '..sector,'the adopted wave: '..table.concat(seen,', '))
   local clutch,wave=called()
   assert(#seen==3 and seen[2]==wave.id..' '..sector and seen[3]==clutch.id..' '..sector,'the called clutch: '..table.concat(seen,', '))

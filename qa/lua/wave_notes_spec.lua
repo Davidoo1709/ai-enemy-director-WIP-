@@ -233,7 +233,9 @@ do
   fall(wave,list,5,100)
   assert(wave.notes.deaths[A].physical==5 and table_size(wave.notes.deaths)==1,'the losses before the target do not count for it')
   move(g,100)
+  base.book.lessons=nil
   assert(notes.deliver(s,wave,130) and filed(130)==A..'=5')
+  assert(math.abs(deaths.lessons(base.book).physical-5/12)<1e-6,'who came home did not teach by the part that fell')
   fall(wave,list,7,140)
   assert(wave.phase=='dead' and filed(160)==A..'=7','the losses delivered before counted again')
   -- With every death delivered no loss is left to file.

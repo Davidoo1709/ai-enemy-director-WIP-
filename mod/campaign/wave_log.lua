@@ -185,14 +185,21 @@ function log.sent(wave,target,candidates,corridors,option,tick)
   wave.early,wave.weighed=nil,nil
 end
 
--- A member of the wave was exchanged for the adapted unit of the name. One that has not been sent counts
--- with the others as it goes.
-function log.adapted(wave,name)
-  local row,unit=find(wave.id),units.row(name)
-  if not (row and unit.against) then return end
-  local key=unit.against..' '..unit.step
-  row.adapted=row.adapted or {}
-  row.adapted[key]=(row.adapted[key] or 0)+1
+-- A member of the wave was exchanged for the unit of the other name. A wave that has not been sent counts
+-- as it goes.
+function log.adapted(wave,old,name)
+  local row=find(wave.id)
+  if not row then return end
+  local adapted=row.adapted or {}
+  for unit,more in pairs{[old]=-1,[name]=1} do
+    local kind=units.row(unit)
+    if kind and kind.against then
+      local key=kind.against..' '..kind.step
+      local n=(adapted[key] or 0)+more
+      adapted[key]=n>0 and n or nil
+    end
+  end
+  row.adapted=next(adapted) and adapted or nil
 end
 
 -- The row an attack is filed under: the second half of a split wave counts for the first.

@@ -7,8 +7,10 @@
 --
 -- book.deaths = {[sector]={count=number, by_type={[damage_type]=number}, tick=integer, looked=tick|nil}}
 -- holds each sector's values as of its tick; reads decay them to the asked tick.
--- book.lessons = {[damage_type]={count=, tick=}}: the same deaths by type alone, over all sectors, with
--- a half-life of 72,000 ticks. It is what the base's animals adapt to (campaign.adaptation).
+-- book.lessons = {{[damage_type]=waves}}, the oldest first: what killed the last waves that were beaten, in
+-- waves and not in slots. A wave counts by the part of it that fell, so a small one teaches as much as a
+-- large one, and only later defeats push a lesson out, never the time: a base that sends a wave every half
+-- hour learns as well. It is what the base's animals adapt to (campaign.adaptation).
 -- looked is when a scout last looked there (or a probe left for it and was
 -- lost): a loss recorded later is open, and calls for a probe (intelligence).
 -- book.help_deaths holds rows of the same shape, with no damage types: what those lost who
@@ -16,11 +18,13 @@
 local bases=require('field.bases')
 local ordered=require('field.ordered')
 -- A decayed rest below least counts as no recent loss.
-local deaths={half_life=18000,lesson_half_life=72000,limit=64,least=0.5}
+local deaths={half_life=18000,limit=64,least=0.5}
 
 local HALF,LIMIT=deaths.half_life,deaths.limit
+-- The base keeps the lessons of so many beaten waves. A wave of fewer slots than LEAST teaches only a part.
+local WAVES,LEAST=8,8
 
-local function factor(row,tick,half) return 0.5^((tick-row.tick)/(half or HALF)) end
+local function factor(row,tick) return 0.5^((tick-row.tick)/HALF) end
 
 -- The rows of the base's list (deaths or help_deaths) to write to.
 local function memory(s,base_id,list)
@@ -59,17 +63,53 @@ end
 -- the base does not know how they died (a loss record).
 function deaths.record(s,base_id,sector,damage_type,amount,tick)
   add(memory(s,base_id,'deaths'),sector,damage_type,amount,tick)
-  local learned=damage_type and damage_type~='unknown' and memory(s,base_id,'lessons')
-  if not learned then return end
-  local row=learned[damage_type]
-  learned[damage_type]={count=amount+(row and row.count*factor(row,tick,deaths.lesson_half_life) or 0),tick=tick}
 end
 
--- What each type of damage killed of the base of the book, in slots.
-function deaths.lessons(book,tick)
+local function total(by_type)
+  local sum=0
+  for _,kind in ipairs(ordered.keys(by_type)) do sum=sum+by_type[kind] end
+  return sum
+end
+
+-- The base heard what killed so many slots of a wave, by type, of which the given slots still live. What
+-- nobody could name counts among its size and teaches nothing.
+function deaths.learn(s,base_id,by_type,living)
+  local fell=total(by_type)
+  local rows=fell>0 and memory(s,base_id,'lessons')
+  if not rows then return end
+  local size=math.max(LEAST,living+fell)
+  -- Parts of a wave join one row until it holds a whole one, so there are never many rows.
+  local row=rows[#rows]
+  for _,kind in ipairs(ordered.keys(by_type)) do
+    if kind~='unknown' then
+      if not row or total(row)>=1 then
+        row={}
+        rows[#rows+1]=row
+      end
+      row[kind]=(row[kind] or 0)+by_type[kind]/size
+    end
+  end
+  local held=0
+  for _,part in ipairs(rows) do held=held+total(part) end
+  while held-total(rows[1] or {})>=WAVES do held=held-total(table.remove(rows,1)) end
+end
+
+-- How many of the last beaten waves of the base of the book each type of damage killed.
+function deaths.lessons(book)
   local result={}
-  for kind,row in pairs(book.lessons or {}) do result[kind]=row.count*factor(row,tick,deaths.lesson_half_life) end
+  for _,row in ipairs(book.lessons or {}) do
+    for kind,waves in pairs(row) do result[kind]=(result[kind] or 0)+waves end
+  end
   return result
+end
+
+-- Types of damage that no mod has any more teach nothing.
+function deaths.drop_unknown_types(book)
+  for _,row in ipairs(book.lessons or {}) do
+    for _,kind in ipairs(ordered.keys(row)) do
+      if not prototypes.damage[kind] then row[kind]=nil end
+    end
+  end
 end
 
 -- So many of the recorded deaths were of units that came to help a nest there.

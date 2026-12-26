@@ -590,6 +590,7 @@ function brood.start_assault(nest,count,tick,rules,id,nursery,by,limit)
       local due=tick+math.ceil(n*each)
       s.spent=s.spent+cost
       s.assault_jobs[nest.unit_number]={nest=nest,units=list,prices=prices,remaining=n,due=due,expires=due+1800,assault=id}
+      adaptation.ask(bases.get(storage.fed_combat,id),tick)
       return n,due,list,cost
     end
   end
@@ -797,7 +798,7 @@ local function hatch(s,jobs,id,tick,rules)
   if not area then return end
   local scout=not j.units and units.scout_name(j.nest.force.get_evolution_factor(surface),rules.difficulty=="nightmare")
   local base=bases.of(storage.fed_combat,j.nest)
-  local fighters=not scout and adaptation.hatchlings(storage.fed_combat,base,j,tick,rules)
+  local fighters=not scout and adaptation.hatchlings(storage.fed_combat,base,j,tick)
   for _=1,j.remaining do
     local name=scout or fighters[j.remaining]
     local pos=hatch_position(s,surface,name,j.nest,area)

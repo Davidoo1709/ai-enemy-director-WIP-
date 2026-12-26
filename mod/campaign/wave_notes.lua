@@ -443,10 +443,15 @@ function notes.deliver(s,wave,tick,ending)
   end
   intel.open_traps(book,own)
   join_unreachable(book,own.unreachable)
+  local fell={}
   for _,sector in ipairs(ordered.keys(own.deaths)) do
     local row=own.deaths[sector]
-    for _,kind in ipairs(ordered.keys(row)) do deaths.record(s,base.id,sector,kind,row[kind],tick) end
+    for _,kind in ipairs(ordered.keys(row)) do
+      deaths.record(s,base.id,sector,kind,row[kind],tick)
+      fell[kind]=(fell[kind] or 0)+row[kind]
+    end
   end
+  deaths.learn(s,base.id,fell,wave.slots)
   file_help(s,base.id,own,tick)
   book.repair=book.repair or {}
   for _,key in ipairs(ordered.keys(own.repair)) do
@@ -558,11 +563,20 @@ function notes.absorb(s,into,from)
   for _,name in ipairs(ordered.keys(b.far)) do defences.note_far(a,name,b.far[name]) end
 end
 
+-- The way the base sent the wave and where to: to the hole it was called to, else to its target. One that
+-- defends a nest has no way. Nil where the base knows no place.
+local function sent_by(base,wave)
+  if wave.phase=='defending' then return nil,wave.defense.post end
+  local target=not wave.breach_sector and wave.target or {}
+  local place=target.goal or wave.way and wave.way.position
+  return place and (target.way or {base.anchor,place}),place
+end
+
 -- A wave that never came back, sent out or not, or that was dissolved on its way:
 -- the slots the base has not been told are dead count as deaths in the sector it was
 -- sent to, those lost at a nest it defended also as helpers' deaths, and the base knows
 -- which way it sent it (ruling T37-12). Nothing else reaches the base, not even how they
--- died: it takes the turrets it knows there for their killers, by their fire.
+-- died: it takes the turrets it knows on that way for their killers, by their fire.
 function notes.file_loss(s,wave,tick)
   local base,way=bases.get(s,wave.base),wave.way
   local came=way_in(wave)
@@ -576,10 +590,14 @@ function notes.file_loss(s,wave,tick)
     for _,kind in ipairs(ordered.keys(rows[place])) do slots=slots+rows[place][kind] end
   end
   if base and sector and slots>0 then
-    local place=wave.phase=='defending' and wave.defense.post or wave.target and wave.target.goal
-    local shares=adaptation.suspects(base.book,place,tick)
+    local path,place=sent_by(base,wave)
+    local shares=adaptation.suspects(base.book,path,place,tick)
     if not next(shares) then deaths.record(s,wave.base,sector,nil,slots,tick) end
-    for _,kind in ipairs(ordered.keys(shares)) do deaths.record(s,wave.base,sector,kind,slots*shares[kind],tick) end
+    for _,kind in ipairs(ordered.keys(shares)) do
+      shares[kind]=slots*shares[kind]
+      deaths.record(s,wave.base,sector,kind,shares[kind],tick)
+    end
+    deaths.learn(s,wave.base,shares,wave.slots)
   end
   file_help(s,wave.base,own,tick)
 end

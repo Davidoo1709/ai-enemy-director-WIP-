@@ -10,6 +10,9 @@ table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 prototypes.mod_data={['fed-turret-priors']=f.priors}
 dofile('qa/lua/roles_fixture.lua').install(prototypes,{'physical','laser','fire'})
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret'}
+prototypes.entity['laser-turret']={name='laser-turret',type='electric-turret'}
+f.priors.data.turrets['laser-turret']={hits={{amount=20,type='laser'}},cooldown=40,category='laser'}
+prototypes.damage={physical={},laser={},fire={}}
 storage.enemy_director={enabled=true,recruitment='free-units',surface_scope='nauvis',initialized_tick=0}
 storage.fed_host_options={}
 f.enemy.name='enemy'
@@ -37,10 +40,20 @@ local function fresh(difficulty)
   alone={}
   level(difficulty or 'nightmare')
 end
--- So many waves of the target size fell to each type at the place.
+-- So many waves of the target size, or of the part of it, fell to each type at the place, of the base or another.
 local function wave_size() return budget.target_slots(budget.rules(map_rules.get()),1) end
-local function lose(waves,sector,tick)
-  for kind,n in pairs(waves) do deaths.record(s,1,sector or HERE,kind,n*wave_size(),tick or 0) end
+local function lose(waves,sector,tick,o)
+  local id,size,sum=o and o.base or 1,wave_size()*(o and o.part or 1),0
+  for kind,n in pairs(waves) do
+    sum=sum+n
+    deaths.record(s,id,sector or HERE,kind,n*size,tick or 0)
+  end
+  local times=math.ceil(sum)
+  for _=1,times do
+    local fell={}
+    for kind,n in pairs(waves) do fell[kind]=n*size/times end
+    deaths.learn(s,id,fell,size*(1-sum/times))
+  end
 end
 local function plan(sector,tick)
   local parts={}
@@ -54,7 +67,7 @@ do
   fresh()
   is(plan(HERE),'','a base that lost nobody')
   local last,steps,before=0,{},nil
-  for i=1,200 do
+  for i=1,700 do
     lose({physical=.01})
     local step=adaptation.plan(s,base,HERE,0)[1].step
     if step~=last then steps[#steps+1],last={step=step,at=i},step end
@@ -67,13 +80,39 @@ do
     before=gap
   end
   is(table.concat(names,' '),'25 50 70 80 90','the steps')
-  assert(steps[#steps].at<=150,'the highest step takes '..steps[#steps].at/100 ..' waves')
 end
 print('PASS a defence of one kind is answered faster and faster')
 
+-- The step after each beaten wave. Waves of half the target size, or half an hour apart, teach as much.
+do
+  for difficulty,want in pairs{easy='0 0 0 0 0 25 25 25',medium='0 0 25 25 25 50 50 50',hard='0 25 50 50 70 80 80 80',nightmare='0 25 50 50 70 80 90 90'} do
+    for _,o in ipairs{{part=1,every=0},{part=.5,every=0},{part=.5,every=162000}} do
+      fresh(difficulty)
+      local got={}
+      for i=1,8 do
+        lose({physical=1},HERE,i*o.every,o)
+        got[i]=adaptation.plan(s,base,HERE,i*o.every)[1].step
+      end
+      is(table.concat(got,' '),want,difficulty..', waves of '..o.part..' every '..o.every)
+    end
+  end
+  -- A few animals are no wave, and a wave that lost a part of itself is that part of a lesson.
+  fresh()
+  for _=1,8 do deaths.learn(s,1,{physical=2},0) end
+  is(deaths.lessons(base.book).physical,2,'eight times two animals')
+  fresh()
+  deaths.learn(s,1,{physical=20,unknown=10},70)
+  is(deaths.lessons(base.book).physical,.2,'a fifth of a wave')
+  assert(not deaths.lessons(base.book).unknown,'what nobody could name taught something')
+  fresh()
+  for _=1,400 do deaths.learn(s,1,{physical=5,laser=5},90) end
+  assert(#base.book.lessons<=10,'the lessons grow without end: '..#base.book.lessons)
+end
+print('PASS the highest step comes with the sixth or seventh beaten wave, half of it with the third')
+
 -- The highest step by difficulty and by the kinds of defence at the target, each with at least 15 percent.
 do
-  local ONE,TWO,THREE={physical=6},{physical=6,laser=6},{physical=6,laser=6,fire=6}
+  local ONE,TWO,THREE={physical=8},{physical=6,laser=6},{physical=6,laser=6,fire=6}
   for difficulty,most in pairs{easy={25,25,0},medium={50,50,25},hard={80,70,50},nightmare={90,80,70}} do
     for kinds,waves in ipairs{ONE,TWO,THREE} do
       fresh(difficulty)
@@ -91,10 +130,10 @@ print('PASS more kinds of defence and a lower difficulty keep the resistance dow
 -- bases a messenger reaches count by half.
 do
   fresh()
-  lose{physical=3}
-  lose({laser=3},FAR)
-  is(plan(HERE),'physical 96 90','guns at the target')
-  is(plan(FAR),'laser 96 90','lasers at the other')
+  lose{physical=4}
+  lose({laser=4},FAR)
+  is(plan(HERE),'physical 97 50','guns at the target')
+  is(plan(FAR),'laser 97 50','lasers at the other')
   is(plan('nauvis/40,40'),'laser 50 80, physical 50 80','a place nobody died at')
   is(plan(nil),'laser 50 80, physical 50 80','no place')
   fresh()
@@ -102,33 +141,60 @@ do
   -- The links are bases_spec's: the base reaches the second one and not the third.
   local bases=require('field.bases')
   local links=bases.links
-  bases.links=function(_,from,radius) assert(from==base and radius==320) return {{base=2}} end
-  deaths.record(s,3,HERE,'physical',9*wave_size(),0)
-  is(plan(HERE),'','a base out of reach told of its dead')
-  deaths.record(s,2,HERE,'physical',1.7*wave_size(),0)
-  is(plan(HERE),'physical 100 50','the half of 1.7 waves of a neighbour')
+  local read=0
+  bases.links=function(_,from,radius)
+    assert(radius==320)
+    read=read+1
+    return from.id==1 and {{base=2}} or {}
+  end
+  lose({physical=8},HERE,0,{base=3})
+  lose({physical=3},HERE,0,{base=2})
+  is(plan(HERE),'','a base heard its neighbours before it asked')
+  -- Each base that asks hears them, one after another and not in the same tick, and again after half a minute.
+  local function heard() local list={} for id,b in ipairs(s.bases) do list[id]=b.heard and b.heard.tick or '-' end return table.concat(list,' ') end
+  for id=3,1,-1 do adaptation.ask(s.bases[id],1) adaptation.ask(s.bases[id],1) end
+  for tick=1,12 do adaptation.work(tick) end
+  is(heard(),'- 12 6','who heard after twelve ticks')
+  for tick=13,30 do adaptation.work(tick) end
+  is(heard()..', '..read,'18 12 6, 3','who heard, and how often links were read')
+  is(plan(HERE),'physical 100 50','three waves of a neighbour in reach')
+  adaptation.ask(base,1000)
+  for tick=1000,1010 do adaptation.work(tick) end
+  is(read,3,'a base heard the same twice')
+  adaptation.ask(base,1818)
+  for tick=1818,1824 do adaptation.work(tick) end
+  is(read,4,'a base heard nothing new')
   level('medium')
   is(plan(HERE),'','a base of Medium sends no messenger')
+  adaptation.ask(base,9000)
+  adaptation.work(9000)
+  is(read,4,'a base of Medium asked')
   bases.links=links
 end
 print('PASS a base answers the defence at its target, from its own dead and those of its neighbours')
 
--- The mix fades with the death memory and the step more slowly: a defence that changed is answered anew.
+-- The mix at a place fades with the death memory, the lessons not by time but as later defeats take their place: a
+-- defence that changed is answered anew. A kind with less than its even part of the dead has a lower step.
 do
   fresh()
-  lose{physical=2}
-  is(plan(HERE,0),'physical 100 90','two waves')
-  is(plan(HERE,72000),'physical 100 50','half of it 20 minutes later')
-  is(plan(HERE,400000),'physical 100 0','what is long ago')
-  lose({laser=1.5},HERE,90000)
-  assert(plan(HERE,90000):find('^laser 9%d 90'),'the new defence is not what counts: '..plan(HERE,90000))
+  lose{physical=8}
+  is(plan(HERE,0),'physical 100 90','eight waves')
+  is(plan(HERE,4000000),'physical 100 90','the same long after')
+  local steps={}
+  for i=1,8 do
+    lose({laser=1},HERE,4000000+i*36000)
+    steps[i]=plan(HERE,4000000+i*36000)
+  end
+  is(steps[1],'laser 83 25, physical 18 80','one wave after the change')
+  is(steps[3],'laser 90 50','three waves after it')
+  is(steps[8],'laser 100 90','eight waves after it')
 end
-print('PASS lessons fade')
+print('PASS a changed defence is answered anew')
 
 -- More than half only while every hostile force can build another defence.
 do
   fresh()
-  lose{physical=6}
+  lose{physical=8}
   alone={physical=true}
   is(plan(HERE),'physical 100 50','guns are all there is')
   alone={laser=true}
@@ -151,11 +217,24 @@ do
   end
   local function gun(x,gone) return {id=x,name='gun-turret',type='ammo-turret',position={x=x,y=0},reach=18,seen=0,destroyed=gone} end
   local by_type,lessons=lost{gun(190),gun(195)}
-  assert(math.abs(by_type.physical-40)<1e-6 and not by_type.laser and math.abs(lessons.physical.count-40)<1e-6,'the guns there are no suspects')
-  by_type,lessons=lost{gun(190,5),gun(20)}
-  assert(not next(by_type) and not lessons,'a gun that fell, or one far away, is a suspect')
+  assert(math.abs(by_type.physical-40)<1e-6 and not by_type.laser and #lessons==1 and math.abs(lessons[1].physical-1)<1e-6,'the guns there are no suspects')
+  local function laser(x,y) return {id=x,name='laser-turret',type='electric-turret',position={x=x,y=y or 0},reach=24,seen=0} end
+  -- Those on its way met it first, though it was sent far behind them; one aside of the way did not.
+  by_type=lost{gun(60),gun(68),laser(190,40)}
+  assert(math.abs(by_type.physical-40)<1e-6 and not by_type.laser,'the guns on the way are no suspects')
+  by_type=lost({gun(60),laser(100,80)},{target={kind='sector',sector=HERE,goal={x=200,y=0},way={{x=0,y=0},{x=100,y=80},{x=200,y=0}}}})
+  assert(by_type.laser and not by_type.physical,'the wave did not go by the way of its target')
+  by_type,lessons=lost{gun(190,5),gun(20,3),gun(100,2)}
+  assert(not next(by_type) and not lessons,'a gun that fell is a suspect')
+  -- Where the base knows none on the way, those beside the target.
+  by_type=lost{laser(190,40),{id=1,name='gun-turret',type='ammo-turret',position={x=0,y=150},reach=18,seen=0}}
+  assert(by_type.laser and not by_type.physical,'the laser beside the target is no suspect')
   by_type=lost({gun(190)},{phase='defending',defense={sector=HERE,post={x=0,y=0}}})
   assert(not next(by_type),'who died at a nest was killed by the guns of the target')
+  by_type=lost({gun(60),laser(190)},{breach_sector=HERE,way={position={x=70,y=0},slots=40}})
+  assert(by_type.physical and not by_type.laser,'who was called to a hole died at the target')
+  by_type,lessons=lost({gun(190)},{slots=40})
+  assert(math.abs(lessons[1].physical-.5)<1e-6,'half a wave taught as much as a whole one')
 end
 print('PASS a lost wave teaches its base by the turrets it knows')
 
@@ -203,17 +282,18 @@ local function rep(name,n) local list={} for i=1,n do list[i]=name end return li
 game.connected_players={}
 do
   fresh()
-  lose{physical=6}
+  lose{physical=8}
   local wave=wave_of(rep('big-biter',12))
   local first=wave.group.members[1]
   first.health=40
   storage.fed_brood={stock={[first.unit_number]={unit=first,origin=7}}}
   adaptation.leaves(wave,HERE,10)
   is(counted(wave),'big-biter 12','before the first tick')
-  adaptation.work(11)
+  is(adaptation.status().waiting,12,'who waits before the plan')
+  adaptation.work(12)
   is(counted(wave),'big-biter 7, big-biter-physical-90 5','one tick')
   is(adaptation.status().waiting,7,'who waits')
-  for tick=12,14 do adaptation.work(tick) end
+  for tick=13,15 do adaptation.work(tick) end
   is(counted(wave),'big-biter-physical-90 12','all of them')
   is(table_size(wave.members),12,'the tracked members')
   is(wave.slots,12,'the slots')
@@ -230,7 +310,15 @@ do
   assert(row.adapted['physical 90']==12 and row.units['big-biter']==12,'the row of the log')
   -- The wave sets out again after it came home: whoever fits stays.
   adaptation.leaves(wave,HERE,30)
+  adaptation.work(31)
   is(adaptation.status().waiting,0,'an exchange for the same')
+  -- After a lighter lesson the log counts each only as what it is now.
+  level('hard')
+  adaptation.leaves(wave,HERE,40)
+  for tick=41,44 do adaptation.work(tick) end
+  is(counted(wave),'big-biter-physical-80 12','the step of Hard')
+  row=wave_log.rows().waves[1]
+  assert(row.adapted['physical 80']==12 and not row.adapted['physical 90'],'the log counts who was exchanged twice')
   storage.fed_brood=nil
 end
 print('PASS a wave that leaves is exchanged bit by bit and stays what it was')
@@ -243,13 +331,13 @@ do
   for i=11,20 do names[i]='big-spitter' end
   local wave=wave_of(names)
   adaptation.leaves(wave,HERE,0)
-  for tick=1,5 do adaptation.work(tick) end
-  is(counted(wave),'big-biter 1, big-biter-laser-80 3, big-biter-physical-80 6, big-spitter 1, big-spitter-laser-80 3, big-spitter-physical-80 6','the mix')
+  for tick=6,10 do adaptation.work(tick) end
+  is(counted(wave),'big-biter 1, big-biter-laser-70 3, big-biter-physical-80 6, big-spitter 1, big-spitter-laser-70 3, big-spitter-physical-80 6','the mix')
   fresh()
-  lose{fire=6}
+  lose{fire=8}
   wave=wave_of{'fed-adapted-big-biter-physical-90','fed-adapted-big-biter-fire-50','small-biter','wriggler','fed-scout-biter-1'}
   adaptation.leaves(wave,HERE,0)
-  adaptation.work(1)
+  adaptation.work(6)
   is(counted(wave),'big-biter-fire-90 2, fed-scout-biter-1 1, small-biter-fire-50 1, wriggler 1','the new defence')
 end
 print('PASS the shares of the types, and who has no such unit')
@@ -261,6 +349,7 @@ do
   local names=rep('fed-adapted-big-biter-physical-80',6)
   for i=7,12 do names[i]='fed-adapted-big-biter-laser-80' end
   adaptation.leaves(wave_of(names),HERE,0)
+  adaptation.work(6)
   is(adaptation.status().waiting,0,'exchanges for nothing')
 end
 print('PASS who fits stays')
@@ -269,14 +358,14 @@ print('PASS who fits stays')
 do
   local function after(o)
     fresh()
-    lose{physical=6}
+    lose{physical=8}
     if o.off then map_rules.change('fed-adaptation',false) end
     local wave=wave_of(rep('big-biter',3))
     adaptation.leaves(wave,HERE,0)
     is(adaptation.status().waiting,o.off and 0 or 3,'who waits')
     if o.ended then registry.state().records={} end
     game.connected_players=o.player and {{character={position={x=o.player,y=0},surface=f.map}},{}} or {}
-    for tick=o.tick or 1,(o.tick or 1)+3 do adaptation.work(tick) end
+    for tick=o.tick or 6,(o.tick or 6)+3 do adaptation.work(tick) end
     map_rules.change('fed-adaptation',true)
     game.connected_players={}
     is(adaptation.status().waiting,0,'the queue')
@@ -290,14 +379,103 @@ do
   is(after{ended=true},NONE,'a wave that ended')
   is(after{off=true},NONE,'the setting off')
 end
+do
+  fresh()
+  lose{physical=8}
+  local wave=wave_of(rep('big-biter',12))
+  adaptation.leaves(wave,HERE,0)
+  adaptation.work(6)
+  adaptation.leaves(wave,HERE,6)
+  map_rules.change('fed-adaptation',false)
+  for tick=7,9 do adaptation.work(tick) end
+  map_rules.change('fed-adaptation',true)
+  is(counted(wave),'big-biter 7, big-biter-physical-90 5','turned off while they wait')
+  is(adaptation.status().waiting,0,'who waits once it is off')
+end
 print('PASS no exchange in sight, late, out of a wave or with the setting off')
+
+-- The wave of a base that never heard its neighbours waits with its plan until it has, but not for long.
+do
+  fresh()
+  s.bases[2]=base_of(2,200)
+  lose({physical=8},HERE,0,{base=2})
+  local bases=require('field.bases')
+  local links=bases.links
+  bases.links=function() return {{base=2}} end
+  local wave=wave_of(rep('big-biter',5))
+  adaptation.leaves(wave,HERE,1)
+  for tick=1,5 do adaptation.work(tick) end
+  is(counted(wave),'big-biter 5','before its base heard')
+  adaptation.work(6)
+  is(counted(wave),'big-biter-physical-90 5','what the neighbour lost')
+  bases.links=links
+end
+print('PASS a wave is planned by what its base heard')
+
+-- Many waves leave together: all are adapted before ten seconds have gone, one wave is planned and at most fifteen
+-- animals are exchanged in a tick, and the waves take turns.
+do
+  local function burst(waves,each)
+    fresh()
+    lose{physical=8}
+    base.heard={tick=0,lessons={}}
+    local list={}
+    for i=1,waves do
+      local wave=wave_of(rep('big-biter',each))
+      wave.id,wave.group.unique_id=1000+i,1000+i
+      registry.state().records[1000+i]=wave
+      adaptation.leaves(wave,HERE,0)
+      list[i]=wave
+    end
+    registry.state().records[501]=nil
+    local before,most,done=#gone,0,nil
+    for tick=1,700 do
+      adaptation.work(tick)
+      most,before=math.max(most,#gone-before),#gone
+      if not done and adaptation.status().waiting==0 then done=tick end
+    end
+    local least=each
+    for _,wave in ipairs(list) do
+      local n=0
+      for _,u in ipairs(wave.group.members) do if u.name:find('physical-90',1,true) then n=n+1 end end
+      least=math.min(least,n)
+    end
+    return least,most,done
+  end
+  local least,most,done=burst(40,60)
+  assert(least==60 and most<=15 and done<=330,'40 waves of 60: '..least..' of the worst one, '..most..' in a tick, done at '..done)
+  least,most,done=burst(2,60)
+  assert(least==60 and most==5 and done<=30,'two waves of 60: '..least..', '..most..' in a tick, done at '..done)
+  least,most=burst(20,800)
+  assert(least>300 and most==15,'more than the queue can hold: the worst wave has '..least..' of 800, '..most..' in a tick')
+end
+print('PASS many waves that leave together are all adapted')
+
+-- A save goes on without what its mods had: nobody waits for a unit that may be gone, and a type of damage that is
+-- gone taught nothing.
+do
+  fresh()
+  lose{physical=4,plasma=4}
+  base.heard={tick=0,lessons={plasma=3}}
+  local wave=wave_of(rep('big-biter',12))
+  adaptation.leaves(wave,HERE,0)
+  adaptation.leaves(wave,HERE,0)
+  adaptation.work(6)
+  adaptation.migrate()
+  is(adaptation.status().waiting,0,'who waits')
+  is(plan(FAR),'physical 100 50','what is left of the lessons')
+  storage.fed_adaptation=nil
+  adaptation.migrate()
+  assert(not storage.fed_adaptation,'a save without the units got a queue')
+end
+print('PASS a save loads without a mod it had')
 
 -- A clutch hatches adapted by what its base knows, for nothing.
 do
   fresh()
   local job={remaining=4,units=rep('big-biter',6)}
   is(table.concat(adaptation.hatchlings(s,base,job,0),','),'big-biter,big-biter,big-biter,big-biter','a base without lessons')
-  lose{laser=6}
+  lose{laser=8}
   local names=adaptation.hatchlings(s,base,job,0)
   is(table.concat(names,','),table.concat(rep('fed-adapted-big-biter-laser-90',4),','),'a base that knows lasers')
   for _,name in ipairs(names) do adaptation.hatched(name) end

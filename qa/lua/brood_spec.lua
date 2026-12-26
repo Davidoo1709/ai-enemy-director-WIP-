@@ -50,7 +50,13 @@ assert(brood.role("fed-reserve-spitter")==nil,"the 0.20 brood is retired")
 local spawn=brood.assault_spawn(nest,1)
 assert(count(spawn,"big-biter")==1 and count(spawn,"medium-biter")==1 and count(spawn,"big-spitter")==1)
 local paid=storage.fed_director.credits
+-- Its base wants to hear what its neighbours lost until the eggs hatch.
+local adaptation=require("campaign.adaptation")
+local ask,asked=adaptation.ask,0
+adaptation.ask=function(base,tick) assert(base==require("field.bases").get(storage.fed_combat,1) and tick==510) asked=asked+1 end
 local n,due,list=brood.start_assault(nest,4,510,rules,1,nil,2110)
+adaptation.ask=ask
+assert(asked==1,"a clutch was bought and its base asked nobody")
 assert(n==4 and due==510+math.ceil(4*160.5),"four eggs at the nest's cooldown")
 assert(count(list,"big-biter")==2 and count(list,"medium-biter")==1 and count(list,"big-spitter")==1,
   "the clutch is split by spawn weight")
