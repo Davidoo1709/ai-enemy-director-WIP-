@@ -283,7 +283,7 @@ do
 end
 print("PASS a hatchling stands on what its own kind walks on")
 
--- Who hatched for an attack waits at a post of its own (nest_posts): 4 tiles from every other of its base, 7 to 28 from
+-- Who hatched for an attack waits at a post of its own (nest_posts): 4 tiles from every other of its base, 7 to 20 from
 -- its nest, on ground that joins it and in no reach its base knows. A scout stays where it hatched.
 do
   reset()
@@ -299,7 +299,13 @@ do
   for _,n in ipairs{east,west} do assert(brood.start_assault(n,14,600,rules,1,nil,100000)==14) end
   storage.fed_combat={nests={{id=east.unit_number,nest=east,base=1},{id=west.unit_number,nest=west,base=1}},
     index={[east.unit_number]=1,[west.unit_number]=2},bases={{id=1,anchor={x=4,y=0},book={defenses=guns}}}}
+  -- The nests hatch in one update and share one look at the stock.
+  local search,shared=posts.find,{}
+  posts.find=function(n,name,held,...) shared[held]=true return search(n,name,held,...) end
   brood.update(4300,rules,east)
+  posts.find=search
+  local held=next(shared)
+  assert(held and not next(shared,held),"each nest looks at the stock")
   equal(#births,30,"two clutches and the scouts hatched")
   local taken={}
   for _,u in ipairs(births) do
@@ -312,7 +318,7 @@ do
       assert(command.structure_type==defines.compound_command.return_last and walk.destination==p and wait.type==defines.command.stop,
         "it does not wait at its post")
       assert(units.standby(u,command) and units.standby(u,{type=defines.command.compound,commands={wait}}),"it does not count as waiting")
-      assert(d>=6.9 and d<=28.1,"a post "..d.." tiles off")
+      assert(d>=6.9 and d<=20,"a post "..d.." tiles off")
       assert(p.y>-10,"a post across the water")
       assert(distance(p,guns[1].position)>=18,"a post under a gun")
       for _,q in ipairs(taken) do assert(distance(p,q)>=4,"two posts "..distance(p,q).." tiles apart") end
@@ -320,6 +326,13 @@ do
     end
   end
   equal(#taken,28,"the posts")
+  -- Who waits at its post does not ask the parties, which are read one by one.
+  local recruitment=require("field.recruitment")
+  local pledged,asked=recruitment.pledged,0
+  recruitment.pledged=function(id) asked=asked+1 return pledged(id) end
+  brood.update(4330,rules,east)
+  recruitment.pledged=pledged
+  equal(asked,0,"the waiting animals that asked the parties")
   -- One that is on its way with a wave holds none.
   local gone=births[#births-1]
   local free=storage.fed_brood.stock[gone.unit_number].post
@@ -353,7 +366,9 @@ do
   end
   posts.find=function(n,name,taken,turrets,from)
     for _,p in ipairs(held) do
-      for _,q in ipairs(#froms==0 and taken or {}) do assert(p~=q,"an animal without an order holds a post") end
+      for _,cell in pairs(#froms==0 and taken or {}) do
+        for _,q in ipairs(cell) do assert(p~=q,"an animal without an order holds a post") end
+      end
     end
     froms[#froms+1]=from or 0
     return find(n,name,taken,turrets,from)
@@ -362,7 +377,31 @@ do
   posts.find=find
   assert(#froms==2 and froms[1]==0 and froms[2]>0,"two that came back look for a post "..table.concat(froms," "))
   -- Without room it waits where it stands.
-  assert(not posts.find(west,"big-biter",taken,{{position={x=0,y=0},reach=60}}),"a post in the reach of a gun")
+  assert(not posts.find(west,"big-biter",{},{{position={x=0,y=0},reach=60}}),"a post in the reach of a gun")
+  -- Where many nests stand in one place the posts lie closer, and still where the nest finds its animals. A block it
+  -- is not: no more than 12 within 6 tiles.
+  local grid,all={},{}
+  for x=0,3 do
+    for y=0,3 do
+      local n,from=nest(10*x,2,1,3.11),nil
+      n.position.y=100+10*y
+      for _=1,16 do
+        local p
+        p,from=posts.find(n,"big-biter",grid,{},from)
+        if p then
+          assert(distance(p,n.position)<=20,"a post out of the nest's sight")
+          posts.take(grid,p)
+          all[#all+1]=p
+        end
+      end
+    end
+  end
+  assert(#all>=250,"posts for "..#all.." of 256")
+  for _,p in ipairs(all) do
+    local near=0
+    for _,q in ipairs(all) do if distance(p,q)<=6 then near=near+1 end end
+    assert(near<=12,near.." in a block")
+  end
   surface.get_tile=tile
 end
 print("PASS a clutch waits spread out at its nests")
