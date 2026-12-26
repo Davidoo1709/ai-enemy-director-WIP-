@@ -520,6 +520,11 @@ function brood.command_completed(event)
   elseif result==defines.behavior_result.fail or result==defines.behavior_result.deleted then
     homing.walked,homing.failed_at=nil,event.tick
   end
+  -- Where the stock is looked at in turns it has the next one, and does not stand where its walk ended until then.
+  if s.stock_turn then
+    s.walked=s.walked or {}
+    s.walked[event.unit_number]=true
+  end
 end
 
 function brood.ensure_scouts(tick,rules,nest) return start_scouts(tick,rules,nest,rules.scout_minimum,nursery_stock) end
@@ -1024,7 +1029,8 @@ end
 -- With a large factory the animals of so many nests are looked at in one update, every 60 ticks, in turns.
 local LOOKS=6
 
--- The animals of the stock that have their look in this update, by unit number.
+-- The animals of the stock that have their look in this update, by unit number: with a large factory those of the next
+-- nests, and those whose walk home ended since the last one.
 local function turn(s,rules)
   if not (rules and rules.large_factory) then
     s.stock_turn=nil
@@ -1033,6 +1039,8 @@ local function turn(s,rules)
   local all,nests=herds(s)
   nests,s.stock_turn=work.share(ordered.keys(all),LOOKS,s.stock_turn or 0)
   local share={}
+  for id in pairs(s.walked or {}) do share[id]=s.stock[id] and true end
+  s.walked=nil
   for _,nest in ipairs(nests) do
     for id in pairs(all[nest]) do share[id]=true end
   end

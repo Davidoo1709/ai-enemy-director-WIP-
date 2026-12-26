@@ -458,6 +458,19 @@ do
   storage.fed_brood.stock[ids[99]].unit.valid=false
   brood.update(60,r)
   assert(storage.fed_brood.stock_size==98,'the second share')
+  -- One whose walk home ended has the next look, whichever nests have it, and goes to its post.
+  local late=storage.fed_brood.stock[ids[95]]
+  local before=storage.fed_brood.stock_turn
+  storage.fed_brood.stock_turn=nests[10].unit_number
+  late.homing={tile=late.unit.position,since=60,reissues=0}
+  late.unit.commandable.command=nil
+  defines.behavior_result=defines.behavior_result or {success=1,fail=2,deleted=3}
+  brood.command_completed{unit_number=ids[95],result=defines.behavior_result.success,tick=61}
+  assert(late.homing.walked)
+  nests[10].prototype.radius=3
+  brood.update(90,r)
+  assert(not late.homing and late.post and not storage.fed_brood.walked,'it stands where its walk ended')
+  storage.fed_brood.stock_turn=before
   -- A small factory looks at all of them in each update.
   storage.fed_brood.stock[ids[98]].unit.valid=false
   brood.update(120,rules(30))
