@@ -14,7 +14,7 @@ prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={
 local work=require('campaign.work_phases')
 local strike_plan=require('campaign.strike_plan')
 
--- The one turn of a slot. The work of a phase that was refused comes first when its phase comes again.
+-- The one turn of a tick. The work of a phase that was refused comes first in the same tick a second later, and only then.
 do
   storage={}
   assert(work.claim(0) and work.claim(0,true) and storage.fed_work==nil,'without a large factory work waits for a turn')
@@ -23,6 +23,7 @@ do
   assert(work.claim(15,true) and work.claim(30))
   assert(not work.claim(60) and work.claim(60,true),'the purchase of phase 0 was refused twice')
   assert(work.claim(120),'a debt that was paid still holds')
+  assert(work.claim(180) and not work.claim(180,true) and work.claim(195) and not work.claim(240) and work.claim(300),'a debt holds for more than a second')
   work.crowd(nil)
   assert(work.claim(120),'a small factory waits for a turn')
 end
@@ -59,7 +60,11 @@ local function card(id,x) return {id=id,seen=0,position={x=x,y=2000}} end
 package.loaded['field.breach']={open_near=function() end}
 package.loaded['campaign.wave_targets']={known=function(_,id) return known[id] end,
   candidates=function(_,id) asked=asked+1 return {{goal=known[id].position,card=known[id],sector='s'}} end,
-  weigh=function(_,wave) asked=asked+1 return {{goal=known[wave.base].position,card=known[wave.base],sector='s'}} end,
+  inquire=function(_,party)
+    asked=asked+1
+    party.weighed={list={{goal=known[party.base].position,card=known[party.base],sector='s'}}}
+    return true
+  end,
   refuses=function() return false end,
   takes=function(s,id,from,c)
     told=told+1

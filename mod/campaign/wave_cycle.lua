@@ -400,7 +400,7 @@ end
 -- The clutch stays at its nests: when, with whom and for what it was to leave is forgotten.
 local function stay(clutch)
   clutch.leaves,clutch.goes,clutch.blow,clutch.walk,clutch.dark=nil,nil,nil,nil,nil
-  clutch.target,clutch.weighed,clutch.asked=nil,nil,nil
+  clutch.target,clutch.view,clutch.weighed,clutch.asked=nil,nil,nil,nil
 end
 
 -- An admin orders the bases, which know a target, to strike (campaign.admin_orders), on every difficulty: one without a cycle begins its
@@ -548,7 +548,7 @@ local function hatched(base_id,tick,till) return (brood.hatched_by(base_id) or t
 -- The bases that go for the leader's target with it (rules.joint_strikes, a large factory): those with a ready clutch
 -- whose anchors lie nearest to its own and that a messenger of theirs would reach. While fewer are ready than may strike
 -- and others around it hatch a clutch in time they wait, up to GANG_TICKS. Then the leader weighs its targets as a wave
--- does, and who does not hold that card is told of it, ASKED bases in an update (clutch.asked: who of them comes along).
+-- does (targets.inquire), and who does not hold that card is told of it, ASKED bases in an update (clutch.asked: who of them comes along).
 -- One whose animals are in a fight or that does not take the card stays at home. The rows of the party, the leader
 -- first, or nil while it waits, or while its target is not worked out or not everybody was asked: then the leader has the
 -- next look as well (root.leader). The walk of the others is the straight one from their anchors at its pace: they set
@@ -569,9 +569,11 @@ local function gang(s,leader,tick,rules,sorted)
   local list=brood.free(leader,true,sorted)
   if not clutch.target then
     if not work.claim(tick,true) then return end
-    local party={base=leader,slots=party_of(list,rules).slots}
-    clutch.target=targets.weigh(s,party,tick)[1]
-    clutch.walk,clutch.weighed,clutch.asked=walk_to(clutch.target,list),party.weighed,{}
+    local view=clutch.view or {base=leader}
+    clutch.view,view.slots=view,party_of(list,rules).slots
+    if not targets.inquire(s,view,tick) then return end
+    clutch.target,clutch.weighed,clutch.asked,clutch.view=view.weighed.list[1],view.weighed,{},nil
+    clutch.walk=walk_to(clutch.target,list)
   end
   local party,left,pace={{id=leader,clutch=clutch}},ASKED,deadlines.pace(list)
   for _,base in ipairs(around) do

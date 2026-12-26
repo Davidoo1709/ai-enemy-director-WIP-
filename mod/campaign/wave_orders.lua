@@ -815,7 +815,8 @@ local function turns(s,wave,step,walks)
   local marches,kind=orders.marches(wave),wave.corridor.kind
   local under_fire=turret_cover.in_reach(order.seen(s,wave),wave.group.position)
   -- The waves of a strike go in where the others do.
-  if wave.inside or strike_plan.of(wave) or under_fire and orders.worn(wave) then return false end
+  local plan=strike_plan.of(wave)
+  if wave.inside or plan and wave.target==plan.target or under_fire and orders.worn(wave) then return false end
   if walks then return true end
   return step.type~='attack' and kind~='weak' and wave.target.kind~='further'
     and (marches or kind~='peripheral' and not under_fire)

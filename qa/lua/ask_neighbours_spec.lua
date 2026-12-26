@@ -593,6 +593,27 @@ do
 end
 print('PASS told turrets push out none of the base, and the questions about them end')
 
+-- In turns (targets.inquire) each works out one list, and the last one is that of a wave that weighs at once.
+do
+  local s,_,books=pair()
+  local at_once=weigh(s)
+  s,_,books=pair()
+  local lists,candidates=0,targets.candidates
+  targets.candidates=function(...) lists=lists+1 return candidates(...) end
+  local view,turns={base=1,slots=40},0
+  repeat
+    turns=turns+1
+    lists=0
+    local done=targets.inquire(s,view,TICK+60*turns)
+    assert(lists==1,'a turn works out '..lists..' lists')
+    assert(done or turns<3)
+  until done
+  targets.candidates=candidates
+  assert(turns==2 and #view.weighed.list==#at_once and view.weighed.list[1].card.id==510 and at_once[1].card.id==510,'after '..turns..' turns another choice')
+  assert(get(books[1].cards,510) and not view.asks)
+end
+print('PASS what a wave weighs at once a large factory weighs in turns')
+
 -- A card that goes from base to base (targets.takes) names on each copy the nest that saw it and the one that was told, not
 -- all those before, and leaves the card of who told it as it was. A base that knows that the building is gone is told nothing.
 do

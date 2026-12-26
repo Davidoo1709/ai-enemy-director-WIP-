@@ -383,13 +383,17 @@ function targets.candidates(s,base_id,tick,slots)
   return list
 end
 
--- The candidates once the base heard which turrets its neighbours know on the ways to the first of them
--- (intelligence.ask_guns). It asks once: to work out the list anew is the dearest part of it.
-local function warned(s,wave,tick,radius,list)
-  local base,walks=bases.get(s,wave.base),{}
+-- The base asks which turrets its neighbours know on the ways to the first of the candidates (intelligence.ask_guns).
+-- Whether it heard of any: then the list has to be worked out anew, the dearest part of it.
+local function warned(s,base_id,tick,radius,list)
+  local base,walks=bases.get(s,base_id),{}
   for i=1,math.min(WARNED,#list) do walks[i]=list[i].way or {base.anchor,list[i].goal} end
-  if not (walks[1] and intel.ask_guns(s,wave.base,walks,radius,tick)) then return list end
-  return targets.candidates(s,wave.base,tick,wave.slots)
+  return walks[1]~=nil and intel.ask_guns(s,base_id,walks,radius,tick)
+end
+
+-- Every known target has guns on the way or cost lives lately, and a neighbour told of one that stands open.
+local function opened(s,base_id,tick,radius,list)
+  return list[1]~=nil and list[1].score>0 and intel.ask(s,base_id,radius,tick)
 end
 
 -- The candidates of the wave's base for its slots, worked out now. The wave keeps its last
@@ -402,12 +406,24 @@ function targets.weigh(s,wave,tick)
   local radius=budget.rules(map_rules.get()).relay_radius
   intel.hear_shelling(s,wave.base,radius,tick)
   local list=targets.candidates(s,wave.base,tick,wave.slots)
-  list=warned(s,wave,tick,radius,list)
-  if list[1] and list[1].score>0 and intel.ask(s,wave.base,radius,tick) then
-    list=targets.candidates(s,wave.base,tick,wave.slots)
-  end
+  if warned(s,wave.base,tick,radius,list) then list=targets.candidates(s,wave.base,tick,wave.slots) end
+  if opened(s,wave.base,tick,radius,list) then list=targets.candidates(s,wave.base,tick,wave.slots) end
   wave.weighed={tick=tick,slots=wave.slots,list=list}
   return list
+end
+
+-- The same in up to three turns, each with one list and at most one question that brings news, for a wave or for a clutch
+-- that is about to leave (party={base=, slots=}). party.weighed holds the last list and party.asks the questions that are
+-- done. Whether it is the one to go by.
+function targets.inquire(s,party,tick)
+  local radius,asks=budget.rules(map_rules.get()).relay_radius,party.asks or 0
+  if asks==0 then intel.hear_shelling(s,party.base,radius,tick) end
+  local list=targets.candidates(s,party.base,tick,party.slots)
+  party.weighed={tick=tick,slots=party.slots,list=list}
+  if asks<1 and warned(s,party.base,tick,radius,list) then party.asks=1
+  elseif asks<2 and opened(s,party.base,tick,radius,list) then party.asks=2
+  else party.asks=nil end
+  return not party.asks
 end
 
 -- The same where one decision asks again: the list the wave keeps from this tick, with a large factory from the last

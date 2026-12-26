@@ -26,6 +26,7 @@ local wave_steps=require('campaign.wave_steps')
 local wave_meeting=require('campaign.wave_meeting')
 local brood=require('campaign.brood')
 local nest_posts=require('campaign.nest_posts')
+local work=require('campaign.work_phases')
 local wave_dispatch={}
 
 -- Hold window by difficulty (5.2.4).
@@ -346,9 +347,9 @@ function wave_dispatch.restage(wave,tick)
 end
 
 -- A holding wave waits while wave_decisions holds it: a reply that may come, its
--- answer, or the default.
+-- answer, or the default. With a large factory it waits for its turn to go as well, unless it goes by the plan of a strike.
 function wave_dispatch.waits(wave,tick,rules)
-  return decisions.hold(storage.fed_combat,wave,tick)
+  return decisions.hold(storage.fed_combat,wave,tick) or not (strike_plan.of(wave) or work.claim(tick))
 end
 
 -- The next step of a wave that waits for the others of a joint strike, in place of the stop it holds with: after
@@ -430,8 +431,13 @@ end
 -- Arrived at the staging point. A wave of the base holding there for the same
 -- sector, or a called clutch and a wave it serves whatever their sectors, merges
 -- with it. The wave that stays takes the staging decision, which replaces any hold it
--- had.
+-- had. With a large factory many arrive in one tick, and each works out its plan: one of them has its turn, and the
+-- others stop for a tick more.
 function wave_dispatch.arrive(wave,tick)
+  if not work.claim(tick) then
+    wave.steps,wave.step={{type='stop',ticks=1,distraction='by_damage'}},1
+    return wave_steps.advance(wave,tick)
+  end
   local rules=wave_dispatch.rules_now(tick)
   wave.arrival,wave.way=nil,nil
   local other=wave_meeting.fellow(wave,HOLDING,MERGE_NEAR)

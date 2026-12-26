@@ -35,7 +35,7 @@
 -- them.
 --
 -- storage.fed_work = {counts={[key]=n}, profiling=true or nil, crowded=true with a large factory,
--- claimed=the tick of the last turn, waiting={[phase]=true} for scheduled work without one}
+-- claimed=the tick of the last turn, waiting={[tick%60]=the tick in which scheduled work had none}}
 local work={}
 
 local KEYS={'nests_observed','waves_polled','breach_entries','follow_steps','route_searches','route_cells'}
@@ -61,18 +61,19 @@ function work.crowd(large) state().crowded=large and true or nil end
 function work.crowded() return storage.fed_work~=nil and storage.fed_work.crowded==true end
 
 -- Whether the caller may do such a piece of work now. Always without a large factory. The work of a phase (scheduled) that
--- was refused, since something else had the turn, is the first the next time its phase comes.
+-- was refused, since something else had the turn in its tick, is the first in the same tick of the phase a second later.
+-- What an event of the game asks for (wave_steps, wave_dispatch) has its turn in any tick.
 function work.claim(tick,scheduled)
   if not work.crowded() then return true end
   local s=state()
-  local phase=work.phase(tick)
   s.waiting=s.waiting or {}
-  if s.claimed==tick or s.waiting[phase] and not scheduled then
-    if scheduled then s.waiting[phase]=true end
+  local place=tick%60
+  local first=s.waiting[place]==tick-60 and not scheduled
+  if s.claimed==tick or first then
+    if scheduled then s.waiting[place]=tick end
     return false
   end
   s.claimed=tick
-  if scheduled then s.waiting[phase]=nil end
   return true
 end
 

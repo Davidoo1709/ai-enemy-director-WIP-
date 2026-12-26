@@ -36,6 +36,7 @@ local chain=require('campaign.wave_chain')
 local wave_search=require('campaign.wave_search')
 local wave_log=require('campaign.wave_log')
 local wave_registry=require('campaign.wave_registry')
+local work=require('campaign.work_phases')
 local wave_steps={stale_ticks=3600}
 
 local STALE=wave_steps.stale_ticks
@@ -225,14 +226,14 @@ function wave_steps.log_sent(wave,tick)
 end
 
 -- The ticks the wave waits until it may look around, nil when it is its turn: no wave
--- looked in this tick, and none with a lower unique_id waits for it (wave.turn, the tick
+-- looked in this tick, with a large factory nothing else had its turn in it (work.claim), and none with a lower unique_id waits for it (wave.turn, the tick
 -- its stop ends, less than 5 ticks ago). Each wave it waits for takes a tick.
 local function queued(wave,tick)
   local s,before=wave_registry.state(),0
   for id,other in pairs(s.records) do
     if id<wave.id and other.turn and tick-other.turn<TURN_TICKS then before=before+1 end
   end
-  if s.looked==tick or before>0 then return before+1 end
+  if s.looked==tick or before>0 or not work.claim(tick) then return before+1 end
   s.looked=tick
 end
 

@@ -23,6 +23,7 @@ orders.walk=function(_,to) return {{type='go_to',destination=to}} end
 order.seen=function() return {} end
 staging.apart=function(_,c) return c end
 meeting.fellow=function() end
+local advance=steps.advance
 steps.advance=function() end
 bases.get=function() return {book={}} end
 require('campaign.wave_cards').known=function() return {} end
@@ -88,3 +89,43 @@ do
   assert(counts.options==4,'a wave took the plan for another target')
 end
 print('PASS a strike has one plan')
+
+-- With a large factory one wave that arrives works out its plan in a tick, or looks around where its steps are done, also
+-- when an event of the game asks for it. The others stop for a tick and ask again. A small one lets all of them.
+do
+  local work=require('campaign.work_phases')
+  local decided,looked={},{}
+  dispatch.rules_now=function() return {} end
+  dispatch.decide_here=function(w) decided[#decided+1]=w.id end
+  orders.further=function(_,w) looked[#looked+1]=w.id return {target=own,steps={}} end
+  orders.take=function() return {{type='go_to',destination={x=0,y=0}}} end
+  local given={}
+  steps.give=function(w,step) given[w.id]=step.type..tostring(step.ticks or '') end
+  steps.leave=function() end
+  steps.advance=advance
+  require('field.command_retry').forget=function() end
+  for _,large in ipairs{false,true} do
+    decided,looked,given=decided and {},looked and {},{}
+    storage.fed_waves=nil
+    work.crowd(large)
+    for i=11,13 do
+      local w=wave(i)
+      w.phase,w.arrival,w.steps,w.step='staging','staging',{{type='go_to'}},1
+      dispatch.arrive(w,307)
+    end
+    assert(#decided==(large and 1 or 3) and given[12]==(large and 'stop1' or nil),'plans in one tick: '..#decided)
+    local w=wave(14)
+    w.phase,w.steps,w.step='dispatched',{},1
+    steps.advance(w,307)
+    assert(#looked==(large and 0 or 1) and (given[14]=='stop1')==large,'a wave looks around beside a plan')
+    if large then
+      steps.advance(w,308)
+      assert(#looked==0)
+      w.steps,w.step={},1
+      steps.advance(w,309)
+      assert(looked[1]==14,'its turn never comes')
+    end
+  end
+  work.crowd(nil)
+end
+print('PASS plans that events ask for take turns')
