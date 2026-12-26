@@ -42,6 +42,13 @@ class SlotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             scouting(slot_log(120), 120)
 
+    def test_the_parts_of_a_slot_of_a_large_factory_count_as_steps_and_not_as_slots(self):
+        part = slot_log(15).replace('tick 15 ', 'tick 20 ').replace('0.150000ms', '3.000000ms')
+        phases, handlers = slots(f'{slot_log(120)}\n{part}', 120)
+        self.assertEqual((phases[1], len(handlers)), ([.15, .75, 3], 9))
+        with self.assertRaises(ValueError):
+            slots(f'{slot_log(60)}\n' + '\n'.join([part] * 4), 120)
+
     def test_a_log_with_gaps_is_refused(self):
         with self.assertRaises(ValueError):
             slots(slot_log(60), 120)
