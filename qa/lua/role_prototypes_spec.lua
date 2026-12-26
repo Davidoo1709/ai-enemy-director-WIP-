@@ -1,4 +1,4 @@
--- The role units the data stage builds from the role table (design 5.3.3,
+-- The scouts and the Nightmare tier the data stage builds from the role table (design 5.3.3,
 -- 5.3.6, 5.4, 5.9.7), on the 2.0.77 and the 2.1.25 vanilla data.
 local roles=require("campaign.roles")
 local fixture=dofile("qa/lua/data_fixture.lua")
@@ -14,40 +14,10 @@ local function equal(a,b,what)
   for key,value in pairs(a) do equal(value,b[key],what.."."..tostring(key)) end
   for key in pairs(b) do assert(a[key]~=nil,what.."."..tostring(key).." missing") end
 end
-local function joined(list) return table.concat(list,",") end
 local function color(hex,alpha)
   return {r=tonumber(hex:sub(2,3),16)/255,g=tonumber(hex:sub(4,5),16)/255,b=tonumber(hex:sub(6,7),16)/255,a=alpha}
 end
 local function alpha(tint) return tint.a or tint[4] or 1 end
--- CIELAB (D65) of an sRGB color with channels from 0 to 1.
-local function lab(c)
-  local function linear(v) return v<=0.04045 and v/12.92 or ((v+0.055)/1.055)^2.4 end
-  local function f(t) return t>(6/29)^3 and t^(1/3) or t/(3*(6/29)^2)+4/29 end
-  local r,g,b=linear(c.r),linear(c.g),linear(c.b)
-  local x=f((0.4124564*r+0.3575761*g+0.1804375*b)/0.95047)
-  local y=f(0.2126729*r+0.7151522*g+0.0721750*b)
-  local z=f((0.0193339*r+0.1191920*g+0.9503041*b)/1.08883)
-  return 116*y-16,500*(x-y),200*(y-z)
-end
--- Icons: a role has one icon color at every tier, with its accent's hue and
--- as much of the accent's chroma as sRGB allows, at a lightness of at least
--- ICON_FLOOR that follows the accents' lightness order. qa/role_palette.py
--- checks that icons sharing a picture stay apart.
-local ICON_FLOOR=70
-local function accent(role) return color(roles.row(role,5).tint2,1) end
-local function readable_icon(tint,role,icons,what)
-  same(tint.a,1,what.." opacity")
-  local l,a,b=lab(tint)
-  local _,a0,b0=lab(accent(role))
-  assert(l>=ICON_FLOOR-1e-9,what.." lightness "..l.." below "..ICON_FLOOR)
-  -- The accent's hue: the chroma vector only shrinks.
-  assert(math.abs(a*b0-b*a0)<1e-6 and a*a0+b*b0>=0,what.." changes the accent's hue")
-  -- As much chroma as sRGB allows: all of it, or a channel at its limit.
-  local edge=math.min(tint.r,tint.g,tint.b)<1e-6 or math.max(tint.r,tint.g,tint.b)>1-1e-6
-  assert(edge or math.abs(math.sqrt(a*a+b*b)-math.sqrt(a0*a0+b0*b0))<1e-6,what.." loses chroma inside the gamut")
-  if icons[role] then equal(tint,icons[role],what.." differs from the role's other icons") else icons[role]=tint end
-end
-
 -- The bite's damage: the sum of every damage effect in the ammo type.
 local function bite(node)
   if type(node)~="table" then return 0 end
@@ -94,29 +64,16 @@ local function boxed(got,anchor,factor,what)
     end
   end
 end
--- The Strong/Weak lines and the range line of a generated description.
-local function lines(description)
-  local found={}
+-- The range line of a generated description.
+local function range_of(description)
   for index=2,#description do
     local part=description[index]
-    if type(part)=="table" and type(part[1])=="string" and part[1]:find("^fed%-role%.") then
-      local kind=part[1]:sub(#"fed-role."+1)
-      if kind=="range" then
-        found.range=part[2]
-      else
-        local types={}
-        for _,piece in ipairs(part[2]) do
-          if type(piece)=="table" then types[#types+1]=piece[1]:match("^damage%-type%-name%.(.+)$") end
-        end
-        found[kind]=joined(types)
-      end
-    end
+    if type(part)=="table" and part[1]=="fed-role.range" then return part[2] end
   end
-  return found
 end
 
 local RETIRED={"fed-reserve-spitter","fed-siege-spitter","fed-siege-ii-spitter","fed-runner-biter",
-  "fed-armored-biter","fed-scout-biter"}
+  "fed-armored-biter","fed-scout-biter","fed-tank-biter-3","fed-artillery-spitter-3"}
 local VANILLA={"small-biter","medium-biter","big-biter","behemoth-biter",
   "small-spitter","medium-spitter","big-spitter","behemoth-spitter"}
 -- Vanilla slot sizes per engine (design 3.2): 2.0 reads 1 everywhere.
@@ -134,7 +91,7 @@ for _,engine in ipairs{"2.0","2.1"} do
   dofile("mod/data-final-fixes.lua")
   local catalog=assert(raw["mod-data"] and raw["mod-data"]["fed-roles"],engine.." fed-roles").data.units
 
-  local built,corpses,icons=0,0,{}
+  local built,corpses=0,0
   for _,role in ipairs(roles.ROLES) do
     for tier=1,5 do
       local row,name,anchor_name=roles.row(role,tier),roles.name(role,tier),roles.anchor(role,tier)
@@ -163,8 +120,6 @@ for _,engine in ipairs{"2.0","2.1"} do
             near(entry[2][1],old[2][1]*factor,what.." spit x")
             near(entry[2][2],old[2][2]*factor,what.." spit y")
           end
-        elseif row.damage==0 then
-          same(p.ammo_type.action,nil,what.." bite has no action and deals no damage")
         else
           near(bite(p.ammo_type),row.damage,what.." bite")
         end
@@ -187,11 +142,11 @@ for _,engine in ipairs{"2.0","2.1"} do
           assert(u.absorptions_to_join_attack.pollution>=1e9,what.." absorption must be unreachable")
           same(u.ai_settings.join_attacks,false,what.." may join a native attack")
         end
-        -- R1: AI settings and steering come from the anchor; slots follow 5.3.3.
+        -- R1: AI settings, slots and steering come from the anchor.
         for key,value in pairs(anchor.ai_settings) do
           if key~="size_in_group" then same(u.ai_settings[key],value,what.." ai_settings."..key) end
         end
-        local slots=SLOTS[engine][math.min(tier,4)]*(roles.FACTOR[role] or 1)
+        local slots=SLOTS[engine][math.min(tier,4)]
         near(u.ai_settings.size_in_group or 1,slots,what.." size_in_group")
         assert(u.ai_settings~=anchor.ai_settings and u.ai_settings~=raw.unit[anchor_name].ai_settings,
           what.." shares the anchor's ai_settings")
@@ -211,7 +166,7 @@ for _,engine in ipairs{"2.0","2.1"} do
         same(#u.icons,1,what.." icon layers")
         same(u.icons[1].icon,anchor.icon,what.." icon picture")
         same(u.icons[1].icon_size,64,what.." icon size")
-        readable_icon(u.icons[1].tint,role,icons,what.." icon")
+        equal(u.icons[1].tint,color(row.icon),what.." icon tint")
         -- Its own tinted corpse.
         local corpse=assert(raw.corpse[u.corpse],what.." corpse")
         corpses=corpses+1
@@ -225,49 +180,35 @@ for _,engine in ipairs{"2.0","2.1"} do
         local family=name:gsub("%-%d$","")
         equal(u.localised_name,{"entity-name."..family,{"fed-tier."..tier}},what.." name")
         equal(corpse.localised_name,{"entity-name.fed-role-corpse",u.localised_name},what.." corpse name")
-        local found=lines(u.localised_description)
         same(u.localised_description[2][1],"fed-role-summary."..role,what.." summary line")
-        same(found.strong,#roles.strong(role,tier)>0 and joined(roles.strong(role,tier)) or nil,what.." Strong line")
-        same(found.weak,#roles.weak(role,tier)>0 and joined(roles.weak(role,tier)) or nil,what.." Weak line")
-        same(found.range,roles.chassis(role)=="spitter" and tostring(row.range) or nil,what.." range line")
+        same(range_of(u.localised_description),roles.chassis(role)=="spitter" and tostring(row.range) or nil,what.." range line")
         equal(u.factoriopedia_description,u.localised_description,what.." factoriopedia description")
       end
-      -- fed-roles: every role unit, fed-spitter-5 and the vanilla units.
+      -- fed-roles: these units and the vanilla ones.
       if row then
         local entry=assert(catalog[name],what.." missing in fed-roles")
         same(entry.role,role,what.." role")
         same(entry.tier,tier,what.." tier")
         same(entry.chassis,roles.chassis(role),what.." chassis")
-        near(entry.slots,SLOTS[engine][math.min(tier,4)]*(roles.FACTOR[role] or 1),what.." slots")
+        near(entry.slots,SLOTS[engine][math.min(tier,4)],what.." slots")
         same(entry.price,roles.price(role,tier),what.." price")
         same(entry.evolution,roles.UNLOCK[tier],what.." evolution")
         same(entry.nightmare,tier==5,what.." nightmare")
         near(entry.range,row.range,what.." range")
-        equal(entry.strong,roles.strong(role,tier),what.." strong")
-        equal(entry.weak,roles.weak(role,tier),what.." weak")
       end
     end
   end
-  same(built,36,engine.." role units built")
-  for first,icon in pairs(icons) do
-    for second,other in pairs(icons) do
-      if lab(accent(first))<lab(accent(second)) then
-        assert(lab(icon)<=lab(other)+1e-9,engine.." "..first.." icons are lighter than "..second.." icons")
-      end
-    end
-  end
-  same(corpses,36,engine.." role corpses built")
+  same(built,7,engine.." units built")
+  same(corpses,7,engine.." corpses built")
   local listed=0
   for _ in pairs(catalog) do listed=listed+1 end
-  same(listed,44,engine.." fed-roles entries (preflight F14)")
+  same(listed,15,engine.." fed-roles entries")
   -- The vanilla units, their corpses and the spawners' units stay vanilla.
   for _,name in ipairs(VANILLA) do
     equal(raw.unit[name],pristine.unit[name],engine.." vanilla "..name)
     equal(raw.corpse[name.."-corpse"],pristine.corpse[name.."-corpse"],engine.." vanilla "..name.." corpse")
   end
   for _,name in ipairs(RETIRED) do same(raw.unit[name],nil,engine.." retired "..name) end
-  near(catalog["fed-tank-biter-4"].slots,engine=="2.0" and 1.5 or 4.5,engine.." tank tier 4 slots")
-  near(catalog["fed-swarm-biter-3"].slots,engine=="2.0" and 0.5 or 1,engine.." swarm tier 3 slots")
   same(catalog["fed-spitter-5"].nightmare,true,engine.." fed-spitter-5 is a Nightmare unit")
   data,settings,mods,table.deepcopy=nil,nil,nil,nil
 end
@@ -283,11 +224,11 @@ do
   raw.unit["big-biter"].corpse={"big-biter-corpse","another-corpse"}
   raw.unit["small-biter"].corpse=nil
   dofile("mod/data.lua")
-  same(raw.unit["fed-tank-biter-3"].corpse,"fed-tank-biter-3-corpse","the corpse of a unit with two")
-  same(raw.corpse["fed-tank-biter-3-corpse"].dying_speed,raw.corpse["big-biter-corpse"].dying_speed,"the first of them")
-  same(raw.unit["fed-tank-biter-1"].corpse,nil,"a role unit whose anchor has no corpse")
-  same(raw.corpse["fed-tank-biter-1-corpse"],nil,"its corpse")
-  assert(raw.corpse["fed-tank-biter-2-corpse"],"the other corpses")
+  same(raw.unit["fed-scout-biter-3"].corpse,"fed-scout-biter-3-corpse","the corpse of a unit with two")
+  same(raw.corpse["fed-scout-biter-3-corpse"].dying_speed,raw.corpse["big-biter-corpse"].dying_speed,"the first of them")
+  same(raw.unit["fed-scout-biter-1"].corpse,nil,"a role unit whose anchor has no corpse")
+  same(raw.corpse["fed-scout-biter-1-corpse"],nil,"its corpse")
+  assert(raw.corpse["fed-scout-biter-2-corpse"],"the other corpses")
   raw=fixture("2.1").raw
   raw.unit["behemoth-biter"]=nil
   local ok,message=pcall(dofile,"mod/data.lua")
@@ -296,25 +237,36 @@ do
 end
 print("PASS a vanilla unit with several corpses or none")
 
--- 0.30.0 migration (design 5.9.7): exactly the six renames.
+-- The renames of the saves: those of 0.30 and those of 0.41. The engine does not lead a unit through one
+-- file to a name that another file renames, so each ends at a unit that exists.
 do
-  local file=assert(io.open("mod/migrations/0.30.0.json","rb"))
-  local text=file:read("*a")
-  file:close()
-  assert(text:match('^%s*{%s*"entity"%s*:%s*%['),"the migration renames entities only")
-  local renames,count={},0
-  for old,new in text:gmatch('%[%s*"([^"]+)"%s*,%s*"([^"]+)"%s*%]') do
-    assert(not renames[old],"renamed twice: "..old)
-    renames[old],count=new,count+1
+  local function renames(path)
+    local file=assert(io.open(path,"rb"))
+    local text=file:read("*a")
+    file:close()
+    assert(text:match('^%s*{%s*"entity"%s*:%s*%['),path.." renames entities only")
+    local map,count={},0
+    for old,new in text:gmatch('%[%s*"([^"]+)"%s*,%s*"([^"]+)"%s*%]') do
+      assert(not map[old],"renamed twice: "..old)
+      map[old],count=new,count+1
+    end
+    return map,count
   end
-  same(count,6,"renames")
-  local WANT={["fed-scout-biter"]="fed-scout-biter-1",["fed-runner-biter"]="fed-runner-biter-3",
-    ["fed-armored-biter"]="fed-tank-biter-3",["fed-siege-spitter"]="fed-artillery-spitter-3",
-    ["fed-siege-ii-spitter"]="fed-artillery-spitter-4",["fed-reserve-spitter"]="medium-spitter"}
-  for old,new in pairs(WANT) do same(renames[old],new,"rename of "..old) end
-  same(roles.row("artillery",3).range,20,"the siege spitter keeps its range 20 as artillery tier 3")
+  local first,count=renames("mod/migrations/0.30.0.json")
+  same(count,6,"renames of 0.30")
+  local second,more=renames("mod/migrations/0.41.0.json")
+  same(more,30,"renames of 0.41")
+  local SIZES={"small","medium","big","behemoth"}
+  for role,chassis in pairs{tank="biter",runner="biter",swarm="biter",mirror="biter",ceramic="biter",artillery="spitter"} do
+    for tier=1,5 do
+      same(second["fed-"..role.."-"..chassis.."-"..tier],tier<5 and SIZES[tier].."-"..chassis or "fed-"..chassis.."-5",role.." "..tier)
+    end
+  end
+  for _,file in ipairs{first,second} do
+    for old,new in pairs(file) do assert(roles.of(new),"the rename of "..old.." ends at no unit") end
+  end
 end
-print("PASS 0.30.0 migration")
+print("PASS the renames of old saves")
 
 -- Locale: one name per role family with the tier word, the summaries and the
 -- line templates; the 0.20 brood names are gone.
@@ -347,12 +299,9 @@ do
     end
   end
   for tier,word in ipairs{"Small","Medium","Big","Behemoth","Nightmare"} do same(locale["fed-tier"][tostring(tier)],word,"tier word "..tier) end
-  same(locale["entity-name"]["fed-mirror-biter"],"__1__ laser-resistant biter","laser-resistant name")
-  same(locale["entity-name"]["fed-ceramic-biter"],"__1__ fire-resistant biter","fire-resistant name")
   assert(locale["entity-name"]["fed-role-corpse"]:find("__1__"),"corpse name")
-  for _,key in ipairs{"strong","weak","range"} do assert(locale["fed-role"][key]:find("__1__"),"fed-role."..key) end
-  assert(locale["fed-role"].strong:find("Strong to:"),"Strong line")
-  assert(locale["fed-role"].weak:find("Weak to:"),"Weak line")
+  assert(locale["fed-role"].range:find("__1__"),"fed-role.range")
+  assert(locale["fed-adapted"].name:find("__1__.*__2__.*__3__"),"the name of an adapted unit")
   same(io.open("mod/locale/en/brood.cfg"),nil,"brood.cfg is retired")
   same(io.open("mod/locale/en/brood-compat.cfg"),nil,"brood-compat.cfg is retired")
   same(io.open("mod/campaign/brood_final.lua"),nil,"brood_final.lua is retired")
@@ -376,7 +325,7 @@ do
     local folder=module:match("^(.+)%.[^.]+$")
     return folder and {name,folder.."."..name} or {name}
   end
-  local DATA_ONLY={["campaign.roles"]=true,["campaign.role_prototypes"]=true}
+  local DATA_ONLY={["campaign.roles"]=true,["campaign.role_prototypes"]=true,["campaign.adapted_prototypes"]=true}
   -- The first require of a data-only module reachable from control (nil
   -- when there is none) and every module reached; read returns a module's
   -- source or nil.

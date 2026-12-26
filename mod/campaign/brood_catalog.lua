@@ -1,6 +1,7 @@
--- Compile final prototype relations into a portable positive supply graph.
+-- Compile final prototype relations into a portable positive supply graph: what a force needs
+-- to stand a turret that deals a type of damage (defence:<type>). The Director resists one type
+-- by more than half only where another one can be had (brood_technology).
 -- Unknown scripted effects and production loops without a source grant no reach.
-local priors=require('campaign.turret_priors')
 local catalog={}
 local function product(p) return (p.type=='fluid' and 'fluid:' or 'item:')..p.name end
 local function yields(o)
@@ -32,47 +33,10 @@ local function keys(t)
   table.sort(sorted)
   return sorted
 end
--- A counter must have a positive damage path to ground units. In particular,
--- negative healing, decorative entities and unknown script triggers do not qualify.
-local function damage_reach(raw,node,resist,depth,ground)
-  if type(node)~='table' or depth>15 then return 0 end
-  local best=0
-  if node[1] then
-    for _,n in ipairs(node) do best=math.max(best,damage_reach(raw,n,resist,depth+1,ground)) end
-    return best
-  end
-  if node.force=='same' or node.force=='ally' or node.force=='friend' or (node.probability or 1)<=0 then return 0 end
-  if node.trigger_target_mask and not priors.aims(node.trigger_target_mask,ground) then return 0 end
-  if node.type=='damage' then
-    local d=node.damage
-    return d and d.amount>0 and (resist[d.type] or 0)<100 and 1000000 or 0
-  end
-  for _,field in ipairs{'action','action_delivery','target_effects','actions'} do
-    if node[field] then best=math.max(best,damage_reach(raw,node[field],resist,depth+1,ground)) end
-  end
-  for _,t in ipairs{'beam','projectile','stream'} do
-    local p=node[t] and (raw[t] or {})[node[t]]
-    if p then
-      best=math.max(best,damage_reach(raw,p.action,resist,depth+1,ground),damage_reach(raw,p.initial_action,resist,depth+1,ground))
-    end
-  end
-  return math.min(best,node.max_range or 1000000,node.max_length or 1000000,node.type=='line' and node.range or 1000000)
-end
-local function usable_round(raw,mode,resist,ground,target)
-  if not mode then return end
-  if mode.target_filter then
-    local suitable=false
-    for _,name in ipairs(mode.target_filter) do if name==target then suitable=true end end
-    if not suitable then return end
-  end
-  local limit=damage_reach(raw,mode.action,resist,0,ground)
-  if limit>0 then return {factor=mode.range_modifier or 1,limit=limit} end
-end
-
--- Drop production branches which can never lead to any candidate counter.
+-- Drop production branches which can never lead to any defence.
 local function prune(graph)
   local producers,needs,kept,queue={},{},{},{}
-  for name in pairs(graph.counters) do queue[#queue+1]='counter:'..name end
+  for _,kind in ipairs(keys(graph.defences)) do queue[#queue+1]='defence:'..kind end
   for i,r in ipairs(graph.rules) do
     for _,o in ipairs(r.yields) do producers[o]=producers[o] or {};table.insert(producers[o],i) end
   end
@@ -93,56 +57,18 @@ local function prune(graph)
   for i,r in ipairs(graph.rules) do if kept[i] then retained[#retained+1]=r end end
   graph.rules=retained
 end
--- Derive each projectile, turret mask and range from the species that must
--- actually be hittable. A magazine restricted to one artillery spitter tier
--- proves nothing about another role standing at the same distance.
-local function compile_counters(raw,target,prototype,graph,add,building)
-  local resist,ground={},{}
-  for _,r in ipairs(prototype.resistances or {}) do resist[r.type]=r.percent or 0 end
-  for _,flag in ipairs(prototype.trigger_target_mask or {}) do ground[flag]=true end
-  local rounds={}
-  for _,name in ipairs(keys(raw.ammo)) do
-    local ammo=raw.ammo[name]
-    local round=usable_round(raw,priors.turret_mode(ammo),resist,ground,target)
-    local cat=ammo.ammo_category
-    if round and cat then
-      round.requirement='round:'..target..':'..cat..':'..round.factor..':'..round.limit
-      rounds[cat]=rounds[cat] or {}
-      rounds[cat][round.requirement]=round
-      add({'item:'..name},{round.requirement})
-    end
+-- The type that makes up most of a shot (ties by name).
+local function main_type(types)
+  local best
+  for _,kind in ipairs(keys(types)) do
+    if not best or types[kind].amount>types[best].amount then best=kind end
   end
-  for _,kind in ipairs{'ammo-turret','electric-turret','fluid-turret'} do
-    for _,name in ipairs(keys(raw[kind])) do
-      local p=raw[kind][name];local a=p.attack_parameters
-      if a and a.range and a.range>(a.min_range or 0) and (a.turn_range or 1)>0 and
-          (not p.attack_target_mask or priors.aims(p.attack_target_mask,ground)) and not priors.aims(p.ignore_target_mask,ground) then
-        local function register(round,input)
-          local range=math.min(a.range*round.factor,round.limit)
-          if range<=(a.min_range or 0) then return end
-          local key=target..':'..name..':'..range
-          graph.counters[key]={target=target,range=range,min=a.min_range or 0}
-          building(p,input,{'counter:'..key})
-        end
-        if kind=='ammo-turret' then
-          for _,cat in ipairs(a.ammo_categories or {a.ammo_category}) do
-            for _,key in ipairs(keys(rounds[cat])) do register(rounds[cat][key],{key}) end
-          end
-        else
-          local round=usable_round(raw,a.ammo_type,resist,ground,target)
-          if round then
-            if kind=='fluid-turret' then
-              for _,fluid in ipairs(a.fluids or {}) do register(round,{'fluid:'..fluid.type}) end
-            else register(round,{}) end
-          end
-        end
-      end
-    end
-  end
+  return best
 end
 
-function catalog.build(raw)
-  local graph={schema=2,rules={},counters={}}
+-- loads: what players can fire (turret_priors.loads).
+function catalog.build(raw,loads)
+  local graph={schema=3,rules={},defences={}}
   local rules=graph.rules
   local function add(input,output,extra)
     if #output==0 then return end
@@ -229,15 +155,14 @@ function catalog.build(raw)
     end
   end
   add({'wire','generation'},{'power'})
-  -- Every unit that fights in a Director clutch needs a human counter, the normal
-  -- spitter's vanilla tiers too. Scouts deal no damage, and the vanilla biter is in
-  -- no clutch but the nests' mix, which hatches as in the base game.
-  local roles=require('campaign.roles')
-  for _,role in ipairs(roles.ROLES) do
-    for tier=1,5 do
-      local name=role~='scout' and role~='biter' and roles.name(role,tier)
-      local target=name and (raw.unit or {})[name]
-      if target then compile_counters(raw,name,target,graph,add,building) end
+  -- A turret stands for the type that makes up most of its shot, with a magazine or a fluid for it.
+  for _,load in ipairs(loads) do
+    if load.turret then
+      local kind=main_type(load.types)
+      graph.defences[kind]=true
+      if load.fluids then
+        for _,fluid in ipairs(load.fluids) do building(load.turret,{'fluid:'..fluid.type},{'defence:'..kind}) end
+      else building(load.turret,{load.item and 'item:'..load.item},{'defence:'..kind}) end
     end
   end
   prune(graph)

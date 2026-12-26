@@ -18,7 +18,7 @@ f.map.peaceful_mode=false
 f.map.get_pollution=function() return 1 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
-prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={['fed-tank-biter-3']={slots=10},['fed-swarm-biter-1']={slots=0.5}}}}}
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={['fed-biter-5']={slots=10},['small-mite']={slots=0.5}}}}}
 
 local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 -- Water where the case says; the standable search finds land within 8
@@ -333,7 +333,7 @@ print('PASS the smaller wave merges into the larger at staging and keeps the ear
 do
   reset()
   book({card(34,200,0)})
-  local g=vanilla(5,0,16,'fed-tank-biter-3')
+  local g=vanilla(5,0,16,'fed-biter-5')
   local wave=gathered(g,0)
   arrive(g,100)
   local second
@@ -344,7 +344,6 @@ do
   assert(wave.phase=='dispatched' and second and second.target==wave.target,'the 160-slot wave did not split')
   assert(second.aim==wave.target,'the second group does not know the target the wave came for')
   assert(wave.slots==80 and second.slots==80 and wave.dispatch_slots==80 and second.dispatch_slots==80)
-  assert(second.mix=='nests' and second.mix==wave.mix,'the second group does not carry the mix of the wave')
   assert(g.command.type==defines.command.compound)
   local c=second.group.command
   assert(c.type==defines.command.stop and c.ticks_to_wait==60,'the second group did not wait 60 ticks')
@@ -361,7 +360,7 @@ do
   for count,split in pairs{[200]=false,[202]=true} do
     reset()
     book({card(34,200,0)})
-    local g=vanilla(5,0,count,'fed-swarm-biter-1')
+    local g=vanilla(5,0,count,'small-mite')
     local wave=gathered(g,0)
     arrive(g,100)
     assert(wave.phase=='dispatched' and table_size(wave_registry.state().records)==(split and 2 or 1),count..' units of half a slot')
@@ -964,7 +963,7 @@ print('PASS a march that comes to nothing sends the next one elsewhere')
 do
   reset()
   book({})
-  local g=vanilla(5,0,1,'fed-swarm-biter-1')
+  local g=vanilla(5,0,1,'small-mite')
   local wave=gathered(g,0)
   notes.of(wave).cards={card(40,70,0,5)}
   wave_registry.state().marked[wave.id]=true
@@ -976,68 +975,6 @@ do
 end
 print('PASS a wave under 1 slot delivers inside the call radius before it dissolves')
 
--- Lane E's composition outcome (T23 c1): the front a clutch's mix was
--- chosen for (mix_front) goes with the mix to the host of a merge. Of a
--- split only the wave itself keeps it, so one purchase records one outcome;
--- the second group carries the mix alone.
-do
-  reset()
-  book({card(35,200,0)})
-  local big=vanilla(5,0,5)
-  local host=gathered(big,1000)
-  arrive(big,1100)
-  local small=vanilla(5,0,3)
-  local clutch=gathered(small,0)
-  clutch.clutch,clutch.mix,clutch.mix_front={bought=0},'flood','front-a'
-  arrive(small,1200)
-  assert(host.mix=='flood' and host.mix_front=='front-a','the host did not take the clutch\'s front with its mix')
-  -- The host merges into a larger arrival: the front goes on with its mix, and
-  -- the purchase records its one trial when that wave dies.
-  local composition=require('campaign.composition')
-  local record,trials=composition.record,{}
-  composition.record=function(_,_,front,mix,trial) trials[#trials+1]=front..'/'..mix..'/'..trial end
-  local third=vanilla(5,0,9)
-  local larger=gathered(third,1300)
-  larger.mix='nests'
-  arrive(third,1400)
-  assert(wave_registry.state().records[larger.id] and not wave_registry.state().records[host.id] and larger.mix=='flood' and larger.mix_front=='front-a',
-    'a wave that merged as a donor lost the front of its purchase')
-  wave_steps.dead(larger,1500)
-  assert(table.concat(trials,' ')=='front-a/flood/failure','the purchase did not record one trial: '..table.concat(trials,' '))
-  -- Both carry a front: the host keeps its own, whichever of them is the
-  -- clutch, and the donor's purchase ends without a trial.
-  for _,bought in ipairs{'host','donor','neither'} do
-    reset()
-    book({card(35,200,0)})
-    trials={}
-    local ag,bg=vanilla(5,0,5),vanilla(5,0,3)
-    local a=gathered(ag,1000)
-    arrive(ag,1100)
-    local b=gathered(bg,1100)
-    a.mix,a.mix_front,b.mix,b.mix_front='flood','front-a','siege','front-b'
-    if bought=='host' then a.clutch={bought=0} elseif bought=='donor' then b.clutch={bought=0} end
-    arrive(bg,1200)
-    assert(wave_registry.state().records[a.id] and not wave_registry.state().records[b.id] and a.mix=='flood' and a.mix_front=='front-a' and not a.clutch,
-      'the host did not keep its own front; the clutch: '..bought)
-    wave_steps.dead(a,1300)
-    assert(table.concat(trials,' ')=='front-a/flood/failure','two fronts recorded: '..table.concat(trials,' '))
-  end
-  composition.record=record
-  reset()
-  book({card(36,200,0)})
-  local g=vanilla(5,0,16,'fed-tank-biter-3')
-  local wave=gathered(g,0)
-  wave.mix,wave.mix_front='flood','front-b'
-  arrive(g,100)
-  local second
-  for _,id in ipairs(require('field.ordered').keys(wave_registry.state().records)) do
-    if wave_registry.state().records[id]~=wave then second=wave_registry.state().records[id] end
-  end
-  assert(second and wave.mix_front=='front-b' and second.mix_front==nil,'a split does not keep the front on the wave alone')
-  assert(wave.mix=='flood' and second.mix=='flood','a half of the split lost the mix')
-end
-print('PASS the front of a clutch\'s mix goes to a merge\'s host and stays with one half of a split')
-
 -- T23 c2: a wave that ends without coming home still reports its outcome to
 -- the cycle: dissolved under one slot it was destroyed, with its home out of
 -- reach or its units in other groups it is done, and a switch of the map rules ends it
@@ -1047,7 +984,7 @@ do
   reset()
   book({})
   local before=outcomes()
-  local g=vanilla(5,0,1,'fed-swarm-biter-1')
+  local g=vanilla(5,0,1,'small-mite')
   local wave=gathered(g,0)
   wave_registry.state().marked[wave.id]=true
   waves.poll(15,{})
@@ -1540,7 +1477,7 @@ print('PASS a wave waits beside the machines it knows, not among them')
 do
   reset()
   book({card(60,344,0)},line())
-  local g=vanilla(5,0,16,'fed-tank-biter-3')
+  local g=vanilla(5,0,16,'fed-biter-5')
   local wave=gathered(g,0)
   to_staging(wave,g,300)
   local second

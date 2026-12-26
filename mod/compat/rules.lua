@@ -1,5 +1,5 @@
 -- What a base learned holds while the game it was learned in stays the same: the turrets, the
--- units of the nests, the walls and this mod's own startup settings. A patch of Factorio or
+-- units of the nests, the walls and the hatching preset of this mod. A patch of Factorio or
 -- another mod that changes none of them leaves the knowledge as it is.
 local bases=require('field.bases')
 local ordered=require('field.ordered')
@@ -59,7 +59,8 @@ local function bite(attack)
 end
 
 -- The units the nests of Nauvis hatch and the Director's own, by name: what they stand, see
--- and walk through, and how they fight.
+-- and walk through, and how they fight. An adapted unit is its parent but for one resistance, and
+-- which there are follows from the turrets.
 local function fighters()
   local hatched,rows={},{}
   for name,nest in pairs(prototypes_of{'unit-spawner'}) do
@@ -68,7 +69,7 @@ local function fighters()
     end
   end
   for name,p in pairs(prototypes_of{'unit'}) do
-    if hatched[name] or units.own(name) then
+    if (hatched[name] or units.own(name)) and not units.is_adapted(name) then
       local a,box=p.attack_parameters,p.collision_box
       rows[name]={p.get_max_health(),p.resistances or {},p.speed,p.vision_distance,p.collision_mask.layers,
         {box.right_bottom.x-box.left_top.x,box.right_bottom.y-box.left_top.y},
@@ -94,10 +95,12 @@ local function own_settings(startup)
   return hash(flatten(rows))
 end
 
-local PARTS={'revision','turrets','units','walls','settings'}
+-- 0.40 and older held their special units under units and settings: those went with 0.41, and what the
+-- bases know does not depend on them.
+local PARTS={'revision','turrets','fighters','walls','hatching'}
 
 function rules.describe(startup)
-  local profile={revision=rules.REVISION,turrets=turrets(),units=fighters(),walls=walls(),settings=own_settings(startup)}
+  local profile={revision=rules.REVISION,turrets=turrets(),fighters=fighters(),walls=walls(),hatching=own_settings(startup)}
   local row={}
   for i,part in ipairs(PARTS) do row[i]=profile[part] end
   profile.signature='p2-'..hash(table.concat(row,' '))
@@ -203,7 +206,6 @@ function rules.install(next_profile,existing)
   forget_removed()
   if prior and not changed(prior,next_profile) or not prior and not existing then return false end
   storage.fed_generation=(storage.fed_generation or 0)+1
-  storage.fed_brood_trials=nil
   storage.fed_brood_observations=nil
   storage.fed_turret_fire=nil
   local combat=storage.fed_combat

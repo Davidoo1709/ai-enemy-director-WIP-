@@ -14,7 +14,8 @@ local FIRST_ATTACK={0,30,60,120}
 local BEHAVIOUR={{setting='fed-dynamic-pauses',field='dynamic_pauses',note={'fed-panel.note-fed-dynamic-pauses'}},
   {setting='fed-night-attacks',field='night_attacks'},
   {setting='fed-outpost-nests',field='outpost_nests',note={'fed-panel.note-fed-outpost-nests'}},
-  {setting='fed-experience',field='experience'},{setting='fed-native-pathing',field='native_pathing'},
+  {setting='fed-experience',field='experience'},{setting='fed-adaptation',field='adaptation'},
+  {setting='fed-native-pathing',field='native_pathing'},
   {setting='fed-native-map-pacing',field='native_map_pacing',note={'fed-panel.note-fed-native-map-pacing'},
     caption={'fed-panel.box-fed-native-map-pacing'}}}
 

@@ -139,7 +139,7 @@ function overview.update(content,view)
   local state,out,growing=options.enabled and 'active' or 'disabled',0,0
   if view.admin then
     state,out=waves.situation(options,tick)
-    growing=brood.status(nil,nil,tick,true).queued
+    growing=brood.status().queued
   end
   local row=content.situation.row
   elements.put(row.animal,'sprite','entity/'..ANIMALS[options.difficulty]..'-biter')

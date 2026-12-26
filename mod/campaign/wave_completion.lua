@@ -29,7 +29,7 @@ local HOME_REISSUES=1
 -- units stand idle. A clutch that came back waits at its nests again.
 local function finish(wave,tick)
   notes.deliver(storage.fed_combat,wave,tick)
-  if not wave.clutch then cycle.on_outcome(storage.fed_combat,wave,'done',tick) end
+  if not wave.clutch then cycle.on_outcome(wave,'done',tick) end
   wave.phase='done'
   wave_registry.remove(wave)
   local units=roster.units(wave)

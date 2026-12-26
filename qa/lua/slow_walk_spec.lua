@@ -21,7 +21,6 @@ prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={
   ['fed-scout-biter-1']={role='scout',tier=1,chassis='biter',slots=1,price=1,evolution=0}}}}}
 prototypes.entity['small-biter'].speed=.2
 prototypes.entity['fed-scout-biter-1']={collision_mask={layers={player=true}}}
-package.loaded['campaign.brood_technology']={allowed=function() return {} end,kept=function() return {} end}
 storage.fed_link.roles.operation='off'
 storage.fed_compatibility=require('compat.rules').describe({})
 f.map.create_entity=function(q)

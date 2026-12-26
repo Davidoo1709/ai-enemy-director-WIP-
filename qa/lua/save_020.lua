@@ -19,7 +19,7 @@ defines.compound_command={return_last=2}
 remote={add_interface=function() end}
 commands={add_command=function() end}
 package.preload['mod-gui']=function() return {} end
-settings={global={},startup={['fed-role-units']={value='off'}}}
+settings={global={},startup={}}
 data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
 dofile('mod/settings.lua')
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
@@ -30,15 +30,11 @@ f.enemy.get_evolution_factor=function() return 0.6 end
 f.map.peaceful_mode,f.map.no_enemies_mode=false,false
 f.map.get_pollution=function(p) return math.max(0,p.x+400) end
 dofile('qa/lua/roles_fixture.lua').install(prototypes)
-for name,speed in pairs{['small-biter']=.2,['medium-biter']=.24,['medium-spitter']=.165,['fed-tank-biter-3']=.15,['fed-tank-biter-4']=.15,
-    ['fed-runner-biter-3']=.3,['fed-scout-biter-1']=.3,['fed-scout-biter-3']=.3} do
+for name,speed in pairs{['small-biter']=.2,['medium-biter']=.24,['medium-spitter']=.165,['big-biter']=.23,['behemoth-biter']=.3,
+    ['fed-scout-biter-1']=.3,['fed-scout-biter-3']=.3} do
   prototypes.entity[name]={speed=speed,collision_mask={layers={player=true}}}
 end
 prototypes.entity['assembling-machine-1']={}
--- role_fairness_spec runs the fairness rule on a built supply graph. Tier 4 is
--- fair, but evolution has not unlocked it.
-local fielded,kept={['tank-3']=true,['runner-3']=true},{['tank-3']=true,['runner-3']=true,['tank-4']=true}
-package.loaded['campaign.brood_technology']={allowed=function() return fielded end,kept=function() return kept end}
 
 local function at(x,y) return {x=x,y=y or 0} end
 
@@ -112,27 +108,27 @@ end
 -- The fighters of base 1 wait at their nests for its assault; one a siege-ii
 -- recall held back. One is out with a raid, one died just before the save and
 -- one another mod gave to the player. Base 3 has one left.
-local tanks={keep(standing(unit('fed-tank-biter-3',2,1)),west,1),keep(standing(unit('fed-tank-biter-3',2,2)),west,1)}
-local held=keep(unit('fed-runner-biter-3',12,5),east,1,{quarantined=true})
+local tanks={keep(standing(unit('big-biter',2,1)),west,1),keep(standing(unit('big-biter',2,2)),west,1)}
+local held=keep(unit('big-biter',12,5),east,1,{quarantined=true})
 held.commandable.command={type=defines.command.stop,distraction=defines.distraction.none,ticks_to_wait=2147480000}
-local raider=keep(unit('fed-tank-biter-3',150,2),west,1)
+local raider=keep(unit('big-biter',150,2),west,1)
 local dead=keep(unit('medium-spitter',3,3),west,1)
-keep(standing(unit('fed-runner-biter-3',12,6)),east,1).force=f.player
-keep(standing(unit('fed-tank-biter-3',-600,2)),gone,3)
+keep(standing(unit('big-biter',12,6)),east,1).force=f.player
+keep(standing(unit('big-biter',-600,2)),gone,3)
 -- This nest never joined the registry.
 local wild=nest(-900)
-keep(standing(unit('fed-runner-biter-3',-900,2)),wild)
+keep(standing(unit('big-biter',-900,2)),wild)
 -- Scouts: one outbound on a trail, one that probes a defended line, one whose
 -- trip lost it, one whose party the engine took apart, one at home.
 local scout=keep(unit('fed-scout-biter-1',64,0),west,1)
-local guard=keep(unit('fed-runner-biter-3',1,-90),west,1)
+local guard=keep(unit('big-biter',1,-90),west,1)
 local prober=keep(unit('fed-scout-biter-1',0,-90),west,1)
 local lost=keep(unit('fed-scout-biter-1',40,-60),west,1)
 local stranded=keep(unit('fed-scout-biter-1',5,60),east,1)
 local resting=keep(standing(unit('fed-scout-biter-1',13,6)),east,1)
 -- Base 2's marching assault: stocked fighters and one native guard.
-local marchers={keep(unit('medium-spitter',-200,1),far,2),keep(unit('fed-runner-biter-3',-200,2),far,2),
-  keep(unit('fed-runner-biter-3',-200,3),far,2)}
+local marchers={keep(unit('medium-spitter',-200,1),far,2),keep(unit('big-biter',-200,2),far,2),
+  keep(unit('big-biter',-200,3),far,2)}
 local native=unit('medium-biter',-200,4,far)
 
 local factory=f.entity('assembling-machine','assembling-machine-1',130,5,f.player)
@@ -302,7 +298,7 @@ storage={
     plan_reference='s1:37'}
 }
 
-local save={f=f,nth=nth,handlers=handlers,fielded=fielded,at=at,group_of=group_of,unit=unit,standing=standing,keep=keep,
+local save={f=f,nth=nth,handlers=handlers,at=at,group_of=group_of,unit=unit,standing=standing,keep=keep,
   nest=nest,west=west,east=east,far=far,gone=gone,stock=stock,tanks=tanks,held=held,raider=raider,
   scout=scout,resting=resting,prober=prober,marchers=marchers,native=native,factory=factory,card=card,carried=carried,
   scout_group=scout_group,scout_id=scout_id,trail_trip=trail_trip,line=line,probe_group=probe_group,

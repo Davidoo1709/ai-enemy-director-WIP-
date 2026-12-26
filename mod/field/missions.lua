@@ -205,11 +205,9 @@ local function trail_party(spec,rules)
     local account=storage.fed_director
     local room=math.min(trail.escorts,rules.recruit_limit or 0,account and account.credits or 0)
     local free=recruits.free_units(spec.nest)
-    local ordinary={}
-    for _,u in ipairs(free) do if not units.is_siege(u.name) then ordinary[#ordinary+1]=u end end
-    room=math.min(room,#ordinary,#free-(rules.garrison or (rules.reserve and 3 or 2)))
+    room=math.min(room,#free-(rules.garrison or (rules.reserve and 3 or 2)))
     if room<1 then return end
-    for i=1,room do escorts[i]=ordinary[i] end
+    for i=1,room do escorts[i]=free[i] end
   end
   for _,stocked in ipairs(scouts) do
     local party={stocked}

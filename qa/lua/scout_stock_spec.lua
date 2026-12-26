@@ -620,10 +620,6 @@ print('PASS a scout that cannot get home leaves the stock and is replaced')
 -- base. With no member left the stock forgets it, which frees its place in
 -- the 96-animal stock, and the minimum stock hatches again elsewhere.
 do
-  local tech=require('campaign.brood_technology')
-  local fair,kept=tech.allowed,tech.kept
-  tech.allowed=function() return {['artillery-1']=true} end
-  tech.kept=tech.allowed
   local w=world('medium',true,2)
   local home,far=w.nests[1],w.nests[2]
   local sister=w.f.entity('unit-spawner','biter-spawner',20,0,w.f.enemy)
@@ -636,7 +632,7 @@ do
   equal(#scouts,2,'hatched scouts')
   -- They wait next to their home, within their new home's guard area.
   for _,u in ipairs(scouts) do u.position={x=2,y=0} end
-  local spitter=w.f.entity('unit','fed-artillery-spitter-1',2,1,w.f.enemy)
+  local spitter=w.f.entity('unit','small-spitter',2,1,w.f.enemy)
   spitter.commandable={set_command=function(c) spitter.commandable.command=c end}
   s.stock[spitter.unit_number]={unit=spitter,origin=home.unit_number,home=home}
   s.stock_size,s.local_count[home.unit_number]=s.stock_size+1,s.local_count[home.unit_number]+1
@@ -661,7 +657,6 @@ do
   assert(not next(s.stock) and s.stock_size==92 and not s.local_count[gone],
     'orphans of a dissolved base stayed in the stock')
   assert(s.scout_jobs[far.unit_number],'the freed stock did not hatch again')
-  tech.allowed,tech.kept=fair,kept
 end
 print('PASS orphaned stock moves to its base or leaves the stock')
 

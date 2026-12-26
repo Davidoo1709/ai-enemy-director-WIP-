@@ -22,12 +22,12 @@ table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local registered=0
 script.register_on_object_destroyed=function() registered=registered+1 return registered end
 prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={
-  ['fed-artillery-spitter-1']={role='artillery',tier=1,chassis='spitter',slots=1},
-  ['fed-artillery-spitter-3']={role='artillery',tier=3,chassis='spitter',slots=1},
-  ['fed-artillery-spitter-4']={role='artillery',tier=4,chassis='spitter',slots=1},
-  ['fed-tank-biter-1']={role='tank',tier=1,chassis='biter',slots=1},
-  ['fed-tank-biter-3']={role='tank',tier=3,chassis='biter',slots=10},
-  ['fed-tank-biter-4']={role='tank',tier=4,chassis='biter',slots=1}}}}}
+  ['fed-far-spitter-1']={role='far',tier=1,chassis='spitter',slots=1},
+  ['fed-far-spitter-3']={role='far',tier=3,chassis='spitter',slots=1},
+  ['fed-far-spitter-4']={role='far',tier=4,chassis='spitter',slots=1},
+  ['fed-slow-biter-1']={role='slow',tier=1,chassis='biter',slots=1},
+  ['fed-slow-biter-3']={role='slow',tier=3,chassis='biter',slots=10},
+  ['fed-slow-biter-4']={role='slow',tier=4,chassis='biter',slots=1}}}}}
 
 local function damage(amount,kind)
   return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type=kind}}}}}}}
@@ -69,13 +69,13 @@ intel.wave_scan=function(...)
 end
 
 -- A biter bites 60 physical every 30 ticks (120 per second); a spitter spits
--- 36 acid every 60 ticks (36 per second) at 13 tiles, an artillery spitter
+-- 36 acid every 60 ticks (36 per second) at 13 tiles, one that reaches farther
 -- at 20.
 local function unit(name,x,y)
   local u=f.entity('unit',name,x,y,f.enemy)
   u.health,u.commandable=300,{}
   if name:find('spitter') then
-    u.prototype.attack_parameters={cooldown=60,damage_modifier=36,range=name:find('artillery') and 20 or 13}
+    u.prototype.attack_parameters={cooldown=60,damage_modifier=36,range=name:find('far') and 20 or 13}
   else u.prototype.attack_parameters={cooldown=30,damage_modifier=1,range=1,ammo_type={action=damage(60,'physical')}} end
   return u
 end
@@ -141,7 +141,7 @@ local function mixed(x,y,melee,spitters,artillery)
   local list={}
   for _=1,melee do list[#list+1]=unit('small-biter',x,y) end
   for _=1,spitters do list[#list+1]=unit('small-spitter',x,y) end
-  for _=1,artillery or 0 do list[#list+1]=unit('fed-artillery-spitter-1',x,y) end
+  for _=1,artillery or 0 do list[#list+1]=unit('fed-far-spitter-1',x,y) end
   return group_of(list,x,y)
 end
 local function move(g,x,y)
@@ -231,14 +231,18 @@ end
 -- A chain arrives together (5.6). A world in which both groups walk their own
 -- orders at the pace of their real units: the front has made contact when it
 -- stands at what it attacks first.
+-- Besides the units of the game, slow biters and spitters that reach farther.
 local roles=require('campaign.roles')
+local ODD={slow={[1]={speed=.17,range=.75},[3]={speed=.19,range=1.5},[4]={speed=.24,range=1.5}},
+  far={[3]={speed=.11,range=20},[4]={speed=.11,range=22}}}
+local NAMES={slow='fed-slow-biter-',far='fed-far-spitter-'}
 local deadlines=require('field.deadlines')
 local function squad(x,y,rows)
   local list={}
   for _,row in ipairs(rows) do
-    local stats=roles.row(row[1],row[2])
+    local stats=ODD[row[1]] and ODD[row[1]][row[2]] or roles.row(row[1],row[2])
     for _=1,row[3] do
-      local u=unit(roles.name(row[1],row[2]),x,y)
+      local u=unit(NAMES[row[1]] and NAMES[row[1]]..row[2] or roles.name(row[1],row[2]),x,y)
       u.prototype.speed,u.prototype.attack_parameters.range=stats.speed,stats.range
       list[#list+1]=u
     end
@@ -315,13 +319,13 @@ end
 local SQUADS={
   {'small',{{'biter',1,8},{'spitter',1,4}}},
   {'medium',{{'biter',2,8},{'spitter',2,4}}},
-  {'tank-1',{{'tank',1,8},{'spitter',1,4}}},
-  {'tank-3',{{'tank',3,8},{'spitter',3,4}}},
+  {'slow-1',{{'slow',1,8},{'spitter',1,4}}},
+  {'slow-3',{{'slow',3,8},{'spitter',3,4}}},
   {'big',{{'biter',3,8},{'spitter',3,4}}},
-  {'big, artillery-3',{{'biter',3,8},{'spitter',3,2},{'artillery',3,2}}},
+  {'big, far-3',{{'biter',3,8},{'spitter',3,2},{'far',3,2}}},
   {'behemoth',{{'biter',4,8},{'spitter',4,4}}},
-  {'tank-4, artillery-4',{{'tank',4,8},{'spitter',4,2},{'artillery',4,2}}},
-  {'behemoth, artillery-4',{{'biter',4,8},{'spitter',4,2},{'artillery',4,2}}}}
+  {'slow-4, far-4',{{'slow',4,8},{'spitter',4,2},{'far',4,2}}},
+  {'behemoth, far-4',{{'biter',4,8},{'spitter',4,2},{'far',4,2}}}}
 -- A way of 30, 60 and 120 tiles: to an area without a seen turret, through a
 -- hole the front meets its first enemy at, or the one 32 tiles behind it, and
 -- to a turret with the reach of a gun or a laser turret.
@@ -389,7 +393,7 @@ do
     end
     return list
   end
-  local slow={{'biter',4,8},{'artillery',4,4}}
+  local slow={{'biter',4,8},{'far',4,4}}
   -- (120 - (22 - 2)) / 0.055 - 120 / 0.15 = 1,018.2 ticks.
   local wave,g=departed(120,'area',slow)
   local list=heads(wave)
@@ -400,7 +404,7 @@ do
   assert(g.command.type==C.attack_area,'the front did not leave after its head start')
   list=heads((departed(400,'area',slow)))
   assert(#list==4 and list[4]==600,'the head start is not bounded')
-  assert(#heads((departed(120,'area',{{'tank',1,8},{'spitter',1,4}})))==0,'a front that is slower waits')
+  assert(#heads((departed(120,'area',{{'slow',1,8},{'spitter',1,4}})))==0,'a front that is slower waits')
   -- A chain called again starts again from where both groups stand: the
   -- support group is 20 tiles behind, and 60 ticks of waiting stand ahead.
   wave,g=departed(120,'area',slow)
@@ -414,7 +418,7 @@ end
 -- What the wave waited before it left is none of it; a seen reach lies 2
 -- tiles behind where the support group waits; the way goes around corners.
 do
-  local slow={{'biter',4,8},{'artillery',4,4}}
+  local slow={{'biter',4,8},{'far',4,4}}
   local wave=departed(30,'staged',slow)
   assert(wave.steps[1].type=='stop' and wave.step==2 and wave.steps[2].head,'the hold before the dispatch is gone')
   -- To the turret at 190,0: 10 / 0.055 - 30 / 0.15 < 0; to its reach at 172,0:
@@ -1133,11 +1137,11 @@ do
   for _,u in ipairs{table.unpack(wave.group.members)} do die(u,20) end
   waves.poll(30,{})
   assert(wave.phase=='breach','the support group did not go on in the breach')
-  wave,g=departed(120,'area',{{'biter',4,8},{'artillery',4,4}})
+  wave,g=departed(120,'area',{{'biter',4,8},{'far',4,4}})
   waves.poll(30,{})
   assert(g.command.type==C.stop and wave.step==1,'the head start ended with both groups there')
   for _,front in ipairs{true,false} do
-    wave,g=departed(120,'area',{{'biter',4,front and 1 or 8},{'artillery',4,4}})
+    wave,g=departed(120,'area',{{'biter',4,front and 1 or 8},{'far',4,4}})
     support=wave.support.group
     assert(g.command.type==C.stop)
     local steps=#wave.steps
@@ -1231,34 +1235,6 @@ do
 end
 print('PASS a front the engine deleted is formed anew, and its support group stays')
 
--- A wave with a chosen composition records its trial once (5.5.5), however
--- its chain ends: the support group that takes over carries the composition, and the
--- front alone records nothing.
-do
-  local composition=require('campaign.composition')
-  local record,rows=composition.record,{}
-  composition.record=function(_,id,front,mix,result) rows[#rows+1]=table.concat({id,front,mix,result},' ') end
-  local function bought(...)
-    rows={}
-    local wave,g,support=marching(...)
-    wave.mix,wave.mix_front='flood','here'
-    return wave,g,support
-  end
-  local failure=base.id..' here flood failure'
-  for _,front in ipairs{4,8} do
-    local wave,g,support=bought(false,front,12-front,0)
-    for _,u in ipairs{table.unpack(g.members)} do die(u,400) end
-    waves.poll(405,{})
-    assert(wave.group==support)
-    assert(#rows==0,'the dead front recorded '..#rows..' trials')
-    for _,u in ipairs{table.unpack(support.members)} do die(u,500) end
-    waves.poll(510,{})
-    assert(not wave_registry.state().records[wave.id] and #rows==1 and rows[1]==failure,
-      'the wave its support group took over recorded '..table.concat(rows,', '))
-  end
-  composition.record=record
-end
-print('PASS a wave its support group took over records its composition once')
 
 -- The support group dies or the engine deletes it: the front goes on with its order,
 -- and what lives joins it, at the next check or as the engine reports the order failed.
@@ -1452,7 +1428,7 @@ do
   book({{id=50,name='assembling-machine-1',kind='assembling-machine',position={x=200,y=0},seen=0,purpose_rank=3}},{turret(10,190,0)})
   -- The split takes the highest unit numbers: 10 spitters and 8 tanks.
   local list_of={}
-  for i=1,35 do list_of[i]=unit(i>10 and i<=25 and 'fed-tank-biter-3' or 'small-spitter',5,0) end
+  for i=1,35 do list_of[i]=unit(i>10 and i<=25 and 'fed-slow-biter-3' or 'small-spitter',5,0) end
   local g=group_of(list_of,5,0)
   local wave=gathered(g,0)
   arrive(g,300)
@@ -1483,7 +1459,7 @@ print('PASS a migrated save forms chains')
 -- their members, for the engine lets some stray, and the support group has the goal in range as the front strikes. One that is not
 -- slower follows the front closely enough to need no corner.
 local passed=0
-for _,rows in ipairs{{{'biter',1,12},{'spitter',1,8}},{{'tank',1,8},{'spitter',1,30}},{{'biter',4,20},{'artillery',4,12}}} do
+for _,rows in ipairs{{{'biter',1,12},{'spitter',1,8}},{{'slow',1,8},{'spitter',1,30}},{{'biter',4,20},{'far',4,12}}} do
   reset()
   local guns={}
   for y=-200,72,16 do

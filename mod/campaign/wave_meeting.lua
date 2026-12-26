@@ -7,6 +7,7 @@ local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
 local cycle=require('campaign.wave_cycle')
 local roster=require('campaign.wave_roster')
+local adaptation=require('campaign.adaptation')
 local wave_log=require('campaign.wave_log')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
@@ -117,8 +118,9 @@ end
 
 -- A Director clutch and its base's next wave meet whatever their sectors
 -- (5.2.11): the clutch takes the wave's target and walks to its staging point.
--- The merged wave keeps the wave's hold.
+-- The merged wave keeps the wave's hold. As it sets out from its nests it adapts to that target.
 function wave_meeting.call(clutch,wave,tick)
+  if clutch.phase=='adopted' then adaptation.leaves(clutch,wave_meeting.stages_for(wave).sector,tick) end
   clutch.target,clutch.staging,clutch.hold_from,clutch.restaged=wave_meeting.stages_for(wave),wave.staging,wave.hold_from,nil
   clutch.phase,clutch.arrival='staging','staging'
   clutch.steps,clutch.step=orders.walk(clutch,wave.staging,'by_damage'),1
@@ -149,14 +151,8 @@ function wave_meeting.clutch_for(wave)
     and clutch.staging.x==wave.staging.x and clutch.staging.y==wave.staging.y and clutch or nil
 end
 
--- A wave with the front its mix was chosen for (mix_front) records that
--- purchase's outcome, so a donor's front goes with its mix to a host without
--- one. When both carry a front the host keeps its own, and the donor's
--- purchase ends without a trial: the merged wave's result cannot be
--- separated. A host that was a clutch is none any more: it takes the target of the
--- wave.
-local function take_mix(host,donor)
-  if donor.mix_front and not host.mix_front then host.mix,host.mix_front=donor.mix,donor.mix_front end
+-- A host that was a clutch is none any more: it takes the target of the wave.
+local function take_target(host,donor)
   if host.clutch then host.target=wave_meeting.stages_for(donor) end
   host.clutch=nil
 end
@@ -182,7 +178,7 @@ function wave_meeting.merge(wave,other,tick)
     host.hold_from,host.gathers,host.sent=holds,gathers,host.sent and donor.sent
     notes.absorb(storage.fed_combat,host,donor)
     wave_log.join(host,donor,tick)
-    take_mix(host,donor)
+    take_target(host,donor)
     donor.phase='merged'
     funnel.count('waves_merged',1)
     wave_registry.remove(donor)

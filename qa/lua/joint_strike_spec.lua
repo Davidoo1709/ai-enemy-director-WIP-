@@ -18,7 +18,6 @@ package.loaded['field.breach']={open_near=function() end}
 package.loaded['campaign.wave_decisions']={}
 local events={}
 package.loaded['campaign.wave_log']={event=function(wave,what,_,n) events[#events+1]=wave.id..' '..what..' '..n end}
-package.loaded['campaign.composition']={}
 -- The first target of each base: {x, y, way or nil}. One place for all, if none is given.
 local places={}
 -- In an update one base works out a way, for the time it takes or as its clutch leaves alone.
@@ -57,7 +56,7 @@ local function party(since,fronts,without,busy)
   for _,id in ipairs(without) do blind[id]=true end
   for _,id in ipairs(busy or {}) do fighting[id]=true end
   local rows={}
-  for id,tick in ipairs(since) do rows[id]={clutch={preset='nests',bought=0,ready=tick}} end
+  for id,tick in ipairs(since) do rows[id]={clutch={bought=0,ready=tick}} end
   storage.fed_cycle={bases=rows,bought=0,alone=0,ended={},outcomes={}}
   storage.fed_director,worked={},nil
   local rules={joint_strikes=fronts,alone_ticks=1200,own_cycle=false}
@@ -90,7 +89,7 @@ print('PASS a base that cannot go takes no place in a joint strike')
 local function strike(o)
   blind,fighting,places,started,events={},{},o.places,{},{}
   local rows={}
-  for id in ipairs(places) do rows[id]={clutch={preset='nests',bought=0,ready=id==1 and 0 or 1140}} end
+  for id in ipairs(places) do rows[id]={clutch={bought=0,ready=id==1 and 0 or 1140}} end
   storage.fed_cycle={bases=rows,bought=0,alone=0,ended={},outcomes={}}
   storage.fed_director,worked={},nil
   for tick=1200,o.till or 4800,60 do

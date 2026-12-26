@@ -58,6 +58,9 @@
 -- fences={name}, the small buildings that hurt who hits them, by name};
 -- category is the attack's ammo category (nil without
 -- one), which the runtime uses for the hostile force's ammo damage modifier.
+--
+-- The data stage asks the same walk what else players may fire at the units (loads), for the
+-- units that resist it (adapted_prototypes) and for what a defence can be built of (brood_catalog).
 local families=require('compat.enemy_families')
 local priors={depth=6}
 
@@ -131,9 +134,9 @@ local function particles(stream,cooldown)
   return math.max(1,math.min(cooldown,stream.particle_spawn_timeout or cooldown)/interval)
 end
 
--- What the walk finds of a shot: its hits, and whether it heals, slows, hurts in a way nobody
+-- What the walk finds of a shot: its hits, how many times each of them hits (times), and whether it heals, slows, hurts in a way nobody
 -- can read (unread), or was not read to the end (uncertain); and the types of its stray damage.
-local function new_shot(cooldown,targets) return {hits={},visited={},cooldown=cooldown,prey=targets,stray={}} end
+local function new_shot(cooldown,targets) return {hits={},times={},visited={},cooldown=cooldown,prey=targets,stray={}} end
 
 -- The hits the walk found since there were so many do not tell where the turret aimed.
 local function strays(shot,since)
@@ -143,7 +146,10 @@ end
 -- One damage of the shot, so many times.
 local function hit(shot,damage,times)
   if damage.amount<0 then shot.heals=true
-  elseif damage.amount>0 and times>0 then shot.hits[#shot.hits+1]={amount=damage.amount*times,type=damage.type} end
+  elseif damage.amount>0 and times>0 then
+    shot.hits[#shot.hits+1]={amount=damage.amount*times,type=damage.type}
+    shot.times[#shot.hits]=times
+  end
 end
 
 -- The damage a prototype of the kind deals over its time per shot, once for
@@ -267,12 +273,17 @@ local function prior(raw,turret,targets)
     uncertain=shot.uncertain},shot
 end
 
+local function names_of(prototypes_of)
+  local names={}
+  for name in pairs(prototypes_of or {}) do names[#names+1]=name end
+  table.sort(names)
+  return names
+end
+
 -- The ammunition items a turret may fire, by category, each list by name.
 local function ammunition(raw)
-  local names,by_category={},{}
-  for name in pairs(raw.ammo or {}) do names[#names+1]=name end
-  table.sort(names)
-  for _,name in ipairs(names) do
+  local by_category={}
+  for _,name in ipairs(names_of(raw.ammo)) do
     local ammo=raw.ammo[name]
     local mode,category=priors.turret_mode(ammo),ammo.ammo_category
     if mode and category then
@@ -399,13 +410,15 @@ local function fences(raw,targets)
   return names
 end
 
+-- A turret that does not aim at units shoots at none.
+local function aims_at(turret,targets)
+  return (not turret.attack_target_mask or priors.aims(turret.attack_target_mask,targets)) and not priors.aims(turret.ignore_target_mask,targets)
+end
+
 -- The fed-turret-priors data from the final data.raw.
 function priors.build(raw)
   local data,targets,by_category={turrets={},magazines={},kinds={},lengths={},stray={}},prey(raw),ammunition(raw)
-  -- A turret that does not aim at units shoots at none.
-  local function aims(turret)
-    return (not turret.attack_target_mask or priors.aims(turret.attack_target_mask,targets)) and not priors.aims(turret.ignore_target_mask,targets)
-  end
+  local function aims(turret) return aims_at(turret,targets) end
   for _,kind in ipairs(TYPES) do
     for name,turret in pairs(raw[kind] or {}) do
       local row,shot=prior(raw,turret,targets)
@@ -424,6 +437,68 @@ function priors.build(raw)
   data.fences=fences(raw,targets)
   for _,rows in pairs(data.magazines) do mark_improved(raw,rows,data.made) end
   return data
+end
+
+local function is_players(p)
+  for _,flag in ipairs(p.flags or {}) do
+    if flag=='player-creation' then return true end
+  end
+  return false
+end
+
+-- What one shot deals by type of damage: {[type]={amount=, hit=the damage of a single hit on
+-- average, often=hits a second}}.
+local function by_type(shot)
+  local types={}
+  for i,row in ipairs(shot.hits) do
+    local sum=types[row.type] or {amount=0,times=0}
+    types[row.type]=sum
+    sum.amount,sum.times=sum.amount+row.amount,sum.times+shot.times[i]
+  end
+  for _,sum in pairs(types) do sum.hit,sum.often=sum.amount/sum.times,sum.times*60/shot.cooldown end
+  return types
+end
+
+-- What players can fire at the units of the nests, a list of {turret=, item=, fluids=, types=} in a fixed
+-- order: every turret they build with each magazine it takes, and the ammunition of any weapon without a
+-- turret. turret is its prototype, fluids those that a fluid turret burns, and types by_type of one
+-- shot; of a shot that the walk could not read to the end it is what the walk did read.
+function priors.loads(raw)
+  local targets,by_category,loads=prey(raw),ammunition(raw),{}
+  -- Ammunition may be made for some targets only.
+  local function for_units(mode)
+    for _,name in ipairs(mode.target_filter or {}) do
+      if raw.unit[name] then return true end
+    end
+    return not mode.target_filter
+  end
+  local function add(shot,load)
+    if #shot.hits==0 then return end
+    load.types=by_type(shot)
+    loads[#loads+1]=load
+  end
+  for _,kind in ipairs{'ammo-turret','electric-turret','fluid-turret'} do
+    for _,name in ipairs(names_of(raw[kind])) do
+      local turret=raw[kind][name]
+      local a=turret.attack_parameters
+      if a and a.cooldown and a.cooldown>0 and is_players(turret) and aims_at(turret,targets) then
+        if kind=='ammo-turret' then
+          for _,category in ipairs(a.ammo_categories or {a.ammo_category}) do
+            for _,ammo in ipairs(by_category[category] or {}) do
+              if for_units(ammo.mode) then add(shot_of(raw,ammo.mode,a.cooldown,targets,a.damage_modifier or 1),{turret=turret,item=ammo.name}) end
+            end
+          end
+        elseif a.ammo_type then
+          add(shot_of(raw,a.ammo_type,a.cooldown,targets,a.damage_modifier or 1),{turret=turret,fluids=kind=='fluid-turret' and a.fluids or nil})
+        end
+      end
+    end
+  end
+  for _,name in ipairs(names_of(raw.ammo)) do
+    local mode=priors.turret_mode(raw.ammo[name])
+    if mode and for_units(mode) then add(shot_of(raw,mode,60,targets,1),{item=name}) end
+  end
+  return loads
 end
 
 return priors

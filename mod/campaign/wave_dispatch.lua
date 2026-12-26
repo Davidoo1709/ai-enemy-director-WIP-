@@ -19,6 +19,7 @@ local wave_log=require('campaign.wave_log')
 local wave_cards=require('campaign.wave_cards')
 local staging=require('campaign.wave_staging')
 local roster=require('campaign.wave_roster')
+local adaptation=require('campaign.adaptation')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_meeting=require('campaign.wave_meeting')
@@ -53,10 +54,9 @@ local function send_through(wave,points,tick)
 end
 
 -- What a part that left the wave takes along: it is on the same way, at the same breach and inside by the same hole. It
--- is that wave for the clutch it buys now. The front the mix was chosen for (mix_front) stays with the wave
--- alone, so one purchase records one composition outcome.
+-- is that wave for the clutch it buys now.
 function wave_dispatch.share(wave,part)
-  part.dispatch_slots,part.mix,part.half_of,part.razed=part.slots,wave.mix,wave.half_of or wave.id,wave.razed
+  part.dispatch_slots,part.half_of,part.razed=part.slots,wave.half_of or wave.id,wave.razed
   if wave.breach then
     part.phase,part.redirected,part.breach=wave.phase,wave.redirected,breach.copy(wave.breach)
     part.breach_sector=wave.breach_sector
@@ -249,6 +249,7 @@ end
 -- witnessed sector, or the pollution trail.
 function wave_dispatch.start(wave,tick,rules)
   local target=targets.choose(storage.fed_combat,wave,tick,rules)
+  adaptation.leaves(wave,target.sector,tick)
   if target.kind=='breach' then
     wave.target=target
     return wave_dispatch.to_breach(wave,breach.join(wave,breach.entry(target.entry),tick),tick,rules)

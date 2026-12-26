@@ -321,7 +321,11 @@ do
   wave_hunt.want(2,tick)
   deaths.record(s,near.id,'nauvis/6,0','physical',9,tick)
   deaths.record_help(s,near.id,'nauvis/6,0',9,tick)
+  deaths.learn(s,near.id,{physical=9},0)
   near.shelled={id=1,tick=tick}
+  near.heard={tick=tick,lessons={physical=8}}
+  storage.fed_adaptation={leaving={{tick=tick,wave={members={}}}},queue={{tick=tick,rows={{name='fed-adapted-big-biter-physical-90'}}}},
+    asked={near.id},exchanged={physical={[90]=4}},hatched={}}
   assert(remote_calls.calm()==true,'a mod may not ask for calm')
   has(anna.heard[#anna.heard],'fed-admin.mod')
   assert(storage.fed_director.credits==0 and not s.scout_order and not wave_registry.state().wanted,'credits, look or hunt stay')
@@ -329,6 +333,10 @@ do
     assert(not targets.known(s,base.id,tick) and not base.book.ordered and not storage.fed_cycle.bases[base.id].strike,'a base still strikes')
   end
   assert(deaths.count(s,near.id,'nauvis/6,0',tick)==0 and deaths.count_help(s,near.id,'nauvis/6,0',tick)==0 and not near.shelled,'the dead are remembered')
+  local kept=storage.fed_adaptation
+  assert(next(deaths.lessons(near.book))==nil and not near.heard,'the base still adapts to what killed it')
+  assert(not (kept.leaving[1] or kept.queue[1] or kept.asked[1]) and kept.exchanged.physical[90]==4,'animals still wait for their exchange')
+  storage.fed_adaptation=nil
 end
 print('PASS calm forgets targets, dead, credits and orders')
 
@@ -345,7 +353,7 @@ do
   local function clutch_after(words,fields,hole)
     reset()
     says(anna,'attack 205 3')
-    local clutch={preset='nests',ready=tick-100,bought=tick-900}
+    local clutch={ready=tick-100,bought=tick-900}
     for key,value in pairs(fields) do clutch[key]=value end
     storage.fed_cycle.bases[near.id]={clutch=clutch}
     storage.fed_breaches=hole and {queue={{id=1,position={x=60,y=0},tick=tick,type='ammo-turret',turrets={},near={},assigned={}}},called={},next_id=1} or nil

@@ -17,7 +17,7 @@ script.register_on_object_destroyed=function(object)
   return registered,object.unique_id,1
 end
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={['fed-roles']={data={units={
-  ['small-biter']={slots=1},['fed-tank-biter-3']={slots=3},['fed-swarm-biter-1']={slots=0.5}}}}}}
+  ['small-biter']={slots=1},['fed-biter-5']={slots=3},['small-mite']={slots=0.5}}}}}}
 local surface={name='nauvis',index=1,peaceful_mode=false}
 surface.find_non_colliding_position=function(_,p) return {x=p.x+3,y=p.y} end
 surface.is_chunk_generated=function() return true end
@@ -116,12 +116,12 @@ local function walk(x) return {type='go_to',destination=at(x),radius=8,distracti
 -- one slot, a role unit its table slots.
 do
   fresh()
-  local bob,tank=unit('bob-big-piercing-biter'),unit('fed-tank-biter-3')
+  local bob,tank=unit('bob-big-piercing-biter'),unit('fed-biter-5')
   assert(wave_registry.slots(bob)==1 and wave_registry.slots(tank)==3)
   local wave=wave_registry.register(group(7,{bob,tank}),1,0)
   assert(wave.slots==4 and wave.members[bob.unit_number] and wave.members[tank.unit_number])
   assert(wave.registration==registered and wave_registry.state().registrations[registered]==7)
-  local extra=unit('fed-swarm-biter-1')
+  local extra=unit('small-mite')
   waves.unit_added{group=wave.group,unit=extra}
   assert(wave.slots==4.5 and wave.members[extra.unit_number]==extra,'an added member was not tracked')
 end
@@ -581,7 +581,7 @@ print('PASS a living wave whose group is deleted goes on in a new one, once in 6
 -- A wave below 1 slot dissolves in place; its units are never killed.
 do
   local s=fresh()
-  local small=unit('fed-swarm-biter-1')
+  local small=unit('small-mite')
   local g=group(60,{small,unit()})
   local wave=wave_registry.register(g,1,0)
   wave_steps.advance(wave,0)
@@ -878,11 +878,7 @@ do
   near.phase='defending'
   storage.fed_brood=nil
 
-  -- What it loses counts for the sector of the fight, and says nothing about its mix.
-  local composition=require('campaign.composition')
-  local record,trials=composition.record,0
-  composition.record=function() trials=trials+1 end
-  near.mix,near.mix_front='nests','nauvis/9,9'
+  -- What it loses counts for the sector of the fight.
   for _,u in ipairs(ng.list) do
     u.commandable.parent_group=ng
     u.position=at(300)
@@ -892,8 +888,6 @@ do
   rawset(ng,'list',{})
   waves.poll(1020,{})
   assert(not wave_registry.state().records[211] and deaths.count(combat,1,'nauvis/1,0',1020)==4,'the dead of the wave were not filed at the fight')
-  assert(trials==0,'a wave that died at home proved its composition wrong')
-  composition.record=record
   combat.bases[1].book.deaths=nil
 
   -- It comes back while another waits: they merge, and the report knows both calls.

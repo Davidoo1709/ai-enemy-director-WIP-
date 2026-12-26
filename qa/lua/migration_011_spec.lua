@@ -18,17 +18,14 @@ defines={events=setmetatable({},{__index=function(_,name) return name end}),
 remote={add_interface=function() end}
 commands={add_command=function() end}
 package.preload['mod-gui']=function() return {} end
-settings={global={},startup={['fed-role-units']={value='off'}}}
+settings={global={},startup={}}
 data={extend=function(_,rows) for _,row in ipairs(rows) do settings.global[row.name]={value=row.default_value} end end}
 dofile('mod/settings.lua')
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}},['biter-spawner']={},
   ['assembling-machine-1']={}}}
 dofile('qa/lua/roles_fixture.lua').install(prototypes)
-prototypes.entity['fed-runner-biter-3']={speed=.3,collision_mask={layers={player=true}}}
--- role_fairness_spec runs the fairness rule on a built supply graph.
-local fielded={['runner-3']=true}
-package.loaded['campaign.brood_technology']={allowed=function() return fielded end,kept=function() return fielded end}
+prototypes.entity['big-biter']={speed=.3,collision_mask={layers={player=true}}}
 
 local function point(x,y) return {x=x,y=y or 0} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
@@ -145,7 +142,7 @@ local east_book={cards={card(96,70,0,1050)},visits={},radars={},alarms={},
 -- left in the field and one from before 0.7.3, whose record names no home.
 local function runner(id,x)
   local u=biter(id,x)
-  u.name,u.ai_settings='fed-runner-biter-3',{join_attacks=true,allow_try_return_to_spawner=true}
+  u.name,u.ai_settings='big-biter',{join_attacks=true,allow_try_return_to_spawner=true}
   u.commandable.command={type=defines.command.stop,distraction=defines.distraction.by_enemy,ticks_to_wait=2147480000+id%8191}
   u.commandable.set_command=function(c) u.commandable.command=c end
   return u
@@ -204,7 +201,7 @@ local waiting={}
 for _,record in pairs(brood_state.stock) do
   if record.clutch then waiting[#waiting+1]=record.unit.name..' '..record.origin end
 end
-assert(table.concat(waiting,',')=='fed-runner-biter-3 40,fed-runner-biter-3 40' and storage.fed_cycle.bases[base.id].clutch,
+assert(table.concat(waiting,',')=='big-biter 40,big-biter 40' and storage.fed_cycle.bases[base.id].clutch,
   'the stocked runners are not the clutch of their base')
 assert(away.commandable.command.type==defines.command.go_to_location,'the runner in the field does not walk home')
 assert(next(storage.fed_cycle.ended)==nil,'a save without assaults ended one')

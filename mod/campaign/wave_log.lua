@@ -9,6 +9,7 @@
 --
 -- The log only reads what the wave layer decided; nothing of it decides anything. A corridor
 -- kind or a route field that another module adds shows as it is.
+local units=require('campaign.brood_units')
 local log={waves=16,trails=16,candidates=3,corridors=7,way=8,names=8,events=8}
 
 local WAVES,TRAILS,CANDIDATES,CORRIDORS,WAY,NAMES,EVENTS=log.waves,log.trails,log.candidates,log.corridors,log.way,log.names,log.events
@@ -67,13 +68,30 @@ local function counted(names)
   return next(result) and result or nil
 end
 
--- The units of the wave by name, as many names as a row holds, and how many units there are.
+-- The units of the wave by name, the adapted ones as their parents, as many names as a row holds, and how many units there are.
 local function units_of(wave)
   local names,count={},0
   for _,unit in pairs(wave.members) do
-    if unit.valid then names[unit.name],count=(names[unit.name] or 0)+1,count+1 end
+    if unit.valid then
+      local name=units.parent(unit.name)
+      names[name],count=(names[name] or 0)+1,count+1
+    end
   end
   return counted(names),count
+end
+
+-- The adapted units of the wave by what they resist, as "physical 90".
+local function adapted_of(wave)
+  local list
+  for _,unit in pairs(wave.members) do
+    local row=unit.valid and units.row(unit.name)
+    if row and row.against then
+      local key=row.against..' '..row.step
+      list=list or {}
+      list[key]=(list[key] or 0)+1
+    end
+  end
+  return list
 end
 
 -- The units of a row of 0.34 and older are counted from its names.
@@ -153,18 +171,35 @@ end
 -- and what it kept for its row (wave.early, wave.weighed) goes.
 function log.sent(wave,target,candidates,corridors,option,tick)
   local corridor=option and option.corridor
-  local units,animals=units_of(wave)
+  local names,animals=units_of(wave)
   local row=find(wave.id)
   if row then
     -- It gathered again and leaves once more: those that joined it go as well.
     row.animals=math.max(row.animals or 0,animals)
     return
   end
-  push(ring('fed_wave_log'),{id=wave.id,base=wave.base,tick=tick,slots=wave.slots,animals=animals,units=units,
+  push(ring('fed_wave_log'),{id=wave.id,base=wave.base,tick=tick,slots=wave.slots,animals=animals,units=names,adapted=adapted_of(wave),
     target=target_row(target),candidates=candidate_rows(candidates or {},target),corridors=corridor_rows(corridors or {}),
     plan=option and (option.kind or corridor) and plan_row(wave,option) or nil,route=route_row(corridor and corridor.route),
     events=wave.early},WAVES)
   wave.early,wave.weighed=nil,nil
+end
+
+-- A member of the wave was exchanged for the unit of the other name. A wave that has not been sent counts
+-- as it goes.
+function log.adapted(wave,old,name)
+  local row=find(wave.id)
+  if not row then return end
+  local adapted=row.adapted or {}
+  for unit,more in pairs{[old]=-1,[name]=1} do
+    local kind=units.row(unit)
+    if kind and kind.against then
+      local key=kind.against..' '..kind.step
+      local n=(adapted[key] or 0)+more
+      adapted[key]=n>0 and n or nil
+    end
+  end
+  row.adapted=next(adapted) and adapted or nil
 end
 
 -- The row an attack is filed under: the second half of a split wave counts for the first.

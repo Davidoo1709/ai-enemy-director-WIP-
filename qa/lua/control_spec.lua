@@ -108,7 +108,11 @@ assert(not player.gui.screen.enemy_director_notice,'acknowledgment left the noti
 -- know the wait, goes on as it was.
 assert(storage.fed_director.unarmed==true,'a new map waits for no turret')
 storage.fed_director.unarmed=nil
+-- A mod that changed may have taken the units with it that animals wait to be exchanged for (campaign/adaptation).
+storage.fed_adaptation={leaving={},queue={{tick=0,rows={{name='fed-adapted-big-biter-gone-90'}}}},asked={},exchanged={},hatched={}}
 configure()
+assert(not storage.fed_adaptation.queue[1],'an exchange for a unit of a removed mod waits on')
+storage.fed_adaptation=nil
 handlers.on_player_joined_game{player_index=1}
 assert(not player.gui.screen.enemy_director_notice,'acknowledged notice reappeared after configuration or rejoin')
 assert(storage.fed_director.unarmed==nil,'an old save waits with its next attack')

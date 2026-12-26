@@ -85,6 +85,7 @@ function world.get()
     economy = read_economy(),
     dynamic_pauses = live('fed-dynamic-pauses'),
     experience = live('fed-experience'),
+    adaptation = live('fed-adaptation'),
     reference = live('fed-reference-mode')
   }
   return rules

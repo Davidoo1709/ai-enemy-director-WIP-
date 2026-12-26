@@ -236,10 +236,10 @@ local function prototype_reads(q)
   end
 end
 
--- A fractional slot size reaches the unit on both engines.
+-- The slot size of the catalog is that of the unit on both engines.
 local function slot_sizes(q)
   q.m.size_in_group={}
-  for _,name in ipairs{'small-biter','behemoth-biter','fed-swarm-biter-1','fed-tank-biter-1','fed-tank-biter-4'} do
+  for _,name in ipairs{'small-biter','behemoth-biter','fed-biter-5','fed-adapted-behemoth-biter-laser-50'} do
     local p=assert(q.s.find_non_colliding_position(name,at(q.o,-40,40),16,0.5))
     local u=build(q.s,name,p,'enemy')
     local size,slots=u.ai_settings.size_in_group,wave_registry.slots(u)
@@ -330,7 +330,7 @@ local priors={limit=3000}
 variants.priors=priors
 local WINDOW=600
 local TURRETS={'gun-turret','laser-turret','flamethrower-turret','tesla-turret'}
-local MEMBERS={'small-biter','big-biter','fed-tank-biter-1','small-spitter','big-spitter','fed-artillery-spitter-1'}
+local MEMBERS={'small-biter','big-biter','fed-biter-5','small-spitter','big-spitter','fed-spitter-5'}
 -- The damage research of the player's force, which the priors count.
 local RESEARCH={bullet=0.5,laser=0.4,flamethrower=0.3,tesla=0.2}
 local GUN_RESEARCH=0.25
@@ -2100,7 +2100,7 @@ function far.setup(q)
   q.base=base_with_card(q,300)
   q.goal=seen_turret.find(q.base.book.cards[1].id,{name='assembling-machine-1',position=at(q.o,300,0),surface='nauvis'})
   traps.file(q.base.book,at(q.o,60,0),8,game.tick)
-  q.wave=adopted(q,'fed-artillery-spitter-1',10,game.tick)
+  q.wave=adopted(q,'big-spitter',10,game.tick)
   q.units,q.m.near,q.m.slots=q.wave.group.members,1000,q.wave.slots
 end
 
@@ -2364,7 +2364,7 @@ local function calling(q,native)
   q.s=prepare(q.o,-64,-64,224,64)
   q.base=base_with_card(q,192)
   new_cycle(q)
-  q.native=adopted(q,'fed-swarm-biter-1',native,game.tick)
+  q.native=adopted(q,'small-biter',native,game.tick)
   -- Its hatchlings stand beside the wave, on the way to the staging point.
   hatched(q,at(q.o,48,0),CLUTCH)
 end
@@ -2433,7 +2433,7 @@ function returned.update(q,tick)
   expect(q,clutch.phase=='done' and not clutch.group.valid and next(wave_registry.state().records)==nil,'the clutch is still a wave')
   expect(q,row.clutch.ready==q.ready,'the wait of the clutch began anew')
   expect(q,q.m.farthest<=32,'a unit of the clutch waits '..q.m.farthest..' tiles from its nest')
-  local wave=adopted(q,'fed-swarm-biter-1',5,tick)
+  local wave=adopted(q,'small-biter',5,tick)
   expect(q,#wave.group.members==CLUTCH+5 and not row.clutch,'the next wave goes with '..#wave.group.members..' units')
   finish(q)
 end

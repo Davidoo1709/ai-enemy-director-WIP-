@@ -1,13 +1,10 @@
--- Water (spec 5.5.1, 5.7.4): a unit that sees water with an objective notes it
--- across the approach to that sector, and its base learns it with the report. A
--- trail that meets water follows the shore for up to four legs, keeping its
--- turret margin; with no land leading on it ends there and reports the water.
+-- Water (spec 5.7.4): a trail that meets water follows the shore for up to four legs, keeping its
+-- turret margin; with no land leading on it ends there.
 local intel=require("field.intelligence")
 local trail=require("field.trail")
 local trail_legs=require("field.trail_legs")
 local deadlines=require("field.deadlines")
 local bases=require("field.bases")
-local notes=require("campaign.wave_notes")
 local function point(x,y) return {x=x,y=y or 0} end
 local function dist(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function near(a,b) return dist(a,b)<1e-6 end
@@ -15,7 +12,7 @@ local function equal(v,w,label) assert(v==w,(label or '')..' expected '..tostrin
 
 -- wet(p): a water tile lies there; solid(p): no unit can stand there. Deep
 -- water is both. Every read lies within the observer's sight.
-local observer,units,air,wet,solid,counted
+local observer,units,air,wet,solid
 local enemy={index=2,get_friend=function() return false end,get_cease_fire=function() return false end}
 local player={index=1}
 local function watched(p,radius)
@@ -45,20 +42,6 @@ surface.get_tile=function(x,y)
 end
 surface.get_pollution=function(p) watched(p) return air(p) end
 surface.entity_prototype_collides=function(_,p) watched(p) return solid(p) end
--- The only tile count there is: water in the unit's own view, one tile is enough.
-surface.count_tiles_filtered=function(q)
-  watched(q.position,q.radius)
-  equal(q.radius,observer.prototype.vision_distance,"the radius of the water count")
-  assert(near(q.position,observer.position) and q.collision_mask==prototypes.entity[observer.name].collision_mask.layers and q.limit==1,"Another tile count")
-  for key in pairs(q) do assert(key=='position' or key=='radius' or key=='collision_mask' or key=='limit',key) end
-  counted=counted+1
-  for x=-q.radius,q.radius,2 do
-    for y=-q.radius,q.radius,2 do
-      if x*x+y*y<=q.radius^2 and wet(point(q.position.x+x,q.position.y+y)) then return 1 end
-    end
-  end
-  return 0
-end
 surface.find_entities_filtered=function(q)
   local kinds={}
   for _,k in ipairs(type(q.type)=="table" and q.type or {q.type}) do kinds[k]=true end
@@ -87,7 +70,6 @@ local function plant(x,y)
   e.get_recipe=function() return {products={{type='item',name='firearm-magazine'}}} end
   return e
 end
-local function sector(x,y) return string.format('nauvis/%d,%d',math.floor(x/32),math.floor(y/32)) end
 local function sectors(water)
   local list={}
   for name in pairs(water or {}) do list[#list+1]=name end
@@ -105,7 +87,7 @@ local function scene(water,field)
   settings={global={['fed-difficulty']={value='medium'},['fed-experience']={value=false}}}
   storage={}
   table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
-  units,counted={},0
+  units={}
   wet=water or function() return false end
   solid=wet
   air=field or function(p) return math.max(0,p.x) end
@@ -151,74 +133,24 @@ local function walk(op,u)
   return string.format('%d@%d',math.floor(math.sqrt(dx*dx+dy*dy)+.5),math.floor(math.deg(math.atan2(dy,dx))+.5)%360)
 end
 
--- Water in the same view as an objective is noted across the approach to its
--- sector; the base learns it when the scout is home. A view without an
--- objective, or without water, notes none.
-do
-  local book=scene(function(p) return p.x>=100 and p.x<112 and p.y>=20 and p.y<60 end)
-  solid=function() return false end
-  plant(160,20)
-  local op,u=leave()
-  for i=1,3 do reach(op,u,i) end
-  assert(op.field_notes.stage=='out' and not op.field_notes.water and counted==0,"Tiles were counted without an objective in view")
-  reach(op,u,130)
-  equal(op.field_notes.stage,'back',"stage at the plant")
-  equal(counted,1,"tile counts of one scan")
-  equal(sectors(op.field_notes.water),sector(160,20),"the sectors in the notes")
-  equal(op.field_notes.water[sector(160,20)].seen,130,"the tick of the water")
-  assert(not book.water,"The base learned of the water before the scout was back")
-  home(op,u,200)
-  equal(sectors(book.water),sector(160,20),"the sectors in the book")
-  equal(book.water[sector(160,20)].seen,130,"the tick in the book")
-end
-do
-  local book=scene(function(p) return p.x>=240 end)
-  plant(160,20)
-  local op,u=leave()
-  for i=1,4 do reach(op,u,i) end
-  home(op,u,200)
-  assert(counted==1 and #book.cards==1 and not book.water,"Water out of view was noted")
-end
--- Every other scouting party notes it as well.
-for _,kind in ipairs{'scout','search','probe'} do
-  local book=scene(function(p) return p.x>=30 and p.x<34 end)
-  solid=function() return false end
-  local e=plant(70,0)
-  local op,u=leave(kind,{position=point(45),contact_id=kind~='scout' and e.unit_number or nil,seen=0})
-  reach(op,u,61)
-  home(op,u,200)
-  equal(sectors(book.water),sector(70,0),"the sectors a "..kind.." reported")
-end
--- A scout looks around on its way as well.
-do
-  scene(function(p) return p.x>=30 and p.x<34 end)
-  solid=function() return false end
-  plant(60,20)
-  local op,u=leave('scout',{position=point(90),seen=0})
-  u.position=point(30)
-  step(op,u,90,false)
-  equal(sectors(op.field_notes.water),sector(60,20),"the sectors a scout noted on its way")
-end
-print("PASS water in view of an objective is noted across the approach to its sector and reported")
-
 -- The book holds the 32 newest sectors, whatever the order they come in.
 do
   for _,order in ipairs{{1,40,1},{40,1,-1}} do
     local holder={}
-    for i=order[1],order[2],order[3] do bases.note_water(holder,'nauvis/'..i..',0',i) end
-    equal(table.concat({(sectors(holder.water):gsub('nauvis/[%d,]+','x'))}),string.rep('x ',31)..'x',"sectors kept")
-    assert(holder.water['nauvis/9,0'] and not holder.water['nauvis/8,0'],"The newest sectors were not kept")
-    bases.note_water(holder,'nauvis/9,0',100)
-    bases.note_water(holder,'nauvis/9,0',50)
-    equal(holder.water['nauvis/9,0'].seen,100,"a later sighting of a sector")
-    bases.note_water(holder,'nauvis/41,0',41)
-    assert(holder.water['nauvis/9,0'] and not holder.water['nauvis/10,0'],"The sector seen again was dropped as the oldest")
-    bases.note_water(holder,'nauvis/a',11)
-    bases.note_water(holder,'nauvis/0',11)
-    assert(holder.water['nauvis/0'] and not holder.water['nauvis/a'] and not holder.water['nauvis/11,0'],"Equal ticks keep another name")
+    for i=order[1],order[2],order[3] do bases.note_unreachable(holder,'nauvis/'..i..',0',i) end
+    equal(table.concat({(sectors(holder.unreachable):gsub('nauvis/[%d,]+','x'))}),string.rep('x ',31)..'x',"sectors kept")
+    assert(holder.unreachable['nauvis/9,0'] and not holder.unreachable['nauvis/8,0'],"The newest sectors were not kept")
+    bases.note_unreachable(holder,'nauvis/9,0',100)
+    bases.note_unreachable(holder,'nauvis/9,0',50)
+    equal(holder.unreachable['nauvis/9,0'].seen,100,"a later sighting of a sector")
+    bases.note_unreachable(holder,'nauvis/41,0',41)
+    assert(holder.unreachable['nauvis/9,0'] and not holder.unreachable['nauvis/10,0'],"The sector seen again was dropped as the oldest")
+    bases.note_unreachable(holder,'nauvis/a',11)
+    bases.note_unreachable(holder,'nauvis/0',11)
+    assert(holder.unreachable['nauvis/0'] and not holder.unreachable['nauvis/a'] and not holder.unreachable['nauvis/11,0'],"Equal ticks keep another name")
   end
 end
-print("PASS a book holds the 32 newest water sectors")
+print("PASS a book holds the 32 newest sectors nobody could walk to")
 
 -- A river across the whole way: the scout follows the shore on the side with
 -- the higher pollution, always the same one, for four legs. Then it goes home
@@ -490,79 +422,6 @@ do
   surface.is_chunk_generated=function() return true end
 end
 print("PASS shallow water, cliffs and ungenerated ground are no shore")
-
--- The water that ended the trail lies across the approach to the sector ahead
--- and to every card whose straight way from the base meets it.
-do
-  local book=scene(function(p) return p.x>=110 end)
-  local function card(id,x,y) return {id=id,kind='radar',name='radar',position=point(x,y),seen=1,hops=0,trail={},origin=40} end
-  book.cards={card(1,300,-300),card(5,300,-360),card(2,300,0),card(3,20,-120),card(4,300,-250)}
-  local op,u=leave()
-  for i=1,7 do reach(op,u,i) end
-  local t=op.field_notes.trail
-  equal(t.ended,'water',"the end")
-  assert(near(t.water.position,point(131,-128)) and t.water.seen==7,"The water is not noted one leg ahead")
-  assert(not book.water,"The base learned of the water before the scout was back")
-  home(op,u,100)
-  local expected={sector(131,-128),sector(300,-300),sector(300,-250)}
-  table.sort(expected)
-  equal(sectors(book.water),table.concat(expected,' '),"the sectors whose approach the water crosses")
-  equal(book.water[sector(300,-250)].seen,7,"the tick")
-end
-print("PASS the water that ended a trail is filed for the sectors beyond it")
-
--- A wave notes water as a scout does, and on its way from staging to its goal
--- also without an objective in view.
-do
-  local book=scene(function(p) return p.x>=400 and p.x<405 end)
-  local base=bases.of(s,n)
-  local function wave_at(x)
-    local u={type='unit',name='small-biter',surface=surface,force=enemy,unit_number=70,position=point(x),valid=true,active=true,
-      prototype={vision_distance=28,speed=.2},health=15}
-    return {base=base.id,group={position=point(x),members={u}},members={[70]=true}},u
-  end
-  local function observe(wave,u,tick)
-    observer=u
-    notes.observe(s,wave,tick)
-    observer=nil
-  end
-  local wave,u=wave_at(390)
-  for _,phase in ipairs{'staging','holding','home'} do
-    wave.phase,wave.target=phase,{kind='sector',sector='nauvis/14,0'}
-    observe(wave,u,10)
-  end
-  wave.phase,wave.target='dispatched',{kind='trail'}
-  observe(wave,u,10)
-  assert(not wave.notes.water and counted==0,"A wave not on its way to a goal noted water")
-  wave.target={kind='sector',sector='nauvis/14,0'}
-  observe(wave,u,20)
-  equal(sectors(wave.notes.water),'nauvis/14,0',"the target sector of a wave on its way")
-  wave.phase='staging'
-  local e=plant(380,40)
-  e.position=point(380,20)
-  observe(wave,u,30)
-  equal(sectors(wave.notes.water),'nauvis/11,0 nauvis/14,0',"the sector of a plant the wave saw")
-  equal(counted,2,"tile counts")
-  -- The base learns it once, in the call radius; water it knows is no news.
-  wave.notes.cards={}
-  assert(not notes.deliver(s,wave,40) and not book.water,"A wave out of reach delivered")
-  wave.group.position=point(20)
-  assert(notes.deliver(s,wave,50),"Water alone is no news")
-  equal(sectors(book.water),'nauvis/11,0 nauvis/14,0',"the sectors in the book")
-  assert(not wave.notes.water,"The notes kept delivered water")
-  wave.notes.water={['nauvis/14,0']={seen=60}}
-  assert(not notes.deliver(s,wave,61),"Water the base knows was news")
-  wave.notes.deaths={['nauvis/14,0']={fire=1}}
-  assert(notes.deliver(s,wave,62) and book.water['nauvis/14,0'].seen==60,"Known water did not travel with other news")
-  -- A wave that takes over another's notes holds the newer of both.
-  local other=wave_at(390)
-  notes.of(wave).water={a={seen=5},b={seen=9}}
-  notes.of(other).water={a={seen=7},c={seen=3},b={seen=2}}
-  notes.absorb(s,wave,other)
-  local w=wave.notes.water
-  assert(sectors(w)=='a b c' and w.a.seen==7 and w.b.seen==9 and w.c.seen==3,"The merge lost water")
-end
-print("PASS a wave notes water for what it sees and for the goal it walks to")
 
 -- A tree in water that units wade through is stepped beside like one on land: there is no shore to follow.
 do

@@ -552,7 +552,6 @@ function recipes.setup(q)
   q.m.rules=#graph.rules
   expect(q,q.m.rules>5000,'the graph kept '..q.m.rules..' rules')
   force.enable_all_recipes()
-  game.forces.enemy.set_evolution_factor(1,'nauvis')
   tech.invalidate()
 end
 
@@ -561,13 +560,11 @@ function recipes.update(q,tick)
   local label=({[60]='first',[420]='kept',[3300]='again'})[tick-q.start]
   if not label then return end
   local profiler=helpers.create_profiler()
-  local allowed=tech.allowed(game.forces.enemy,false)
+  local answered=tech.has_answer('physical')
   profiler.stop()
   log{'','AWKWARD-TIME ',label,' ',profiler}
-  local n=0
-  for _,open in pairs(allowed) do if open then n=n+1 end end
-  q.m[label]=n
-  expect(q,n>0,'no role unit has a counter')
+  q.m[label]=answered
+  expect(q,answered,'nobody can build anything but guns')
   if label=='again' then finish(q) end
 end
 

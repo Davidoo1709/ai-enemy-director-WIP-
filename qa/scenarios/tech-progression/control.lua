@@ -1,10 +1,7 @@
--- The role-tiers the swarm may field against the force the player plays, as
--- the engine's own research and recipes decide it: a gun turret counters every
--- tier but artillery 2-4, lasers counter those, and an unarmed or newcomer
--- faction keeps the whole swarm away.
+-- Whether the force the player plays has an answer to a swarm that resists one type of damage, as the
+-- engine's own research and recipes decide it: none with guns alone, one with lasers, and none for a faction of
+-- newcomers whatever another one knows.
 local technology=require("campaign.brood_technology")
-
-local ROLES={"tank","runner","swarm","mirror","ceramic","spitter"}
 
 local function research(force,name,value)
   local tech=force.technologies[name]
@@ -16,53 +13,38 @@ local function research(force,name,value)
   tech.researched=value
 end
 
--- A gain of research reaches the cache of the counters within 300 ticks; the
+-- A gain of research reaches the cache within 300 ticks; the
 -- scene reads it at once. A loss is read through the cache's own proof.
-local function fielded(gain)
+local function answers(gain,physical,laser,label)
   if gain then technology.invalidate() end
-  return technology.allowed(game.forces.enemy,true)
-end
-
-local function none(open,label)
-  for key,value in pairs(open) do assert(not value,label..": "..key.." is fielded") end
-end
-
-local function gun_only(open,label)
-  assert(open["artillery-1"],label..": the gun turret counters artillery tier 1")
-  for tier=2,4 do assert(not open["artillery-"..tier],label..": a gun turret cannot counter artillery tier "..tier) end
-  for _,role in ipairs(ROLES) do
-    for tier=1,4 do assert(open[role.."-"..tier],label..": the gun turret counters "..role.." tier "..tier) end
-  end
-  for _,key in ipairs{"tank-5","artillery-5","spitter-5"} do assert(not open[key],label..": "..key.." needs Nightmare") end
+  local bullets,beams=technology.has_answer("physical"),technology.has_answer("laser")
+  assert(bullets==physical and beams==laser,label..": "..tostring(bullets).." against bullets, "..tostring(beams).." against lasers")
 end
 
 local function prepare()
   local f=game.forces.player
   game.surfaces.nauvis.peaceful_mode=false
-  game.forces.enemy.set_evolution_factor(0.95,game.surfaces.nauvis)
   for _,tech in ipairs{"gun-turret","military-2","laser-turret","flamethrower"} do research(f,tech,false) end
-  none(fielded(true),"an unarmed human")
+  answers(true,false,false,"an unarmed human")
 
   research(f,"gun-turret",true)
   assert(f.recipes["gun-turret"].enabled,"gun research did not unlock game recipe")
-  gun_only(fielded(true),"with the gun turret")
+  answers(true,false,true,"with the gun turret")
 
   research(f,"laser-turret",true)
-  local lasers=fielded(true)
-  for tier=1,4 do assert(lasers["artillery-"..tier],"lasers counter artillery tier "..tier) end
+  answers(true,true,true,"with lasers")
 
   local player=game.get_player(1)
   local second=game.create_force("qa-newcomers")
   player.force=second
-  none(fielded(true),"an advanced but empty faction")
+  answers(true,false,false,"an empty faction beside an advanced one")
   research(second,"gun-turret",true)
-  gun_only(fielded(true),"a newcomer faction with the gun turret")
+  answers(true,false,true,"a newcomer faction with the gun turret")
 
   player.force=f
   research(f,"laser-turret",false)
-  gun_only(fielded(false),"after the laser research was taken back")
+  answers(false,false,true,"after the laser research was taken back")
 
-  log("TECH-STAGES none=0 gun=all-but-artillery-2-4 laser=artillery-2-4 new_force=gun-only rollback=gun-only")
   log("ENEMY-DIRECTOR-PASS tech-progression")
   script.finish_test(true)
 end
