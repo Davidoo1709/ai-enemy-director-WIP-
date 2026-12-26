@@ -60,9 +60,9 @@ local PERCENT={25,50,70,75,80,90}
 local HEAVY={1.6,3,4.2,5.1,5.9,6.5}
 local STEPS={easy={5.5,6.4,7,7.4,7.7,7.9},medium={2.8,5.5,6.5,7.1,7.5,7.8},hard=HEAVY,nightmare=HEAVY}
 -- The ticks a base stays on the step before it climbs to that of the percent: ever fewer. On Nightmare
--- half of them.
+-- about a third of them.
 local CLIMB={[25]=0,[50]=14400,[70]=10800,[75]=5400,[80]=4800,[90]=4200}
-local HASTE={nightmare=.5}
+local HASTE={nightmare=.35}
 adaptation.climb=CLIMB
 local COUNTS,LEAVES,JOINS,FAIR=0.15,0.10,50,50
 -- The lessons weigh as much in the mix at a target as the deaths of this part of a wave.
@@ -178,7 +178,7 @@ local function climb(book,kind,step,rules,tick)
   if step<at.step then at={step=step} end
   for _,percent in ipairs(PERCENT) do
     if percent>at.step and percent<=step then
-      if tick-at.tick<CLIMB[percent]*(HASTE[rules.difficulty] or 1) then break end
+      if tick-at.tick<math.floor(CLIMB[percent]*(HASTE[rules.difficulty] or 1)+.5) then break end
       at={step=percent,tick=tick}
     end
   end
