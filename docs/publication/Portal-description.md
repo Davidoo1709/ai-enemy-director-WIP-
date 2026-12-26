@@ -6,8 +6,8 @@ Mod portal texts for upload. Two fields, limits checked on 2026-11-30:
   ("Long description of the mod in markdown format"), and https://wiki.factorio.com/Mod_portal_API lists no limit either.
 Paste the text between SUMMARY and DESCRIPTION into the portal's Summary field and everything after DESCRIPTION into the
 Description field. qa/test_publication.py checks the length of the summary.
-Upload eleven images in this order: attack, enemies, growth, breakthrough, bases, comparison, difficulties, round-the-end,
-scouting-loop, decision-roles, performance. scout-way-home stays in the documents. The captions are in gallery/Captions.md.
+Upload twelve images in this order: attack, enemies, growth, window, breakthrough, bases, comparison, difficulties,
+round-the-end, scouting-loop, decision-roles, performance. scout-way-home stays in the documents. The captions are in gallery/Captions.md.
 -->
 
 <!-- SUMMARY -->
@@ -40,7 +40,7 @@ The aliens on Nauvis attack together. Scouts search your walls, waves strike one
 - **Waiting animals do not stand in a block.** They spread out around their nests, and waiting waves walk about. A few animals wait for company before they go at a line they cannot beat.
 - **Commands for admins.** `/enemy-director` tells the state and gives orders: attack a place, hunt a player, send a scout, pause, give credits and more. [All orders](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/Commands.md)
 - **Space Age, Quality and Elevated Rails** are named as optional mods. The Director plays on Nauvis with each of them.
-- **Two new settings,** both on: **Adapt to your weapons** and **Enemy grows with your factory**.
+- **New settings.** **Adapt to your weapons** and **Enemy grows with your factory**, both on. The new tab **Resistances** also lets you set the highest resistance for each difficulty.
 
 [Full changelog](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/mod/changelog.txt)
 
@@ -104,7 +104,7 @@ We built the bases ourselves, a script is no human player, and single wars on th
 
 ## Settings worth knowing
 
-Admins find the map settings below on the tab **Settings** of the mod's window, and in Factorio's Mod settings.
+Admins find the map settings below in the mod's window, on the tabs **Settings** and **Resistances**, and in Factorio's Mod settings.
 
 - **Difficulty** (map setting): Medium by default.
 - **Exploring beyond your pollution** (map setting): where no nest smells your smoke, scouts walk out in every direction to find your factory, on Medium after 60 minutes of the map, on Hard after 30 and on Nightmare after 15. On Hard and Nightmare the colony then attacks it. Set it to **Scouts** for scouting without those attacks, or to **Off**.
@@ -113,6 +113,7 @@ Admins find the map settings below on the tab **Settings** of the mod's window, 
 - **Attack at night only** (map setting, off by default): waves set out in the dark only. An open hole in a wall still draws them out by day, and those that are out fight on.
 - **Nests at won outposts** (map setting, on by default): on Hard and Nightmare the enemy may settle where it destroyed an outpost. It needs enemy expansion on the map.
 - **Adapt to your weapons** (map setting, on by default): waves bring animals that resist the damage they die of most. When you switch it off, no new ones come, and those that live stay as they are.
+- **Highest resistance** (twelve map settings, on the tab **Resistances**): one for each difficulty and for one, two, and three or more types of damage, from 0 to 90%.
 - **Enemy grows with your factory** (map setting, on by default): switch it off, and the size of your factory does not matter.
 
 ## Commands for admins

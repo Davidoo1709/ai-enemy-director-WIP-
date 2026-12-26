@@ -1,11 +1,13 @@
 """The installed game as a source of pictures: its prototypes, its sprites and its way to blend them.
 
 The data stage of core and base runs in lupa, so every size, shift, tint and direction comes from the game's own
-prototypes, and the units of the mod, what a scout sees and how the enemy grows come from the mod's own files. Nothing is written to the installation.
+prototypes, and the units of the mod, what a scout sees, how the enemy grows, its settings
+and its texts come from the mod's own files. Nothing is written to the installation.
 """
 from collections import namedtuple
 from functools import lru_cache
 from pathlib import Path
+import re
 import sys
 
 from PIL import Image, ImageChops, ImageFont
@@ -61,6 +63,7 @@ data:extend(require("campaign.role_prototypes").units(data.raw))
 local resisting,variants=require("campaign.adapted_prototypes").build(data.raw,require("campaign.turret_priors").loads(data.raw))
 data:extend(resisting)
 adapted=variants
+run("mod/settings")
 far_sight=require("campaign.brood_units").far_sight
 -- How many times as strong the enemy is on a difficulty, by the chunks with buildings.
 function growth(difficulty,chunks)
@@ -87,6 +90,19 @@ def plain(value):
     if keys and all(isinstance(key, int) for key in keys):
         return [plain(value[key]) for key in sorted(keys)]
     return {key: plain(child) for key, child in value.items()}
+
+
+def read_locale(folder):
+    """The texts of a locale folder: {section.key: words}."""
+    texts, section = {}, ""
+    for path in sorted(folder.glob("*.cfg")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("[") and line.endswith("]"):
+                section = line[1:-1]
+            elif "=" in line:
+                key, words = line.split("=", 1)
+                texts[f"{section}.{key}"] = words
+    return texts
 
 
 def channels(tint):
@@ -176,6 +192,22 @@ class Game:
         # The units that resist a type of damage: {name: {parent, against, step}}.
         self.adapted = plain(lua.globals().adapted)
         self.growth = lua.globals().growth
+        self.locale = read_locale(ROOT / "mod/locale/en")
+
+    def words(self, key, *values):
+        """A text of the mod as the game puts it together."""
+        text = re.sub(r"__plural_for_parameter__(\d)__\{1=(.*?)\|rest=(.*?)\}__",
+                      lambda plural: plural[2] if values[int(plural[1]) - 1] == 1 else plural[3], self.locale[key])
+        return re.sub(r"__(\d)__", lambda place: str(values[int(place[1]) - 1]), text)
+
+    def setting(self, name):
+        return next(self.prototype(kind, name) for kind in ("bool-setting", "int-setting", "string-setting") if self.raw[kind][name])
+
+    def default(self, setting):
+        return self.setting(setting)["default_value"]
+
+    def allowed(self, setting):
+        return self.setting(setting)["allowed_values"]
 
     @lru_cache(None)
     def prototype(self, kind, name):

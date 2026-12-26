@@ -19,7 +19,7 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age, Quality and Elevated 
 - **Waiting animals do not stand in a block.** They spread out around their nests, and waiting waves walk about. A few animals wait for company before they go at a line they cannot beat.
 - **Commands for admins.** `/enemy-director` tells the state and gives orders: attack a place, hunt a player, send a scout, pause, give credits and more. [All orders](docs/Commands.md)
 - **Space Age, Quality and Elevated Rails** are named as optional mods. The Director plays on Nauvis with each of them.
-- **Two new settings,** both on: **Adapt to your weapons** and **Enemy grows with your factory**.
+- **New settings.** **Adapt to your weapons** and **Enemy grows with your factory**, both on. The new tab **Resistances** also lets you set the highest resistance for each difficulty.
 
 [All changes](mod/changelog.txt)
 
@@ -116,7 +116,7 @@ The attackers are biters and spitters in five sizes: those of the base game, and
 ![Biters and spitters in five sizes, plain and in the colors of those that resist bullets, lasers, fire and explosions, with the scout beside them.](docs/publication/gallery/enemies.png)
 *The biters and spitters, the colors of what they resist, and the scout.*
 
-To play without it, switch off **Adapt to your weapons** on the tab **Settings** of the mod's window.
+To play without it, switch off **Adapt to your weapons** on the tab **Resistances** of the mod's window. There you can also change every number of the table.
 
 ## Land costs
 
@@ -126,6 +126,13 @@ The enemy grows with the land you build on. The mod counts the chunks of Nauvis,
 *How many times as strong the enemy is, by the land you build on.*
 
 A compact factory is easier to hold than a wide one. To play without it, switch off **Enemy grows with your factory** on the tab **Settings**. [What grows, and what it costs in UPS](docs/publication/Portal-FAQ.md#how-does-the-enemy-grow-with-my-factory)
+
+## Set it up as you like
+
+![The four tabs of the mod's window with their controls and a few words on what each does: Overview, Settings, Resistances, and Model and help.](docs/publication/gallery/window.png)
+*The four tabs of the window, drawn from the mod's own texts and defaults.*
+
+The button with the mod's symbol at the top left opens the window. Admins can change every setting in it during play. [What the tabs show](docs/publication/Portal-FAQ.md#what-does-the-window-show)
 
 ## Who decides
 

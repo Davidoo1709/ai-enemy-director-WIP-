@@ -176,7 +176,7 @@ Nothing can change the resistance of a unit while the game runs. So the mod make
 - **Small hits.** Against a type that comes in many small hits, as from guns and lasers, an animal also takes a fixed part off each hit, more for larger animals. The highest step does without it.
 - **Who.** As many of a wave as each type did of the killing. A clutch hatches so already. The rest of a wave is exchanged as it sets out, with health and place in the group, and never within 64 tiles of a player.
 
-What the enemy plans with is real: a wave of adapted animals expects less harm from the guns it resists. The map setting **Adapt to your weapons** turns all of this off. [Adaptation](../mod/campaign/adaptation.lua)
+What the enemy plans with is real: a wave of adapted animals expects less harm from the guns it resists. The map setting **Adapt to your weapons** turns all of this off. Twelve more, on the tab **Resistances** of the window, hold the highest step for each difficulty and number of types. [Adaptation](../mod/campaign/adaptation.lua)
 
 ## How the enemy grows with the factory
 

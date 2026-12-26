@@ -26,7 +26,8 @@ Date: 2026-12-26
     - The role units are gone: tank, runner, swarm, artillery, laser- and fire-resistant. In a
       running save they become biters and spitters of the same size.
     - The startup setting Role units is gone.
-    - Two new map settings, both on: Adapt to your weapons, and Enemy grows with your factory.
+    - New map settings: Adapt to your weapons and Enemy grows with your factory, both on, and twelve
+      for the highest resistance by difficulty and number of damage types.
     - Waiting animals stand spread out around their nests, and waiting waves walk about.
   Bugfixes:
     - A scout that was shut in by walls could never leave. It has a small bite now and tears a gap
@@ -37,7 +38,9 @@ Date: 2026-12-26
   Modding:
     - The orders of the command are functions of the remote interface factorio-enemy-director.
   Gui:
-    - The tab Settings has the two new settings.
+    - New tab Resistances. It turns the adapted enemies on and off and has a field for each highest
+      resistance, from 0 to 90%.
+    - The tab Settings has the switch for the growth of the enemy.
   Info:
     - Tested with Factorio 2.0.77 and 2.1.28.
     - A turret whose target list ignores all others does not fire at adapted animals. Select it and
@@ -75,7 +78,8 @@ Date: 2026-12-26
     - The role units are gone: tank, runner, swarm, artillery, laser- and fire-resistant. In a
       running save they become biters and spitters of the same size.
     - The startup setting Role units is gone.
-    - Two new map settings, both on: Adapt to your weapons, and Enemy grows with your factory.
+    - New map settings: Adapt to your weapons and Enemy grows with your factory, both on, and twelve
+      for the highest resistance by difficulty and number of damage types.
     - Waiting animals stand spread out around their nests, and waiting waves walk about.
   Bugfixes:
     - A scout that was shut in by walls could never leave. It has a small bite now and tears a gap
@@ -86,7 +90,9 @@ Date: 2026-12-26
   Modding:
     - The orders of the command are functions of the remote interface factorio-enemy-director.
   Gui:
-    - The tab Settings has the two new settings.
+    - New tab Resistances. It turns the adapted enemies on and off and has a field for each highest
+      resistance, from 0 to 90%.
+    - The tab Settings has the switch for the growth of the enemy.
   Info:
     - Tested with Factorio 2.0.77 and 2.1.28.
     - A turret whose target list ignores all others does not fire at adapted animals. Select it and

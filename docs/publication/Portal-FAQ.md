@@ -12,16 +12,17 @@ A host program for Windows adds one small model, Liquid d1-2B. It may answer two
 - **Waiting animals do not stand in a block.** They spread out around their nests, and waiting waves walk about. A few animals wait for company before they go at a line they cannot beat.
 - **Commands for admins.** `/enemy-director` tells the state and gives orders: attack a place, hunt a player, send a scout, pause, give credits and more. See "Which commands do admins have?".
 - **Space Age, Quality and Elevated Rails** are named as optional mods. The Director plays on Nauvis with each of them.
-- **Two new settings,** both on: **Adapt to your weapons** and **Enemy grows with your factory**.
+- **New settings.** **Adapt to your weapons** and **Enemy grows with your factory**, both on. The new tab **Resistances** also lets you set the highest resistance for each difficulty.
 
 [Full changelog](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/mod/changelog.txt)
 
 ## What does the window show?
 
-The button with the mod's symbol opens it. It has three tabs.
+The button with the mod's symbol opens it. It has four tabs.
 
 - **Overview**: what the colonies do now, how much they have saved for the next attack, how many waves and scouts are out, how many animals grow in the nests, and the last four attacks with their target and how they went. Only admins see this. Other players see whether the Director is on, the difficulty and the state of the model.
-- **Settings**: the difficulty, exploring, the minute of the first attack and eight options. Only admins can change them.
+- **Settings**: the difficulty, exploring, the minute of the first attack and seven options. Only admins can change them.
+- **Resistances**: the tick that turns the adapted enemies on and off, and a table with the highest resistance for each difficulty, against one, two, and three or more types of damage. A green light marks the difficulty in use. Only admins can change them.
 - **Model and help**: the state of the model, the steps to add it, the combat test and the support report.
 
 ## What does an attack look like?
@@ -92,9 +93,18 @@ From twice the strength on, the bases of Hard also strike together, and those of
 
 **Where it ends in practice.** The rule has no upper end, but the map has: the colonies need nests, targets they know and time to send the waves out. We played it on one large factory and not on every size. See "What does it cost in UPS?".
 
-## How do I turn adaptation or growth off?
+## Can I change the resistances or turn them off?
 
-Both are map settings on the tab **Settings** of the mod's window, and an admin can change them during play. **Adapt to your weapons** off: no new adapted animals come, and those that live stay as they are. **Enemy grows with your factory** off: the enemy goes back to the strength of the difficulty, and animals that have already hatched stay.
+Yes, an admin can do both during play, on the tab **Resistances** of the mod's window.
+
+- **Turn them off:** take away the tick at **Adapt to your weapons**. No new adapted animals come, and those that live stay as they are.
+- **Change them:** the table has a field for each difficulty and for one, two, and three or more types of damage. Choose 0, 25, 50, 70, 75, 80 or 90%. There is nothing between these steps. With 0% nothing resists in that case. The tooltip of a field tells its default.
+
+Only the row of the difficulty in use counts, and the green light marks it. The same twelve values stand in Factorio's Mod settings for the map.
+
+## How do I turn the growth off?
+
+Switch off **Enemy grows with your factory** on the tab **Settings** of the mod's window. An admin can do that during play. The enemy goes back to the strength of the difficulty, and animals that have already hatched stay.
 
 ## Which commands do admins have?
 
