@@ -2,21 +2,17 @@
 
 No. The mod is complete without it: its own rules gather the waves, choose the targets, find the holes and send the scouts. The tab **Model and help** then says **No model connected**, and nothing is missing.
 
-A host program for Windows adds one small model, Liquid d1-2B. It may answer two questions: where a wave strikes, and what a group that defends a nest does. In 16 test wars it was asked at most five times a war, and we could not show that it makes the enemy more dangerous. It stays in the mod so that it can be tested further.
+A host program for Windows adds one small model, Liquid d1-2B. It may answer two questions: where a wave strikes, and what a group that defends a nest does. In 16 test wars with 0.40 it was asked at most five times a war, and we could not show that it makes the enemy more dangerous. It stays in the mod so that it can be tested further.
 
-## What is new in 0.40?
+## What is new in 0.41?
 
-- **Scouts see far.** They see turrets from 100 tiles away, and the machines, power plants, labs and roboports of a factory from 80. They keep 8 tiles outside the reach that each turret really has.
-- **The enemy can deal with more mods.** It tells production, power, defense and mere helpers apart by what a building is and does. That covers mods for industry, logistics, terrain and weapons, without a list of names. See "Does the Director work with other mods?".
-- **Waves keep to their way.** A few hits do not draw a wave off. When it loses too much, it decides once for all its animals and attacks what holds it.
-- **You are a target, too.** From Medium on, a wave that meets you on foot sends some of its animals after you, while the others go on. A turret you set down beside a wave in your factory becomes its next target.
-- **They search on inside.** A wave that has razed everything around it looks for more in your factory before it goes home.
-- **Dead turrets stop nobody.** A turret without power, ammunition or fuel holds no wave back. When a wave cuts the power of your turrets, waves nearby come to the dark place.
-- **They use the moment.** On Hard and Nightmare, bases farther away can strike while you attack a nest. On Nightmare, bases that strike together arrive at about the same time.
-- **They settle where they won.** On Hard and Nightmare the enemy may found a nest where it destroyed an outpost: at most three on the map at a time, and only with enemy expansion on.
-- **Artillery draws attacks.** One that shells nests stays a target for ten minutes after its last shot, and parties that found new nests keep out of its range.
-- **Time to get ready.** On a new map the first attack of the Director itself waits until you can build a turret, or until an hour after its scouts begin to roam. On Easy and Medium it rests longer after an attack that cost you many machines.
-- **Three new settings:** the minute of the first attack, attacks at night only, and nests at won outposts.
+- **The enemy adapts to your weapons.** What kills its waves teaches a base. Its next waves bring more and more biters and spitters that resist that type of damage: up to 90% on Nightmare, 80% on Hard, 50% on Medium and 25% on Easy. See "How does the enemy adapt to my weapons?".
+- **It grows with your factory.** From 30 chunks with buildings on, more land means more waves, more scouts and more animals. There is no upper end: at 2,500 chunks the enemy is 25 times as strong on Nightmare and 3 times on Easy. See "How does the enemy grow with my factory?".
+- **Biters and spitters in five sizes, and the scout.** The Nightmare biter is new. The special units of before (tank, runner, swarm, artillery, laser- and fire-resistant) and their startup setting are gone.
+- **Waiting animals do not stand in a block.** They spread out around their nests, and waiting waves walk about. A few animals wait for company before they go at a line they cannot beat.
+- **Commands for admins.** `/enemy-director` tells the state and gives orders: attack a place, hunt a player, send a scout, pause, give credits and more. See "Which commands do admins have?".
+- **Space Age, Quality and Elevated Rails** are named as optional mods. The Director plays on Nauvis with each of them.
+- **Two new settings,** both on: **Adapt to your weapons** and **Enemy grows with your factory**.
 
 [Full changelog](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/mod/changelog.txt)
 
@@ -25,7 +21,7 @@ A host program for Windows adds one small model, Liquid d1-2B. It may answer two
 The button with the mod's symbol opens it. It has three tabs.
 
 - **Overview**: what the colonies do now, how much they have saved for the next attack, how many waves and scouts are out, how many animals grow in the nests, and the last four attacks with their target and how they went. Only admins see this. Other players see whether the Director is on, the difficulty and the state of the model.
-- **Settings**: the difficulty, exploring, the minute of the first attack and six options. Only admins can change them.
+- **Settings**: the difficulty, exploring, the minute of the first attack and eight options. Only admins can change them.
 - **Model and help**: the state of the model, the steps to add it, the combat test and the support report.
 
 ## What does an attack look like?
@@ -44,16 +40,81 @@ On Hard and Nightmare the colony also notices when you attack a nest for longer.
 
 ## How do I hold the waves off?
 
+- Mix your defenses. Against one type of damage the enemy resists the most.
 - Guard every side. The waves go where their base saw the weakest defense, and a line that stops in the open is a way round.
 - Back your walls with turrets, and put some behind the wall, too. A closed wall alone only costs a wave time.
 - Keep power and ammunition flowing. Turrets that cannot fire stop nobody.
 - Repair a hole at once. Until then, every wave nearby is on its way to it.
 - Cover your outposts.
 - Catch the scouts. The colony attacks what its units have seen.
+- Build on no more land than you need, if the growth of the enemy is on.
+
+## How does the enemy adapt to my weapons?
+
+When a wave is beaten, its base learns which type of damage killed it: from the survivors, or, when nobody came back, from the turrets it knows on the way. The next waves bring biters and spitters that resist this type. An animal resists one type, more with each step: 25, 50, 70, 80 and 90%. The rest of it is as before: health, speed and damage. Its color shows the type, and its name says type and step, such as "Big biter (Physical resistance 50%)".
+
+| | Easy | Medium | Hard | Nightmare |
+| --- | ---: | ---: | ---: | ---: |
+| Highest step against one type of damage | 25% | 50% | 80% | 90% |
+| Against two types | 25% | 50% | 70% | 80% |
+| Against three or more | none | 25% | 50% | 70% |
+| Beaten waves until the first step, against one type | 6 | 3 | 2 | 2 |
+| Beaten waves until the highest step | 6 | 6 | 6 | 7 |
+
+- **Every step takes fewer beaten waves than the one before,** so a defense of one kind fails faster and faster. On Hard and Nightmare the bases that a messenger reaches learn from each other, so there it goes quicker still.
+- **It goes by damage types and not by names.** In the base game these are physical, laser, fire and explosion. Types that a mod adds count as well, if a turret or ammunition deals them, up to ten types in all.
+- **It is bounded.** Small animals never resist more than 50%. More than 50% comes only while you can build a turret that deals another type.
+- **Bullets and lasers** also lose a small fixed part of each hit, except at the highest step.
+- **A base remembers** the last eight beaten waves, however long ago they were. A changed defense is answered anew once new waves have died at it.
+
+A turret with a manual target list that ignores everything else does not fire at the adapted animals. Select it and run `/enemy-director-target-families`, or bind **Include enemy variants in selected turret priorities**. It adds them behind your own priorities.
+
+## How do I beat adapted enemies?
+
+Mix your defenses. An animal resists one type of damage, so a second kind of turret at the same place hits it as hard as before, and the enemy's highest step falls with every type that does its share of the killing. A type counts from 15% of the dead at that place on. A few turrets of another kind that hardly hit anything change little. Research on damage still helps, because the resistance takes a share of the damage after your bonuses.
+
+## How does the enemy grow with my factory?
+
+The mod counts the chunks of Nauvis, 32 by 32 tiles each, with at least one building of yours. Every building counts, also a single rail or pole. Vehicles, robots and blueprints do not. The count goes round the map all the time, on a large map in a few minutes.
+
+| Chunks built on | Easy | Medium | Hard | Nightmare |
+| ---: | ---: | ---: | ---: | ---: |
+| 30 or fewer | 1 | 1 | 1 | 1 |
+| 100 | 1.4 | 1.7 | 2.0 | 2.4 |
+| 300 | 1.8 | 2.6 | 3.8 | 5.3 |
+| 1,000 | 2.4 | 4.4 | 7.6 | 13 |
+| 2,500 | 3.0 | 6.4 | 13 | 25 |
+| 5,000 | 3.6 | 8.6 | 19 | 41 |
+
+So many times as much the colonies earn and save, and so many times as many animals, clutches, fronts and scouts they may have. It goes on in the same way beyond 5,000 chunks. The size of one wave stays as it is. What you hold grows with your land, but the line around it grows more slowly, so on Hard and Nightmare each piece of your line is pressed harder the more land you take.
+
+From twice the strength on, the bases of Hard also strike together, and those of Hard and Nightmare strike one place with one plan. The rest after a heavy attack comes later and is shorter.
+
+**Where it ends in practice.** The rule has no upper end, but the map has: the colonies need nests, targets they know and time to send the waves out. We played it on one large factory and not on every size. See "What does it cost in UPS?".
+
+## How do I turn adaptation or growth off?
+
+Both are map settings on the tab **Settings** of the mod's window, and an admin can change them during play. **Adapt to your weapons** off: no new adapted animals come, and those that live stay as they are. **Enemy grows with your factory** off: the enemy goes back to the strength of the difficulty, and animals that have already hatched stay.
+
+## Which commands do admins have?
+
+`/enemy-director` alone lists them.
+
+| Command | What it does |
+| --- | --- |
+| `status` | Tells what the colonies do, their credits and the waves that are out |
+| `credits N` | Gives the colonies credits, or takes them away with a number below 0 |
+| `attack [place]` | Makes the building nearest to the place the first target of the nearest bases |
+| `hunt PLAYER` | Marks a player on foot for 10 minutes and lets the nearest bases strike where he stands |
+| `scout [place]` | Sends the next free scout to look at the place |
+| `pause MINUTES`, `resume` | Holds back the Director's own attacks and scouts, and ends that |
+| `calm` | Lets the colonies forget their targets and what killed them, and empties the bank |
+
+A place is a map tag, two numbers, or nothing for where you are. All admins read each order that was carried out. The groups that your pollution raises keep coming in a pause. [All details, and the functions for other mods](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/Commands.md)
 
 ## What do the scouts see?
 
-The pale **scout biter** is fast and does no damage. It sees turrets from 100 tiles away, the machines, power plants, labs, roboports and large poles of a factory from 80, and everything else from 40. It keeps at least 8 tiles outside the reach of every turret it has seen. So it comes closer to a gun turret than to a rocket turret. Turrets with a very long reach, artillery above all, do not keep it away, as nobody could walk round them.
+The pale **scout biter** is fast and never joins an attack. It has a small bite, so that it can free itself where walls shut it in. It sees turrets from 100 tiles away, the machines, power plants, labs, roboports and large poles of a factory from 80, and everything else from 40. It keeps at least 8 tiles outside the reach of every turret it has seen. So it comes closer to a gun turret than to a rocket turret. Turrets with a very long reach, artillery above all, do not keep it away, as nobody could walk round them.
 
 On Medium and above it can follow your pollution for up to about 380 tiles. Where your pollution reaches no nest, it walks out in one direction after another instead, as far as the difficulty table says. A scout that meets a line follows it to its end, past trees, rocks and cliffs and over several trips if the end is far, and its base remembers the end. In our tests it found the ends of lines up to about 200 tiles from a nest, but none behind a lake.
 
@@ -86,7 +147,9 @@ You can change the difficulty during play.
 | A base under fire on every way asks for an open target | no | no | within 144 tiles | within 320 tiles |
 | Scouts walk out where no nest smells smoke | no | after 60 min, up to 192 tiles | after 30 min, up to 288 tiles | after 15 min, up to 384 tiles |
 | Attacks where your pollution reaches no nest | no | no | yes | yes |
-| Bases strike together | no | no | no | yes |
+| Bases strike together | no | no | with a large factory | yes |
+| Highest resistance against one type of damage | 25% | 50% | 80% | 90% |
+| Strength at 2,500 chunks built on | 3 times | 6.4 times | 13 times | 25 times |
 | A wave hunts a player on foot | no | up to 8 animals | up to 24 animals | up to 24 animals |
 | Attacks while you are away at a nest | no | no | yes | yes |
 | Nests at won outposts | no | no | yes | yes |
@@ -101,21 +164,28 @@ You can change the difficulty during play.
 
 **Economy.** On Hard and Nightmare the colony earns and saves more: income, pollution income and bank are 1.5 times the map's values on Hard, and on Nightmare 4, 3 and 2 times, from the start. While a nest lives, the bank has room for the price of one wave, so a small colony stays dangerous. Both difficulties buy a clutch of units only for a target their base knows. A base that knows one attacks without a native group, so it no longer waits for your pollution to raise one. After a joint strike on Nightmare the colony rests for a minute. Below evolution 0.2 the waves of Nightmare are smaller, and on both a colony waits longer before it attacks without a native group, so the first hour is not flooded. On a new map, on every difficulty, the first attack of the Director itself also waits until you can build a turret, until a scout has seen one, or until an hour after the scouts begin to roam. On Hard and Nightmare, colonies also found new nests and set a worm beside a nest that is hit again and again from one side. The worm follows evolution, as in the base game. Where a wave destroyed an outpost, they may found a nest: at most three such nests stand on the map at a time, with 20 minutes between two, and none beside turrets or a factory that still stand.
 
-More settings change the native enemies and the map. The first three start at the values of the base game.
+More settings change the native enemies and the map. The first two start at the values of the base game.
 
 - **Also speed up the game's own attacks** (map setting, admins) changes what an attack costs in pollution and how long the enemy waits between expansions: Easy 125% of the save's own values, Medium 100%, Hard 80%, Nightmare 60%. Turn it off and save before you remove the mod.
-- **Native biter and spitter hatching interval (startup)**: the same percentages for how often nests hatch.
-- **Role units (startup)**: see "What are the role units, and how do I turn them on?".
+- **Native biter and spitter hatching interval (startup)**: the same percentages for how often nests hatch. With Nightmare chosen here, ordinary nests hatch the Nightmare sizes, too.
 - **Walk round rocks and walls** (map setting, admins, on by default): the pathfinder pays more for going through a rock or a building, so units walk round short walls and rocks. A closed ring is still attacked. While a party of the Director looks for its way through woods, or has found no way for 10 seconds, the old price is back for up to 20 seconds at a time. The setting applies to every enemy unit, also those of other mods. Switch it off before you remove the mod.
 - **Exploring beyond your pollution** (map setting, admins): **Scouts and attacks** (default), **Scouts** or **Off**. It is a ceiling above the difficulty. With **Scouts**, a colony needs a group that your pollution raised before it begins to attack. With **Off**, scouts stay with the pollution as before.
 - **First own attack not before minute** (map setting, admins, 0 by default): the Director sends no attack of its own before that minute of the map.
-- **Attack at night only** (map setting, admins, off by default): waves set out in the dark only, and by day they gather. An open hole still draws them out by day, and those that are out fight on. Expect fewer attacks: in our test wars the enemy destroyed less with it on one of two bases, and about as much on the other. It does nothing where night never comes.
+- **Attack at night only** (map setting, admins, off by default): waves set out in the dark only, and by day they gather. An open hole still draws them out by day, and those that are out fight on. Expect fewer attacks: in our test wars with 0.40 the enemy destroyed less with it on one of two bases, and about as much on the other. It does nothing where night never comes.
+- **Adapt to your weapons** and **Enemy grows with your factory** (map settings, admins, on by default): see the questions above.
 - **Nests at won outposts** (map setting, admins, on by default): see above. It needs enemy expansion on the map.
 - **Rest after a heavy attack** (map setting, admins, on by default): the pauses of the difficulty after a heavy attack, and the longer ones on Easy and Medium.
 
 ## How do I update, and what happens to my save?
 
-Back up the save first. It goes on in 0.40, but it cannot go back to an older version. Update the game mod in the Mods menu, and the Windows host with the new ZIP if you use it: mod and host must have the same version.
+Back up the save first. It goes on in 0.41, but it cannot go back to an older version. Update the game mod in the Mods menu, and the Windows host with the new ZIP if you use it: mod and host must have the same version.
+
+**From 0.40.** Everything the bases know stays, waves under way go on, and scouts and credits stay, too.
+
+- **Role units** become biters and spitters of the same size, also those that wait in the nests or walk in a wave. The startup setting **Role units** is gone.
+- **The enemy grows with your factory** from now on. The count starts at nothing and climbs to your real size within a few minutes. With a large factory the attacks then get much heavier. To avoid that, load the save and switch the setting off.
+- **The enemy adapts.** It starts without lessons and learns from the first beaten waves on.
+- **Animals that had come home** and stood at their nests go out again. So attacks can be a little stronger, also with both settings off.
 
 **From 0.30 to 0.35.** Scouts, credits and everything the bases know stay: buildings, turrets, gaps, ends of lines and traps. Waves under way go on. The wait for your first turret holds on new maps only.
 
@@ -140,8 +210,8 @@ One known limit: a small group of spitters can stay where its last order ended. 
 
 **Playing solo or hosting with the model?** Use the Windows x64 host package for your Factorio series. It includes the matching game mod.
 
-- **Factorio 2.0.77** · [Game mod 0.40.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.40.20/factorio-enemy-director_0.40.20.zip) · [Windows host 0.40.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.40.20/factorio-enemy-director-host_0.40.20.zip)
-- **Factorio 2.1.28 and later 2.1 patches** · [Game mod 0.40.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.40.21/factorio-enemy-director_0.40.21.zip) · [Windows host 0.40.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.40.21/factorio-enemy-director-host_0.40.21.zip)
+- **Factorio 2.0.77** · [Game mod 0.41.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.41.20/factorio-enemy-director_0.41.20.zip) · [Windows host 0.41.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.41.20/factorio-enemy-director-host_0.41.20.zip)
+- **Factorio 2.1.28 and later 2.1 patches** · [Game mod 0.41.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.41.21/factorio-enemy-director_0.41.21.zip) · [Windows host 0.41.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.41.21/factorio-enemy-director-host_0.41.21.zip)
 
 ## How do I set up the model?
 
@@ -168,25 +238,19 @@ Open the mod's window. The tab **Overview** says when the Director is off or pau
 
 The preset sets up the world, and the Director's **Difficulty** sets its tactics. It is Medium by default on both. Death world has more and larger enemy bases and faster evolution, so the same Director has more units to work with.
 
-## What are the role units, and how do I turn them on?
+## Does it work with Space Age, Quality and Elevated Rails?
 
-Units with a job and a weakness of their own. They are **off**, because in our own test on 24 factories the attacks with them destroyed about as much as those of vanilla units alone. In 16 later wars on two bases they did no better on one and worse on the other. Only the scout biter, which sees far and never attacks, is always there. To try the others, set **Role units** to **On** under Settings > Mod settings > Startup. Factorio restarts for it. Then the colonies choose a mix of them for their attacks, and ordinary nests hatch them too. **Reduced** halves their share in ordinary nests.
+Yes, on Nauvis. All three are named as optional mods, on Factorio 2.1 also Recycler, and none is needed. We ran the Director with each of them alone and with all together in short scenes in both engines, and not in a long game.
 
-Each role comes in five tiers that follow evolution. The last tier exists only on Nightmare difficulty.
-
-- **Tank biter**: slow and tough. Strong against bullets and explosions, weak to lasers and Tesla turrets.
-- **Runner biter**: fast and fragile.
-- **Swarm biter**: cheap mass, weak to fire and explosions.
-- **Artillery spitter**: reaches 16 to 22 tiles and has low health.
-- **Laser-resistant biter** and **fire-resistant biter**: each is weak to something else.
-
-No unit is immune to a turret, and none outranges a laser turret. A ranged unit comes only when your force can build a turret that outranges it by two tiles.
-
-A turret with a manual target list may pass over the scouts and the role units. Select it and run `/enemy-director-target-families`, or bind **Include enemy variants in selected turret priorities**. It adds them behind your own priorities.
+- **Quality:** a turret of higher quality reaches farther, and the enemy keeps its distance from the real reach.
+- **Turrets of Space Age:** rocket, Tesla and railgun turrets are judged by their damage and reach.
+- **Elevated rails** are railways to the enemy like others.
+- **Captive nests** are yours. They are a target and never a base of the enemy.
+- **Other planets** are left to the game. The Director counts only what you build on Nauvis.
 
 ## Does the Director work with other mods?
 
-Made for the base game and adapted to mods for industry, logistics, terrain and weapons: checked with synthetic tests, not played together with them. Mods with enemies or enemy AI of their own are not supported. The Director runs on Nauvis with base Factorio or Space Age.
+Works on Nauvis with the base game, and with Space Age, Quality and Elevated Rails. Adapted to mods for industry, logistics, terrain and weapons: checked with synthetic tests, not played together with them. Mods with enemies or enemy AI of their own are not supported.
 
 **As a rule, a mod that leaves the enemies alone should work.**
 
@@ -219,12 +283,14 @@ We measured it on our largest test base: more than 30,000 buildings and twelve e
 
 | ms | Factorio 2.0.77 | Factorio 2.1.28 |
 | --- | ---: | ---: |
-| Script of the mod, per tick | 0.23 | 0.24 |
-| Longest step of its regular work | 18 | 26 |
-| Whole update without the mod | 1.8 | 1.7 |
-| Whole update with the mod | 2.2 | 2.2 |
+| Script of the mod, per tick | @@C20_SCRIPT@@ | @@C21_SCRIPT@@ |
+| Longest step of its regular work | @@C20_SLOT_MAX@@ | @@C21_SLOT_MAX@@ |
+| Whole update without the mod | @@C20_BASE@@ | @@C21_BASE@@ |
+| Whole update with the mod | @@C20_MOD@@ | @@C21_MOD@@ |
 
-At 60 UPS a tick has 16.7 ms. The script does its regular work in one step every 15 ticks.
+At 60 UPS a tick has 16.7 ms. The script does its regular work in steps, one every 15 ticks. With a large factory it spreads a step over more ticks.
+
+**A very large factory costs more,** because the enemy sends more waves at it. On a large player-built factory of about @@GROWN_CHUNKS@@ chunks, on Nightmare and Factorio 2.1.28, the enemy was @@GROWN_FACTOR@@ times as strong, and the script took @@GROWN_SCRIPT@@ ms a tick on average and @@GROWN_LONGEST@@ ms in its longest tick. That was a server without a player. A long tick can show as a short stutter. If your game falls below 60 UPS, switch **Enemy grows with your factory** off or choose a lower difficulty.
 
 The mod's own work, the groups and their pathfinding use part of the time of each tick. To measure it on your factory, compare two copies of the same save with and without the Director.
 
