@@ -685,13 +685,13 @@ local function bound_cards(book,from,tick,held)
     held[book.ordered]=true
   end
   local cards,current,older=book.cards,{},{}
-  local lured=contacts.lured(cards,bases.lures(book,tick))
   for _,card in ipairs(cards) do
     local age=tick-card.seen
     if age<=report_ticks then current[#current+1]=card
     elseif age<=memory_ticks then older[#older+1]=card end
   end
-  local kept={}
+  local kept,full={},#current>book_cards or #older>book_cards
+  local lured=full and contacts.lured(cards,bases.lures(book,tick))
   for _,set in ipairs{current,older} do
     keep_best(set,from,book_cards,lured,held)
     for _,card in ipairs(set) do kept[card.id]=true end
@@ -749,18 +749,26 @@ function intel.gone(book,card)
   return gone~=nil and gone.seen>=card.seen
 end
 
+-- Takes the card in beside the others, unless it is no news. Whoever files cards bounds the book after the last one.
+local function note_card(book,card)
+  return not intel.gone(book,card) and record(book.cards,card,math.huge)
+end
+
 local function file_card(book,card,from,tick,held)
-  if intel.gone(book,card) then return false end
-  if not record(book.cards,card,math.huge) then return false end
+  if not note_card(book,card) then return false end
   bound_cards(book,from,tick,held)
   return get(book.cards,card.id)==card
 end
 
 -- Delivery at the base dates the card (searchable counts from it). The same
 -- sighting delivered again keeps its first delivery.
-local function accept(book,card,learn,from,tick,held)
+local function date(book,card,tick)
   local old=get(book.cards,card.id)
   if not (old and old.seen>=card.seen) then card.delivered=tick end
+end
+
+local function accept(book,card,learn,from,tick,held)
+  date(book,card,tick)
   local stored=file_card(book,card,from,tick,held)
   if stored and learn then mark_radar(book,card) end
   return stored
@@ -1590,10 +1598,17 @@ local function deliver_sightings(s,member,book,cards,defenses,from,tick,learn,ki
   local filed={}
   for i=#cards,1,-1 do
     local card=cards[i]
-    if tick-card.seen<=memory_ticks and accept(book,card,learn,from,tick,held) then filed[#filed+1]=card end
+    if tick-card.seen<=memory_ticks then
+      date(book,card,tick)
+      if note_card(book,card) then filed[#filed+1]=card end
+    end
   end
+  if filed[1] then bound_cards(book,from,tick,held) end
   for _,card in ipairs(filed) do
-    if get(book.cards,card.id)==card then delivered(s,member,kind,tick) end
+    if get(book.cards,card.id)==card then
+      if learn then mark_radar(book,card) end
+      delivered(s,member,kind,tick)
+    end
   end
   for i=#defenses,1,-1 do file_defense(book,defenses[i]) end
 end
