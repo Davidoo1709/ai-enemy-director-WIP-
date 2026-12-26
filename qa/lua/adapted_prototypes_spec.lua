@@ -75,7 +75,7 @@ for _,engine in ipairs{"2.0","2.1"} do
           equal(unit.attack_parameters.ammo_type,parent.attack_parameters.ammo_type,what.." bite")
           same(unit.corpse,parent.corpse,what.." corpse")
           assert(unit.hidden_in_factoriopedia and unit.factoriopedia_alternative==name,what.." floods the Factoriopedia")
-          equal(unit.localised_name,{"fed-adapted.name",parent.localised_name or {"entity-name."..name},{"damage-type-name."..kind},tostring(step)},what.." name")
+          equal(unit.localised_name,{"fed-adapted.name",parent.localised_name or {"entity-name."..name},{"?",{"damage-type-name."..kind},kind},tostring(step)},what.." name")
           local row=catalog[full]
           same(row.parent..row.against..row.step,name..kind..step,what.." in the catalog")
           for _,key in ipairs{"role","tier","chassis","slots","price","range"} do same(row[key],catalog[name][key],what.." "..key) end
@@ -89,14 +89,16 @@ for _,engine in ipairs{"2.0","2.1"} do
   -- 4 types with 5 steps for 8 units and 2 for the small ones, less the explosions that spitters resist already.
   same(count,4*(8*5+2*2)-2,engine.." adapted units")
   -- The flat part answers many small hits by the size of the animal: the usual bullet is 5, the laser 20. It leaves
-  -- fire and heavy blasts alone.
+  -- fire and heavy blasts alone, and the highest step has none beside that of the parent.
   local function flat(name,kind) return resistance(raw.unit[name],kind).decrease end
   near(flat("fed-adapted-small-biter-laser-50","laser"),0,"a small biter against lasers")
-  near(flat("fed-adapted-medium-biter-laser-90","laser"),2,"a medium biter against lasers")
-  near(flat("fed-adapted-behemoth-biter-laser-90","laser"),4,"a behemoth against lasers")
-  near(flat("fed-adapted-fed-spitter-5-laser-90","laser"),5,"a Nightmare spitter against lasers")
+  near(flat("fed-adapted-medium-biter-laser-80","laser"),1.8,"a medium biter against lasers")
+  near(flat("fed-adapted-behemoth-biter-laser-80","laser"),3.6,"a behemoth against lasers")
+  near(flat("fed-adapted-fed-spitter-5-laser-80","laser"),4.4,"a Nightmare spitter against lasers")
+  near(flat("fed-adapted-fed-spitter-5-laser-90","laser"),0,"the highest step against lasers")
   near(flat("fed-adapted-fed-spitter-5-laser-50","laser"),2.8,"a lower step")
-  near(flat("fed-adapted-behemoth-biter-physical-90","physical"),13,"a behemoth against bullets")
+  near(flat("fed-adapted-behemoth-biter-physical-80","physical"),12.9,"a behemoth against bullets")
+  near(flat("fed-adapted-behemoth-biter-physical-90","physical"),12,"the highest step against bullets")
   near(flat("fed-adapted-behemoth-biter-explosion-90","explosion"),12,"a behemoth against blasts")
   near(flat("fed-adapted-behemoth-biter-fire-90","fire"),0,"a behemoth against fire")
   -- The colors lean to the type, more with each step; the shadow and the opacity stay.
@@ -139,6 +141,7 @@ do
   for _,kind in ipairs{"physical","laser","fire","plasma","explosion","odd-1","odd-5"} do assert(types[kind],"no unit against "..kind) end
   assert(not types.impact and not types.gone and not types["odd-6"],"a type too many")
   equal(raw.unit["fed-adapted-big-biter-plasma-50"].localised_name,{"fed-adapted.name",{"entity-name.big-biter"},{"plasma-name"},"50"},"the name")
+  equal(raw.unit["fed-adapted-big-biter-odd-1-50"].localised_name[3],{"?",{"damage-type-name.odd-1"},"odd-1"},"a type its mod never named")
   data,settings,mods,table.deepcopy=nil,nil,nil,nil
 end
 print("PASS the damage types of other mods")

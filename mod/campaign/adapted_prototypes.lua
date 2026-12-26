@@ -7,9 +7,9 @@
 --   damage type counts like the game's. The ones most turrets deal come first, at most
 --   MOST_TYPES. A type that makes up less than PART of a shot is not what the shot is about.
 -- * How much: the step in percent, or what the parent has where that is more; then there is no
---   such unit. A type that comes in many small hits, as from a gun or a laser, also loses a flat part of
---   each hit, the more the larger the animal: a share of the usual hit of that type, on top of what
---   the parent takes off. One heavy hit, as of a rocket, is not answered so, nor is fire, whose
+--   such unit. Below the highest step a type that comes in many small hits, as from a gun or a laser, also
+--   loses a flat part of each hit, the more the larger the animal: a share of the usual hit of that type, on
+--   top of what the parent takes off. The highest step is hard enough by its percent alone. One heavy hit, as of a rocket, is not answered so, nor is fire, whose
 --   tiny hits a flat part would undo as a whole.
 -- * Small animals go no higher than SMALL_MOST: the first defences of a map must hold them.
 -- * Everything else is the parent's as the final data stage has it. The mask colors lean to
@@ -19,7 +19,7 @@ local prototypes_of_roles=require("campaign.role_prototypes")
 local adapted={steps={25,50,70,80,90},most_types=10,small_most=50}
 
 local PART=0.15
--- The share of a usual hit that the flat part takes off at the highest step, by tier.
+-- The share of a usual hit that the flat part takes off, by tier: so much for each percent of the highest step.
 local FLAT={0,0.1,0.15,0.2,0.25}
 -- Many small hits: at least one a second, of this size.
 local OFTEN,SMALLEST,LARGEST=1,2,30
@@ -95,10 +95,12 @@ local function build(raw,parent,tier,kind,step,hit)
     unit.resistances[#unit.resistances+1]=entry
   end
   entry.percent=step
-  local flat=hit and hit*FLAT[tier]*step/adapted.steps[#adapted.steps] or 0
+  local highest=adapted.steps[#adapted.steps]
+  local flat=hit and step<highest and hit*FLAT[tier]*step/highest or 0
   entry.decrease=(entry.decrease or 0)+math.floor(flat*10+0.5)/10
   unit.localised_name={"fed-adapted.name",parent.localised_name or {"entity-name."..parent.name},
-    raw["damage-type"][kind].localised_name or {"damage-type-name."..kind},tostring(step)}
+    -- A mod need not name its type for the player.
+    raw["damage-type"][kind].localised_name or {"?",{"damage-type-name."..kind},kind},tostring(step)}
   unit.order=(parent.order or "").."-"..kind.."-"..step
   -- Some hundred of them would bury the enemies of the Factoriopedia: it shows the parent.
   unit.hidden_in_factoriopedia=true
