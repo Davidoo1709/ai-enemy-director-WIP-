@@ -5,6 +5,8 @@
 --             has its units, and a shot of 100 does what the step says
 --   exchange  a wave of hurt and whole animals sets out: its members are exchanged one after another while it
 --             walks; it keeps its group, its order, its number, the health of each and its place in the stock
+--   left, gone  a save in which animals wait for their exchange for units against the damage of the other mod. That mod is
+--             removed: the save loads and plays on, nobody waits, and the base forgot that damage
 --   shut-in   a scout inside a ring of walls gets a walk: it bites its way out and comes to the place
 --   written, loaded  a save of 0.40 with its special units on: in the stock, in a wave that walks, as eggs of a clutch, with
 --             the memory of its mixes. After the load each is the vanilla unit of its size, the wave goes on, the clutch
@@ -98,6 +100,12 @@ end
 
 -- exchange ------------------------------------------------------------------
 
+-- So many waves of the largest size fell to the type of damage.
+local function lose(combat,id,kind,waves)
+  deaths.record(combat,id,'nauvis/5,0',kind,200*waves,game.tick)
+  for _=1,waves do deaths.learn(combat,id,{[kind]=200},0) end
+end
+
 variants.exchange={}
 -- The script time of the exchanges, which control.lua starts every tick.
 local spent
@@ -113,7 +121,8 @@ if adaptation.work then
   end
 end
 local GOAL={x=180,y=0}
-function variants.exchange.setup(q)
+-- A wave of 60 sets out for a target where all died to the type of damage. Returns the wave and its base.
+local function set_out(q,kind)
   local s=clear()
   local nest=s.create_entity{name='biter-spawner',position={-200,0},force='enemy'}
   local combat=engagements.state()
@@ -137,13 +146,16 @@ function variants.exchange.setup(q)
   wave.command_point=GOAL
   group.set_command{type=defines.command.go_to_location,destination=GOAL,radius=4,distraction=defines.distraction.none}
   wave.issued=defines.command.go_to_location
-  -- Two waves of the largest size fell to guns and none to anything else.
-  deaths.record(combat,base.id,'nauvis/5,0','physical',400,game.tick)
+  lose(combat,base.id,kind,8)
   game.forces.enemy.set_evolution_factor(0.99,s)
   for _,recipe in pairs{'gun-turret','firearm-magazine','laser-turret','flamethrower-turret'} do game.forces.player.recipes[recipe].enabled=true end
   game.forces.player.enable_all_recipes()
   q.wave,q.group,q.id,q.slots,q.from=wave.id,group,group.unique_id,wave.slots,group.position
   q.m.plan=adaptation.plan(combat,base,'nauvis/5,0',game.tick)
+  return wave,base
+end
+function variants.exchange.setup(q)
+  local wave=set_out(q,'physical')
   local profiler=helpers.create_profiler()
   adaptation.leaves(wave,'nauvis/5,0',game.tick)
   profiler.stop()
@@ -180,6 +192,44 @@ function variants.exchange.update(q,tick)
   end
   expect(q,kept==5,kept..' of 5 kept their place in the stock')
   expect(q,names['fed-adapted-small-biter-physical-50']==12 and names['fed-adapted-big-biter-physical-90']==12,'the steps are wrong')
+  finish(q)
+end
+
+-- left, gone ----------------------------------------------------------------
+
+variants.left={}
+function variants.left.setup(q)
+  local wave,base=set_out(q,'qa-plasma')
+  q.base=base.id
+  lose(storage.fed_combat,base.id,'physical',4)
+  adaptation.leaves(wave,'nauvis/5,0',game.tick)
+end
+function variants.left.update(q)
+  local queue=storage.fed_adaptation.queue[1]
+  if not queue then return end
+  expect(q,#queue.rows>30 and queue.rows[1].name:find('qa-plasma',1,true),'nobody waits for a unit of the other mod')
+  storage.qa_left={wave=q.wave,base=q.base}
+  if checkpoint~='left' then return finish(q) end
+  q.done=true
+  game.server_save('qa-left')
+end
+
+variants.gone={}
+function variants.gone.setup(q)
+  local left=assert(storage.qa_left,'the save holds nothing')
+  expect(q,not prototypes.damage['qa-plasma'],'the other mod is still there')
+  expect(q,adaptation.status().waiting==0,adaptation.status().waiting..' still wait')
+  local known=deaths.lessons(storage.fed_combat.bases[left.base].book)
+  q.m.known=known
+  expect(q,not known['qa-plasma'] and known.physical==4,'the lessons of the base')
+end
+function variants.gone.update(q,tick)
+  if tick-q.start<120 then return end
+  local wave=storage.fed_waves.records[storage.qa_left.wave]
+  local n=0
+  for _,u in pairs(wave and wave.members or {}) do if u.valid then n=n+1 end end
+  q.m.members=n
+  expect(q,n>=40,'the wave of the save has '..n..' members')
   finish(q)
 end
 
@@ -287,7 +337,7 @@ function variants.loaded.setup(q)
   expect(q,wave and wave.group.valid and table_size(wave.members)==12,'the wave of the save is gone')
   q.from=wave and wave.group.valid and wave.group.position.x
   -- What it loses from now on teaches the base.
-  deaths.record(combat,kept.base,'nauvis/5,0','physical',400,game.tick)
+  lose(combat,kept.base,'physical',8)
 end
 function variants.loaded.update(q,tick)
   if tick-q.start<900 then return end

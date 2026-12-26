@@ -1,6 +1,7 @@
 [
   {"name":"units","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
   {"name":"exchange","inMod":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
+  {"name":"mod-gone","inMod":true,"phases":["left","gone"],"removesPrototypes":true,"runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
   {"name":"save-040","inMod":true,"phases":["written","loaded"],"previousPackage":"0.40","startupSettings":{"fed-role-units":"on"},
     "runtimeGlobalSettings":{"fed-difficulty":"nightmare"}},
   {"name":"shut-in","inMod":true,"runtimeGlobalSettings":{"fed-map-enabled":false}}

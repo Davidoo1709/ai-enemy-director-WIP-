@@ -166,6 +166,12 @@ def stage_scenario_prototypes(scenario, mods, qa_name, series):
     return qa_name
 
 
+# The other mod of the scenario leaves the game, and with it its prototypes.
+def remove_scenario_prototypes(mods, dlc):
+    shutil.rmtree(mods/(PRODUCT+'-qa_1.0.0'))
+    mod_list(mods, dlc=dlc)
+
+
 def stage(root, work):
     data = root/'data'
     mods = work/'mods'
@@ -335,6 +341,8 @@ def run_phases(root, work, retained, package, player_save, case, config, previou
                 source = (directory/'removed.lua').read_text()
                 check_module = control.with_name('enemy-director-qa-phase.lua')
                 mod_list(mods, qa=PRODUCT+'-qa', dlc=dlc)
+            if config.get('removesPrototypes') and index+2 == len(phases):
+                remove_scenario_prototypes(mods, dlc)
             check_module.write_text('return '+json.dumps(phases[index+1])+'\n')
             initial = next_save
     for exported in (world/'script-output').glob('*.json'):
