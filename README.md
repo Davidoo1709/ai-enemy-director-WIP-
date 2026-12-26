@@ -4,26 +4,22 @@
 
 **The aliens on Nauvis attack together.** They scout your factory, gather at home, strike one point with everything they have, and when a wall falls, the others come through the same hole.
 
-Factorio 2.0 and 2.1 · Nauvis, with or without Space Age · works on its own, no AI model needed
+Factorio 2.0 and 2.1 · Nauvis, with or without Space Age, Quality and Elevated Rails · works on its own, no AI model needed
 
 ![A drawn scene in eight steps: a scout walks along a turret line and reports to its nests, the colony saves and hatches a wave, the wave forms up out of reach, strikes at one point, tears a narrow way through the wall, and the hole calls another wave.](docs/publication/gallery/attack.png)
 *How an attack is made: scout, report, bank, clutch, form up, strike, tear in, call.*
 
-> **The mod is still in development.** It is complete without an AI model: its own rules play the enemy. One small local model, Liquid d1-2B, can be added on a Windows host. In 16 test wars it was asked at most five times a war, and we could not show that it makes the enemy more dangerous. It is there to be tested further.
+> **The mod is still in development.** It is complete without an AI model: its own rules play the enemy. One small local model, Liquid d1-2B, can be added on a Windows host. In 16 test wars with 0.40 it was asked at most five times a war, and we could not show that it makes the enemy more dangerous. It is there to be tested further.
 
-## What is new in 0.40
+## What is new in 0.41
 
-- **Scouts see far.** They see turrets from 100 tiles away, and the machines, power plants, labs and roboports of a factory from 80. They keep 8 tiles outside the reach that each turret really has.
-- **The enemy can deal with more mods.** It tells production, power, defense and mere helpers apart by what a building is and does. That covers mods for industry, logistics, terrain and weapons, without a list of names. [Which mods](docs/publication/Portal-FAQ.md#does-the-director-work-with-other-mods)
-- **Waves keep to their way.** A few hits do not draw a wave off. When it loses too much, it decides once for all its animals and attacks what holds it.
-- **You are a target, too.** From Medium on, a wave that meets you on foot sends some of its animals after you, while the others go on. A turret you set down beside a wave in your factory becomes its next target.
-- **They search on inside.** A wave that has razed everything around it looks for more in your factory before it goes home.
-- **Dead turrets stop nobody.** A turret without power, ammunition or fuel holds no wave back. When a wave cuts the power of your turrets, waves nearby come to the dark place.
-- **They use the moment.** On Hard and Nightmare, bases farther away can strike while you attack a nest. On Nightmare, bases that strike together arrive at about the same time.
-- **They settle where they won.** On Hard and Nightmare the enemy may found a nest where it destroyed an outpost: at most three on the map at a time, and only with enemy expansion on.
-- **Artillery draws attacks.** One that shells nests stays a target for ten minutes after its last shot, and parties that found new nests keep out of its range.
-- **Time to get ready.** On a new map the first attack of the Director itself waits until you can build a turret, or until an hour after its scouts begin to roam. On Easy and Medium it rests longer after an attack that cost you many machines.
-- **Three new settings:** the minute of the first attack, attacks at night only, and nests at won outposts.
+- **The enemy adapts to your weapons.** What kills its waves teaches a base. Every animal of its next waves resists the damage that your defense there deals: up to 90% on Nightmare, 80% on Hard, 50% on Medium and 25% on Easy, and less the more types of damage you use. [How it learns](#it-learns-from-what-kills-it)
+- **It grows with your factory.** From 30 chunks with buildings on, more land means more waves, more scouts and more animals. There is no upper end: at 2,500 chunks the enemy is 25 times as strong on Nightmare and 3 times on Easy. [How much](#land-costs)
+- **Biters and spitters in five sizes, and the scout.** The Nightmare biter is new. The special units of before (tank, runner, swarm, artillery, laser- and fire-resistant) and their startup setting are gone.
+- **Waiting animals do not stand in a block.** They spread out around their nests, and waiting waves walk about. A few animals wait for company before they go at a line they cannot beat.
+- **Commands for admins.** `/enemy-director` tells the state and gives orders: attack a place, hunt a player, send a scout, pause, give credits and more. [All orders](docs/Commands.md)
+- **Space Age, Quality and Elevated Rails** are named as optional mods. The Director plays on Nauvis with each of them.
+- **New settings.** **Adapt to your weapons** and **Enemy grows with your factory**, both on. The new tab **Resistances** also lets you set the highest resistance for each difficulty.
 
 [All changes](mod/changelog.txt)
 
@@ -62,24 +58,24 @@ We built nine test bases, from the first hours to a late fortress, and let the e
 ![Nine test bases from above, from a few machines with lone guns to a fortress behind rows of walls, with their walls and turrets marked.](docs/publication/gallery/bases.png)
 *The nine test bases.*
 
-![Bars for the base game and 0.40 on each of nine test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/comparison.png)
+![Bars for the base game and 0.41 on each of nine test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/comparison.png)
 *The mod against the base game on each base, on Nightmare.*
 
-On Nightmare, 0.40 destroys more than the base game on all nine bases, and on none of them does chance alone explain the difference.
+On Nightmare, 0.41 destroys more than the base game on all nine bases. On all nine chance alone does not explain the difference.
 
 ![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](docs/publication/gallery/difficulties.png)
 *The difficulties of the mod against the base game, on two of the bases.*
 
-**What the test cannot tell.** We built the bases ourselves, and a script is no human player. Single wars on the same base differ by thousands. Each war starts with a finished base and lasts 17 minutes, so the test says nothing about long games or your own defenses. The wars ran on Factorio 2.1.28 only. [How we test, with all figures](docs/publication/Testing.md#the-test-wars)
+**What the test cannot tell.** We built the bases ourselves, and a script is no human player. Single wars on the same base differ by thousands. Each war starts with a finished base and lasts 17 minutes, so the test says nothing about long games or your own defenses. The bases are small, so it shows next to nothing of the growth with your land. The wars ran on Factorio 2.1.28 only. [How we test, with all figures](docs/publication/Testing.md#the-test-wars)
 
-**What it costs.** On our largest test base, with more than 30,000 buildings and on Nightmare, the mod's script takes 0.24 ms a tick on Factorio 2.1.28 and 0.23 ms on 2.0.77. At 60 UPS a tick has 16.7 ms. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
+**What it costs.** On our largest test base, with more than 30,000 buildings and on Nightmare, the mod's script takes 0.59 ms a tick on Factorio 2.1.28 and 0.57 ms on 2.0.77. At 60 UPS a tick has 16.7 ms. A larger factory brings more waves, and they cost more. [Cost per tick](docs/publication/Testing.md#cost-per-tick)
 
 ![The time of the mod's script on a large test factory, and bars for the time of a whole update without and with the mod on two versions of Factorio.](docs/publication/gallery/performance.png)
 *What the mod costs our largest test base, without the model.*
 
 ## Scouts come first
 
-- **Scouts find the factory.** On Medium and above, a pale scout can follow your pollution from its nest, up to about 380 tiles. It sees turrets from 100 tiles away, the important buildings of a factory from 80 and everything else from 40. It does no damage and keeps clear of the turrets it has seen.
+- **Scouts find the factory.** On Medium and above, a pale scout can follow your pollution from its nest, up to about 380 tiles. It sees turrets from 100 tiles away, the important buildings of a factory from 80 and everything else from 40. It joins no attack and keeps clear of the turrets it has seen.
 - **They search your walls.** A scout that meets a turret line walks along it, 8 tiles outside its reach, and looks for a gap or for a building that no turret covers. A building it sees behind the line goes into its report, too.
 - **What they bring home counts.** What no alien saw, no wave is sent to. Without any sighting, a wave follows the pollution. If its base knows turrets but no building, the wave keeps clear of them on its way and in the end attacks the one where the least fire falls on it.
 - **They find the end of your line.** A scout follows a line to its end, past trees, rocks and cliffs and over several trips if the end is far, and its base remembers it. In our tests it found ends up to about 200 tiles from a nest, but none behind a lake.
@@ -96,6 +92,7 @@ On Nightmare, 0.40 destroys more than the base game on all nine bases, and on no
 
 ## How to defend yourself
 
+- **Mix your defenses.** Against one type of damage the enemy resists the most.
 - **Guard every side.** The waves go where their base saw the weakest defense, and a line that stops in the open is a way round.
 - **Back your walls with turrets.** A closed wall alone only costs a wave time.
 - **Keep power and ammunition flowing.** Turrets that cannot fire stop nobody.
@@ -104,14 +101,38 @@ On Nightmare, 0.40 destroys more than the base game on all nine bases, and on no
 - **Hunt the scouts.** The colony attacks what its units have seen, and a dead scout reports nothing.
 - A powered **Swarm sensor** puts enemies within 12 tiles on your circuit network.
 
-## Role units, if you want them
+## It learns from what kills it
 
-The attackers are the biters and spitters of the base game. Only the scout is a unit of this mod. Six more role units are ready, each with a job and a weakness: tanks go in front, artillery spitters stay behind. **They are off**, because in our tests they made the attacks no more dangerous. They bring variety.
+The attackers are biters and spitters in five sizes: those of the base game, and on Nightmare a fifth. When a wave is beaten, its base learns which type of damage killed it. The animals of its next waves resist it, every one of them, and the longer you kill them in the same way, the more they resist. Against guns and lasers together each animal resists both. They look as before, and the name says what they resist, such as "Big biter (resists physical 80%, laser 80%)".
 
-![The seven roles as animals in their colors and true sizes, from the Small to the Nightmare tier, with what each one does and what it resists or is weak to.](docs/publication/gallery/roles.png)
-*The optional role units, their colors and what stops them. The scout is always there.*
+| Highest resistance | Easy | Medium | Hard | Nightmare |
+| --- | ---: | ---: | ---: | ---: |
+| Your defense deals one type of damage | 25% | 50% | 80% | 90% |
+| Two types | 25% | 50% | 70% | 80% |
+| Three or more | 25% | 25% | 50% | 75% |
 
-To try them, set **Role units** to **On** under Settings > Mod settings > Startup. No role unit is immune to a turret, and none outranges a laser turret.
+**So mix your defenses.** A type counts when it does at least 15% of the killing at a place. A weapon that is new to a base works in full until the base has learned it, except against waves that already resist all damage, as they do against three types and more. The enemy goes by damage types and not by names, so the turrets of other mods count as well. It gets no more than 50% while you cannot build a turret that deals another type, and small animals never get more.
+
+![The biter, the spitter and the scout in five sizes, and beside them how much of the damage they resist against a defense of one, two and three types on each difficulty.](docs/publication/gallery/enemies.png)
+*The enemies in five sizes, and what each of them resists at most.*
+
+To play without it, switch off **Adapt to your weapons** on the tab **Resistances** of the mod's window. There you can also change every number of the table.
+
+## Land costs
+
+The enemy grows with the land you build on. The mod counts the chunks of Nauvis, 32 by 32 tiles each, that hold at least one building of yours, even if it is only a rail. Up to 30 chunks change nothing. From there on every further chunk makes the enemy stronger, and there is no upper end. It earns more, keeps more animals, sends more waves and scouts and attacks at more places at once. One wave does not get larger. There are more of them.
+
+![Curves for Easy, Medium, Hard and Nightmare: how many times as strong the enemy is, by the number of chunks with buildings, and a table of the same numbers.](docs/publication/gallery/growth.png)
+*How many times as strong the enemy is, by the land you build on.*
+
+A compact factory is easier to hold than a wide one. To play without it, switch off **Enemy grows with your factory** on the tab **Settings**. [What grows, and what it costs in UPS](docs/publication/Portal-FAQ.md#how-does-the-enemy-grow-with-my-factory)
+
+## Set it up as you like
+
+![The four tabs of the mod's window with their controls and a few words on what each does: Overview, Settings, Resistances, and Model and help.](docs/publication/gallery/window.png)
+*The four tabs of the window, drawn from the mod's own texts and defaults.*
+
+The button with the mod's symbol at the top left opens the window. Admins can change every setting in it during play. [What the tabs show](docs/publication/Portal-FAQ.md#what-does-the-window-show)
 
 ## Who decides
 
@@ -124,13 +145,13 @@ Without the host program the rules answer everything. With it, Liquid d1-2B runs
 
 | Your Factorio | Mod release |
 | --- | --- |
-| 2.0.77 | [AI Enemy Director 0.40.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.40.20) |
-| 2.1.28 and later 2.1 patches | [AI Enemy Director 0.40.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.40.21) |
+| 2.0.77 | [AI Enemy Director 0.41.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.41.20) |
+| 2.1.28 and later 2.1 patches | [AI Enemy Director 0.41.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.41.21) |
 
 - **Every player** needs the game mod, on Windows or Linux. Guests get it by syncing with the server.
-- **The map** needs hostile nests on Nauvis and peaceful mode off. Base Factorio and Space Age both work.
+- **The map** needs hostile nests on Nauvis and peaceful mode off. It works with base Factorio and with Space Age, Quality and Elevated Rails. Other planets are left alone.
 - **The model is optional.** It needs **Windows x64**, the **.NET 10 Desktop Runtime x64** and about 1.5 GB of graphics memory beside the game. Setup downloads 1.1 GB for the model and 26 to 770 MB for the program that runs it, depending on your hardware. Only the host of a multiplayer game needs it.
-- **Other mods.** As a rule, a mod that leaves the enemies alone should work: interface mods, calculators and libraries do not matter to the Director, and it judges another warehouse, solar panel, machine or turret by what it is. Made for the base game and adapted to mods for industry, logistics, terrain and weapons: checked with synthetic tests, not played together with them. Mods with enemies or enemy AI of their own are not supported. 53 mods are declared incompatible: 51 that control the enemy, among them **Rampant, fixed**, **Enemy Race Manager** and **Enemy AI Enhancement**, and **Bob's Enemies** and **Factorio+**, which replace the nests of the base game. [Which mods we read](docs/publication/Portal-FAQ.md#does-the-director-work-with-other-mods)
+- **Other mods.** As a rule, a mod that leaves the enemies alone should work: interface mods, calculators and libraries do not matter to the Director, and it judges another warehouse, solar panel, machine or turret by what it is. It is adapted to mods for industry, logistics, terrain and weapons: checked with synthetic tests, not played together with them. Mods with enemies or enemy AI of their own are not supported. 53 mods are declared incompatible: 51 that control the enemy, among them **Rampant, fixed**, **Enemy Race Manager** and **Enemy AI Enhancement**, and **Bob's Enemies** and **Factorio+**, which replace the nests of the base game. [Which mods we read](docs/publication/Portal-FAQ.md#does-the-director-work-with-other-mods)
 
 ## Quick start
 
@@ -142,13 +163,14 @@ Without the host program the rules answer everything. With it, Liquid d1-2B runs
 2. Extract the whole matching `-host_` ZIP from the release and run `Start.cmd`. It installs the game mod, downloads the model and starts Factorio through Steam.
 3. Load the map, open the window with the mod's symbol at the top left and wait for **The model is ready** on the tab **Model and help**.
 
-**Updating?** Back up your save. It goes on in 0.40, but it cannot go back to an older version. Coming from 0.30 or later, the bases keep what they know, and waves under way go on. If you use the host, take the new host ZIP: mod and host belong together. [Details, also for 0.20](docs/publication/Portal-FAQ.md#how-do-i-update-and-what-happens-to-my-save)
+**Updating?** Back up your save. It goes on in 0.41, but it cannot go back to an older version. Coming from 0.30 or later, the bases keep what they know, and waves under way go on. If you use the host, take the new host ZIP: mod and host belong together. [Details, also for 0.20](docs/publication/Portal-FAQ.md#how-do-i-update-and-what-happens-to-my-save)
 
 [Mod Portal](https://mods.factorio.com/mod/factorio-enemy-director) · [Windows host guide](packaging/Windows-Host-Guide.txt) · [FAQ](docs/publication/Portal-FAQ.md)
 
 ## Learn more
 
-- [How the Director works](docs/How-the-director-works.md): waves, holes, traps, scouts, the economy, role units and the model.
+- [How the Director works](docs/How-the-director-works.md): waves, holes, traps, scouts, resistances, the growth with your factory, the economy and the model.
+- [Commands for admins](docs/Commands.md)
 - [FAQ](docs/publication/Portal-FAQ.md): setup, difficulty, other mods, data and troubleshooting.
 - [Testing](docs/publication/Testing.md): how every change is checked, on the last Factorio 2.0 and the newest 2.1 only, the bases our test wars are played on, and all measured figures.
 - [Changelog](mod/changelog.txt)

@@ -37,6 +37,7 @@ local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_dispatch=require('campaign.wave_dispatch')
 local wave_groups=require('campaign.wave_groups')
+local work=require('campaign.work_phases')
 local wave_march={out=24,loss_ticks=900,stand_ticks=60}
 
 local OUT,LOSS_TICKS,STAND=wave_march.out,wave_march.loss_ticks,wave_march.stand_ticks
@@ -61,7 +62,7 @@ end
 -- included, and a leg to the same place does as well. One on its walk to a staging point
 -- looks at that walk again as often.
 function wave_march.replan(wave,tick)
-  if not wave.replan or (wave.replanned and tick-wave.replanned<REPLAN_TICKS) then return end
+  if not wave.replan or (wave.replanned and tick-wave.replanned<REPLAN_TICKS) or not work.claim(tick) then return end
   wave.replan,wave.replanned=nil,tick
   if wave.phase=='staging' then return walk_anew(wave,tick) end
   local first
@@ -171,7 +172,10 @@ function wave_march.watch(wave,tick)
   end
   if wave.answers then
     if followed and not shot and orders.walks(wave) then return end
-    if orders.walks(wave) and orders.worn(wave) then return wave_march.break_in(wave,tick) end
+    if orders.walks(wave) and orders.worn(wave) then
+      if work.claim(tick) then wave_march.break_in(wave,tick) end
+      return
+    end
     return answer(wave,tick)
   end
   if not shot then
@@ -186,7 +190,7 @@ function wave_march.watch(wave,tick)
     wave_march.replan(wave,tick)
     if not orders.marches(wave) then return end
   end
-  if orders.worn(wave) and (not gets_out(s,wave,tick,support) or hit_from_nowhere(wave)) then wave_march.break_in(wave,tick) end
+  if orders.worn(wave) and (not gets_out(s,wave,tick,support) or hit_from_nowhere(wave)) and work.claim(tick) then wave_march.break_in(wave,tick) end
 end
 
 return wave_march

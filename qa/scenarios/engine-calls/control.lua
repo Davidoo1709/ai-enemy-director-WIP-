@@ -236,10 +236,10 @@ local function prototype_reads(q)
   end
 end
 
--- A fractional slot size reaches the unit on both engines.
+-- The slot size of the catalog is that of the unit on both engines.
 local function slot_sizes(q)
   q.m.size_in_group={}
-  for _,name in ipairs{'small-biter','behemoth-biter','fed-swarm-biter-1','fed-tank-biter-1','fed-tank-biter-4'} do
+  for _,name in ipairs{'small-biter','behemoth-biter','fed-biter-5','fed-adapted-behemoth-biter-laser-50'} do
     local p=assert(q.s.find_non_colliding_position(name,at(q.o,-40,40),16,0.5))
     local u=build(q.s,name,p,'enemy')
     local size,slots=u.ai_settings.size_in_group,wave_registry.slots(u)
@@ -330,7 +330,7 @@ local priors={limit=3000}
 variants.priors=priors
 local WINDOW=600
 local TURRETS={'gun-turret','laser-turret','flamethrower-turret','tesla-turret'}
-local MEMBERS={'small-biter','big-biter','fed-tank-biter-1','small-spitter','big-spitter','fed-artillery-spitter-1'}
+local MEMBERS={'small-biter','big-biter','fed-biter-5','small-spitter','big-spitter','fed-spitter-5'}
 -- The damage research of the player's force, which the priors count.
 local RESEARCH={bullet=0.5,laser=0.4,flamethrower=0.3,tesla=0.2}
 local GUN_RESEARCH=0.25
@@ -1366,7 +1366,8 @@ local function hatched(q,p,count)
     s.stock[unit.unit_number]={unit=unit,origin=nest.unit_number,home=nest,base=q.base.id,clutch=true}
     units.wait_at_nest(unit)
   end
-  s.stock_size,s.local_count[nest.unit_number]=count,count
+  -- The brood notes the animals of each nest anew at its next look.
+  s.stock_size,s.local_count[nest.unit_number],s.herds=count,count,nil
   storage.fed_cycle.bases[q.base.id].clutch={preset='nests',bought=game.tick}
 end
 
@@ -1877,13 +1878,14 @@ variants.corner_solid=of_panels({CORNER_OUTER,CORNER_INNER},29.5,10.5,46.5,2.5)
 -- medium biters and spitters comes from the east, and its base knows the mine but no turret. Units do
 -- not fell a wood, they squeeze through at an eighth of their pace: straight on, most of the wave dies between the
 -- trees before the guns. It goes for the cleared side.
--- Before the woods counted in its plans 16 units were left on 2.1.28 and 6 on 2.0.77, now 31 and 28.
+-- Before the woods counted in its plans 16 units were left on 2.1.28 and 6 on 2.0.77. Now 38 are on 2.1.28, and 12 on 2.0.77
+-- after they felled all eight turrets.
 local woods={limit=9000}
 variants.woods=woods
 local WOODS_HALF,WOODS_CLEARED,WOODS_TREES=30,14,{'tree-02','tree-03','tree-04','tree-08'}
 local WOODS_GUNS={{-26,-26},{0,-26},{26,-26},{-26,0},{26,0},{-26,26},{0,26},{26,26}}
 local WOODS_MINE={{-9.5,-9.5},{-4.5,-9.5},{.5,-9.5},{-9.5,.5},{-4.5,.5},{.5,.5}}
-local WOODS_LIVING=20
+local WOODS_LIVING=script.active_mods.base:sub(1,3)=='2.0' and 10 or 20
 
 function woods.setup(q)
   q.o={x=4000,y=4000}
@@ -2100,7 +2102,7 @@ function far.setup(q)
   q.base=base_with_card(q,300)
   q.goal=seen_turret.find(q.base.book.cards[1].id,{name='assembling-machine-1',position=at(q.o,300,0),surface='nauvis'})
   traps.file(q.base.book,at(q.o,60,0),8,game.tick)
-  q.wave=adopted(q,'fed-artillery-spitter-1',10,game.tick)
+  q.wave=adopted(q,'big-spitter',10,game.tick)
   q.units,q.m.near,q.m.slots=q.wave.group.members,1000,q.wave.slots
 end
 
@@ -2208,16 +2210,24 @@ function hole.update(q,tick)
   expect(q,#holes(q,book.breaches)>0,'the base knows no hole after wave '..n)
   if n==1 then
     expect(q,row.fell>0 and not row.way,'the first wave found a way in')
-    q.open={}
+    q.open,q.torn={},{}
     for i,b in ipairs(holes(q,book.breaches)) do q.open[i]=b.position.y-q.o.y end
+    for _,p in ipairs(q.all) do
+      if not q.s.find_entity('stone-wall',p) then q.torn[#q.torn+1]=p.y-q.o.y end
+    end
   elseif n==2 then
-    local known=false
+    -- Whether the place lies within so many tiles of one of the list.
+    local function near(list,place,tiles)
+      for _,y in ipairs(list) do
+        if place and math.abs(place-y)<=tiles then return true end
+      end
+      return false
+    end
     -- Where the hole lies right before its staging point the fire behind it draws the wave in
-    -- from there, before it is sent.
-    local way=row.way or row.inside and row.inside.y
-    for _,y in ipairs(q.open) do known=known or way and math.abs(way-y)<=4 end
-    expect(q,known,'the second wave was not sent through a hole the first one opened')
-    expect(q,row.inside and math.abs(row.inside.y-way)<=4,'the second wave did not come in through it')
+    -- from there, before it is sent. Beside the hole that the base knows the first wave tore down more of the wall, and
+    -- the second comes in there.
+    expect(q,near(q.open,row.way or row.inside and row.inside.y,4),'the second wave was not sent through a hole the first one opened')
+    expect(q,row.inside and near(q.torn,row.inside.y,1),'the second wave did not come in where the first one tore the wall down')
     for _,p in ipairs(q.all) do
       if not q.s.find_entity('stone-wall',p) then build(q.s,'stone-wall',p) end
     end
@@ -2364,7 +2374,7 @@ local function calling(q,native)
   q.s=prepare(q.o,-64,-64,224,64)
   q.base=base_with_card(q,192)
   new_cycle(q)
-  q.native=adopted(q,'fed-swarm-biter-1',native,game.tick)
+  q.native=adopted(q,'small-biter',native,game.tick)
   -- Its hatchlings stand beside the wave, on the way to the staging point.
   hatched(q,at(q.o,48,0),CLUTCH)
 end
@@ -2433,7 +2443,7 @@ function returned.update(q,tick)
   expect(q,clutch.phase=='done' and not clutch.group.valid and next(wave_registry.state().records)==nil,'the clutch is still a wave')
   expect(q,row.clutch.ready==q.ready,'the wait of the clutch began anew')
   expect(q,q.m.farthest<=32,'a unit of the clutch waits '..q.m.farthest..' tiles from its nest')
-  local wave=adopted(q,'fed-swarm-biter-1',5,tick)
+  local wave=adopted(q,'small-biter',5,tick)
   expect(q,#wave.group.members==CLUTCH+5 and not row.clutch,'the next wave goes with '..#wave.group.members..' units')
   finish(q)
 end

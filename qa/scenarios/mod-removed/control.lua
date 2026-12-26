@@ -60,11 +60,11 @@ end
 
 -- A base of six nests and four boilers in one chunk, so that the nests absorb
 -- the smoke, and a card for a target east of them. The target of the variant
--- 'inside' stands behind a closed wall with turrets; that of 'way' is far.
+-- 'inside' stands behind a closed wall with turrets, which takes some more animals; that of 'way' is far.
 local LANES={
-  inside={target=192,walled=true},
-  way={target=380},
-  gathering={target=192}}
+  inside={target=192,walled=true,animals=12},
+  way={target=380,animals=1},
+  gathering={target=192,animals=1}}
 local TOWN={{'assembling-machine-1',192,0},{'iron-chest',197,5},{'solar-panel',208,-16},{'small-electric-pole',212,-18},
   {'assembling-machine-1',212,19},{'stone-furnace',218,21},{'iron-chest',236,4},{'solar-panel',240,7}}
 
@@ -77,19 +77,23 @@ local function wall_in(s,o)
   end
 end
 
-local function lane(s,row,tick)
-  local o={x=4000,y=4000}
-  local nests={}
-  for i,p in ipairs{{4,6},{12,6},{4,16},{12,16},{4,26},{12,26}} do
-    nests[i]=build(s,i%2==0 and 'spitter-spawner' or 'biter-spawner',at(o,p[1],p[2]),'enemy')
-    engagements.on_spawned{entity=nests[i],tick=tick}
-  end
+local function smokers(s,o)
   local boilers={}
   for i=0,3 do
     local b=at(o,24.5,4+i*7)
     boilers[#boilers+1]=build(s,'boiler',b)
     build(s,'infinity-pipe',at(b,2,0.5)).set_infinity_pipe_filter{name='water',percentage=1,mode='at-least'}
     build(s,'infinity-pipe',at(b,0,-1.5)).set_infinity_pipe_filter{name='steam',percentage=0,mode='exactly'}
+  end
+  return boilers
+end
+
+local function lane(s,row,tick)
+  local o={x=4000,y=4000}
+  local nests={}
+  for i,p in ipairs{{4,6},{12,6},{4,16},{12,16},{4,26},{12,26}} do
+    nests[i]=build(s,i%2==0 and 'spitter-spawner' or 'biter-spawner',at(o,p[1],p[2]),'enemy')
+    engagements.on_spawned{entity=nests[i],tick=tick}
   end
   local base=assert(bases.of(storage.fed_combat,nests[1]),'the nest has no base')
   local target=build(s,'assembling-machine-1',at(o,row.target,0))
@@ -108,7 +112,7 @@ local function lane(s,row,tick)
       end
     end
   end
-  return {boilers=boilers,base=base.id}
+  return {boilers=smokers(s,o),base=base.id}
 end
 
 local function setup(tick,state)
@@ -120,9 +124,24 @@ end
 -- A lit boiler burns wood the scene puts in.
 local function stoke(q)
   for _,b in ipairs(q.lane.boilers) do
-    local fuel=b.get_fuel_inventory()
-    local missing=50-fuel.get_item_count('wood')
-    if missing>0 then fuel.insert{name='wood',count=missing} end
+    if b.valid then
+      local fuel=b.get_fuel_inventory()
+      local missing=50-fuel.get_item_count('wood')
+      if missing>0 then fuel.insert{name='wood',count=missing} end
+    end
+  end
+end
+
+-- Once enough animals of a wave wait, the boilers and pipes go: the wave would leave for them, which stand beside its
+-- nests, and not for the target. They stand again in the save, for the groups that form without the mod.
+local function clear(q)
+  for _,wave in pairs(wave_registry.state().records) do
+    if table_size(wave.members)>=LANES[q.state].animals then
+      for _,e in ipairs(game.surfaces.nauvis.find_entities_filtered{name={'boiler','infinity-pipe'}}) do
+        e.destroy{raise_destroy=true}
+      end
+      return
+    end
   end
 end
 
@@ -158,9 +177,10 @@ local function wave_in(state)
   end
 end
 
-script.on_nth_tick(15,function(event)
+-- A handler for every 15 ticks would take the place of the mod's own, which moves the waves.
+script.on_nth_tick(1,function(event)
   local name=script.test_arg or checkpoint
-  if not name or event.tick<60 then return end
+  if not name or event.tick<60 or event.tick%15>0 then return end
   local tick=event.tick
   local q=storage.qa_mod_removed
   if not q then
@@ -170,6 +190,7 @@ script.on_nth_tick(15,function(event)
     return
   end
   if q.done then return end
+  clear(q)
   if tick%600==0 then
     stoke(q)
     trace(q,tick)
@@ -179,6 +200,7 @@ script.on_nth_tick(15,function(event)
     q.done=true
     note('saved',{state=q.state,wave=id,tick=tick-q.start})
     trace(q,tick)
+    if not q.lane.boilers[1].valid then smokers(game.surfaces.nauvis,{x=4000,y=4000}) end
     if checkpoint then game.server_save('qa-'..checkpoint)
     else
       log('ENEMY-DIRECTOR-PASS '..NAME)

@@ -593,4 +593,52 @@ do
 end
 print('PASS told turrets push out none of the base, and the questions about them end')
 
+-- In turns (targets.inquire) each works out one list, and the last one is that of a wave that weighs at once. Where the
+-- neighbour knows a gun on the way as well as an open target both questions bring news, in a turn each.
+for want,guns in pairs{[2]={},[3]={gun(630,point(50,5))}} do
+  local s,_,books=pair()
+  books[2].defenses=guns
+  local at_once=weigh(s)
+  s,_,books=pair()
+  books[2].defenses=guns
+  local lists,candidates=0,targets.candidates
+  targets.candidates=function(...) lists=lists+1 return candidates(...) end
+  local view,turns={base=1,slots=40},0
+  repeat
+    turns=turns+1
+    lists=0
+    local done=targets.inquire(s,view,TICK+60*turns)
+    assert(lists==1,'a turn works out '..lists..' lists')
+    assert(done or turns<4)
+  until done
+  targets.candidates=candidates
+  assert(turns==want and #view.weighed.list==#at_once and view.weighed.list[1].card.id==510 and at_once[1].card.id==510,'after '..turns..' turns another choice')
+  assert(get(books[1].cards,510) and (not guns[1] or get(books[1].defenses,630)) and not view.asks)
+end
+print('PASS what a wave weighs at once a large factory weighs in turns')
+
+-- A card that goes from base to base (targets.takes) names on each copy the nest that saw it and the one that was told, not
+-- all those before, and leaves the card of who told it as it was. A base that knows that the building is gone is told nothing.
+do
+  local places={}
+  for i=1,12 do places[i]=point(70*i) end
+  local s,nests,books=world(places)
+  books[1].cards={card(500,point(-100),nil,3)}
+  books[12].vanished={{id=500,seen=19000}}
+  local first=nests[1].unit_number
+  books[1].cards[1].trail={first}
+  local told,tell=0,intel.tell
+  intel.tell=function(...) told=told+1 return tell(...) end
+  for i=2,12 do
+    assert(targets.takes(s,i,i-1,books[i-1].cards[1],TICK)==(i<12),'base '..i)
+  end
+  for i=2,11 do
+    local own=books[i].cards[1]
+    assert(own.hops==i-1 and own.trail[1]==first and own.trail[2]==nests[i].unit_number and not own.trail[3],'base '..i..' names '..#own.trail..' nests')
+  end
+  assert(#books[1].cards[1].trail==1 and told==10 and #books[12].cards==0)
+  intel.tell=tell
+end
+print('PASS a card that is passed on stays small')
+
 print('PASS a base under fire on every way asks its neighbours for an open target')

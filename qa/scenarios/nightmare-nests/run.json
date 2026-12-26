@@ -1,0 +1,5 @@
+[
+  {"name":"default","inMod":true,"ticks":61000,"seconds":600,"runtimeGlobalSettings":{"fed-map-enabled":false}},
+  {"name":"nightmare","inMod":true,"ticks":61000,"seconds":600,"runtimeGlobalSettings":{"fed-map-enabled":false},
+    "startupSettings":{"fed-native-hatching":"nightmare"}}
+]

@@ -5,6 +5,7 @@ import io
 import json
 import math
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -80,6 +81,18 @@ class DrawingTests(unittest.TestCase):
             dict(filename=name, width_in_frames=2, height_in_frames=16) for name in 'abcd'])
         sprite, = pictures(turret, .5, 1)
         self.assertEqual((sprite.file, sprite.part), ('c', (10, 0, 20, 20)))
+
+    def test_the_picture_of_the_window_has_every_box_of_the_settings(self):
+        from figures.window import BOXES
+        tab = (ROOT / 'mod/interface/settings_tab.lua').read_text(encoding='utf-8')
+        self.assertEqual(list(BOXES), re.findall(r"\{setting='([\w-]+)'", tab))
+
+    def test_a_text_of_the_mod_reads_as_in_the_game(self):
+        from figures.game import Game, read_locale
+        game = Game.__new__(Game)
+        game.locale = read_locale(ROOT / 'mod/locale/en')
+        self.assertEqual([game.words('fed-panel.tile-waves', count) for count in (1, 2)], ['wave out', 'waves out'])
+        self.assertEqual(game.words('fed-panel.strength-value', 96, 180), '96 of 180')
 
     def test_every_picture_of_the_gallery_has_its_drawing(self):
         import draw_figures

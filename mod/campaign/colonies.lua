@@ -373,11 +373,12 @@ local function spent(m,units)
   return true
 end
 
+-- The convoy waits for a train at a level crossing. One overhead hits nobody.
 local function crossing(m,u,tick)
   if m.rail_check and tick-m.rail_check<30 then return m.train_until~=nil end
   m.rail_check=tick
   local p=u.position
-  local rails=u.surface.find_entities_filtered{type=contacts.rails,position=p,radius=9,limit=12}
+  local rails=u.surface.find_entities_filtered{type=contacts.ground_rails,position=p,radius=9,limit=12}
   if #rails>0 then
     local trains=u.surface.find_entities_filtered{type=rolling,position=p,radius=18,limit=12}
     for _,t in ipairs(trains) do

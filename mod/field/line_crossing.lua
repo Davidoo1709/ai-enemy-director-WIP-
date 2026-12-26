@@ -81,11 +81,10 @@ end
 local function standing(p)
   local list,near={},{}
   for _,e in ipairs(contacts.line_at(game.surfaces.nauvis,p,VIEW,LINE)) do
-    if contacts.player_defense(e) then
-      local q={x=e.position.x-p.x,y=e.position.y-p.y}
-      list[#list+1]=q
-      if q.x^2+q.y^2<=NEAR^2 then near[#near+1]=q end
-    end
+    local at=e.position
+    local q={x=at.x-p.x,y=at.y-p.y}
+    list[#list+1]=q
+    if q.x^2+q.y^2<=NEAR^2 then near[#near+1]=q end
   end
   return list,near
 end

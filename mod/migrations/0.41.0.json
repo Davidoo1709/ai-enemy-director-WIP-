@@ -1,0 +1,35 @@
+{
+  "entity":
+  [
+    ["fed-tank-biter-1", "small-biter"],
+    ["fed-tank-biter-2", "medium-biter"],
+    ["fed-tank-biter-3", "big-biter"],
+    ["fed-tank-biter-4", "behemoth-biter"],
+    ["fed-tank-biter-5", "fed-biter-5"],
+    ["fed-runner-biter-1", "small-biter"],
+    ["fed-runner-biter-2", "medium-biter"],
+    ["fed-runner-biter-3", "big-biter"],
+    ["fed-runner-biter-4", "behemoth-biter"],
+    ["fed-runner-biter-5", "fed-biter-5"],
+    ["fed-swarm-biter-1", "small-biter"],
+    ["fed-swarm-biter-2", "medium-biter"],
+    ["fed-swarm-biter-3", "big-biter"],
+    ["fed-swarm-biter-4", "behemoth-biter"],
+    ["fed-swarm-biter-5", "fed-biter-5"],
+    ["fed-mirror-biter-1", "small-biter"],
+    ["fed-mirror-biter-2", "medium-biter"],
+    ["fed-mirror-biter-3", "big-biter"],
+    ["fed-mirror-biter-4", "behemoth-biter"],
+    ["fed-mirror-biter-5", "fed-biter-5"],
+    ["fed-ceramic-biter-1", "small-biter"],
+    ["fed-ceramic-biter-2", "medium-biter"],
+    ["fed-ceramic-biter-3", "big-biter"],
+    ["fed-ceramic-biter-4", "behemoth-biter"],
+    ["fed-ceramic-biter-5", "fed-biter-5"],
+    ["fed-artillery-spitter-1", "small-spitter"],
+    ["fed-artillery-spitter-2", "medium-spitter"],
+    ["fed-artillery-spitter-3", "big-spitter"],
+    ["fed-artillery-spitter-4", "behemoth-spitter"],
+    ["fed-artillery-spitter-5", "fed-spitter-5"]
+  ]
+}

@@ -170,7 +170,11 @@ return function(engine)
     result_units={{"small-biter",{{0,0.3},{0.35,0}}},{"small-spitter",{{0.25,0},{0.5,0.3},{0.7,0}}},
       {"medium-spitter",{{0.4,0},{0.7,0.3},{0.9,0.1}}},{"big-spitter",{{0.5,0},{1,0.4}}},
       {"behemoth-spitter",{{0.9,0},{1,0.3}}}}}
-  settings={startup={["fed-native-hatching"]={value="map-default"},["fed-role-units"]={value="off"}}}
+  data.raw["damage-type"]={}
+  for _,name in ipairs{"physical","impact","poison","explosion","fire","laser","acid","electric"} do
+    data.raw["damage-type"][name]={type="damage-type",name=name}
+  end
+  settings={startup={["fed-native-hatching"]={value="map-default"}}}
   mods={base=engine=="2.0" and "2.0.77" or "2.1.28"}
   return data
 end

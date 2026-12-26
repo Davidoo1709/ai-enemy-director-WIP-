@@ -3,11 +3,11 @@ local priorities={}
 local supported={["ammo-turret"]=true,["electric-turret"]=true,["fluid-turret"]=true}
 
 -- The last used slot of the list. The player can leave slots empty between two entries, and
--- the array of the entries does not show them. The bound ends the search should the
--- entries and the slots disagree.
+-- the array of the entries does not show them. The bound, so many empty slots, ends the search should
+-- the entries and the slots disagree.
 local function last_slot(turret,entries)
   local slot,found=0,0
-  while found<entries and slot<255 do
+  while found<entries and slot<entries+255 do
     slot=slot+1
     if turret.get_priority_target(slot) then found=found+1 end
   end

@@ -1,5 +1,4 @@
--- The scout brood: a harmless recon unit at every tier. It needs no human
--- counter, never serves raids, leads, defense or colony jobs, and scans its
+-- The scout brood: a recon unit at every tier. It never serves raids, leads, defense or colony jobs, and scans its
 -- full 40-tile vision.
 local function equal(v,w,label) assert(v==w,(label or '')..' expected '..tostring(w)..' got '..tostring(v)) end
 local function point(x,y) return {x=x,y=y or 0} end
@@ -11,10 +10,9 @@ prototypes=roles.install{entity={}}
 for tier=1,5 do
   local name='fed-scout-biter-'..tier
   assert(units.is_scout(name) and units.role(name)=='recon',name..' is a recon unit')
-  equal(units.branch(name),nil,name..' needs no fairness branch')
   equal(units.row(name).price,1,name..' costs one recon credit')
 end
-assert(not units.is_scout('small-biter') and not units.is_scout('fed-runner-biter-3') and not units.is_scout('biter-spawner'))
+assert(not units.is_scout('small-biter') and not units.is_scout('fed-biter-5') and not units.is_scout('biter-spawner'))
 assert(not units.is_scout('fed-scout-biter'),'the 0.20 scout name is retired')
 local function animal(name,vision,x) return {type='unit',name=name,unit_number=60,position=point(x or 0),valid=true,
   active=true,health=15,prototype={vision_distance=vision}} end
@@ -94,7 +92,7 @@ do
 end
 print('PASS a scout scans 40 tiles, others stay capped at 36')
 
--- A stocked scout waiting at its nest is never recruited; a runner in the same state is.
+-- A stocked scout waiting at its nest is never recruited; a biter in the same state is.
 local groups=require('field.recruitment')
 local enemy={index=2,get_evolution_factor=function() return 0 end,
   get_friend=function() return false end,get_cease_fire=function() return false end}
@@ -111,55 +109,8 @@ local function stocked(name,number)
   units.wait_at_nest(u)
   return u
 end
-local runner,scout=stocked('fed-runner-biter-3',11),stocked('fed-scout-biter-1',12)
-local fair={['runner-3']=true}
-assert(groups.eligible(runner,nest,nil,fair),'a waiting runner can join a raid')
-assert(not groups.eligible(scout,nest,nil,fair),'a waiting scout never joins a raid, lead or colony job')
-assert(not groups.eligible(scout,nest,{valid=true},fair),'a waiting scout never joins a defense')
+local biter,scout=stocked('big-biter',11),stocked('fed-scout-biter-1',12)
+assert(groups.eligible(biter,nest),'a waiting biter can join a raid')
+assert(not groups.eligible(scout,nest),'a waiting scout never joins a raid, lead or colony job')
+assert(not groups.eligible(scout,nest,{valid=true}),'a waiting scout never joins a defense')
 print('PASS recruitment rejects scouts')
-
--- Without any human counter weapon, no fighting role unit is fielded. Scouts
--- deal no damage and have no branch.
-local tech=require('campaign.brood_technology')
-local player={index=1,recipes={}}
-game={tick=100,forces={enemy=enemy,player=player,neutral={}},players={{force=player}},print=function() end,
-  surfaces={nauvis={get_property=function() return 1000 end,map_gen_settings={autoplace_controls={}}}}}
-settings={global={['fed-difficulty']={value='hard'}}}
-prototypes=roles.install{entity={},mod_data={['fed-nauvis-counter-supply']={data={schema=2,rules={},counters={}}}}}
-tech.invalidate()
-local allowed=tech.allowed(enemy,true)
-for _,branch in ipairs{'runner-1','tank-1','swarm-1','artillery-1','runner-3'} do
-  assert(not allowed[branch],'an unarmed defender allows '..branch)
-end
-enemy.get_friend=function() return true end
-tech.invalidate()
-equal(next(tech.allowed(enemy,true)),nil,'with no hostile faction nothing is fielded')
-print('PASS scouts need no counter supply')
-
--- Fairness pruning retires the uncounterable runner and keeps the stocked scout.
-local brood=require('campaign.brood')
-enemy.get_friend=function() return false end
-tech.invalidate()
-brood.update(200)
-assert(not runner.valid and storage.fed_brood.retired==1,'an uncounterable runner is retired')
-assert(scout.valid and storage.fed_brood.stock[12] and storage.fed_brood.stock_size==1,'the stocked scout stays')
-enemy.get_friend=function() return true end
-tech.invalidate()
-brood.update(260)
-assert(scout.valid and storage.fed_brood.stock[12] and storage.fed_brood.stock_size==1,'a scout stays without a hostile faction')
-print('PASS stock pruning keeps scouts')
-
--- The supply catalog compiles counters for combat brood only.
-do
-  local compile=require('campaign.brood_catalog').build
-  local bite={type='direct',action_delivery={type='instant',target_effects={type='damage',damage={type='physical',amount=3}}}}
-  local raw={unit={['fed-scout-biter-1']={},['fed-runner-biter-3']={}},character={character={crafting_categories={'crafting'}}},
-    item={tower={stack_size=1,place_result='gun'}},recipe={tower={results={{name='tower'}}},round={results={{name='round'}}}},
-    ammo={round={stack_size=1,ammo_category='test',ammo_type={action=bite}}},
-    ['ammo-turret']={gun={name='gun',attack_parameters={range=20,ammo_category='test'}}}}
-  local targets={}
-  for _,c in pairs(compile(raw).counters) do targets[c.target]=true end
-  assert(targets['fed-runner-biter-3'],'the same gun counters a runner')
-  assert(not targets['fed-scout-biter-1'],'no counter is compiled for the harmless scout')
-end
-print('PASS no counter supply for scouts')

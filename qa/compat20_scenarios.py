@@ -123,8 +123,17 @@ def native_server(command, save, server_settings, log, wanted, checkpoint=None, 
                 process.wait()
 
 
-def mod_list(folder, *, qa=None, active=True, dlc=False, pin=None):
-    names = {'base':True, PRODUCT:active, 'space-age':dlc, 'quality':dlc, 'elevated-rails':dlc}
+# The mods of the game's expansion that a variant plays with: all of them (spaceAge), those it names (expansions), or none.
+# Factorio 2.0 knows no recycler and drops the name from the list.
+OFFICIAL = ('space-age', 'quality', 'elevated-rails', 'recycler')
+
+
+def expansions(variant):
+    return OFFICIAL if variant.get('spaceAge') else tuple(variant.get('expansions', ()))
+
+
+def mod_list(folder, *, qa=None, active=True, dlc=(), pin=None):
+    names = {'base':True, PRODUCT:active} | {name:name in dlc for name in OFFICIAL}
     if qa:
         names[qa] = active
     entries=[{'name':n, 'enabled':v} for n,v in names.items()]
@@ -155,6 +164,12 @@ def stage_scenario_prototypes(scenario, mods, qa_name, series):
             author='QA', factorio_version=series, dependencies=['base']))
     shutil.copyfile(source, mods/(qa_name+'_1.0.0')/'data.lua')
     return qa_name
+
+
+# The other mod of the scenario leaves the game, and with it its prototypes.
+def remove_scenario_prototypes(mods, dlc):
+    shutil.rmtree(mods/(PRODUCT+'-qa_1.0.0'))
+    mod_list(mods, dlc=dlc)
 
 
 def stage(root, work):
@@ -274,8 +289,8 @@ def run_phases(root, work, retained, package, player_save, case, config, previou
     check_module = mod/'enemy-director-qa-phase.lua'
     check_module.write_text('return false\n')
     (mods/'mod-settings.dat').write_bytes(runtime_settings(ENGINE.version, config.get('runtimeGlobalSettings', {}), config.get('startupSettings')))
-    space_age = bool(config.get('spaceAge'))
-    mod_list(mods, qa=qa_name, active=not config.get('createWithoutMod'), dlc=space_age)
+    dlc = expansions(config)
+    mod_list(mods, qa=qa_name, active=not config.get('createWithoutMod'), dlc=dlc)
     initial = world/'saves'/'initial.zip'
     player_case = case in PLAYER_CASES
     # A migration variant with savedPlayer starts from the save with a player, so that its
@@ -289,7 +304,7 @@ def run_phases(root, work, retained, package, player_save, case, config, previou
         control.write_text(PRELUDE.replace('PHASE', json.dumps(variant))+source)
         logged([*command,'--create',initial,'--map-gen-seed','104729'], retained/'create.log')
     if config.get('createWithoutMod'):
-        mod_list(mods, qa=qa_name, dlc=space_age)
+        mod_list(mods, qa=qa_name, dlc=dlc)
     phases = config.get('phases',[variant])
     result = []
     for index, phase in enumerate(phases):
@@ -308,9 +323,9 @@ def run_phases(root, work, retained, package, player_save, case, config, previou
             if saved_player:
                 shutil.copyfile(player_save,initial)
             else:
-                mod_list(mods, qa=qa_name, active=not config.get('createWithoutMod'), dlc=space_age)
+                mod_list(mods, qa=qa_name, active=not config.get('createWithoutMod'), dlc=dlc)
                 logged([*command,'--create',initial,'--map-gen-seed','104729'], retained/'create-checkpoint.log')
-                mod_list(mods, qa=qa_name, dlc=space_age)
+                mod_list(mods, qa=qa_name, dlc=dlc)
             check_module.write_text('return '+json.dumps(phase)+'\n')
             native_server(command, initial, server, retained/('checkpoint-'+phase+'.log'), 'Saving finished', next_save,
                 console_on_start=unpause)
@@ -325,7 +340,9 @@ def run_phases(root, work, retained, package, player_save, case, config, previou
                 control = install_observer(mods, '2.0')
                 source = (directory/'removed.lua').read_text()
                 check_module = control.with_name('enemy-director-qa-phase.lua')
-                mod_list(mods, qa=PRODUCT+'-qa', dlc=space_age)
+                mod_list(mods, qa=PRODUCT+'-qa', dlc=dlc)
+            if config.get('removesPrototypes') and index+2 == len(phases):
+                remove_scenario_prototypes(mods, dlc)
             check_module.write_text('return '+json.dumps(phases[index+1])+'\n')
             initial = next_save
     for exported in (world/'script-output').glob('*.json'):
@@ -338,7 +355,7 @@ def combined_zip_test(root, scratch, evidence, package, next_package, dlc, mode)
     command, mods, world, _ = stage(root,scratch/tag)
     for path in ((package,) if mode=='single' else (package, next_package)):
         shutil.copyfile(path,mods/path.name)
-    mod_list(mods,dlc=dlc,pin=package.stem.split('_')[-1] if mode=='pinned' else None)
+    mod_list(mods,dlc=OFFICIAL if dlc else (),pin=package.stem.split('_')[-1] if mode=='pinned' else None)
     log_path=evidence/(tag+'.log')
     try:
         log = logged([*command,'--create',world/'saves/created.zip','--map-gen-seed','104729'],log_path)

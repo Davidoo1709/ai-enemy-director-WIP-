@@ -1,11 +1,13 @@
 """The installed game as a source of pictures: its prototypes, its sprites and its way to blend them.
 
 The data stage of core and base runs in lupa, so every size, shift, tint and direction comes from the game's own
-prototypes, and the role units and what a scout sees come from the mod's own files. Nothing is written to the installation.
+prototypes, and the units of the mod, what a scout sees, how the enemy grows, its settings
+and its texts come from the mod's own files. Nothing is written to the installation.
 """
 from collections import namedtuple
 from functools import lru_cache
 from pathlib import Path
+import re
 import sys
 
 from PIL import Image, ImageChops, ImageFont
@@ -54,13 +56,24 @@ mods={core="",base=""}
 settings={startup={}}
 feature_flags=setmetatable({},{__index=function() return false end})
 for _,path in ipairs{"core/lualib/dataloader","core/data","base/data"} do run(path) end
-package.loaded["campaign.roles"]=load(read_roles(),"@campaign.roles")()
-loaded["campaign/roles"]=package.loaded["campaign.roles"]
+-- From here on for the mod: its units, and how much of the damage they come to resist.
 folders[1]="mod/campaign"
-local generator=load(read_generator(),"@campaign.role_prototypes")()
-data:extend(generator.units(data.raw))
-roles=package.loaded["campaign.roles"]
-far_sight=load(read_units(),"@campaign.brood_units")().far_sight
+roles=require("campaign.roles")
+data:extend(require("campaign.role_prototypes").units(data.raw))
+-- Recorded waves hold adapted animals. They look like their parents.
+local resisting=require("campaign.adapted_prototypes").build(data.raw,require("campaign.turret_priors").loads(data.raw))
+data:extend(resisting)
+highest={}
+for _,setting in ipairs(require("campaign.resistance_settings").list) do
+  highest[setting.difficulty]=highest[setting.difficulty] or {}
+  highest[setting.difficulty][setting.types]=setting.default
+end
+run("mod/settings")
+far_sight=require("campaign.brood_units").far_sight
+-- How many times as strong the enemy is on a difficulty, by the chunks with buildings.
+function growth(difficulty,chunks)
+  return require("field.factory_size").factor({factory_growth=true,difficulty=difficulty},chunks)
+end
 '''
 
 
@@ -82,6 +95,19 @@ def plain(value):
     if keys and all(isinstance(key, int) for key in keys):
         return [plain(value[key]) for key in sorted(keys)]
     return {key: plain(child) for key, child in value.items()}
+
+
+def read_locale(folder):
+    """The texts of a locale folder: {section.key: words}."""
+    texts, section = {}, ""
+    for path in sorted(folder.glob("*.cfg")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("[") and line.endswith("]"):
+                section = line[1:-1]
+            elif "=" in line:
+                key, words = line.split("=", 1)
+                texts[f"{section}.{key}"] = words
+    return texts
 
 
 def channels(tint):
@@ -163,14 +189,30 @@ class Game:
             raise SystemExit(f"--game-dir must point to the data folder of a Factorio installation, not to {folder}")
         lua = runtime()
         read = lambda path: path.read_text(encoding="utf-8") if path.is_file() else None
-        lua.globals().read_file = lambda path: read(self.folder / path)
-        lua.globals().read_roles = lambda: read(ROOT / "mod/campaign/roles.lua")
-        lua.globals().read_generator = lambda: read(ROOT / "mod/campaign/role_prototypes.lua")
-        lua.globals().read_units = lambda: read(ROOT / "mod/campaign/brood_units.lua")
+        lua.globals().read_file = lambda path: read((ROOT if path.startswith("mod/") else self.folder) / path)
         lua.execute(STAGE)
         self.raw, self.roles = lua.globals().data.raw, lua.globals().roles
         # How far a scout makes out turrets and important buildings: farther than the vision of its prototype.
         self.far_sight = lua.globals().far_sight
+        # The units that resist a type of damage: {name: {parent, against, step}}.
+        self.highest = plain(lua.globals().highest)
+        self.growth = lua.globals().growth
+        self.locale = read_locale(ROOT / "mod/locale/en")
+
+    def words(self, key, *values):
+        """A text of the mod as the game puts it together."""
+        text = re.sub(r"__plural_for_parameter__(\d)__\{1=(.*?)\|rest=(.*?)\}__",
+                      lambda plural: plural[2] if values[int(plural[1]) - 1] == 1 else plural[3], self.locale[key])
+        return re.sub(r"__(\d)__", lambda place: str(values[int(place[1]) - 1]), text)
+
+    def setting(self, name):
+        return next(self.prototype(kind, name) for kind in ("bool-setting", "int-setting", "string-setting") if self.raw[kind][name])
+
+    def default(self, setting):
+        return self.setting(setting)["default_value"]
+
+    def allowed(self, setting):
+        return self.setting(setting)["allowed_values"]
 
     @lru_cache(None)
     def prototype(self, kind, name):

@@ -15,9 +15,7 @@
 -- attacks the weakest turret its members saw that still stands (ruling N-1):
 -- behind a line of turrets lies the factory. Without one it goes at the nearest gun known that cannot fire
 -- (wave_cards.silenced), then at the weakest place of the line its base knows
--- (wave_targets.weakest), and turns home only when nobody knows a turret. It
--- files no note of the water that ended its march, as a scout's report does:
--- its members note the water they see (wave_notes).
+-- (wave_targets.weakest), and turns home only when nobody knows a turret.
 --
 -- wave.march = {trail=t, deadline=tick}: the trail scout's notes shape, so
 -- the trail planner reads it unchanged.

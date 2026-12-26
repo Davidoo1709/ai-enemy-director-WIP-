@@ -39,6 +39,7 @@ local chunks
 local surface={name='nauvis',index=1,peaceful_mode=false,get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
   find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end,find_entities_filtered=function() return {} end,count_entities_filtered=function() return 0 end,
   get_pollution=function() return 0 end,is_chunk_generated=function() return true end}
+surface.get_chunks=function() return setmetatable({valid=true},{__call=function() end}) end
 surface.get_random_chunk=function() if chunks then chunks[#chunks+1]=game.tick end end
 
 -- Control is loaded into fresh modules; a save's storage may stay.
@@ -63,6 +64,7 @@ local function run(to)
   for tick=game.tick+1,to do
     game.tick=tick
     if tick%15==0 then nth[15]{tick=tick} end
+    if tick%5==0 then nth[5]{tick=tick} end
   end
 end
 -- Records the ticks at which the module's function is called.
@@ -538,4 +540,41 @@ do
   end)
   assert(#logged==80,'the profiler flag was lost with the load')
   print('PASS a save loaded in the middle of a cycle goes on')
+end
+
+-- With a large factory the work of a slot is spread: 5 ticks after the polls the brood, the purchases, the departures, the
+-- wave decisions and the count of the land, 10 ticks after them the trips. Else a slot has all of it at once.
+do
+  local function ticks(chunks)
+    boot()
+    storage.fed_factory={count=chunks,built={},cells={},rounds=0}
+    run(60)
+    local calls={}
+    record(calls,'poll','campaign.waves','poll')
+    record(calls,'decide','campaign.waves','decide')
+    record(calls,'brood','campaign.brood','update')
+    record(calls,'send','campaign.wave_cycle','send_off')
+    record(calls,'bank','campaign.first_attack','update')
+    record(calls,'land','field.factory_size','update')
+    record(calls,'trips','field.missions','update')
+    run(120)
+    local rows={}
+    for _,label in ipairs{'poll','decide','brood','send','bank','land','trips'} do rows[#rows+1]=label..' '..table.concat(calls[label],' ') end
+    return table.concat(rows,', ')
+  end
+  local small,large=ticks(30),ticks(3000)
+  assert(small=='poll 75 90 105 120, decide 90, brood 120, send 75, bank 120, land 75 90 105 120, trips 75 90 105 120',small)
+  assert(large=='poll 75 90 105 120, decide 95, brood 65, send 80, bank 120, land 65 80 95 110, trips 70 85 100 115',large)
+  print('PASS a large factory spreads the work of a slot over three ticks')
+end
+
+-- With a large factory a trip has its look of each second whichever phase its turn comes in, and else in phase 2.
+do
+  local work=require('campaign.work_phases')
+  storage={}
+  local trip={}
+  assert(not work.second(trip,15) and work.second(trip,30) and work.second(trip,90) and next(trip)==nil)
+  work.crowd(true)
+  assert(work.second(trip,15) and not work.second(trip,60) and work.second(trip,75) and not work.second(trip,120))
+  print('PASS a trip whose turn comes late looks for all of it')
 end

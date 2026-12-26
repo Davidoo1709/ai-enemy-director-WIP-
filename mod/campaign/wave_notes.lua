@@ -29,7 +29,6 @@
 --                                 -- hits (notes.hit); no hits in a note of a 0.33 save
 --     reaches={[name]={factor, tick}}|nil, -- the kinds of turrets that hit the wave from beyond
 --                                 -- their reach, and far those of one such hit, with its tick (defences)
---     water={[sector]={seen=tick}}|nil, -- as in the book, below
 --     unreachable={[sector]={seen=tick}}|nil, -- as in the book, below
 --     firing={[turret id]={from, last, till}}|nil, -- the turrets firing on it now
 --     spot={id, position, found, others={[id]=true}, company, single=tick, told}|nil,
@@ -61,10 +60,6 @@
 --   book.reaches = {[name]={factor, tick}} -- how many times as far as its prototype says
 --                                         -- a kind of turret was felt to fire, and when that
 --                                         -- was proven last, 24 at most
---   book.water = {[sector]={seen=tick}}   -- keyed by the target sector whose
---                                         -- approach witnesses saw cross water
---                                         -- (bases.note_water), the 32 newest;
---                                         -- composition reads it
 --   book.unreachable = {[sector]={seen=tick}} -- target sectors a wave could not
 --                                         -- walk to, or where it attacked without
 --                                         -- headway (bases.note_unreachable), the 32
@@ -91,6 +86,7 @@ local weapons=require('compat.weapons')
 local defences=require('compat.defences')
 local traps=require('field.traps')
 local won_places=require('campaign.won_places')
+local adaptation=require('campaign.adaptation')
 local notes={call_radius={easy=96,medium=128,hard=160,nightmare=192}}
 local CARDS,DEFENSES=intel.trip_cards,intel.trip_defenses
 -- A turret fires on while it hits again within its cooldown and a second. Its
@@ -305,9 +301,7 @@ function notes.observe(s,wave,tick)
   for _,held in ipairs(base and base.book.defenses or {}) do
     if not last[held.id] or held.seen>last[held.id].seen then last[held.id]=held end
   end
-  -- From staging on, the wave walks the approach to its target sector.
-  local goal=wave.phase=='dispatched' and wave.target and wave.target.sector
-  local defenses,cards=intel.wave_scan(own,unit,tick,base and base.anchor or wave.group.position,goal,
+  local defenses,cards=intel.wave_scan(own,unit,tick,base and base.anchor or wave.group.position,
     base and bases.lures(base.book,tick) or {})
   intel.confirm(own,base and base.book,unit,tick)
   intel.note_closed(own,base and base.book,unit,tick)
@@ -383,11 +377,8 @@ local function file_rate(rates,key,rate,tick,hit)
   defences.bound_rates(rates)
 end
 
--- Something the base has not been told yet. Water its book knows is no news.
-local function pending(own,book)
-  for sector in pairs(own.water or {}) do
-    if not (book.water and book.water[sector]) then return true end
-  end
+-- Something the base has not been told yet.
+local function pending(own)
   return own.sightings_changed or own.gone or own.missing or own.closed or own.open_traps or own.unreachable or own.lures or lure(own)
     or #own.cards>0 or next(own.deaths)~=nil or #own.breaches>0 or next(own.repair)~=nil or #fired(own)>0 or own.reaches
 end
@@ -429,7 +420,7 @@ function notes.deliver(s,wave,tick,ending)
   local base=bases.get(s,wave.base)
   won_places.report(s,wave,function() return receiver(s,wave) end,tick)
   local judged,lost=verdict(wave,ending)
-  if not (base and (judged or pending(own,base.book))) then return false end
+  if not (base and (judged or pending(own))) then return false end
   local nest=receiver(s,wave)
   if not nest then return false end
   local book=base.book
@@ -451,12 +442,16 @@ function notes.deliver(s,wave,tick,ending)
     way.known,way.told=way.razed,judged~='won' or nil
   end
   intel.open_traps(book,own)
-  intel.file_water(book,own.water)
   join_unreachable(book,own.unreachable)
+  local fell={}
   for _,sector in ipairs(ordered.keys(own.deaths)) do
     local row=own.deaths[sector]
-    for _,kind in ipairs(ordered.keys(row)) do deaths.record(s,base.id,sector,kind,row[kind],tick) end
+    for _,kind in ipairs(ordered.keys(row)) do
+      deaths.record(s,base.id,sector,kind,row[kind],tick)
+      fell[kind]=(fell[kind] or 0)+row[kind]
+    end
   end
+  deaths.learn(s,base.id,fell,wave.slots)
   file_help(s,base.id,own,tick)
   book.repair=book.repair or {}
   for _,key in ipairs(ordered.keys(own.repair)) do
@@ -475,7 +470,7 @@ function notes.deliver(s,wave,tick,ending)
   registry.witness(s,nest.unit_number,tick)
   own.cards,own.breaches,own.deaths,own.repair={},{},{},{}
   own.help_deaths=nil
-  own.sightings_changed,own.gone,own.missing,own.closed,own.open_traps,own.water,own.unreachable,own.lures=nil,nil,nil,nil,nil,nil,nil,nil
+  own.sightings_changed,own.gone,own.missing,own.closed,own.open_traps,own.unreachable,own.lures=nil,nil,nil,nil,nil,nil,nil
   return true
 end
 
@@ -508,8 +503,7 @@ end
 -- destroyed mark from either wave stands unless the kept sighting saw the
 -- turret standing after it, and so does the spot one of them saw empty. Deaths
 -- and fire are summed, breaches joined within the book's bounds without those either
--- saw closed since, the newer
--- water note per sector and repair rate per kind of turret kept, and the sectors neither
+-- saw closed since, the newer repair rate per kind of turret kept, and the sectors neither
 -- could walk to. The lures its base was not told of go along, and so do the longer reaches of turrets
 -- they felt: a first such hit on each makes two.
 function notes.absorb(s,into,from)
@@ -557,7 +551,6 @@ function notes.absorb(s,into,from)
   defences.bound_rates(a.repair)
   keep_lure(b)
   for _,row in ipairs(b.lures or {}) do bases.note_lure(a,row.position,row.seen,row.company) end
-  intel.file_water(a,b.water)
   join_unreachable(a,b.unreachable)
   for _,key in ipairs(ordered.keys(b.fire)) do
     a.fire=a.fire or {}
@@ -570,11 +563,20 @@ function notes.absorb(s,into,from)
   for _,name in ipairs(ordered.keys(b.far)) do defences.note_far(a,name,b.far[name]) end
 end
 
+-- The way the base sent the wave and where to: to the hole it was called to, else to its target. One that
+-- defends a nest has no way. Nil where the base knows no place.
+local function sent_by(base,wave)
+  if wave.phase=='defending' then return nil,wave.defense.post end
+  local target=not wave.breach_sector and wave.target or {}
+  local place=target.goal or wave.way and wave.way.position
+  return place and (target.way or {base.anchor,place}),place
+end
+
 -- A wave that never came back, sent out or not, or that was dissolved on its way:
 -- the slots the base has not been told are dead count as deaths in the sector it was
 -- sent to, those lost at a nest it defended also as helpers' deaths, and the base knows
 -- which way it sent it (ruling T37-12). Nothing else reaches the base, not even how they
--- died.
+-- died: it takes the turrets it knows on that way for their killers, by their fire.
 function notes.file_loss(s,wave,tick)
   local base,way=bases.get(s,wave.base),wave.way
   local came=way_in(wave)
@@ -587,7 +589,16 @@ function notes.file_loss(s,wave,tick)
   for _,place in ipairs(ordered.keys(rows)) do
     for _,kind in ipairs(ordered.keys(rows[place])) do slots=slots+rows[place][kind] end
   end
-  if sector and slots>0 then deaths.record(s,wave.base,sector,nil,slots,tick) end
+  if base and sector and slots>0 then
+    local path,place=sent_by(base,wave)
+    local shares=adaptation.suspects(base.book,path,place,tick)
+    if not next(shares) then deaths.record(s,wave.base,sector,nil,slots,tick) end
+    for _,kind in ipairs(ordered.keys(shares)) do
+      shares[kind]=slots*shares[kind]
+      deaths.record(s,wave.base,sector,kind,shares[kind],tick)
+    end
+    deaths.learn(s,wave.base,shares,wave.slots)
+  end
   file_help(s,wave.base,own,tick)
 end
 

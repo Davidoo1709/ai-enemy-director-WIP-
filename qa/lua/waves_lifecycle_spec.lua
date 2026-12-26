@@ -17,16 +17,17 @@ script.register_on_object_destroyed=function(object)
   return registered,object.unique_id,1
 end
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={['fed-roles']={data={units={
-  ['small-biter']={slots=1},['fed-tank-biter-3']={slots=3},['fed-swarm-biter-1']={slots=0.5}}}}}}
+  ['small-biter']={slots=1},['fed-biter-5']={slots=3},['small-mite']={slots=0.5}}}}}}
 local surface={name='nauvis',index=1,peaceful_mode=false}
 surface.find_non_colliding_position=function(_,p) return {x=p.x+3,y=p.y} end
 surface.is_chunk_generated=function() return true end
+surface.get_tile=function() return {name='grass-1',collides_with=function() return false end} end
 surface.entity_prototype_collides=function() return false end
 surface.get_pollution=function() return 0 end
 game={tick=0,connected_players={},forces={enemy={name='enemy'}},surfaces={nauvis=surface},map_settings={unit_group={max_unit_group_size=200}}}
 local enemy=game.forces.enemy
 enemy.get_evolution_factor=function() return 0 end
-local nest={valid=true,name='biter-spawner',type='unit-spawner',unit_number=1,active=true,force=enemy,surface=surface,
+local nest={valid=true,name='biter-spawner',type='unit-spawner',unit_number=1,active=true,force=enemy,surface=surface,prototype={radius=3.1},
   position={x=50,y=0}}
 storage.fed_combat={nests={{id=1,nest=nest,base=1}},index={[1]=1},
   bases={[1]={id=1,anchor={x=50,y=0},members={1},book={cards={},defenses={},visits={},radars={}}}}}
@@ -116,12 +117,12 @@ local function walk(x) return {type='go_to',destination=at(x),radius=8,distracti
 -- one slot, a role unit its table slots.
 do
   fresh()
-  local bob,tank=unit('bob-big-piercing-biter'),unit('fed-tank-biter-3')
+  local bob,tank=unit('bob-big-piercing-biter'),unit('fed-biter-5')
   assert(wave_registry.slots(bob)==1 and wave_registry.slots(tank)==3)
   local wave=wave_registry.register(group(7,{bob,tank}),1,0)
   assert(wave.slots==4 and wave.members[bob.unit_number] and wave.members[tank.unit_number])
   assert(wave.registration==registered and wave_registry.state().registrations[registered]==7)
-  local extra=unit('fed-swarm-biter-1')
+  local extra=unit('small-mite')
   waves.unit_added{group=wave.group,unit=extra}
   assert(wave.slots==4.5 and wave.members[extra.unit_number]==extra,'an added member was not tracked')
 end
@@ -217,7 +218,7 @@ do
           assert(c.type==defines.command.stop and wave.step==1,label..': the hold was not renewed')
         end
         if phase=='gathering' and result=='success' and (variant=='middle' or variant=='last') then
-          assert(wave.phase=='gathering' and c.type==defines.command.stop and c.ticks_to_wait==600,label..': the wait was not renewed')
+          assert(wave.phase=='gathering' and c.type==defines.command.go_to_location and #wave.steps==2,label..': the wait was not renewed')
         end
       end
     end
@@ -581,7 +582,7 @@ print('PASS a living wave whose group is deleted goes on in a new one, once in 6
 -- A wave below 1 slot dissolves in place; its units are never killed.
 do
   local s=fresh()
-  local small=unit('fed-swarm-biter-1')
+  local small=unit('small-mite')
   local g=group(60,{small,unit()})
   local wave=wave_registry.register(g,1,0)
   wave_steps.advance(wave,0)
@@ -751,7 +752,7 @@ do
   assert(wave.phase=='defending' and not wave.defense.base and c.type==defines.command.go_to_location and c.destination.x==0
     and c.distraction==defines.distraction.by_damage,'the wave did not walk back to its place')
   complete(g,'success',2300)
-  assert(wave.phase=='gathering' and g.command.type==defines.command.stop and g.command.ticks_to_wait==600 and wave.gathers==0,
+  assert(wave.phase=='gathering' and g.command.type==defines.command.go_to_location and g.command.distraction==defines.distraction.by_enemy and wave.gathers==0,
     'the wave does not wait on, or its wait began anew')
   -- 1,800 ticks after its call it may be called again.
   assert(not wave_home.defend_home(base,{base},fight(40,2790),0,2799) and wave_home.defend_home(base,{base},fight(40,2790),0,2800)==wave)
@@ -837,7 +838,7 @@ do
     g=wave.group
     if i<3 then complete(g,'success',1460+100*i) end
   end
-  assert(wave.phase=='gathering' and g.command.type==defines.command.stop and wave_registry.state().records[103],'the wave was lost on its way back')
+  assert(wave.phase=='gathering' and g.command.type==defines.command.go_to_location and wave_registry.state().records[103],'the wave was lost on its way back')
 
   -- Which waves come: only those that gather, at the bases given, the one that is there
   -- first, in time, not on call for something else, and not where half of it would have died.
@@ -878,11 +879,7 @@ do
   near.phase='defending'
   storage.fed_brood=nil
 
-  -- What it loses counts for the sector of the fight, and says nothing about its mix.
-  local composition=require('campaign.composition')
-  local record,trials=composition.record,0
-  composition.record=function() trials=trials+1 end
-  near.mix,near.mix_front='nests','nauvis/9,9'
+  -- What it loses counts for the sector of the fight.
   for _,u in ipairs(ng.list) do
     u.commandable.parent_group=ng
     u.position=at(300)
@@ -892,8 +889,6 @@ do
   rawset(ng,'list',{})
   waves.poll(1020,{})
   assert(not wave_registry.state().records[211] and deaths.count(combat,1,'nauvis/1,0',1020)==4,'the dead of the wave were not filed at the fight')
-  assert(trials==0,'a wave that died at home proved its composition wrong')
-  composition.record=record
   combat.bases[1].book.deaths=nil
 
   -- It comes back while another waits: they merge, and the report knows both calls.
@@ -913,6 +908,85 @@ do
   complete(g,'success',1900)
   assert(not wave_registry.state().records[104] and more.slots==9 and more.phase=='gathering' and more.gathers==0,'the waves did not merge')
   assert(#more.early==2 and more.early[1].tick==900 and more.early[2].tick==1000,'the merged wave forgot a call')
+
+  -- A group of the engine took in more units, gathered again and was sent at what pollutes: its wave gets its own
+  -- order back, also where that is of the same type. A group the Director made starts on the order it has.
+  local boiler={type=defines.command.attack_area,destination=at(24),radius=10,distraction=defines.distraction.by_enemy}
+  for phase,order_type in pairs{gathering=defines.command.go_to_location,defending=defines.command.attack_area,recovers=defines.command.stop} do
+    fresh()
+    wave,g=waiting(106,0)
+    if phase=='gathering' then complete(g,'success',60)
+    elseif phase=='defending' then wave_home.defend_home(base,{base},fight(40,1000),0,1000)
+    else
+      wave.phase,wave.steps='dispatched',{walk(-60)}
+      wave_steps.advance(wave,0)
+      complete(g,'fail',100)
+      -- What failed goes on in a group of the Director; here it is still the one the wave came with.
+      g=wave.group
+      g.unique_id=106
+    end
+    local own=g.command
+    assert(own.type==order_type)
+    g.command=boiler
+    waves.on_gathered{group=g,tick=phase=='recovers' and 110 or 1010}
+    assert(g.command~=boiler and g.command.type==order_type,phase..': the wave goes at the boiler')
+    assert(order_type==defines.command.stop or g.command.destination.x==own.destination.x)
+    g.unique_id=107
+    wave_registry.state().groups[107]=106
+    local orders=g.orders
+    waves.on_gathered{group=g,tick=1020}
+    assert(g.orders==orders,phase..': a group that starts got its order twice')
+  end
+  combat.fights=nil
+
+  -- A group in a fight takes no order. What waits no longer leaves it in a new group, and so does one that turns back
+  -- from a nest and a clutch whose wave is gone. One that waits on leaves it once nobody has hit anything for 200 ticks.
+  local fighting=defines.group_state.attacking_target
+  local function left(what,phase)
+    assert(wave.group~=g and not g.valid and wave.group.started==1 and wave.phase==phase,what..': '..wave.phase..' in the fight it was in')
+  end
+  fresh()
+  wave,g=waiting(108,0)
+  g.state=fighting
+  quiet(10740)
+  waves.decide(10740,rules)
+  assert(wave.group==g and wave.phase=='gathering')
+  game.tick=10800
+  waves.decide(10800,rules)
+  left('a wave whose wait is over','dispatched')
+  fresh()
+  wave,g=waiting(109,0)
+  wave_home.defend_home(base,{base},fight(40,1000),0,1000)
+  g.state=fighting
+  quiet(1800)
+  waves.decide(1800,rules)
+  left('a wave that turns back','defending')
+  assert(wave.group.command.destination.x==0)
+  fresh()
+  wave,g=waiting(110,0)
+  wave.phase,wave.clutch,wave.staging,wave.target='staging',{bought=0},at(200),{sector='nauvis/12,0'}
+  g.state=fighting
+  waves.decide(1800,rules)
+  left('a clutch without its wave','home')
+  for _,hits in ipairs{false,true} do
+    fresh()
+    wave,g=waiting(111,0)
+    g.state=fighting
+    for tick=15,600,15 do
+      game.tick=tick
+      if hits and tick%150==0 then
+        wave_watch.hit{cause=g.list[1],entity={valid=true,type='car',name='car',position=at(0)},final_damage_amount=1,final_health=9,tick=tick}
+      end
+      waves.poll(tick,{})
+      if tick%60==30 then waves.decide(tick,rules) end
+      if wave.group~=g then break end
+    end
+    if hits then assert(wave.group==g,'the wave leaves a fight in which it hits')
+    else
+      left('a wave that waits','gathering')
+      assert(game.tick==270 and wave.group.command.type==defines.command.go_to_location,'it left after '..game.tick)
+    end
+  end
   combat.fights,surface.get_pollution=nil,clean
 end
 print('PASS a wave at home answers a fight, waits on and is sent in its time')

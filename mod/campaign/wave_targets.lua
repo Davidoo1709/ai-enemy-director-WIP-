@@ -3,6 +3,8 @@
 --
 -- 1. A breach in reach (5.2.6): an open breach queue entry within the call
 --    radius of the wave, which the wave joins.
+--    Before all that follow comes the building an admin named (intelligence.order_strike), until a wave of the base left
+--    for it. One in a sector out of reach comes last as any other.
 -- 2. A new weaker outpost (5.2.8): a current card of an outpost. The
 --    book's cards chained within 32 tiles of each other form one outpost,
 --    old cards included. It is flagged when every one of its cards lies
@@ -76,6 +78,8 @@ local intel=require('field.intelligence')
 local budget=require('campaign.wave_budget')
 local map_rules=require('campaign.map_rules')
 local wave_registry=require('campaign.wave_registry')
+local strike_plan=require('campaign.strike_plan')
+local work=require('campaign.work_phases')
 local targets={card_ticks=36000,unreachable_ticks=18000,death_weight=0.5,weak_point=2,outpost_gap=64,outpost_chain=32}
 
 local CARD_TICKS,DEATH_WEIGHT,WEAK_POINT=targets.card_ticks,targets.death_weight,targets.weak_point
@@ -83,6 +87,7 @@ local OUTPOST_GAP,OUTPOST_CHAIN=targets.outpost_gap,targets.outpost_chain
 -- A base asks its neighbours for the turrets on the ways to so many of its first targets: the one a wave takes, the
 -- three of a peripheral strike (target_order), and as many that may take their places once it knows more.
 local WARNED=8
+local KEPT=300
 
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function point(p) return {x=p.x,y=p.y} end
@@ -180,9 +185,10 @@ local function before(a,b)
   return a.card.id<b.card.id
 end
 
--- The default order of the candidates: the outposts that keep first place
+-- The default order of the candidates: the building an admin named, the outposts that keep first place
 -- (rows marked first), then the rest, each part in the order of the sectors.
 local function ahead(a,b)
+  if a.named~=b.named then return a.named end
   if a.first~=b.first then return a.first end
   return before(a,b)
 end
@@ -210,14 +216,16 @@ end
 -- Each sector's representative card among the base's current cards, by sector.
 local function representatives(base,tick)
   local rows,lured,alone={},targets.lured(base.book,tick)
-  local elsewhere=taken(base)
+  local elsewhere,named=taken(base),base.book.ordered
   for _,card in ipairs(base.book.cards or {}) do
     if current(card,tick) and card.id~=elsewhere then
       local sector=contacts.sector(card.position)
-      local row={card=card,sector=sector,lured=lured[card.id] or false,alone=alone[card.id] or false,
+      local ordered=card.id==named
+      local row={card=card,sector=sector,ordered=ordered,lured=not ordered and lured[card.id] or false,
+        alone=not ordered and alone[card.id] or false,
         unreachable=unreachable(base.book,sector,tick),score=0,rank=card.purpose_rank or 0,distance=distance(base.anchor,card.position)}
       local old=rows[sector]
-      if not old or before(row,old) then rows[sector]=row end
+      if not old or ordered or not old.ordered and before(row,old) then rows[sector]=row end
     end
   end
   return rows
@@ -234,6 +242,25 @@ function targets.known(s,base_id,tick)
     if not row.alone and not row.unreachable and (not best or before(row,best)) then best=row end
   end
   return best and best.card
+end
+
+-- Whether the base has nothing of a card it is told: its waves could not get there, or it knows that the building is gone.
+function targets.refuses(s,base_id,card,tick)
+  local book=bases.get(s,base_id).book
+  return unreachable(book,contacts.sector(card.position),tick) or intel.gone(book,card)
+end
+
+-- Whether the base holds the card, or takes it in now that the other base tells of it, and may send a wave there.
+function targets.takes(s,base_id,teller_id,card,tick)
+  if targets.refuses(s,base_id,card,tick) then return false end
+  local base=bases.get(s,base_id)
+  local function held()
+    for _,own in ipairs(base.book.cards) do
+      if own.id==card.id and current(own,tick) then return true end
+    end
+    return false
+  end
+  return held() or intel.tell(s,teller_id,base_id,card,tick) and held()
 end
 
 -- The ways from the base's anchor round its seen turrets and traps to the cards of the rows,
@@ -343,6 +370,7 @@ function targets.candidates(s,base_id,tick,slots)
     row.score=row.power+DEATH_WEIGHT*row.loss-(row.weak and WEAK_POINT or 0)
     row.first=slots~=nil and not (row.lured or row.unreachable) and not row.guns[1] and open(row.loss,slots)
       and outpost(base.book,row.card,tick,turrets)
+    row.named=row.ordered and not row.unreachable
     row.guarded_belt=row.card.purpose_rank==0 and row.guns[1]~=nil
     rows[#rows+1]=row
   end
@@ -355,13 +383,17 @@ function targets.candidates(s,base_id,tick,slots)
   return list
 end
 
--- The candidates once the base heard which turrets its neighbours know on the ways to the first of them
--- (intelligence.ask_guns). It asks once: to work out the list anew is the dearest part of it.
-local function warned(s,wave,tick,radius,list)
-  local base,walks=bases.get(s,wave.base),{}
+-- The base asks which turrets its neighbours know on the ways to the first of the candidates (intelligence.ask_guns).
+-- Whether it heard of any: then the list has to be worked out anew, the dearest part of it.
+local function warned(s,base_id,tick,radius,list)
+  local base,walks=bases.get(s,base_id),{}
   for i=1,math.min(WARNED,#list) do walks[i]=list[i].way or {base.anchor,list[i].goal} end
-  if not (walks[1] and intel.ask_guns(s,wave.base,walks,radius,tick)) then return list end
-  return targets.candidates(s,wave.base,tick,wave.slots)
+  return walks[1]~=nil and intel.ask_guns(s,base_id,walks,radius,tick)
+end
+
+-- Every known target has guns on the way or cost lives lately, and a neighbour told of one that stands open.
+local function opened(s,base_id,tick,radius,list)
+  return list[1]~=nil and list[1].score>0 and intel.ask(s,base_id,radius,tick)
 end
 
 -- The candidates of the wave's base for its slots, worked out now. The wave keeps its last
@@ -373,28 +405,48 @@ end
 function targets.weigh(s,wave,tick)
   local radius=budget.rules(map_rules.get()).relay_radius
   intel.hear_shelling(s,wave.base,radius,tick)
-  local list=warned(s,wave,tick,radius,targets.candidates(s,wave.base,tick,wave.slots))
-  if list[1] and list[1].score>0 and intel.ask(s,wave.base,radius,tick) then
-    list=targets.candidates(s,wave.base,tick,wave.slots)
-  end
+  local list=targets.candidates(s,wave.base,tick,wave.slots)
+  if warned(s,wave.base,tick,radius,list) then list=targets.candidates(s,wave.base,tick,wave.slots) end
+  if opened(s,wave.base,tick,radius,list) then list=targets.candidates(s,wave.base,tick,wave.slots) end
   wave.weighed={tick=tick,slots=wave.slots,list=list}
   return list
 end
 
--- The same where one decision asks again: the list the wave keeps from this tick, else a new
--- one.
+-- The same in up to three turns, each with one list and at most one question that brings news, for a wave or for a clutch
+-- that is about to leave (party={base=, slots=}). party.weighed holds the last list and party.asks the questions that are
+-- done. Whether it is the one to go by.
+function targets.inquire(s,party,tick)
+  local radius,asks=budget.rules(map_rules.get()).relay_radius,party.asks or 0
+  if asks==0 then intel.hear_shelling(s,party.base,radius,tick) end
+  local list=targets.candidates(s,party.base,tick,party.slots)
+  party.weighed={tick=tick,slots=party.slots,list=list}
+  if asks<1 and warned(s,party.base,tick,radius,list) then party.asks=1
+  elseif asks<2 and opened(s,party.base,tick,radius,list) then party.asks=2
+  else party.asks=nil end
+  return not party.asks
+end
+
+-- The list the wave or party keeps, if one decision may still go by it: from this tick, with a large factory from the last
+-- KEPT ticks (the wave of a clutch leaves some seconds after its base chose for it), and for as many slots.
+function targets.kept(party,tick)
+  local kept=party.weighed
+  return kept and tick-kept.tick<=(work.crowded() and KEPT or 0) and kept.slots==party.slots and kept.list or nil
+end
+
+-- That list where one decision asks again, else a new one.
 function targets.weighed(s,wave,tick)
-  local kept=wave.weighed
-  if kept and kept.tick==tick and kept.slots==wave.slots then return kept.list end
-  return targets.weigh(s,wave,tick)
+  return targets.kept(wave,tick) or targets.weigh(s,wave,tick)
 end
 
 -- The wave's target under the wave rules: a breach in reach, the first
--- candidate of its base for the wave's slots, or the pollution trail.
+-- candidate of its base for the wave's slots, or the pollution trail. The waves of a strike have one target.
 function targets.choose(s,wave,tick,rules)
   local entry=breach.open_near(s,wave.base,wave.group.position,tick,rules)
   if entry then return {kind='breach',entry=entry.id,sector=contacts.sector(entry.position),goal=point(entry.position)} end
-  return targets.weigh(s,wave,tick)[1] or {kind='trail'}
+  local plan=strike_plan.of(wave)
+  if plan then return plan.target end
+  local list=work.crowded() and targets.weighed(s,wave,tick) or targets.weigh(s,wave,tick)
+  return list[1] or {kind='trail'}
 end
 
 return targets

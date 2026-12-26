@@ -125,7 +125,8 @@ local function stock_scouts(nest,count)
     local p=nest.surface.find_non_colliding_position(name,at(nest.position,-15,-4),4,1)
     local u=assert(nest.surface.create_entity{name=name,position=p,force=nest.force})
     b.stock[u.unit_number]={unit=u,origin=nest.unit_number,home=nest}
-    b.stock_size=b.stock_size+1
+    -- The brood notes the animals of each nest anew at its next look.
+    b.stock_size,b.herds=b.stock_size+1,nil
     b.local_count[nest.unit_number]=(b.local_count[nest.unit_number] or 0)+1
     units.wait_at_nest(u)
     list[#list+1]=u

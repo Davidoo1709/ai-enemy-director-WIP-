@@ -1,5 +1,5 @@
-"""The pictures with measured figures: the mod against the base game on each test base and on each difficulty, and the
-cost per tick.
+"""The pictures with figures: the mod against the base game on each test base and on each difficulty, the cost per tick,
+and, by the mod's own rule, how the enemy grows with the factory.
 
 qa/war_comparison.py writes the first two, gallery/comparison.json and gallery/difficulties.json. Each holds maps, the
 measures of every series on each base: {"classic": {"base": {"value": ROW, ...}, ...}}. A ROW is
@@ -123,6 +123,62 @@ def difficulties(game, data):
         left = box[0] + (wide + GAP) * index
         bars(sheet, (left, box[1], left + wide, box[3]), title, groups, 130, most=most)
     sheet.note(f"Factorio {data['engine']}, two of the test bases, same start saves. Walls not counted. Thin lines: 95% intervals.",
+               x=WIDTH / 2, y=HEIGHT - 42, anchor="ms")
+    return sheet.image
+
+
+def growth(game):
+    """How many times as strong the enemy is, by the land that is built on."""
+    # The hardest is the brightest. Each curve bears its name at its end.
+    levels = (("nightmare", "#ff6a3d"), ("hard", MOD), ("medium", "#f2c14e"), ("easy", BASE))
+    most, high = 5000, 45
+    sheet = backdrop(game, factory_scene)
+    sheet.title("Land costs", "The more chunks you build on, the stronger the enemy. No upper end.")
+    foot, middle = HEIGHT - 96, MARGIN + 1560
+    box = (MARGIN, TOP, middle, foot)
+    sheet.window(box)
+    sheet.text(box[0] + 32, TOP + 60, "How many times as strong the enemy is", LABEL, weight="SemiBold", color=HEAD)
+    well = (box[0] + 18, TOP + 92, box[2] - 18, foot - 18)
+    sheet.well(well)
+    left, right, top, base = well[0] + 90, well[2] - 330, well[1] + 40, well[3] - 132
+    across = lambda chunks: left + (right - left) * chunks / most
+    up = lambda factor: base - (base - top) * factor / high
+    for factor in range(0, high + 1, 5):
+        sheet.block((left, up(factor) - 1, right, up(factor) + 1), "#6b6660" if factor == 0 else "#3a3835")
+        if factor % 10 == 0:
+            sheet.text(left - 18, up(factor) + 11, f"{factor}×" if factor else "0", NOTE, color=SOFT, anchor="rs")
+    for chunks in range(0, most + 1, 1000):
+        sheet.text(across(chunks), base + 46, f"{chunks:,}", NOTE, color=SOFT, anchor="ms")
+    sheet.text((left + right) / 2, base + 92, "Chunks with at least one building", NOTE + 2, color="#e8e4de", anchor="ms")
+    for level, color in levels:
+        # Steep at first, so the steps are narrow there.
+        spots = [chunks for chunks in range(0, 300, 10)] + list(range(300, most + 1, 50))
+        sheet.line([(across(chunks), up(game.growth(level, chunks))) for chunks in spots], 9, color, casing=4)
+        end = up(game.growth(level, most))
+        sheet.disc(right, end, 13, DARK)
+        sheet.disc(right, end, 9, color)
+        sheet.text(right + 34, end + 14, f"{level.capitalize()} {game.growth(level, most):.0f}×", LABEL, weight="SemiBold")
+
+    box = (middle + GAP, TOP, WIDTH - MARGIN, foot)
+    sheet.window(box)
+    sheet.text(box[0] + 32, TOP + 60, "In numbers", LABEL, weight="SemiBold", color=HEAD)
+    well = (box[0] + 18, TOP + 92, box[2] - 18, foot - 18)
+    sheet.well(well)
+    seats = [well[0] + place for place in (164, 296, 442, 556, 736)]
+    y = well[1] + 66
+    sheet.text(seats[0], y, "Chunks", NOTE, color=SOFT, anchor="rs")
+    for seat, (level, color) in zip(seats[1:], reversed(levels)):
+        sheet.text(seat, y, level.capitalize(), NOTE - 2, color=color, weight="SemiBold", anchor="rs")
+    rows = (30, 100, 300, 1000, 2500, 5000, 10000)
+    space = (well[3] - y - 30) / len(rows)
+    for index, chunks in enumerate(rows):
+        level = y + space * (index + .68)
+        sheet.block((well[0] + 24, y + space * index + 22, well[2] - 24, y + space * index + 24), "#3a3835")
+        sheet.text(seats[0], level, f"{chunks:,}", LABEL, weight="SemiBold", anchor="rs", color="#e8e4de")
+        for seat, (name, _) in zip(seats[1:], reversed(levels)):
+            factor = game.growth(name, chunks)
+            sheet.text(seat, level, f"{factor:.0f}×" if factor >= 10 or factor == 1 else f"{factor:.1f}×", LABEL, anchor="rs")
+    sheet.note("By the mod's own rule, not measured. A chunk is 32 by 32 tiles. Up to 30 of them the enemy stays as it is.",
                x=WIDTH / 2, y=HEIGHT - 42, anchor="ms")
     return sheet.image
 

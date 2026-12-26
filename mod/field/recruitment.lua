@@ -1,6 +1,5 @@
 local groups = {}
 local brood=require("campaign.brood_units")
-local tech=require("campaign.brood_technology")
 local ordered=require("field.ordered")
 
 -- The live party (operation, mission, helpers of a nest or colony job) the unit is pledged to,
@@ -23,23 +22,22 @@ function groups.unpledge(party,id)
 end
 
 -- Scouts serve reconnaissance only: defense and colony jobs never take
--- them. Fairness (tech.allowed) applies only to units the Director creates
--- (ruling T16-R1): a stocked brood unit of a branch that is not fair now
--- waits at its nest; a nest may hatch role units on its own, and they serve as
--- any other unit of the nest.
-function groups.eligible(unit, nest, defending_against, allowed)
+-- them.
+function groups.eligible(unit, nest, defending_against)
   if not (unit.valid and brood.role(unit.name) and unit.force == nest.force and unit.active)
     or brood.is_scout(unit.name) then
     return false
   end
   local ai = unit.commandable
-  if not ai or ai.parent_group or not unit.ai_settings.join_attacks or
-    (ai.spawner and ai.spawner ~= nest) then return false end
+  if not ai or ai.parent_group or not unit.ai_settings.join_attacks then return false end
+  -- The engine gives an animal of the stock that came home to a spawner there. While it waits at its nest as it was
+  -- told it still is the stock's: else it would hold its place there and never leave again.
+  local stocked=brood.origin(unit)
+  local waits=stocked~=nil and ai.command~=nil and brood.standby(unit,ai.command)
+  if ai.spawner and ai.spawner ~= nest and not waits then return false end
   if groups.pledged(unit.unit_number) then return false end
-  local origin=not ai.spawner and brood.origin(unit)
+  local origin=(waits or not ai.spawner) and stocked
   if origin and origin~=nest.unit_number then return false end
-  local branch=origin and brood.branch(unit.name)
-  if branch and not (allowed or tech.allowed(nest.force))[branch] then return false end
   local distraction = ai.distraction_command
   if distraction and (not defending_against or distraction.target ~= defending_against) then
     return false
@@ -63,41 +61,27 @@ function groups.free_units(nest, defending_against, scan_limit, own)
     position=nest.position, radius=20, force=nest.force, type="unit", limit=scan_limit or 48
   }
   local free = {}
-  local allowed
   for _, unit in ipairs(nearby) do
-    if not allowed and brood.origin(unit) and brood.branch(unit.name) then allowed=tech.allowed(nest.force) end
-    if not (own and brood.origin(unit)) and groups.eligible(unit, nest, defending_against, allowed) then free[#free+1] = unit end
+    if not (own and brood.origin(unit)) and groups.eligible(unit, nest, defending_against) then free[#free+1] = unit end
   end
   return ordered.units(free)
 end
 
 function groups.capacity(nest,limit,garrison,defending_against,own)
-  local free=groups.free_units(nest,defending_against,nil,own)
-  local ordinary=0
-  for _,u in ipairs(free) do if not brood.is_siege(u.name) then ordinary=ordinary+1 end end
-  return math.max(0,math.min(limit,#free-garrison,ordinary+math.floor(ordinary/7)))
+  return math.max(0,math.min(limit,#groups.free_units(nest,defending_against,nil,own)-garrison))
 end
 
--- Add ordinary units first so a failed engine transfer cannot leave too many
--- siege specialists in the actual (possibly smaller) departing group.
 function groups.form(nest, units, limit, assembly_point)
   if #units==0 or limit<1 then return end
   local group=nest.surface.create_unit_group{position=assembly_point or units[1].position,force=nest.force}
   if not group then return end
-  local admitted,siege=0,0
-  local function add(u)
-    if u.valid and u.commandable and not u.commandable.parent_group then
-      group.add_member(u)
-      if u.commandable.parent_group==group then admitted=admitted+1 return true end
-    end
-  end
+  local admitted=0
   for _,u in ipairs(units) do
     if admitted>=limit then break end
-    if not brood.is_siege(u.name) then add(u) end
-  end
-  for _,u in ipairs(units) do
-    if admitted>=limit or siege+1>brood.siege_limit(admitted+1) then break end
-    if brood.is_siege(u.name) and add(u) then siege=siege+1 end
+    if u.valid and u.commandable and not u.commandable.parent_group then
+      group.add_member(u)
+      if u.commandable.parent_group==group then admitted=admitted+1 end
+    end
   end
   local assigned=group.members
   if #assigned==0 then group.destroy() return end

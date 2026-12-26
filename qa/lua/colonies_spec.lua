@@ -254,6 +254,17 @@ do
   move(g,child.position);colonies.update(240,rules)
   assert(colonies.raid_allowed(child,240))
 end
+-- A ramp stands on the ground, an elevated rail and its support do not hold up anybody.
+for kind,stops in pairs{['elevated-straight-rail']=false,['rail-support']=false,['rail-ramp']=true} do
+  local w=world();local a=w.nest(0,0);w.units(a,9)
+  w.native(a,60,0,30)
+  assert(colonies.launch(assert(job(a,100,"supply")),rules,100))
+  local g=parties()[1];move(g,{x=25,y=0})
+  w.entity(kind,kind,30,0,player)
+  w.entity("locomotive","locomotive",31,0,player).speed=0.4
+  colonies.update(120,rules)
+  assert((g.command.type==defines.command.stop)==stops,kind..' and a train that passes')
+end
 do
   local w=world();local a=w.nest(0,0);w.units(a,12)
   local child=w.native(a,50,0,30)

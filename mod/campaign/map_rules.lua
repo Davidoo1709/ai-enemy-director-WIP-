@@ -1,5 +1,6 @@
 local world = {}
 local wave_settings=require('campaign.wave_settings')
+local resistance_settings=require('campaign.resistance_settings')
 local economy_settings={}
 for _,setting in ipairs(wave_settings) do economy_settings[setting.name]=true end
 world.economy_setting=economy_settings
@@ -7,13 +8,25 @@ world.economy_setting=economy_settings
 -- synchronized settings alone, so a joining peer reads the same; every change drops them.
 local rules
 
+local function value_of(setting)
+  local value=settings.global[setting.name]
+  return value and value.value or setting.default
+end
+
 local function read_economy()
   local economy={}
-  for _,setting in ipairs(wave_settings) do
-    local value=settings.global[setting.name]
-    economy[setting.key]=value and value.value or setting.default
-  end
+  for _,setting in ipairs(wave_settings) do economy[setting.key]=value_of(setting) end
   return economy
+end
+
+-- The highest resistance in percent: resistances[difficulty][1 to 3], by the damage types of the defense.
+local function read_resistances()
+  local resistances={}
+  for _,setting in ipairs(resistance_settings.list) do
+    resistances[setting.difficulty]=resistances[setting.difficulty] or {}
+    resistances[setting.difficulty][setting.types]=value_of(setting)
+  end
+  return resistances
 end
 local host_settings={['fed-host-port']=true,['fed-game-port']=true}
 
@@ -82,9 +95,12 @@ function world.get()
     first_attack = live('fed-first-attack'),
     night_attacks = live('fed-night-attacks'),
     outpost_nests = live('fed-outpost-nests'),
+    factory_growth = live('fed-factory-growth'),
     economy = read_economy(),
     dynamic_pauses = live('fed-dynamic-pauses'),
     experience = live('fed-experience'),
+    adaptation = live('fed-adaptation'),
+    resistances = read_resistances(),
     reference = live('fed-reference-mode')
   }
   return rules

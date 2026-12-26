@@ -26,7 +26,7 @@ local function start(wave)
   gone[#gone+1]=wave.base
   if started then started(wave) end
 end
-cycle.bind{waiting=function() end,host=function(id) return host==id or nil end,start=start,call=function(wave) called=wave end,slots_of=function() return 1 end,
+cycle.bind{stands=function() return false end,waiting=function() end,host=function(id) return host==id or nil end,start=start,call=function(wave) called=wave end,slots_of=function() return 20 end,
   register=function(group,id) return {base=id,group=group} end}
 
 -- Bases of one nest each that all hold a ready clutch of so many units. Returns the rows of
@@ -46,7 +46,7 @@ local function colony(count,size)
   local ids,records={},{}
   for i,nest in ipairs(homes) do
     ids[i],records[i]=of(s,nest).id,{}
-    storage.fed_cycle.bases[ids[i]]={clutch={preset='nests',bought=0,ready=0}}
+    storage.fed_cycle.bases[ids[i]]={clutch={bought=0,ready=0}}
   end
   -- The units of the bases hatched in turns, so their numbers interleave.
   for _=1,size do
@@ -65,7 +65,7 @@ local function colony(count,size)
 end
 local function update(tick,alone,pause)
   game.tick,lookups=tick,0
-  cycle.update(s,tick,{joint_strikes=3,alone_ticks=alone or 36000,defense_only=pause})
+  cycle.update(s,tick,{difficulty='nightmare',joint_strikes=3,alone_ticks=alone or 36000,defense_only=pause})
 end
 
 -- The looks of clutches that wait on cost one pass over the stock, and so do those of
@@ -119,6 +119,85 @@ do
   for i=1,2 do assert(brood.clutch(ids[i])==3,'a base without its nest counts '..brood.clutch(ids[i])..' of its 3 animals') end
 end
 print('PASS the animals of fallen nests stay with their bases')
+
+-- The herds, the stock by nests, hold just the animals of the stock whatever becomes of them: one is exchanged for an
+-- adapted one, one dies, a nest falls whose base has another one, and a whole base falls.
+do
+  local _,ids,records=colony(3,3)
+  local function herds()
+    local held=0
+    for nest,herd in pairs(storage.fed_brood.herds) do
+      for id,record in pairs(herd) do
+        assert(record.origin==nest and storage.fed_brood.stock[id]==record,'a herd holds an animal that is not its own')
+        held=held+1
+      end
+    end
+    assert(held==table_size(storage.fed_brood.stock),held..' animals in the herds')
+    return held
+  end
+  for _,rows in ipairs(records) do
+    for _,record in ipairs(rows) do record.post=false end
+    storage.fed_brood.local_count[rows[1].origin]=3
+  end
+  assert(brood.clutch(ids[1])==3 and herds()==9)
+  local old=records[1][1].unit
+  local fresh=f.entity('unit','small-biter',old.position.x,0,f.enemy)
+  fresh.commandable,fresh.ai_settings=old.commandable,old.ai_settings
+  units.stand_in(fresh,old)
+  assert(records[1][1].unit==fresh and herds()==9)
+  records[1][2].unit.valid=false
+  brood.update(60)
+  assert(herds()==8)
+  -- The second and the third nest are one base. The animals of the one that falls belong to the other from the next look on.
+  local second,third=records[2][1].home,records[3][1].home
+  third.position={x=second.position.x+20,y=0}
+  s.nests[3].base=nil
+  bases.assign(s,s.nests[3])
+  assert(bases.of(s,third)==bases.of(s,second))
+  second.valid=false
+  brood.update(120)
+  assert(records[2][1].home==third and storage.fed_brood.local_count[third.unit_number]==6 and herds()==8)
+  assert(brood.clutch(bases.of(s,third).id)==6,'the base lost the animals of its nest that fell')
+  records[1][1].home.valid=false
+  bases.remove(s,records[1][1].origin)
+  brood.update(180)
+  assert(herds()==6)
+end
+print('PASS the herds follow the stock')
+
+-- The animals of a wave that ended go to their posts at once where the stock is looked at in turns. Else the next update
+-- does that for all.
+do
+  for _,turns in ipairs{false,true} do
+    local _,_,records=colony(1,3)
+    local list={}
+    for i,record in ipairs(records[1]) do
+      list[i],record.clutch,record.unit.commandable.command=record.unit,nil,nil
+    end
+    storage.fed_brood.stock_turn=turns and 0 or nil
+    brood.disband(list,60)
+    for _,record in ipairs(records[1]) do
+      assert((record.inherited==true)==turns and (record.post~=nil)==turns
+        and (units.standby(record.unit,record.unit.commandable.command) or false)==turns,'an animal of a wave that ended stands where it was')
+    end
+  end
+end
+print('PASS the animals of a wave that ended go to their posts')
+
+-- An animal that the engine gave a spawner after it came home is still the stock's while it waits there. One that has
+-- another order is the engine's.
+do
+  local _,ids,records=colony(1,1)
+  local u,home=records[1][1].unit,records[1][1].home
+  assert(brood.free(ids[1],true)[1]==u,'the animal is not free')
+  for _,spawner in ipairs{home,f.entity('unit-spawner','biter-spawner',home.position.x+20,0,f.enemy)} do
+    u.commandable.spawner=spawner
+    assert(brood.free(ids[1],true)[1]==u,'an animal with a spawner never leaves again')
+  end
+  u.commandable.command={type=defines.command.wander,radius=10,ticks_to_wait=5}
+  assert(not brood.free(ids[1],true)[1],'an animal of the engine was taken')
+end
+print('PASS an animal at its nest stays in the stock whatever spawner it is given')
 
 -- A clutch that comes home while another one leaves in the same update is there for its base.
 do

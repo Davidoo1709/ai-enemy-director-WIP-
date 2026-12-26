@@ -35,6 +35,7 @@ local defences=require('compat.defences')
 local deadlines=require('field.deadlines')
 local bases=require('field.bases')
 local turret_cover=require('field.turret_cover')
+local strike_plan=require('campaign.strike_plan')
 local route=require('field.route')
 local exposure=require('field.walk_exposure')
 local notes=require('campaign.wave_notes')
@@ -540,7 +541,7 @@ end
 -- the buildings (target_order.further chooses). It takes the way there like a
 -- peripheral strike; with a low chance it does not stop for the turrets. Each is its
 -- goal once, but with nothing else left it goes again for what it sees and gave up
--- without headway. Returns a plan option (orders.take), or nil when nothing is left.
+-- without headway. Rails are none of them. Returns a plan option (orders.take), or nil when nothing is left.
 function orders.further(s,wave,tick)
   local own=notes.of(wave)
   if own.scanned~=tick then notes.observe(s,wave,tick) end
@@ -550,7 +551,7 @@ function orders.further(s,wave,tick)
   local cards,again=wave_cards.known(s,wave,tick)
   for _,card in ipairs(cards) do
     local d=dist(card.position,from)
-    if d<=RAZE_NEAR and card.seen<=tick and tick-card.seen<=targets.card_ticks then
+    if d<=RAZE_NEAR and card.seen<=tick and tick-card.seen<=targets.card_ticks and wave_cards.worth(card) then
       rows[#rows+1]={card=card,d=d,held=again[card.id],turret=card.reach~=nil,target=orders.onward_to(card)}
     end
   end
@@ -622,9 +623,12 @@ end
 -- The default plan (5.2.14 point 7): the steps of the default option
 -- (target_order), which the wave takes; nil when no corridor leads to its
 -- target. A wave that goes now (leaving) is offered no wait to merge, and one
--- the operation model sent at its target (sent) no peripheral strike.
+-- the operation model sent at its target (sent) no peripheral strike. The waves of a strike take the plan of the first.
 function orders.plan_default(s,wave,tick,leaving,sent)
+  local plan=strike_plan.of(wave)
+  if plan and plan.option and wave.target==plan.target then return orders.take(wave,plan.option) end
   local _,option=order.options(s,wave,tick,leaving,sent)
+  if plan and option and option.kind~='merge' and wave.target==plan.target then plan.option=option end
   return option and orders.take(wave,option)
 end
 
@@ -810,7 +814,9 @@ end
 local function turns(s,wave,step,walks)
   local marches,kind=orders.marches(wave),wave.corridor.kind
   local under_fire=turret_cover.in_reach(order.seen(s,wave),wave.group.position)
-  if wave.inside or under_fire and orders.worn(wave) then return false end
+  -- The waves of a strike go in where the others do.
+  local plan=strike_plan.of(wave)
+  if wave.inside or plan and wave.target==plan.target or under_fire and orders.worn(wave) then return false end
   if walks then return true end
   return step.type~='attack' and kind~='weak' and wave.target.kind~='further'
     and (marches or kind~='peripheral' and not under_fire)

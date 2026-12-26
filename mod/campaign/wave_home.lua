@@ -8,6 +8,10 @@
 --   One whose target is known to go dark soon waits for that, up to a minute more (night.departure).
 --   For all that waited by day (wave.by_day) the wait ends at once, and each weighs its targets and works
 --   out its way as it leaves: of those one leaves in a decision.
+-- * Company: a wave that would leave with less than a quarter of its target size at a line it cannot beat waits
+--   on for more, in all three minutes on Nightmare and five else (wave.company, wave_dispatch.start).
+-- * On the prowl: a wave that waits does not stand in a block beside its nests. It walks from one side of them to
+--   another, on ways out of the reach of the turrets its base knows, and rests a few seconds at each place.
 -- * At home (update 0.33, topic E): a wave that gathers answers a fight at a nest near it
 --   (nest_help, wave_home.defend_home; phase defending). It attacks around the fight for
 --   1,800 ticks, and for as long again while that goes on and it would only wait at home, then
@@ -18,6 +22,7 @@
 --   staging point, there, or sent keeps its order, whatever happens at home, and so does a
 --   called clutch; one that waits at its nests is among the units a nest sends.
 local ordered=require('field.ordered')
+local work=require('campaign.work_phases')
 local bases=require('field.bases')
 local breach=require('field.breach')
 local engagements=require('field.engagements')
@@ -33,6 +38,9 @@ local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_meeting=require('campaign.wave_meeting')
 local wave_dispatch=require('campaign.wave_dispatch')
+local nest_posts=require('campaign.nest_posts')
+local roster=require('campaign.wave_roster')
+local turret_cover=require('field.turret_cover')
 local wave_home={}
 
 -- A wave below MASS of the
@@ -43,6 +51,15 @@ local MASS,GATHER_WINDOWS=0.8,{easy=3,medium=3,hard=2,nightmare=1}
 -- be within half of that.
 local DEFEND_TICKS=1800
 local HOLD_TICKS,LULL_TICKS=wave_dispatch.hold_ticks,wave_steps.lull_ticks
+
+-- A wave on the prowl goes to places PROWL tiles from a nest, turned by the golden angle from one to the next, so
+-- that two of one nest lie some 26 tiles apart, and rests there for REST ticks. One less than STEP tiles from where it
+-- stands is no walk. It looks at LOOKS of them at most.
+local PROWL,TURN,STEP,REST,LOOKS=14,math.pi*(3-math.sqrt(5)),10,240,6
+
+local pull_out
+-- The service of the groups: pull_out(wave, command) gives an order to a wave that may be in a fight.
+function wave_home.bind(given) pull_out=given.pull_out end
 
 -- The attack around a fight at a nest.
 local function defense_at(p)
@@ -73,30 +90,78 @@ local function awaits_dark(s,wave,tick,rules)
   return wave.leaves and tick<wave.leaves
 end
 
--- The wave waits on at its base: it is below 0.8 of its target size and its wait is not
--- over, or it waits for the dark or then for its turn to leave, and no hole in reach is open.
+-- The wave is too small to leave and its time is not over: it is below 0.8 of its target size, or, once it waits for
+-- company, still only a few animals.
+local function too_small(wave,tick,rules)
+  if wave.company then return tick<wave.company and budget.few(wave.slots,rules,evolution()) end
+  return wave.slots<MASS*budget.target_slots(rules,evolution())
+    and tick<wave.gathers+GATHER_WINDOWS[rules.difficulty]*HOLD_TICKS[rules.difficulty]
+end
+
+-- The wave waits on at its base: it is too small, or it waits for the dark or then for its turn to leave, and no hole
+-- in reach is open.
 function wave_home.gathers(wave,tick,rules)
   local s=storage.fed_combat
   local turn=not wave.by_day or wave_registry.state().left~=tick
-  return bases.get(s,wave.base)~=nil and (rules.by_day or not turn or wave.slots<MASS*budget.target_slots(rules,evolution())
-    and tick<wave.gathers+GATHER_WINDOWS[rules.difficulty]*HOLD_TICKS[rules.difficulty]
-    or awaits_dark(s,wave,tick,rules))
+  return bases.get(s,wave.base)~=nil and (rules.by_day or not turn or too_small(wave,tick,rules) or awaits_dark(s,wave,tick,rules))
     and not breach.open_near(s,wave.base,wave.group.position,tick,rules)
 end
 
+-- The next place of a wave on the prowl (wave.prowled counts them), or nil where it finds none.
+local function next_place(wave)
+  local s=storage.fed_combat
+  local base,nests=bases.get(s,wave.base),{}
+  for _,e in ipairs(bases.members(s,base)) do
+    if e.nest.valid then nests[#nests+1]=e.nest end
+  end
+  local name,from,seen=roster.largest(wave),wave.group.position,targets.seen(s,wave.base)
+  for _=1,name and nests[1] and LOOKS or 0 do
+    local n=(wave.prowled or 0)+1
+    wave.prowled=n
+    local nest=nests[n%#nests+1]
+    local c=nest.position
+    local p=nest.surface.find_non_colliding_position(name,{x=c.x+PROWL*math.cos(n*TURN),y=c.y+PROWL*math.sin(n*TURN)},4,1)
+    if p and (p.x-from.x)^2+(p.y-from.y)^2>=STEP^2 and not turret_cover.near_walk(seen,{from,p},0)[1]
+        and nest_posts.joined(nest.surface,name,c,nest.prototype.radius,p) then return point(p) end
+  end
+end
+
+-- The steps of a wave that waits: the walk to its next place and the rest there. Without a place it just rests.
+local function prowl(wave)
+  local place=next_place(wave)
+  local rest={type='stop',ticks=place and REST or orders.hold_ticks,distraction='by_enemy'}
+  return place and {orders.leg(wave,place,'by_enemy'),rest} or {rest}
+end
+
+-- The wave does not get to its place: it takes no second try there, but the next place in a second.
+function wave_home.balks(wave,tick)
+  wave.steps,wave.step={{type='stop',ticks=60,distraction='by_enemy'}},1
+  wave_steps.advance(wave,tick)
+end
+
+-- With a large factory one wave works out where it goes in a slot, in a few of them (targets.inquire), and the others wait
+-- on. For an open hole it does not have to choose.
+local function has_chosen(wave,tick,rules)
+  local s=storage.fed_combat
+  return work.claim(tick) and (not work.crowded() or breach.open_near(s,wave.base,wave.group.position,tick,rules)~=nil
+    or targets.inquire(s,wave,tick))
+end
+
 -- Mass: the wave joins with another that waits at its base. What stays goes, or waits
--- in stops renewed in each completion. With renew the given wave needs its order.
+-- on the prowl, which goes on in each completion. With renew the given wave needs its order.
 function wave_home.gather(wave,tick,rules,renew)
   wave.gathers,wave.by_day=wave.gathers or tick,wave.by_day or rules.by_day or nil
   local other=wave_home.waiting(wave.base,wave)
   local stays=other and wave_meeting.merge(wave,other,tick) or wave
-  if not wave_home.gathers(stays,tick,rules) then
+  if not wave_home.gathers(stays,tick,rules) and has_chosen(stays,tick,rules) then
     if stays.by_day then wave_registry.state().left=tick end
-    return wave_dispatch.start(stays,tick,rules)
+    return pull_out(stays,function() wave_dispatch.start(stays,tick,rules) end)
   end
   if not renew or stays~=wave then return end
+  -- At the end of its walk it rests.
+  if wave.phase=='gathering' and wave.steps[wave.step+1] then return wave_steps.next_step(wave,tick) end
   wave.phase='gathering'
-  wave.steps,wave.step={{type='stop',ticks=orders.hold_ticks,distraction='by_enemy'}},1
+  wave.steps,wave.step=prowl(wave),1
   wave_steps.advance(wave,tick)
 end
 
@@ -121,8 +186,10 @@ function wave_home.turn_back(wave,tick)
   wave.defense.base=nil
   local rules=wave_dispatch.rules_now(tick)
   if not wave_home.gathers(wave,tick,rules) then return wave_home.gather(wave,tick,rules,true) end
-  wave.steps,wave.step=orders.walk(wave,wave.defense.post,'by_damage'),1
-  wave_steps.advance(wave,tick)
+  pull_out(wave,function()
+    wave.steps,wave.step=orders.walk(wave,wave.defense.post,'by_damage'),1
+    wave_steps.advance(wave,tick)
+  end)
 end
 
 -- The steps of a defending wave are done: the engine ends an attack on an area after one

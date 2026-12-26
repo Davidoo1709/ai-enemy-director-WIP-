@@ -4,6 +4,7 @@
 -- only while another of its base is on its way to it, or for those of a joint strike.
 local bases=require('field.bases')
 local turret_cover=require('field.turret_cover')
+local strike_plan=require('campaign.strike_plan')
 local breach=require('field.breach')
 local crossing=require('field.line_crossing')
 local ordered=require('field.ordered')
@@ -19,9 +20,13 @@ local wave_log=require('campaign.wave_log')
 local wave_cards=require('campaign.wave_cards')
 local staging=require('campaign.wave_staging')
 local roster=require('campaign.wave_roster')
+local adaptation=require('campaign.adaptation')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_meeting=require('campaign.wave_meeting')
+local brood=require('campaign.brood')
+local nest_posts=require('campaign.nest_posts')
+local work=require('campaign.work_phases')
 local wave_dispatch={}
 
 -- Hold window by difficulty (5.2.4).
@@ -30,6 +35,12 @@ wave_dispatch.hold_ticks={easy=1800,medium=3600,hard=5400,nightmare=7200}
 -- again at most twice for one target.
 local STAGING_TARGETS=3
 wave_dispatch.restages=2
+-- A wave below a quarter of its target size (budget.few) leaves its base for a target it can take (takes). Without one
+-- it waits for company, so long after its wait at home began at most, and then goes all the same.
+local COMPANY={easy=18000,medium=18000,hard=18000,nightmare=10800}
+-- A wave that waits for the others of a joint strike walks STROLL tiles back toward its base and to its staging
+-- point again, and rests for REST ticks at each end.
+local STROLL,REST=20,240
 local HOLD_TICKS,RESTAGES=wave_dispatch.hold_ticks,wave_dispatch.restages
 local STAYING,COMING,MERGE_NEAR=wave_meeting.staying,wave_meeting.coming,wave_meeting.merge_near
 local HOLDING={holding=true}
@@ -53,10 +64,9 @@ local function send_through(wave,points,tick)
 end
 
 -- What a part that left the wave takes along: it is on the same way, at the same breach and inside by the same hole. It
--- is that wave for the clutch it buys now. The front the mix was chosen for (mix_front) stays with the wave
--- alone, so one purchase records one composition outcome.
+-- is that wave for the clutch it buys now.
 function wave_dispatch.share(wave,part)
-  part.dispatch_slots,part.mix,part.half_of,part.razed=part.slots,wave.mix,wave.half_of or wave.id,wave.razed
+  part.dispatch_slots,part.half_of,part.razed=part.slots,wave.half_of or wave.id,wave.razed
   if wave.breach then
     part.phase,part.redirected,part.breach=wave.phase,wave.redirected,breach.copy(wave.breach)
     part.breach_sector=wave.breach_sector
@@ -114,7 +124,7 @@ end
 -- next candidates in the default order, at most three targets in all. The
 -- wave keeps the target it found one for; nil when none has one. A clutch that went alone
 -- notes those without one as out of reach: its base would send the next one there as well. It does not
--- wait among buildings it knows of (wave_staging.apart).
+-- wait among buildings it knows of (wave_staging.apart). The waves of a strike wait beside each other.
 local function own_staging(wave,target,tick)
   local tried,taken=0,{}
   local s=storage.fed_combat
@@ -126,8 +136,14 @@ local function own_staging(wave,target,tick)
     if corridor then return staging.apart(base,corridor,wave_cards.known(s,wave),roster.largest(wave),order.seen(s,wave)) end
     if wave.alone and base then bases.note_unreachable(base.book,t.sector,tick) end
   end
+  local plan=strike_plan.of(wave)
+  if plan and (target~=plan.target or wave.restaged) then plan=nil end
+  if plan and plan.staging then return strike_plan.place(plan,target.goal,roster.largest(wave),order.seen(s,wave)) end
   local point=try(target)
-  if point then return point end
+  if point then
+    if plan then plan.staging,plan.places=point,1 end
+    return point
+  end
   for _,c in ipairs(targets.weighed(s,wave,tick)) do
     if tried>=STAGING_TARGETS then return end
     if not taken[c.card.id] then
@@ -244,14 +260,50 @@ function wave_dispatch.go(wave,tick,rules,checked)
   launch(wave,tick,rules)
 end
 
+-- A few animals do not go at a line that kills them. The first of the base's candidates, at most three, on
+-- whose way they have a fair chance by what the base knows, as on one without guns. Where it knows no target it is
+-- the pollution trail, while they know no turret: the trail keeps clear of those, but ends with an attack on the
+-- weakest (wave_trail). One that only bases out of its reach know does not count. Nil without one.
+local function takes(wave,tick)
+  local s=storage.fed_combat
+  local list=targets.weighed(s,wave,tick)
+  if not list[1] then return not order.seen(s,wave)[1] and {kind='trail'} or nil end
+  for i=1,math.min(STAGING_TARGETS,#list) do
+    wave.target=list[i]
+    local corridor=list[i].last~='unreachable' and order.corridors(s,wave,tick)[1]
+    if corridor and corridor.estimate.band~='low' then return list[i] end
+  end
+end
+
+-- The wave waits on at its base, on the prowl, for the next group or clutch that joins it (wave_home.gathers). Its
+-- animals give their places at the nests free and the base orders its next clutch, as when a wave leaves: else the
+-- animals of a base with one nest would wait for nobody.
+local function await_company(wave,tick,rules)
+  wave.gathers=wave.gathers or tick
+  wave.company=wave.gathers+COMPANY[rules.difficulty]
+  wave.target,wave.phase=nil,'gathering'
+  brood.make_room(roster.units(wave))
+  cycle.on_dispatch(storage.fed_combat,wave,tick,rules)
+  wave.steps,wave.step={{type='stop',ticks=60,distraction='by_enemy'}},1
+  wave_steps.advance(wave,tick)
+end
+
 -- The default order (5.2.3) as the wave leaves its base: a breach in reach, which
 -- the wave joins at once, a new weaker outpost, the base's weakest
--- witnessed sector, or the pollution trail.
+-- witnessed sector, or the pollution trail. A few animals that can take none of them wait for company, once. A wave of a
+-- joint strike does not: its members were weighed together (wave_cycle).
 function wave_dispatch.start(wave,tick,rules)
   local target=targets.choose(storage.fed_combat,wave,tick,rules)
+  adaptation.leaves(wave,target.sector,tick)
   if target.kind=='breach' then
     wave.target=target
     return wave_dispatch.to_breach(wave,breach.join(wave,breach.entry(target.entry),tick),tick,rules)
+  end
+  if not (wave.company or wave.blow) and tick<(wave.gathers or tick)+COMPANY[rules.difficulty]
+      and bases.get(storage.fed_combat,wave.base)
+      and budget.few(wave.slots,rules,game.forces.enemy.get_evolution_factor(game.surfaces.nauvis)) then
+    target=takes(wave,tick)
+    if not target then return await_company(wave,tick,rules) end
   end
   if target.kind~='trail' then return stage(wave,target,tick,rules) end
   wave.target=target
@@ -295,9 +347,38 @@ function wave_dispatch.restage(wave,tick)
 end
 
 -- A holding wave waits while wave_decisions holds it: a reply that may come, its
--- answer, or the default.
+-- answer, or the default. With a large factory it waits for its turn to go as well, unless it goes by the plan of a strike.
 function wave_dispatch.waits(wave,tick,rules)
-  return decisions.hold(storage.fed_combat,wave,tick)
+  return decisions.hold(storage.fed_combat,wave,tick) or not (strike_plan.of(wave) or work.claim(tick))
+end
+
+-- The next step of a wave that waits for the others of a joint strike, in place of the stop it holds with: after
+-- each walk a rest. Its way back is straight, on ground without a gap and out of the reach of the turrets it knows:
+-- under one it would stage anew. Without such a way it stands, as other waves do, and one without a base.
+local function strolls(wave)
+  local base=wave.blow and bases.get(storage.fed_combat,wave.base)
+  if not base then return end
+  local held,step=wave.steps[1],{type='stop',ticks=REST,distraction='by_damage'}
+  if held.type=='stop' and held.ticks==REST then
+    local at,point,home=wave.group.position,wave.staging,base.anchor
+    local length=math.sqrt((home.x-point.x)^2+(home.y-point.y)^2)
+    if length>STROLL then
+      local back={x=point.x+(home.x-point.x)*STROLL/length,y=point.y+(home.y-point.y)*STROLL/length}
+      local name=roster.largest(wave)
+      if name and nest_posts.joined(game.surfaces.nauvis,name,point,0,back)
+          and not turret_cover.near_walk(order.seen(storage.fed_combat,wave),{point,back},0)[1] then
+        local there=(at.x-point.x)^2+(at.y-point.y)^2<=(STROLL/2)^2 and back or point
+        step=orders.leg(wave,there,'by_damage')
+      end
+    end
+  end
+  wave.steps[1]=step
+end
+
+-- A holding wave does not get to the end of its stroll: it rests where it is.
+function wave_dispatch.balks(wave,tick)
+  strolls(wave)
+  wave_steps.advance(wave,tick)
 end
 
 -- The wave holds on, unless a turret it has learned of reaches its staging
@@ -311,7 +392,9 @@ function wave_dispatch.stay(wave,tick,rules,renew)
     decisions.leave(wave)
     return wave_dispatch.go(wave,tick,rules)
   end
-  if renew then wave_steps.advance(wave,tick) end
+  if not renew then return end
+  strolls(wave)
+  wave_steps.advance(wave,tick)
 end
 
 -- At the staging point (5.2.9, 5.2.14 point 7): a wave whose card left the
@@ -348,8 +431,13 @@ end
 -- Arrived at the staging point. A wave of the base holding there for the same
 -- sector, or a called clutch and a wave it serves whatever their sectors, merges
 -- with it. The wave that stays takes the staging decision, which replaces any hold it
--- had.
+-- had. With a large factory many arrive in one tick, and each works out its plan: one of them has its turn, and the
+-- others stop for a tick more.
 function wave_dispatch.arrive(wave,tick)
+  if not work.claim(tick) then
+    wave.steps,wave.step={{type='stop',ticks=1,distraction='by_damage'}},1
+    return wave_steps.advance(wave,tick)
+  end
   local rules=wave_dispatch.rules_now(tick)
   wave.arrival,wave.way=nil,nil
   local other=wave_meeting.fellow(wave,HOLDING,MERGE_NEAR)

@@ -31,11 +31,13 @@ local breach=require('field.breach')
 local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
 local cycle=require('campaign.wave_cycle')
+local brood=require('campaign.brood')
 local roster=require('campaign.wave_roster')
 local chain=require('campaign.wave_chain')
 local wave_search=require('campaign.wave_search')
 local wave_log=require('campaign.wave_log')
 local wave_registry=require('campaign.wave_registry')
+local work=require('campaign.work_phases')
 local wave_steps={stale_ticks=3600}
 
 local STALE=wave_steps.stale_ticks
@@ -106,7 +108,7 @@ end
 -- A wave whose living members all stand in other groups ends like a wave at its end
 -- (done): the cycle records its outcome.
 function wave_steps.vanish(wave,tick)
-  cycle.on_outcome(storage.fed_combat,wave,'done',tick)
+  cycle.on_outcome(wave,'done',tick)
   wave_registry.remove(wave)
 end
 
@@ -114,7 +116,7 @@ end
 -- loss record.
 function wave_steps.dead(wave,tick)
   notes.file_loss(storage.fed_combat,wave,tick)
-  cycle.on_outcome(storage.fed_combat,wave,'destroyed',tick)
+  cycle.on_outcome(wave,'destroyed',tick)
   wave.phase='dead'
   wave_registry.remove(wave)
 end
@@ -148,12 +150,13 @@ function wave_steps.dissolve(wave,reason)
   chain.finish(wave_registry.state(),wave,'dissolved')
   if reason=='home_unreachable' then blameless(wave) end
   if DISSOLVED[reason] then notes.file_loss(storage.fed_combat,wave,game.tick) end
-  local returning=wave.clutch and reason=='home_unreachable' and roster.units(wave)
-  if not returning then cycle.on_outcome(storage.fed_combat,wave,DISSOLVED[reason] or 'dissolved',game.tick) end
+  local units=roster.units(wave)
+  local returning=wave.clutch and reason=='home_unreachable'
+  if not returning then cycle.on_outcome(wave,DISSOLVED[reason] or 'dissolved',game.tick) end
   wave.phase='released'
   wave_registry.remove(wave)
   if wave.group.valid then wave.group.destroy() end
-  if returning then cycle.on_returned(wave,returning,game.tick) end
+  if returning then cycle.on_returned(wave,units,game.tick) else brood.disband(units,game.tick) end
 end
 
 function wave_steps.release(wave,reason)
@@ -225,14 +228,14 @@ function wave_steps.log_sent(wave,tick)
 end
 
 -- The ticks the wave waits until it may look around, nil when it is its turn: no wave
--- looked in this tick, and none with a lower unique_id waits for it (wave.turn, the tick
+-- looked in this tick, with a large factory nothing else had its turn in it (work.claim), and none with a lower unique_id waits for it (wave.turn, the tick
 -- its stop ends, less than 5 ticks ago). Each wave it waits for takes a tick.
 local function queued(wave,tick)
   local s,before=wave_registry.state(),0
   for id,other in pairs(s.records) do
     if id<wave.id and other.turn and tick-other.turn<TURN_TICKS then before=before+1 end
   end
-  if s.looked==tick or before>0 then return before+1 end
+  if s.looked==tick or before>0 or not work.claim(tick) then return before+1 end
   s.looked=tick
 end
 

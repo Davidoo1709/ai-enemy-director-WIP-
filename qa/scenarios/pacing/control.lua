@@ -33,6 +33,8 @@ local function setup()
     storage.fed_brood.stock[unit.unit_number] = {unit=unit,origin=nest.unit_number,home=nest,base=base.id,clutch=true}
     group.add_member(unit)
   end
+  -- The brood notes the animals of each nest anew at its next look.
+  storage.fed_brood.herds = nil
   local eligible = adoption.eligible
   adoption.eligible = function() return true end
   waves.on_gathered{group=group,tick=game.tick}

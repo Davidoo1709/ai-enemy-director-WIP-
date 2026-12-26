@@ -9,7 +9,7 @@ dofile('mod/settings.lua')
 storage.enemy_director={enabled=true,recruitment='free-units',surface_scope='nauvis',initialized_tick=0}
 storage.fed_host_options={}
 defines.behavior_result={fail=1,success=2,deleted=3}
-defines.group_state={gathering=0,moving=1,finished=4}
+defines.group_state={gathering=0,moving=1,attacking_distraction=2,attacking_target=3,finished=4}
 defines.compound_command={return_last=2}
 f.enemy.name='enemy'
 f.map.peaceful_mode=false
@@ -118,7 +118,7 @@ do
   for tier=1,5 do scouts[tier]=unit(home,'fed-scout-biter-'..tier) end
   local ok,reason=adoption.eligible(vanilla(scouts),options)
   assert(not ok and reason=='recon','a group of scouts was eligible')
-  local fighter,tank=unit(home),unit(home,'fed-tank-biter-3')
+  local fighter,tank=unit(home),unit(home,'fed-biter-5')
   local mixed={fighter,tank}
   for tier=1,5 do mixed[#mixed+1]=unit(home,'fed-scout-biter-'..tier) end
   local g=vanilla(mixed)

@@ -2,75 +2,20 @@
 -- the two Nauvis kinds stand in smoke at a fixed evolution, and every unit the
 -- engine hatches is counted by name and taken away, so the nest hatches on.
 --
---   off            fed-role-units off (the default): vanilla units only
---   on             fed-role-units on at 0.95: each role of the table
---                  hatches, and no artillery above tier 1
---   on-early       the same at 0.3, where tier 1 hatches: the artillery
---                  spitter hatches, and only its tier 1 is in the nests
---   nightmare      fed-native-hatching nightmare at 1.0: tier 5 hatches
+--   default        vanilla units only, also at evolution 1
+--   nightmare      fed-native-hatching nightmare: the Nightmare tier hatches beside the behemoths
 --
 -- A variant passes when the nests' own entries (the prototype read) and the
--- units that hatched are exactly the expected ones. It logs ROLES <variant>
+-- units that hatched are exactly the expected ones. It logs NIGHTMARE-NESTS <variant>
 -- <json>.
-local NAME='roles'
-local roles=require('campaign.roles')
+local NAME='nightmare-nests'
 
 local SPAWNERS={'biter-spawner','spitter-spawner'}
-local VANILLA={'small-biter','medium-biter','big-biter','behemoth-biter',
-  'small-spitter','medium-spitter','big-spitter','behemoth-spitter'}
-local VARIANTS={}
-
-local function add(list,names) for _,name in ipairs(names) do list[#list+1]=name end end
-
--- The names of a role at the tiers.
-local function tiers(role,from,to)
-  local names={}
-  for tier=from,to do names[#names+1]=assert(roles.name(role,tier),role..' has no tier '..tier) end
-  return names
-end
-
--- What the vanilla curves hatch at 0.95 and at 1.0: medium, big and behemoth
--- biters from the biter spawner, and the same tiers of spitters from the
--- spitter spawner.
-local function late_vanilla()
-  return {'medium-biter','big-biter','behemoth-biter','medium-spitter','big-spitter','behemoth-spitter'}
-end
-
--- The roles of the biter spawner at 0.95 and at 1.0: tiers 2 to 4 of the
--- three plain roles, tiers 3 and 4 of the two counters.
-local function late_roles()
-  local names={}
-  for _,role in ipairs{'swarm','runner','tank'} do add(names,tiers(role,2,4)) end
-  for _,role in ipairs{'mirror','ceramic'} do add(names,tiers(role,3,4)) end
-  return names
-end
-
-VARIANTS.off={evolution=0.95,hatches=late_vanilla(),listed={}}
-
-do
-  local hatches=late_vanilla()
-  add(hatches,late_roles())
-  VARIANTS.on={evolution=0.95,hatches=hatches,listed={roles.name('artillery',1)},
-    unlisted={roles.name('artillery',2),roles.name('artillery',3),roles.name('artillery',4),roles.name('artillery',5),
-      roles.name('swarm',5),roles.name('spitter',5)}}
-end
-
-do
-  local hatches={'small-biter','medium-biter','small-spitter'}
-  for _,role in ipairs{'swarm','runner','tank'} do add(hatches,tiers(role,1,2)) end
-  add(hatches,{roles.name('artillery',1)})
-  VARIANTS['on-early']={evolution=0.3,hatches=hatches,listed={roles.name('artillery',1)},
-    unlisted={roles.name('artillery',2),roles.name('artillery',3),roles.name('artillery',4),roles.name('artillery',5)}}
-end
-
-do
-  local hatches=late_vanilla()
-  add(hatches,late_roles())
-  local five={}
-  for _,role in ipairs{'swarm','runner','tank','mirror','ceramic','spitter'} do add(five,tiers(role,5,5)) end
-  add(hatches,five)
-  VARIANTS.nightmare={evolution=1.0,hatches=hatches,listed=five,unlisted={roles.name('artillery',5)}}
-end
+-- What the curves hatch at 1.0: medium, big and behemoth ones.
+local LATE={'medium-biter','big-biter','behemoth-biter','medium-spitter','big-spitter','behemoth-spitter'}
+local TOP={'fed-biter-5','fed-spitter-5'}
+local VARIANTS={default={evolution=1,hatches=LATE,unlisted=TOP},
+  nightmare={evolution=1,hatches={TOP[1],TOP[2],table.unpack(LATE)},listed=TOP}}
 
 -- Units to hatch before the sets are read: the rarest expected unit has a
 -- share of about one in a hundred of the hatches.
@@ -123,7 +68,7 @@ end
 local function finish(q,m,failures)
   q.done=true
   m.failures=failures
-  log('ROLES '..q.variant..' '..helpers.table_to_json(m))
+  log('NIGHTMARE-NESTS '..q.variant..' '..helpers.table_to_json(m))
   if #failures>0 then error(NAME..' '..q.variant..': '..table.concat(failures,'; ')) end
   log('ENEMY-DIRECTOR-PASS '..NAME)
   script.finish_test(true)
@@ -142,18 +87,8 @@ local function judge(q)
   for _,name in ipairs(sorted(q.hatched)) do expect(expected[name],name..' hatched, which this setting does not expect') end
   local entries=listed_entries()
   m.listed=sorted(entries)
-  for _,name in ipairs(row.listed) do expect(entries[name],name..' is in no nest') end
+  for _,name in ipairs(row.listed or {}) do expect(entries[name],name..' is in no nest') end
   for _,name in ipairs(row.unlisted or {}) do expect(not entries[name],name..' is in a nest') end
-  if q.variant=='off' then
-    for name in pairs(entries) do
-      expect(not name:find('^fed%-'),name..' is in a nest while the roles are off')
-    end
-    for _,name in ipairs(sorted(entries)) do
-      local vanilla=false
-      for _,own in ipairs(VANILLA) do vanilla=vanilla or own==name end
-      expect(vanilla,name..' is no vanilla unit')
-    end
-  end
   finish(q,m,failures)
 end
 
@@ -162,7 +97,7 @@ script.on_event(defines.events.on_entity_spawned,(function()
   local product=assert(script.get_event_handler(id),'the product listens to no hatching')
   return function(event)
     product(event)
-    local q=storage.qa_roles
+    local q=storage.qa_nightmare_nests
     if not q or q.done then return end
     local unit=event.entity
     q.hatched[unit.name]=(q.hatched[unit.name] or 0)+1
@@ -175,10 +110,10 @@ script.on_nth_tick(60,function(event)
   local variant=script.test_arg
   if not variant or event.tick<60 then return end
   assert(VARIANTS[variant],NAME..': unknown variant '..tostring(variant))
-  local q=storage.qa_roles
+  local q=storage.qa_nightmare_nests
   if not q then
     q=setup(variant)
-    storage.qa_roles=q
+    storage.qa_nightmare_nests=q
     return
   end
   if q.done then return end

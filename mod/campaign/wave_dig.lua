@@ -51,6 +51,7 @@ local dig=require('field.dig')
 local contacts=require('field.contact_map')
 local deadlines=require('field.deadlines')
 local turret_cover=require('field.turret_cover')
+local work=require('campaign.work_phases')
 local orders=require('campaign.wave_orders')
 local order=require('campaign.target_order')
 local roster=require('campaign.wave_roster')
@@ -427,6 +428,10 @@ function wave_dig.watch(wave,tick)
     return wave_groups.left_behind(wave,unit,function() wave_steps.advance(wave,tick) end)
   end
   if (wave.phase=='staging' or wave.march) and sets_out(wave,unit,torn,tick) then return end
+  if not work.claim(tick) then
+    wave.dug=nil
+    return
+  end
   local steps,way=instead(wave,step,unit,still,gained,tick)
   if steps==false then
     if wave.march then wave_groups.pull_out(wave,function() wave_completion.end_march(wave,tick) end)

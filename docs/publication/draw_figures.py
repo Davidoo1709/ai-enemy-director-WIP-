@@ -10,7 +10,7 @@ from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
 
-from figures import attack, bases, breakthrough, charts, decisions, maps, roles
+from figures import attack, bases, breakthrough, charts, decisions, enemies, maps, window
 from figures.game import Game
 
 HERE = Path(__file__).resolve().parent
@@ -24,7 +24,9 @@ PICTURES = {
     "difficulties": (charts.difficulties, GALLERY / "difficulties.json"),
     "round-the-end": (maps.round_the_end, GALLERY / "round-the-end.json"),
     "scouting-loop": (maps.scouting_loop, GALLERY / "scouting-loop.json"),
-    "roles": (roles.role_units, None),
+    "enemies": (enemies.enemies, None),
+    "growth": (charts.growth, None),
+    "window": (window.window, None),
     "decision-roles": (decisions.who_decides, None),
     "performance": (charts.performance, GALLERY / "performance.json"),
     "scout-way-home": (maps.way_home, GALLERY / "scout-way-home.json"),

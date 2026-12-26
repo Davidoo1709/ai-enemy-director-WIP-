@@ -10,7 +10,7 @@ return function()
   -- A force without research and without radars.
   local player={index=1,players={},recipes={['firearm-magazine']={enabled=true}},is_chunk_visible=unseen,
     get_ammo_damage_modifier=function() return 0 end,get_gun_speed_modifier=function() return 0 end,get_turret_attack_modifier=function() return 0 end}
-  local map={name='nauvis',index=1,count_tiles_filtered=function() return 0 end,find_tiles_filtered=function() return {} end,entity_prototype_collides=function() return false end,get_random_chunk=function() end,
+  local map={name='nauvis',index=1,count_tiles_filtered=function() return 0 end,find_tiles_filtered=function() return {} end,entity_prototype_collides=function() return false end,get_chunks=function() return setmetatable({valid=true},{__call=function() end}) end,get_random_chunk=function() end,
     is_chunk_generated=function() return true end,
     get_tile=function() return {name='grass-1',collides_with=function() return false end} end,
     find_non_colliding_position=function(_,p) return {x=p.x,y=p.y} end}
@@ -27,7 +27,7 @@ return function()
   loads('gun-turret',6)
   prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},mod_data={['fed-turret-priors']=priors}}
   -- The values Factorio 2.0.77 and 2.1.25 report.
-  defines={command={attack=1,go_to_location=2,compound=3,group=4,attack_area=5,wander=6,build_base=7,flee=8,stop=9},
+  defines={compound_command={return_last=2},command={attack=1,go_to_location=2,compound=3,group=4,attack_area=5,wander=6,build_base=7,flee=8,stop=9},
     distraction={none=0,by_enemy=1,by_anything=3,by_damage=4},entity_status={working=1}}
   storage={fed_generation=1,fed_link={roles={operation='ready',tactic='ready'},session='s',world='w',
     seq=0,pending={},host_port=10}}

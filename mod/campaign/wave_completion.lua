@@ -12,6 +12,7 @@ local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
 local wave_trail=require('campaign.wave_trail')
 local cycle=require('campaign.wave_cycle')
+local brood=require('campaign.brood')
 local roster=require('campaign.wave_roster')
 local wave_log=require('campaign.wave_log')
 local wave_registry=require('campaign.wave_registry')
@@ -26,15 +27,15 @@ local SPACING,RESTAGES=limits.spacing,wave_dispatch.restages
 local HOME_REISSUES=1
 
 -- Arrived home: the wave delivers its notes, the group is unlinked and its
--- units stand idle. A clutch that came back waits at its nests again.
+-- units stand idle, those of the stock wait at their nests again (brood), and so does a clutch that came back.
 local function finish(wave,tick)
   notes.deliver(storage.fed_combat,wave,tick)
-  if not wave.clutch then cycle.on_outcome(storage.fed_combat,wave,'done',tick) end
+  if not wave.clutch then cycle.on_outcome(wave,'done',tick) end
   wave.phase='done'
   wave_registry.remove(wave)
   local units=roster.units(wave)
   wave.group.destroy()
-  if wave.clutch then cycle.on_returned(wave,units,tick) end
+  if wave.clutch then cycle.on_returned(wave,units,tick) else brood.disband(units,tick) end
 end
 
 -- The wave tears down a wall on its way in (wave_dig): its order goes on after that.
@@ -144,11 +145,13 @@ function wave_completion.recover(wave,tick)
 end
 
 -- A failed order is retried; a failed attack on a turret that no longer
--- stands has done its work, and the wave takes its next step.
+-- stands has done its work, and the wave takes its next step. One on the prowl goes elsewhere.
 function wave_completion.failed(wave,tick)
   if wave.release_due then return wave_steps.release(wave,wave.release_due) end
   local step=wave.steps[wave.step]
   if step and orders.gone(step,wave) then return wave_steps.next_step(wave,tick) end
+  if wave.phase=='gathering' then return wave_home.balks(wave,tick) end
+  if wave.phase=='holding' and step and step.type=='go_to' then return wave_dispatch.balks(wave,tick) end
   retry.failed(wave,'wave',tick)
   if wave.phase=='home' and not digs(wave) and wave.retry.reissues>=HOME_REISSUES then return wave_steps.home_blocked(wave,tick) end
   wave_completion.recover(wave,tick)

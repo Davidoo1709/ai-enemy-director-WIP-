@@ -16,6 +16,10 @@ In the base game, pollution raises attack groups, and each group walks at your f
 
 The size counts places, as the game's own groups do. On Factorio 2.1 a small or medium animal takes one place, a big one two and a behemoth three, so at evolution 1 a Nightmare wave has about 50 animals and a Medium one about 21. On Factorio 2.0 every animal takes one place, and the same waves have 112 and 48.
 
+**Waiting animals do not stand in a block.** Each one that waits at its nest has a post of its own, 7 to 20 tiles from the nest and 4 tiles from the next animal, or closer where the ground is full. It lies out of the reach of the turrets its base knows. A wave that waits for more animals walks from one side of its nests to another and rests a few seconds at each place. One that waits at its gathering place for the others of a joint strike walks 20 tiles back and forth. [Posts](../mod/campaign/nest_posts.lua)
+
+**A few animals wait for company.** A wave below a quarter of its size does not go at a line that it cannot beat by what its base knows. It takes a target with a fair chance, or the pollution trail where it knows no turret. If there is neither, it waits for the next group or clutch of its base, at most three minutes on Nightmare and five on the other difficulties. Then it goes all the same. [Setting out](../mod/campaign/wave_dispatch.lua)
+
 With **Attack at night only** on, waves of any size wait here for the dark, and then leave one after another. An open hole in reach ends either wait at once. [Waiting at home](../mod/campaign/wave_home.lua) · [Waves](../mod/campaign/waves.lua)
 
 **2. It chooses a target.** An open hole nearby comes first. Next come outposts that lie apart, have no turret cover and can be reached without passing through turret fire. After that, the base looks at all areas it knows and takes the one with the weakest defense seen on the way and the fewest recent losses. A known gap makes an area more attractive. A building that was seen counts for ten minutes, a turret until a unit sees it gone. A base that has seen no building sends its wave along the pollution. [Targets](../mod/campaign/wave_targets.lua)
@@ -40,6 +44,7 @@ With **Attack at night only** on, waves of any size wait here for the dark, and 
 - **It learns your ammunition.** Survivors report how hard your turrets hit. After a fight against piercing or uranium rounds the next wave expects them.
 - **Too weak?** Then the wave joins another one that is on its way, uses a known gap or takes another target whose way is free or which it can beat. If there is none, it attacks all the same.
 - **At the goal** a wave that came head-on fights everything around it. One that came round the end of a line or through a gap keeps its strike small enough to stay out of the fire it has just avoided.
+
 **On the way under fire.** A wave on its way does not turn on whoever shoots at it. It learns of a turret nobody knew from the animal that was hit, and looks for a way round it. When a tenth of the wave is lost within 15 seconds and the way does not soon lead out of the fire, the whole wave breaks in where it stands: first the turrets that have it under fire, then its target. A wave that comes to a stand under fire breaks in at once. If its plan leads through a gap, it goes on through that gap afterwards. A player who follows a wave and costs it as much is answered by the whole wave, too. [March](../mod/campaign/wave_march.lua)
 
 **A player on foot.** From Medium on, a wave that was sent goes after a player on foot who comes near and whom it can reach. It sends a party of its nearest animals, up to 8 on Medium and 24 on Hard and Nightmare, and the rest goes on with its order; a small wave goes as a whole. The party leaves him when he is dead or away, sits in a vehicle, or stands among turrets that cost it too much, and joins its wave again. A turret set down beside a wave that razes something is one of its next targets. No wave is ever sent for a player. [Hunt](../mod/campaign/wave_hunt.lua)
@@ -78,7 +83,7 @@ Two limits. A wave whose base knows nothing of a line still attacks it head-on, 
 
 - **Deaths.** The colony counts where its units die, in squares of 32 tiles. Half of the count fades every five minutes, so a killing ground is avoided for a while.
 - **Traps.** A hole where a wave lost at least half of its units and destroyed nothing behind it is a trap. So is a hole from which a second wave did not come back. No wave is sent there any more. The base forgets a trap when a wave comes back alive after destroying something there, or when a unit sees that its turrets are gone. If the base knows of no turret there, as after a fight with you in person, one look at the whole place without a turret is enough. [Traps](../mod/field/traps.lua)
-- **Failed mixes.** With the role units on, a base sends another kind of wave to a place where one kind has failed twice in a row. [Composition](../mod/campaign/composition.lua)
+- **What killed its waves.** The types of damage in the last eight beaten waves. See [How the enemy learns resistances](#how-the-enemy-learns-resistances).
 - **A second look.** On Medium and above, a scout can look again at a place where a wave was lost.
 - **Dead ends.** Smoke does not always rise towards the factory: a wood can swallow it on the way, and then every trail climbs to the same empty spot. So a base remembers for ten minutes in which directions a trail showed nothing of you. The next scout, or the next wave without a target, leaves in the direction farthest from them and walks on even where the pollution does not rise. [Dead ends](../mod/field/dead_ends.lua)
 - **Shared notes.** Nests within 32 tiles of the first one form a base, up to 16 nests. They share one notebook, so a report survives the nest that sent the scout. It holds up to 256 turrets. When it is full, it drops fallen turrets first, then those that stand on no way to a target. [Bases](../mod/field/bases.lua)
@@ -95,7 +100,7 @@ With **Learn from past reports** on, a base also looks for new sites where power
 
 ![A scout's recorded trip on a test map: it follows the pollution to a turret line, walks along it out of reach, looks through a 30-tile gap at a solar panel and walks home.](publication/gallery/scouting-loop.png)
 
-**A stock of scouts.** The pale scout biter sees turrets from 100 tiles away. Machines, power plants, labs, roboports and large poles it sees from 80, and everything else, walls and belts for example, from 40. It is fast, does no damage and never joins an attack. Scouts hatch, two at a time, at the nest that your pollution reaches most, and that nest keeps a small stock of its own. Where no nest smells any pollution, scouts hatch at the nest they roam from (see below). [Scout stock](../mod/campaign/brood.lua)
+**A stock of scouts.** The pale scout biter sees turrets from 100 tiles away. Machines, power plants, labs, roboports and large poles it sees from 80, and everything else, walls and belts for example, from 40. It is fast and never joins an attack. It has a small bite, so that it can free itself where walls shut it in. Scouts hatch, two at a time, at the nest that your pollution reaches most, and that nest keeps a small stock of its own. Where no nest smells any pollution, scouts hatch at the nest they roam from (see below). [Scout stock](../mod/campaign/brood.lua)
 
 **Along the pollution.** On Medium and above, scouts walk in legs of 32 tiles towards more pollution, for up to 12 legs or about 380 tiles. Easy has short trips only. [Trail scouting](../mod/field/trail_legs.lua)
 
@@ -146,19 +151,51 @@ The map setting **Walk round rocks and walls** (on by default, Medium and above)
 
 The price is a value of the map, and it applies to every enemy unit, those of other mods too. The Director never goes below the value that the map had, and it yields to another mod or an admin who changes it. Switching the setting off or playing on Easy gives the saved value back. If you remove the Director while the setting is on, the price stays in the map; switch it off first. [Native economy](../mod/campaign/native_economy.lua)
 
-## Role units
+## How the enemy learns resistances
 
-A colony hatches units to fill up its waves, paid from its wave credits. They are what its nests hatch anyway: the biters and spitters of the base game at the current evolution. Only the scout is a unit of this mod.
+A colony hatches units to fill up its waves, paid from its wave credits: the biters and spitters that its nests hatch at the current evolution. On Nightmare there is a fifth size from evolution 0.95 on, with half as much health again as a behemoth. The scout is a unit of this mod, too.
 
-Six more role units are ready but **off**. In our own test on 24 factories, the attacks with role units destroyed about as much as those without them, and in 16 later wars [no more](publication/Testing.md#role-units-and-attacks-at-night). If you set **Role units** to **On** in the startup settings, the colony picks a mix for the place: against a line of turrets, for an open site, against lasers, against flamethrowers or along a shore. After two failures there it takes another one. Ordinary nests then hatch role units too, at half the share with **Reduced**.
+Nothing can change the resistance of a unit while the game runs. So the mod makes further units when the game starts: each biter and spitter once more for every type of damage, every pair of types and all types together, at 25, 50, 70, 75, 80 and 90%. Look, health, speed, bite and price are the same. The name says what the animal resists. [Adapted units](../mod/campaign/adapted_prototypes.lua)
 
-![The seven roles as animals in their colors and true sizes, from the Small to the Nightmare tier, with what each one does and what it resists or is weak to.](publication/gallery/roles.png)
+![The biter, the spitter and the scout in five sizes, and beside them how much of the damage they resist against a defense of one, two and three types on each difficulty.](publication/gallery/enemies.png)
 
-- Each role has five tiers: Small, Medium, Big, Behemoth and Nightmare. They come with evolution 0, 0.2, 0.5, 0.9 and 0.95. The Nightmare tier exists only on Nightmare difficulty.
-- No resistance is above 70%, so every turret hurts every unit.
-- The artillery spitter reaches 16 to 22 tiles, less than a laser turret with its 24. A ranged unit comes only when your force can build a turret that outranges it by two tiles. This rule is for units. The worms of a colony follow evolution alone, as in the base game.
+- **Which types.** Those that turrets and ammunition deal in your game, mods included. In the base game these are physical, laser, fire and explosion, and Space Age adds electric. Every type that a turret deals has units alone, up to ten, and the five that most turrets deal also have units in pairs. All damage means all types of the list. Where a type or a pair has no units of its own, the animals that resist all damage stand in for it, under the highest step for the real number of types.
+- **How a base learns.** It keeps the last eight beaten waves and the damage that killed them. Survivors tell of it. When nobody comes back, the base shares the dead out by the fire of the turrets it knows on the way. A wave counts by the part of it that fell, so small waves teach as much as large ones, and it does not matter how long ago it was.
+- **Neighbours.** On Hard and Nightmare a base also counts the beaten waves of the bases that its messengers reach.
+- **Which step.** The first step comes after two beaten waves on Hard and Nightmare, three on Medium and six on Easy, whatever killed them. Each further one takes fewer. On Nightmare the highest comes with the seventh.
+- **In its time.** However many waves are beaten at once, a base climbs one step after the other: to 50% after four minutes, to 70% after three more, then in one to one and a half minutes for each further step. On Nightmare it takes about a third of that. It climbs against each type on its own, from the wave on in which that type first counts. A type that killed none of the last eight waves is new again.
+- **How many kinds of defense.** The base looks at what kills at its target. A type counts from 15% of the dead there on, and until it falls below 10%. How far it goes beyond that does not matter. The more types count, the lower the highest step:
 
-[Roles](../mod/campaign/roles.lua)
+| Highest step | Easy | Medium | Hard | Nightmare |
+| --- | ---: | ---: | ---: | ---: |
+| One type | 25% | 50% | 80% | 90% |
+| Two types | 25% | 50% | 70% | 80% |
+| Three or more | 25% | 25% | 50% | 75% |
+
+- **Fairness.** More than 50% comes only while every hostile force can build a turret that deals another type. Small animals never have more than 50%.
+- **Small hits.** Against a type that comes in many small hits, as from guns and lasers, an animal also takes a fixed part off each hit, more for larger animals. From the highest steps of Nightmare on (90% for one type, 80% for two, 75% for all) it does without.
+- **One answer for the wave.** Every animal of a wave resists all types that count, at the lowest step the base has reached against any of them.
+- **A new weapon.** It works in full until it counts and the base has climbed to 50% against it, or to the highest step where that is lower. Until then the waves go on resisting the others as if it were not there. Then they resist it as well.
+- **Three types and more.** These animals resist all damage, at the step that the base has reached against three of the types. So they also resist a fourth type it has never met.
+- **Who.** All of a wave. A clutch hatches so already. The rest is exchanged as the wave sets out, with health and place in the group, and never within 64 tiles of a player. An animal that already stops as much of the damage at the target keeps what it has. So after a change of the defense or of the settings some animals can still resist more than the table says, until they die.
+
+What the enemy plans with is real: a wave of adapted animals expects less harm from the guns it resists. The map setting **Adapt to your weapons** turns all of this off. Twelve more, on the tab **Resistances** of the window, hold the highest step for each difficulty and number of types. [Adaptation](../mod/campaign/adaptation.lua)
+
+## How the enemy grows with the factory
+
+The mod counts the chunks of Nauvis, 32 by 32 tiles each, that hold at least one building of a force the enemy fights. What the building is does not matter: a rail through the land takes it as a factory does. The count goes round all chunks of the map, 16 every 15 ticks, so a large map takes a few minutes. No single building changes more than one chunk.
+
+Up to 30 chunks the enemy is as the difficulty has it. From there on its strength is (chunks / 30) to the power of 0.25 on Easy, 0.42 on Medium, 0.58 on Hard and 0.728 on Nightmare. It has no upper end.
+
+![Curves for Easy, Medium, Hard and Nightmare: how many times as strong the enemy is, by the number of chunks with buildings, and a table of the same numbers.](publication/gallery/growth.png)
+
+**Why these numbers.** The line around a factory grows with about the square root of its land. So with a power above a half, on Hard and Nightmare, each piece of the line is pressed harder the more land you take. On Easy and Medium the pressure on each piece falls.
+
+**What is multiplied:** income, also that from pollution, the bank, the animals the Director may lead and keep, clutches, fronts, scouts and their credits, and the number of nests it knows. Those near your factory come first. The pause after a heavy attack comes later and is shorter by the same factor. The size of a single wave stays. More pressure comes from more waves.
+
+**A large factory.** From twice the strength on, at about 78 chunks on Nightmare, 100 on Hard, 156 on Medium and 480 on Easy, the colonies also work in another way. Bases of Hard and Nightmare pass on their targets, and neighbours buy one after another and strike one place together, with one way and one plan. A bank that is more than a quarter full buys the dearest animals. To keep the game smooth, the script spreads its work over more ticks.
+
+The map setting **Enemy grows with your factory** turns this off. [Count and factor](../mod/field/factory_size.lua)
 
 ## Budgets
 
@@ -174,7 +211,7 @@ The colony pays for the units it hatches and recruits with wave credits. Scoutin
 | Rest after a heavy attack of its own units | 120 s | 90 s | 60 s | 30 s |
 | Rest after waves destroyed many machines | 10 min | 6 min | - | - |
 
-The longer rest follows when waves destroy eight machines or poles with no more than 30 seconds between two. It counts from the last one, and it ends with the setting **Rest after a heavy attack**.
+The longer rest follows when waves destroy eight machines or poles with no more than 30 seconds between two. It counts from the last one, and it ends with the setting **Rest after a heavy attack**. All numbers of this section are those up to 30 chunks. With more land [they grow](#how-the-enemy-grows-with-the-factory).
 
 **The first attack.** On a new map the colony sends no attack of its own until one of three things is so: your force can make a turret that shoots, a base has heard of one, or an hour has passed since scouts began to roam (on Easy counted as on Medium). The setting **First own attack not before minute** can hold it back longer. Attack groups that your pollution raises come as in the base game. [First attack](../mod/campaign/first_attack.lua)
 
@@ -202,9 +239,19 @@ The groups that your pollution raises cost no credits and are not limited by fro
 
 **On Hard and Nightmare** a base that knows a target starts a cycle of its own, saves for it and attacks without waiting for a group that your pollution raised. A base that knows no target buys nothing, and its clutches stay at its nests as a reserve.
 
-**On Nightmare** a base buys only once the bank is full or holds 1.6 credits for each place of a wave, so a clutch that goes alone has about the size of a whole wave. When two bases wait for a clutch, the colony saves for both if the bank has the room. A ready clutch waits up to a minute while another base is still hatching, so that both can leave together. Bases that are ready together strike at about the same time, each from its own side, as many as fronts are allowed. The one with the longest way leaves first, and at its gathering place each waits for those that are still on their way. They leave one after another, a second apart. After such a strike the colony rests for a minute instead of 30 seconds.
+**On Nightmare** a base buys only once the bank is full or holds 1.6 credits for each place of a wave, so a clutch that goes alone has about the size of a whole wave. When two bases wait for a clutch, the colony saves for both if the bank has the room. A ready clutch waits up to a minute for another base, but only if that one knows a target and its clutch hatches in time, so that both can leave together. Bases that are ready together strike at about the same time, each from its own side, as many as fronts are allowed. The one with the longest way leaves first, and at its gathering place each waits for those that are still on their way. They leave one after another, a second apart. After such a strike the colony rests for a minute instead of 30 seconds.
 
 **On Easy and Medium** a base that knows no target may hatch a clutch, too, but it leaves room for a whole wave of a base that knows one. [Economy](../mod/campaign/wave_budget.lua)
+
+**Animals that came home** without a wave go out again with the next one.
+
+## Orders of an admin
+
+An admin can give orders with `/enemy-director`: attack a place, hunt a player, send a scout, give credits, pause, or let the colonies forget. The orders go through the rules above. An attack still needs credits and time to hatch, and walls and turrets count as always. Other mods can give the same orders. [All commands](Commands.md) · [Orders](../mod/campaign/admin_orders.lua)
+
+## The expansions
+
+Space Age, Quality and Elevated Rails are optional mods for the Director. It plays on Nauvis only, also with them. A turret of higher quality counts with its real reach, and rocket, Tesla and railgun turrets are judged like any other. Elevated rails are railways. A captive nest belongs to you: it is a target and never a base of the enemy.
 
 ## Other mods
 

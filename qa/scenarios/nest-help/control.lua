@@ -182,7 +182,8 @@ function home.update(q,tick)
   local wave=q.wave
   if not wave then return end
   assert(wave.group.valid and wave_registry.state().records[wave.id],'the wave is gone: '..wave.phase..' '..serpent.line(storage.fed_waves.released))
-  if q.car and q.hitter and not q.met then
+  -- On its rounds between the nests the wave may see the car and bite before the base calls it, which takes two seconds.
+  if q.car and q.hitter and not q.met and (wave.phase=='defending' or tick-q.first>600) then
     q.met=tick-q.first
     assert(wave.phase=='defending' and q.met<=600,'the car was met after '..q.met..' ticks in phase '..wave.phase)
     q.met_orders=q.orders

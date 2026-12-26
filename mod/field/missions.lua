@@ -205,11 +205,9 @@ local function trail_party(spec,rules)
     local account=storage.fed_director
     local room=math.min(trail.escorts,rules.recruit_limit or 0,account and account.credits or 0)
     local free=recruits.free_units(spec.nest)
-    local ordinary={}
-    for _,u in ipairs(free) do if not units.is_siege(u.name) then ordinary[#ordinary+1]=u end end
-    room=math.min(room,#ordinary,#free-(rules.garrison or (rules.reserve and 3 or 2)))
+    room=math.min(room,#free-(rules.garrison or (rules.reserve and 3 or 2)))
     if room<1 then return end
-    for i=1,room do escorts[i]=ordinary[i] end
+    for i=1,room do escorts[i]=free[i] end
   end
   for _,stocked in ipairs(scouts) do
     local party={stocked}
@@ -378,10 +376,32 @@ local function left_behind(op,unit,tick)
   return true
 end
 
+-- So many trips have their look in one update, every 15 ticks: each takes a millisecond of Lua where the line is long.
+-- With more of them out they take turns, and in that turn a trip looks for all it would look for in between (work.second).
+-- With a large factory none has its turn in phase 2, in which the planner drafts the next trips, and more have it in the others.
+local TRIPS,LARGE_TRIPS=3,4
+-- How many of the slots of a second before that of each phase are open to trips.
+local OPEN={[0]=0,1,2,2}
+
+-- The trips whose turn it is, by id.
+local function turn(ids,tick)
+  local most,slot,phase=TRIPS,math.floor(tick/15),work.phase(tick)
+  if work.crowded() then
+    if phase==2 then return {} end
+    most,slot=LARGE_TRIPS,math.floor(slot/4)*3+OPEN[phase]
+  end
+  if #ids<=most then return ids end
+  local round,share=math.ceil(#ids/most),{}
+  for i=slot%round+1,#ids,round do share[#share+1]=ids[i] end
+  return share
+end
+
 function missions.update(s,tick,rules)
   local active,regrouped={},{}
+  local ids=ordered.keys(s.missions)
+  for _,id in ipairs(ids) do active[id]=true end
   -- Trips can compete for one goal in one tick: they move by id.
-  for _,id in ipairs(ordered.keys(s.missions)) do
+  for _,id in ipairs(turn(ids,tick)) do
     local op=s.missions[id]
     local result
     local unit=op.scout
@@ -471,11 +491,12 @@ function missions.update(s,tick,rules)
           march(op,op.command_point)
         end
       end
-      if arrived or work.phase(tick)==2 then
+      if arrived or work.second(op,tick) then
         op.colony_report=colonies.observe(op.nest,unit,tick) or op.colony_report
       end
+      -- What a scout does at a point and at home, a new leg or its whole report, waits for its turn with a large factory.
       if lost then result={outcome='failure',reason='group lost'}
-      else result=intelligence.step(s,op,unit,tick,arrived,rules) end
+      elseif not arrived or work.claim(tick) then result=intelligence.step(s,op,unit,tick,arrived,rules) end
       if result and result.position then
         -- The next walk starts at the group's centre: one that stands in a reach comes back to
         -- its scout first.
@@ -501,14 +522,14 @@ function missions.update(s,tick,rules)
         colonies.deliver(op.nest,op.colony_report,tick)
       end
       finish(s,op,tick,result.outcome,result.reason or op.spec.kind)
-    else
-      active[op.id]=true
+      active[id]=nil
     end
   end
   -- Re-key after the walk over the missions: the booking and the campaign
   -- order follow the party to its new group.
   for _,row in ipairs(regrouped) do
     s.missions[row.old],s.missions[row.op.id]=nil,row.op
+    active[row.old],active[row.op.id]=nil,active[row.old]
     if storage.fed_director then budget.rebook(storage.fed_director,row.old,row.op.id) end
     bridge.regroup(row.old,row.op.id)
   end

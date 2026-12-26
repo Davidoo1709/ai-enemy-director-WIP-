@@ -83,9 +83,12 @@ def slots(log, ticks):
     # The game plays on until the server gets its order to quit.
     log = log.partition(FINISHED)[0]
     phases = {phase: [] for phase in range(4)}
-    for phase, _, time in SLOT.findall(log):
+    whole = 0
+    for phase, tick, time in SLOT.findall(log):
         phases[int(phase)].append(float(time))
-    if abs(sum(map(len, phases.values())) - ticks / 15) > 1:
+        # With a large factory a slot has two further parts, 5 and 10 ticks after it: each is a step of its own.
+        whole += int(tick) % 15 == 0
+    if abs(whole - ticks / 15) > 1:
         raise ValueError('The log does not hold every slot of the run')
     handlers = {tick: float(time) for tick, time in HANDLERS.findall(log)}
     if handlers.keys() != {tick for _, tick, _ in SLOT.findall(log)}:

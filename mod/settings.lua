@@ -20,10 +20,6 @@ data:extend{
     default_value = 'map-default', allowed_values = {'map-default', 'easy', 'medium', 'hard', 'nightmare'}, order = 'b-a-a'
   },
   {
-    type = 'string-setting', name = 'fed-role-units', setting_type = 'startup',
-    default_value = 'off', allowed_values = {'on', 'reduced', 'off'}, order = 'b-a-c'
-  },
-  {
     type = 'bool-setting', name = 'fed-native-map-pacing', setting_type = 'runtime-global',
     default_value = false, order = 'b-a-b'
   },
@@ -52,8 +48,16 @@ data:extend{
     default_value = true, order = 'b-c-c'
   },
   {
+    type = 'bool-setting', name = 'fed-factory-growth', setting_type = 'runtime-global',
+    default_value = true, order = 'b-c-d'
+  },
+  {
     type = 'bool-setting', name = 'fed-experience', setting_type = 'runtime-global',
     default_value = true, order = 'b-d'
+  },
+  {
+    type = 'bool-setting', name = 'fed-adaptation', setting_type = 'runtime-global',
+    default_value = true, order = 'b-d-a'
   },
   {
     type='int-setting', name='fed-host-port', setting_type='runtime-global',
@@ -77,3 +81,15 @@ for i,option in ipairs(require('campaign.wave_settings')) do
   }
 end
 data:extend(wave_settings)
+
+local resistance_settings,resistances={},require('campaign.resistance_settings')
+for i,option in ipairs(resistances.list) do
+  local words={{'string-mod-setting.fed-difficulty-'..option.difficulty},{'string-mod-setting.fed-resistance-types-'..option.types}}
+  resistance_settings[i]={
+    type='int-setting',name=option.name,setting_type='runtime-global',order=('b-d-a-%02d'):format(i),
+    localised_name={'mod-setting-name.fed-resistance',words[1],words[2]},
+    localised_description={'mod-setting-description.fed-resistance',words[1],words[2]},
+    default_value=option.default,allowed_values=resistances.steps
+  }
+end
+data:extend(resistance_settings)

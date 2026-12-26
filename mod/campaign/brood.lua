@@ -1,29 +1,18 @@
--- Role units need no research: evolution and fairness alone field them.
-local trials=require("campaign.brood_trials")
 local budget=require("campaign.wave_budget")
 local units=require("campaign.brood_units")
-local tech=require("campaign.brood_technology")
+local adaptation=require("campaign.adaptation")
+local nightmare_nests=require("campaign.nightmare_nests")
 local families=require("compat.enemy_families")
+local nest_posts=require("campaign.nest_posts")
 local funnel=require("field.funnel")
 local arrival=require("field.arrival")
 local limits=require("field.command_limits")
 local bases=require("field.bases")
 local ordered=require("field.ordered")
 local route=require("field.route")
-local walker=require("field.walker")
 local recruitment=require("field.recruitment")
-local brood={role=units.role,is_siege=units.is_siege,siege_limit=units.siege_limit,origin=units.origin}
-
--- Whether the fairness rule (tech.allowed to hatch, tech.kept to stay) fields
--- a role branch now. The check runs at most once per caller, and only when a
--- role unit or a clutch of role units asks.
-local function fairness(rule,enemy,refresh)
-  local fielded
-  return function(key)
-    fielded=fielded or rule(enemy,refresh)
-    return fielded[key]==true
-  end
-end
+local work=require("campaign.work_phases")
+local brood={role=units.role,origin=units.origin}
 
 local function state(tick)
   local s=storage.fed_brood
@@ -33,6 +22,30 @@ local function state(tick)
     storage.fed_brood=s
   end
   return s
+end
+
+-- The stock by nests: storage.fed_brood.herds[the nest an animal belongs to][its unit number]=its record. A large factory
+-- has thousands of animals in the stock, and whoever asks for those of one base reads its nests and not all of them. A
+-- save from before 0.41 gets them at the first question. A record from before 0.7.3 names no home and is in none.
+local function join_herd(s,id,record)
+  if not record.home then return end
+  local herd=s.herds[record.origin] or {}
+  s.herds[record.origin],herd[id]=herd,record
+end
+
+local function leave_herd(s,id,record)
+  local herd=s.herds and s.herds[record.origin]
+  if not herd then return end
+  herd[id]=nil
+  if next(herd)==nil then s.herds[record.origin]=nil end
+end
+
+local function herds(s)
+  if not s.herds then
+    s.herds={}
+    for id,record in pairs(s.stock) do join_herd(s,id,record) end
+  end
+  return s.herds
 end
 
 -- The hatch-spot cursors, by nest unit number. A 0.20 brood counted spots in
@@ -46,18 +59,30 @@ local function tidy_cursors(s)
   end
 end
 
+local SIZES={"small","medium","big","behemoth"}
+-- The unit an egg hatches whose special unit no longer exists: fed-<kind>-<biter|spitter>-<size>.
+local function successor(name)
+  local chassis,tier=name:match("^fed%-%l+%-(%l+)%-(%d)$")
+  if not chassis or units.row(name) then return name end
+  tier=tonumber(tier)
+  return SIZES[tier] and SIZES[tier].."-"..chassis or "fed-"..chassis.."-5"
+end
+
 -- Saves from before the scout stock start without scout clutches, saves
 -- from before assaults without assault clutches. A 0.20 brood drops its
 -- research, its unlocked and active branches, its manoeuvre, its project, its
--- queued branch clutches and its siege warning; nothing is refunded. A unit the
+-- queued branch clutches and its siege warning, a brood before 0.41 its trials of mixes; nothing is refunded. A unit the
 -- 0.20 siege-ii recall held back waits at its nest again. A 0.20 assault
--- clutch paid one main-bank credit per egg, and its eggs keep that price.
+-- clutch paid one main-bank credit per egg, and its eggs keep that price. The eggs of
+-- the special units that were there before 0.41 hatch what the units themselves became
+-- (migrations/0.41.0.json): the vanilla unit of their size.
 function brood.migrate()
   local s=storage.fed_brood
   if not s then return end
   s.scout_jobs,s.assault_jobs,s.lost=s.scout_jobs or {},s.assault_jobs or {},s.lost or 0
   tidy_cursors(s)
   for _,job in pairs(s.assault_jobs) do
+    for i,name in ipairs(job.units or {}) do job.units[i]=successor(name) end
     if not job.prices then
       job.prices={}
       for i=1,job.remaining do job.prices[i]=1 end
@@ -67,6 +92,7 @@ function brood.migrate()
   s.jobs,s.active,s.warning=nil,nil,nil
   s.research,s.research_tick,s.research_spent,s.unlocked=nil,nil,nil,nil
   s.maneuver,s.project,s.switch_after=nil,nil,nil
+  s.retired,storage.fed_brood_trials=nil,nil
   for _,record in pairs(s.stock) do
     local u=record.unit
     if record.quarantined then
@@ -107,21 +133,39 @@ local function clutch_room(s,jobs,nest,rules)
   return math.max(0,math.min(rules.brood_stock-s.stock_size-eggs,most_here-here))
 end
 
+-- Whether the stocked animal lives and is a scout. A large stock is asked that again and again, so its record keeps
+-- the answer (record.scout).
+local function living_scout(record)
+  if record.scout==false or not record.unit.valid then return false end
+  if record.scout==nil then record.scout=units.is_scout(record.unit.name) end
+  return record.scout
+end
+
+-- The records of the living scouts. With a large factory they are read once in a tick while no animal hatches or leaves
+-- the stock: a draft of the planner asks for the scouts of one nest after another. It is worked out from the stock alone.
+local seen_scouts={}
+local function scout_records(s)
+  if not work.crowded() or seen_scouts.stock~=s.stock or seen_scouts.tick~=game.tick or seen_scouts.born~=s.born or seen_scouts.size~=s.stock_size then
+    seen_scouts={stock=s.stock,tick=game.tick,born=s.born,size=s.stock_size,list={}}
+    for _,record in pairs(s.stock) do
+      if living_scout(record) then table.insert(seen_scouts.list,record) end
+    end
+  end
+  return seen_scouts.list
+end
+
 -- A scout clutch: two scouts at one recon credit each, hatching after 10 s.
 local scout_batch,scout_price,scout_delay=2,1,600
 
 -- The nursery keeps a minimum scout stock, which the planner tops up while no
--- mission leaves until six scouts live on the map (ruling R11). Scout clutches are
+-- mission leaves until six scouts, more with a large factory (rules.scouts_most), live on the map (ruling R11). Scout clutches are
 -- paid from recon credits when they start and, as basic colony function, run
 -- whether or not past experience is used.
-local scout_ceiling=6
-
 -- Living scouts homed at a living nest, at home or out with a party, and queued scout eggs.
 local function scout_stock(s)
   local count=0
-  for _,record in pairs(s.stock) do
-    local u=record.unit
-    if u.valid and units.is_scout(u.name) and record.home.valid then count=count+1 end
+  for _,record in ipairs(scout_records(s)) do
+    if record.unit.valid and record.home.valid then count=count+1 end
   end
   for _,j in pairs(s.scout_jobs) do count=count+j.remaining end
   return count
@@ -132,9 +176,8 @@ end
 -- stock the nursery (ruling R1).
 local function nursery_stock(s,nest)
   local count=0
-  for _,record in pairs(s.stock) do
-    local u=record.unit
-    if record.origin==nest.unit_number and u.valid and units.is_scout(u.name) then count=count+1 end
+  for _,record in ipairs(scout_records(s)) do
+    if record.origin==nest.unit_number and record.unit.valid then count=count+1 end
   end
   local job=s.scout_jobs[nest.unit_number]
   return count+(job and job.remaining or 0)
@@ -152,14 +195,14 @@ local let_go
 -- Scouts roam from one nest after another where no smoke reaches any. Those of the nests
 -- before have no work there: the idle ones go, down to the most a colony keeps, or they would
 -- fill the stock in a few hours.
-local function dismiss(s,nursery,tick)
+local function dismiss(s,nursery,tick,most)
   local count=scout_stock(s)
-  if count<=scout_ceiling or #budget.scent_origins(storage.fed_director,storage.fed_combat,tick)>0 then return end
+  if count<=most or #budget.scent_origins(storage.fed_director,storage.fed_combat,tick)>0 then return end
   for _,id in ipairs(ordered.keys(s.stock)) do
-    if count<=scout_ceiling then return end
+    if count<=most then return end
     local record=s.stock[id]
     local u=record.unit
-    if u.valid and units.is_scout(u.name) and record.origin~=nursery.unit_number and not u.commandable.parent_group
+    if living_scout(record) and record.origin~=nursery.unit_number and not u.commandable.parent_group
         and not recruitment.pledged(id) then
       let_go(s,id,record)
       count=count-1
@@ -173,7 +216,7 @@ local function start_scouts(tick,rules,nest,limit,stock)
   local s=state(tick)
   if not scout_place(s,nest,rules) or stock(s,nest)>=limit
     or not budget.spend_recon(storage.fed_director,scout_batch*scout_price,tick,rules) then return false end
-  dismiss(s,nest,tick)
+  dismiss(s,nest,tick,rules.scouts_most)
   s.scout_jobs[nest.unit_number]={nest=nest,branch="scout",remaining=scout_batch,due=tick+scout_delay,
     expires=tick+scout_delay+1800}
   return true
@@ -188,9 +231,9 @@ function brood.scouts(nest)
   local list={}
   local s=storage and storage.fed_brood
   if not (s and nest and nest.valid) then return list end
-  for _,record in pairs(s.stock) do
+  for _,record in ipairs(scout_records(s)) do
     local u=record.unit
-    if record.origin==nest.unit_number and u.valid and units.is_scout(u.name) and not u.commandable.parent_group
+    if record.origin==nest.unit_number and u.valid and not u.commandable.parent_group
         and not record.homing and distance2(u.position,nest.position)<=guard_area^2 then
       list[#list+1]=u
     end
@@ -204,24 +247,118 @@ function brood.take_scout(nest)
   return brood.scouts(nest)[1]
 end
 
+-- The herds of every base, by base id. Those whose nest fell belong to the base each of them had last.
+local function herds_by_base()
+  local s,combat,all=storage.fed_brood,storage.fed_combat,{}
+  local function add(base,herd)
+    if not base then return end
+    all[base.id]=all[base.id] or {}
+    table.insert(all[base.id],herd)
+  end
+  for _,herd in pairs(s and herds(s) or {}) do
+    local _,any=next(herd)
+    if any.home.valid then add(bases.of(combat,any.home),herd)
+    else
+      for id,record in pairs(herd) do add(bases.get(combat,record.base),{[id]=record}) end
+    end
+  end
+  return all
+end
+
+-- The stocked animals of the base by unit number. sorted is a table that the looks of one update share, empty before the
+-- first (waiting).
+local function animals_of(base_id,sorted)
+  sorted.herds=sorted.herds or herds_by_base()
+  sorted.bases=sorted.bases or {}
+  local list=sorted.bases[base_id]
+  if not list then
+    local all={}
+    list={}
+    for _,herd in ipairs(sorted.herds[base_id] or {}) do
+      for id,record in pairs(herd) do all[id]=record end
+    end
+    for i,id in ipairs(ordered.keys(all)) do list[i]=all[id] end
+    sorted.bases[base_id]=list
+  end
+  return list
+end
+
+-- The stocked animal waits at its nest until somebody takes it. A fighter goes to a post of its own (nest_posts), so
+-- that a clutch stands among the inhabitants and not in a block; without a free one it stays where it is. The few
+-- scouts stay where they are too. looks is a table that all who look for a post in one step share, empty before the
+-- first: the stock by bases (animals_of), what each base holds, and the seed at which the search of each nest goes on. A
+-- post is held by an animal that waits: one that left, or whose group ended, gave it up. record.post is false where no
+-- post was free, and nil for an animal of a save from before 0.41 that nobody has asked yet (rejoin).
+local function wait_at_home(u,record,looks)
+  record.post=nil
+  if not units.is_scout(u.name) then
+    local home,id=record.home,record.base or 0
+    looks.held=looks.held or {}
+    local held=looks.held[id]
+    if not held then
+      held={taken={},turrets={},from={}}
+      looks.held[id]=held
+      for _,other in ipairs(animals_of(id,looks)) do
+        local ai=other.post and other.unit.valid and other.unit.commandable
+        if ai and not ai.parent_group and units.standby(other.unit,ai.command) then nest_posts.take(held.taken,other.post) end
+      end
+      local base=bases.get(storage.fed_combat,record.base)
+      for _,d in ipairs(base and base.book.defenses or {}) do
+        if bases.standing(d) then held.turrets[#held.turrets+1]=d end
+      end
+    end
+    local post,from=nest_posts.find(home,u.name,held.taken,held.turrets,held.from[home.unit_number])
+    record.post,held.from[home.unit_number]=post or false,from
+    if post then nest_posts.take(held.taken,post) end
+  end
+  units.wait_at_nest(u,record.post)
+end
+
 local function walk_home(u,homing)
   homing.failed_at,homing.walked=nil,nil
   u.commandable.set_command{type=defines.command.go_to_location,destination=homing.via and homing.via[1] or homing.tile,radius=2,
     distraction=defines.distraction.none}
 end
 
+-- So many animals more or fewer have a place in the stock and at the nest.
+local function count_places(s,nest,n)
+  local here=(s.local_count[nest] or 0)+n
+  s.local_count[nest]=here>0 and here or nil
+  s.stock_size=s.stock_size+n
+end
+
+-- The units, which wait with their wave for company (wave_dispatch.start), give their places free until they are home
+-- again (record.placeless): the company has to hatch at the same nests.
+function brood.make_room(list)
+  local s=storage.fed_brood
+  for _,unit in ipairs(list) do
+    local record=s and s.stock[unit.unit_number]
+    if record and not record.placeless then
+      record.placeless=true
+      count_places(s,record.origin,-1)
+    end
+  end
+end
+
 -- A scout that leaves its party alive waits at its nest again, as when it
 -- hatched. Outside the nest's guard area it first walks to the nest's home
 -- tile on its own, round the turrets its party knew, if given; it still counts toward the
 -- stock but is not offered.
-function brood.release(u,tick,turrets)
+function brood.release(u,tick,turrets,looks)
   local s=storage.fed_brood
   local record=s and s.stock[u.unit_number]
   local home=record and record.home
+  if record and record.placeless then
+    record.placeless=nil
+    count_places(s,record.origin,1)
+  end
   if not (home and home.valid and home.surface==u.surface) or distance2(u.position,home.position)<=guard_area^2 then
     -- It may have been on its way to a nest that fell (rehome).
-    if record then record.homing=nil end
-    units.wait_at_nest(u)
+    if not (home and home.valid) then units.wait_at_nest(u)
+    else
+      record.homing=nil
+      wait_at_home(u,record,looks or {})
+    end
     return
   end
   local tile=arrival.home_point(home,u)
@@ -248,7 +385,7 @@ end
 -- that have such fighters or eggs, in order.
 function brood.inherit(tick)
   local s=storage.fed_brood
-  local found={}
+  local found,looks={},{}
   if not s then return found end
   for _,id in ipairs(ordered.keys(s.stock)) do
     local record=s.stock[id]
@@ -256,7 +393,7 @@ function brood.inherit(tick)
     if record.home and u.valid and u.force==game.forces.enemy and not units.is_scout(u.name)
         and not u.commandable.parent_group and not recruitment.pledged(id) then
       record.clutch=true
-      brood.release(u,tick)
+      brood.release(u,tick,nil,looks)
       local base=base_of(record)
       if bases.home(storage.fed_combat,base,u) then found[base.id]=true end
     end
@@ -268,40 +405,14 @@ function brood.inherit(tick)
   return ordered.keys(found)
 end
 
--- The stocked animals of every base, by base id, each list by unit number.
-local function by_base()
-  local stock=storage.fed_brood and storage.fed_brood.stock or {}
-  -- Many animals share a home: whose nest it is is looked up once.
-  local lists,homes={},{}
-  for _,id in ipairs(ordered.keys(stock)) do
-    local record=stock[id]
-    local home=record.home
-    if home then
-      local nest=home.valid and home.unit_number
-      local base=homes[nest]
-      if base==nil then
-        base=base_of(record) or false
-        if nest then homes[nest]=base end
-      end
-      if base then
-        lists[base.id]=lists[base.id] or {}
-        table.insert(lists[base.id],record)
-      end
-    end
-  end
-  return lists
-end
-
 -- The base's fighters that wait for a wave, by unit number: the inherited ones,
 -- and with clutch the hatchlings of its clutch. sorted is a table that all looks of one
--- update share, empty before the first: that one sorts the whole stock by bases for the
+-- update share, empty before the first: that one finds the nests of all bases for the
 -- others. Who waits is read anew in each look, so it stays right while waves take clutches
 -- along; it does not outlive the update, as animals hatch and nests fall.
 local function waiting(base_id,clutch,sorted)
-  sorted=sorted or {}
-  sorted.bases=sorted.bases or by_base()
   local list={}
-  for _,record in ipairs(sorted.bases[base_id] or {}) do
+  for _,record in ipairs(animals_of(base_id,sorted or {})) do
     if (record.inherited or (clutch and record.clutch)) and record.unit.valid and record.unit.force==game.forces.enemy then
       list[#list+1]=record
     end
@@ -309,15 +420,29 @@ local function waiting(base_id,clutch,sorted)
   return list
 end
 
+-- The fighters that came home from a group that ended and stand at the nests of each base, by base id, in no order.
+function brood.returned(sorted)
+  sorted.herds=sorted.herds or herds_by_base()
+  local lists={}
+  for id,held in pairs(sorted.herds) do
+    for _,herd in ipairs(held) do
+      for _,record in pairs(herd) do
+        if record.inherited and not record.homing and record.unit.valid then
+          lists[id]=lists[id] or {}
+          table.insert(lists[id],record.unit)
+        end
+      end
+    end
+  end
+  return lists
+end
+
 -- The number of living hatchlings of the base's clutch, and whether one of them
--- walks to its nest, or lost its nest and has not been sent to another yet. One of
--- a tier that is not fielded now cannot go (brood.free) and does not count.
+-- walks to its nest, or lost its nest and has not been sent to another yet.
 function brood.clutch(base_id,sorted)
   local living,away=0,false
-  local fair=fairness(tech.allowed,game.forces.enemy)
   for _,record in ipairs(waiting(base_id,true,sorted)) do
-    local branch=units.branch(record.unit.name)
-    if record.clutch and (not branch or fair(branch)) then
+    if record.clutch then
       living=living+1
       away=away or record.homing~=nil or not record.home.valid
     end
@@ -326,15 +451,19 @@ function brood.clutch(base_id,sorted)
 end
 
 -- The base's inherited fighters, and with clutch those of its clutch, that are
--- free at their nests, and the records of the others.
+-- free at their nests, and the records of the others. With a large factory (sorted.free) the looks of one update
+-- read the fighters of a base once, until a wave takes them (brood.take).
 function brood.free(base_id,clutch,sorted)
+  local known=clutch and sorted and sorted.free and sorted.free[base_id]
+  if known then return known.list,known.rest end
   local list,rest={},{}
-  local allowed
   for _,record in ipairs(waiting(base_id,clutch,sorted)) do
-    if not allowed and units.branch(record.unit.name) then allowed=tech.allowed(game.forces.enemy) end
-    if not record.homing and record.home.valid and recruitment.eligible(record.unit,record.home,nil,allowed) then
+    if not record.homing and record.home.valid and recruitment.eligible(record.unit,record.home) then
       list[#list+1]=record.unit
     else rest[#rest+1]=record end
+  end
+  if clutch and sorted and sorted.free then
+    sorted.free[base_id]={list=list,rest=rest}
   end
   return list,rest
 end
@@ -348,11 +477,11 @@ function brood.enlist(base_id,sorted)
 end
 
 -- Hands a wave the free ones. With any of them the clutch has gone: what it
--- leaves behind (in a fight, with a party, or of a tier that is not fielded now)
--- goes with a later clutch or wave.
+-- leaves behind (in a fight or with a party) goes with a later clutch or wave.
 function brood.take(base_id,clutch,sorted)
   local list,rest=brood.free(base_id,clutch,sorted)
   if #list==0 then return list end
+  if sorted and sorted.free then sorted.free[base_id]=nil end
   local stock=storage.fed_brood.stock
   for _,unit in ipairs(list) do stock[unit.unit_number].inherited,stock[unit.unit_number].clutch=nil,nil end
   for _,record in ipairs(rest) do record.inherited,record.clutch=true,nil end
@@ -361,11 +490,12 @@ end
 
 -- A clutch that comes back waits at its nests again.
 function brood.wait(list,tick)
+  local looks={}
   for _,unit in ipairs(list) do
     local record=storage.fed_brood.stock[unit.unit_number]
     if record then
       record.clutch=true
-      brood.release(unit,tick)
+      brood.release(unit,tick,nil,looks)
     end
   end
 end
@@ -390,13 +520,18 @@ function brood.command_completed(event)
   elseif result==defines.behavior_result.fail or result==defines.behavior_result.deleted then
     homing.walked,homing.failed_at=nil,event.tick
   end
+  -- Where the stock is looked at in turns it has the next one, and does not stand where its walk ended until then.
+  if s.stock_turn then
+    s.walked=s.walked or {}
+    s.walked[event.unit_number]=true
+  end
 end
 
 function brood.ensure_scouts(tick,rules,nest) return start_scouts(tick,rules,nest,rules.scout_minimum,nursery_stock) end
-function brood.top_up_scouts(tick,rules,nest) return start_scouts(tick,rules,nest,scout_ceiling,scout_stock) end
+function brood.top_up_scouts(tick,rules,nest) return start_scouts(tick,rules,nest,rules.scouts_most,scout_stock) end
 
 -- Read-only: an offer never creates the brood state.
-local unborn={scout_jobs={},assault_jobs={},stock={},stock_size=0,local_count={}}
+local unborn={scout_jobs={},assault_jobs={},stock={},herds={},stock_size=0,local_count={}}
 
 -- Recon credits that only a scout clutch may spend: its price until one
 -- clutch's worth of the nursery's own scouts is stocked or queued, while a
@@ -410,14 +545,14 @@ function brood.scout_reserve(rules,nursery)
 end
 
 -- Assault clutches (R77) hatch a mix of units split by weight (largest
--- remainder, ties in mix order). By default the mix is what the nest itself
+-- remainder, ties in mix order). The mix is what the nest itself
 -- spawns at the current evolution, as a vanilla spawner does: each of its
 -- result units is weighted by its spawn points, linearly between points and
 -- held at the end values, so assault strength grows with evolution from
--- small to behemoth units. Only units with a known role (melee, ranged or
--- recon) are hatched, and a role unit only while the fairness rule fields
--- its role-tier. A Director composition gives its own
--- mix (composition.clutch). A unit costs its fed-roles price in main-bank
+-- small to behemoth units. Only units with a known role (melee or ranged)
+-- are hatched. On the Nightmare difficulty the Nightmare tier takes over a part of the
+-- behemoths from evolution 0.95 on, as it does in the nests with Nightmare hatching; on
+-- any other difficulty no clutch holds it. A unit costs its fed-roles price in main-bank
 -- credits and takes the nest's spawn cooldown at the current evolution
 -- (spawn_cooldown.min at 0, .max at 1).
 local function spawn_weight(points,evolution)
@@ -431,26 +566,36 @@ local function spawn_weight(points,evolution)
   return before.weight+(after.weight-before.weight)*f
 end
 
--- Whether an assault clutch of the nest may hatch the unit.
-local function hatchable(nest)
-  local fair=fairness(tech.allowed,nest.force)
-  return function(name)
-    local branch=units.branch(name)
-    if branch then return fair(branch) end
-    return units.role(name)~=nil
-  end
-end
-
 -- The nest's own spawn now: {{unit, w}} in result-unit order.
 local function spawn_mix(nest)
   local evolution=nest.force.get_evolution_factor(nest.surface)
-  local fielded=hatchable(nest)
-  local mix={}
+  local nightmare=settings.global["fed-difficulty"].value=="nightmare"
+  local listed,mix={},{}
+  local function add(name,w)
+    if w>0 then mix[#mix+1]={unit=name,w=w} end
+  end
+  for _,d in ipairs(nest.prototype.result_units or {}) do listed[d.unit]=true end
   for _,d in ipairs(nest.prototype.result_units or {}) do
-    local w=fielded(d.unit) and spawn_weight(d.spawn_points,evolution) or 0
-    if w>0 then mix[#mix+1]={unit=d.unit,w=w} end
+    local row=units.row(d.unit)
+    local w=units.role(d.unit) and (nightmare or not (row and row.nightmare)) and spawn_weight(d.spawn_points,evolution) or 0
+    local top=nightmare and units.nightmare[d.unit]
+    if top and not listed[top] then
+      local moved=nightmare_nests.moved(w,spawn_weight(d.spawn_points,1),evolution)
+      add(d.unit,w-moved)
+      add(top,moved)
+    else add(d.unit,w) end
   end
   return mix
+end
+
+-- The dearest unit that the nest spawns now (ties to the first name), as a mix of its own.
+local function dearest(nest)
+  local best
+  for _,row in ipairs(spawn_mix(nest)) do
+    local price=units.price(row.unit)
+    if not best or price>best.price or price==best.price and row.unit<best.unit then best={unit=row.unit,price=price} end
+  end
+  return best and {{unit=best.unit,w=1}} or {}
 end
 
 -- The units an assault of the nest marches with besides its free units:
@@ -469,8 +614,7 @@ end
 
 -- count units of the mix, split by weight: largest remainder, ties in mix
 -- order. The remainders are kept as multiples of the total weight, so whole
--- weights (a composition's shares in percent) split exactly. Nil for an
--- empty mix.
+-- weights split exactly. Nil for an empty mix.
 local function split(mix,count)
   local total=0
   for _,r in ipairs(mix) do total=total+r.w end
@@ -524,22 +668,30 @@ local function hatch_ticks(nest)
   return cooldown.min+(cooldown.max-cooldown.min)*nest.force.get_evolution_factor(nest.surface)
 end
 
+-- How many places of the map's stock a base could have at most: those that nobody holds who stays whatever comes, the
+-- scouts and, own naming the nests of the base, the fighters of other bases that are in no group.
+local function left_over(s,places,own)
+  for _,record in pairs(s.stock) do
+    local u=record.unit
+    if u.valid and (units.is_scout(u.name) or not own[record.origin] and not u.commandable.parent_group) then places=places-1 end
+  end
+  return math.max(0,places)
+end
+
 -- The room of a base's nests for one purchase that hatches within the ticks: the
 -- largest assault clutch each of them could start now, in the given order, and the
--- most places all of them can have while no fighter of the base is out. Scouts, and
--- fighters of a tier that is not fielded now, keep their places, and so do, of the
+-- most places all of them can have while no fighter of the base is out. Scouts
+-- keep their places, and so do, of the
 -- map's limit, the fighters of other bases that are in no group.
 function brood.places(nests,nursery,ticks,rules)
   local s=storage.fed_brood or unborn
-  local fair=fairness(tech.allowed,game.forces.enemy)
   local own,kept,left={},{},rules.brood_stock-scout_batch
-  for _,n in ipairs(nests) do own[n.unit_number],kept[n.unit_number]=true,0 end
-  for _,record in pairs(s.stock) do
-    local u,origin=record.unit,record.origin
-    local branch=u.valid and units.branch(u.name)
-    local stays=u.valid and (units.is_scout(u.name) or (branch and not fair(branch)))
-    if stays and own[origin] then kept[origin]=kept[origin]+1 end
-    if stays or (u.valid and not own[origin] and not u.commandable.parent_group) then left=left-1 end
+  for _,n in ipairs(nests) do
+    local id=n.unit_number
+    own[id],kept[id]=true,0
+    for _,record in pairs(herds(s)[id] or {}) do
+      if record.unit.valid and units.is_scout(record.unit.name) then kept[id]=kept[id]+1 end
+    end
   end
   local slots,stock=rules.brood_clutches-1,rules.brood_stock-scout_batch-s.stock_size
   for id,j in pairs(s.scout_jobs) do
@@ -561,7 +713,8 @@ function brood.places(nests,nursery,ticks,rules)
       most=most+math.max(0,math.min(here,hatching))
     end
   end
-  return room,math.min(most,math.max(0,left))
+  -- Who holds a place is counted only where all of the stock together could leave too few.
+  return room,left-s.stock_size<most and math.min(most,left_over(s,left,own)) or most
 end
 
 -- Eggs queued in the clutches of one assault.
@@ -572,20 +725,29 @@ function brood.assault_eggs(id)
   return eggs
 end
 
--- Starts an assault clutch at the nest: up to count units of the mix (the
--- nest's own spawn when none is given), no more than the brood room holds
+-- The tick at which the last egg of the assault hatches, nil without one.
+function brood.hatched_by(id)
+  local last
+  for _,j in pairs(storage.fed_brood.assault_jobs) do
+    if j.assault==id and (not last or j.due>last) then last=j.due end
+  end
+  return last
+end
+
+-- Starts an assault clutch at the nest: up to count units of the nest's own
+-- spawn, with dear all of them the dearest one, no more than the brood room holds
 -- and can hatch by the given tick, and the most of them the main bank pays
 -- at their fed-roles prices, for no more than the given credits when a limit is given. The
 -- bank pays at once; each egg keeps its price.
 -- Returns the clutch size, its due tick, its units and its cost.
-function brood.start_assault(nest,count,tick,rules,id,nursery,by,mix,limit)
+function brood.start_assault(nest,count,tick,rules,id,nursery,by,limit,dear)
   local s=state(tick)
   s.assault_jobs=s.assault_jobs or {}
   local director=storage.fed_director
   local each=hatch_ticks(nest)
   count=math.min(count,brood.assault_room(nest,nursery,rules),math.floor((by-tick)/each))
   if count<1 or not director then return 0 end
-  mix=mix or spawn_mix(nest)
+  local mix=dear and dearest(nest) or spawn_mix(nest)
   for n=count,1,-1 do
     local list=split(mix,n)
     if not list then return 0 end
@@ -598,6 +760,7 @@ function brood.start_assault(nest,count,tick,rules,id,nursery,by,mix,limit)
       local due=tick+math.ceil(n*each)
       s.spent=s.spent+cost
       s.assault_jobs[nest.unit_number]={nest=nest,units=list,prices=prices,remaining=n,due=due,expires=due+1800,assault=id}
+      adaptation.ask(bases.get(storage.fed_combat,id),tick)
       return n,due,list,cost
     end
   end
@@ -606,10 +769,16 @@ end
 
 -- The stock and its per-nest count stop counting an animal.
 local function forget(s,id,record)
-  local n=record.origin
-  local left=s.local_count[n]-1
-  s.local_count[n]=left>0 and left or nil
-  s.stock[id]=nil;s.stock_size=s.stock_size-1
+  if not record.placeless then count_places(s,record.origin,-1) end
+  leave_herd(s,id,record)
+  s.stock[id]=nil
+end
+
+-- An animal died: where the stock is looked at in turns its place is free at once.
+function brood.died(unit_number)
+  local s=storage.fed_brood
+  local record=s and s.stock_turn and s.stock[unit_number]
+  if record then forget(s,unit_number,record) end
 end
 
 -- The stock lets an animal go. A scout of the Director that no party holds leaves the map
@@ -632,15 +801,16 @@ end
 -- failed is given again on the command-retry limits. A scout that cannot get
 -- home in time leaves the stock and the map, so the minimum stock hatches a
 -- replacement.
-local function bring_home(s,tick)
-  for _,id in ipairs(ordered.keys(s.stock)) do
+local function bring_home(s,ids,tick,looks)
+  for _,id in ipairs(ids) do
     local record=s.stock[id]
-    local u,homing=record.unit,record.homing
+    local homing=record and record.homing
+    local u=homing and record.unit
     if homing and u.valid then
       local d=distance2(u.position,homing.tile)
       if d<=7^2 or (homing.walked and d<=10^2) then
         record.homing=nil
-        units.wait_at_nest(u)
+        wait_at_home(u,record,looks)
       elseif tick-homing.since>=homeward_ticks or (homing.failed_at and homing.reissues>=limits.reissues) then
         if not let_go(s,id,record) then u.commandable.set_command{type=defines.command.stop} end
       elseif homing.failed_at and tick-homing.failed_at>=limits.spacing then
@@ -653,21 +823,36 @@ end
 
 -- A stocked fighter whose group ended stands or wanders where it was left, and
 -- nothing takes it there: it goes home, inherited unless its clutch still waits.
--- One in a fight goes once the fight is over.
-local function rejoin(id,record,tick)
+-- One in a fight goes once the fight is over. One of an older save that waits in a block goes to its post.
+local function rejoin(id,record,tick,looks)
   local u,home=record.unit,record.home
   local ai=u.commandable
-  if units.is_scout(u.name) or record.homing or not (home and home.valid) or ai.parent_group or ai.distraction_command
-      or units.standby(u,ai.command) or recruitment.pledged(id) then return end
+  if units.is_scout(u.name) or record.homing or not (home and home.valid) or ai.parent_group or ai.distraction_command then return end
+  -- Most of the stock waits at its posts: whether a party holds the animal is asked last, as that reads all parties.
+  local waits=units.standby(u,ai.command)
+  if waits and record.post~=nil or recruitment.pledged(id) then return end
+  if waits then return wait_at_home(u,record,looks) end
   record.inherited=not record.clutch or nil
-  brood.release(u,tick)
+  brood.release(u,tick,nil,looks)
+end
+
+-- The animals of a wave that ended at home or in the field. Where the stock is looked at in turns they go to their nests
+-- at once: they would stand in a block until the turn of their nests.
+function brood.disband(list,tick)
+  local s=storage.fed_brood
+  if not (s and s.stock_turn) then return end
+  local looks={}
+  for _,unit in ipairs(list) do
+    local record=unit.valid and s.stock[unit.unit_number]
+    if record then rejoin(unit.unit_number,record,tick,looks) end
+  end
 end
 
 -- A stocked animal belongs to its home's base. When the home dies it moves
 -- to the living member of that base nearest to it and, outside a party,
 -- walks there; with no member left it leaves the stock once it is in no party,
 -- a scout the map too, any other unit as a plain unit. A record from before 0.7.3 names no home.
-local function rehome(s,id,record,tick)
+local function rehome(s,id,record,tick,looks)
   local combat=storage.fed_combat
   local u,home=record.unit,record.home
   if not home then return end
@@ -682,30 +867,24 @@ local function rehome(s,id,record,tick)
     if free then let_go(s,id,record) end
     return
   end
-  local old,new=record.origin,nest.unit_number
-  local left=s.local_count[old]-1
-  s.local_count[old]=left>0 and left or nil
-  s.local_count[new]=(s.local_count[new] or 0)+1
-  record.origin,record.home=new,nest
-  if free then brood.release(u,tick) end
+  if not record.placeless then
+    count_places(s,record.origin,-1)
+    count_places(s,nest.unit_number,1)
+  end
+  leave_herd(s,id,record)
+  record.origin,record.home=nest.unit_number,nest
+  if s.herds then join_herd(s,id,record) end
+  if free then brood.release(u,tick,nil,looks) end
 end
 
-local function prune(s,kept,tick)
-  for _,id in ipairs(ordered.keys(s.stock)) do
+local function prune(s,ids,tick,looks)
+  for _,id in ipairs(ids) do
     local record=s.stock[id]
-    local u=record.unit
-    local branch=u.valid and units.branch(u.name)
-    if branch and u.force==game.forces.enemy and not kept(branch) then
-      -- Joining a fresh faction, reversing research or lowering the
-      -- difficulty can make a fielded unit unfair, even while it marches.
-      u.destroy()
-      s.retired=(s.retired or 0)+1
-    end
     if not record.unit.valid then forget(s,id,record)
     elseif record.unit.force==game.forces.enemy then
-      rehome(s,id,record,tick)
+      rehome(s,id,record,tick,looks)
       -- A scout without a home left is gone.
-      if record.unit.valid then rejoin(id,record,tick) end
+      if record.unit.valid then rejoin(id,record,tick,looks) end
     end
   end
 end
@@ -757,22 +936,16 @@ local function spot(p,area,n)
 end
 
 -- A found position counts when it lies within the area and ground the unit can
--- walk on joins it to the nest's edge, checked tile by tile along the straight
--- line: a unit found across water (on a lake island, say) could never walk home.
+-- walk on joins it to the nest's edge (nest_posts.joined).
 -- The engine keeps positions on a 1/256-tile grid, so a spot on the rim may
 -- come back up to 1/128 tile farther out.
 local function joined(surface,name,c,area,pos)
-  local dx,dy=pos.x-c.x,pos.y-c.y
-  local d=math.sqrt(dx*dx+dy*dy)
-  if d>area.outer+1/128 then return false end
-  for step=area.inner,d,1 do
-    if walker.barred(surface.get_tile(math.floor(c.x+dx*step/d),math.floor(c.y+dy*step/d)),name) then return false end
-  end
-  return not walker.barred(surface.get_tile(math.floor(pos.x),math.floor(pos.y)),name)
+  if distance2(pos,c)>(area.outer+1/128)^2 then return false end
+  return nest_posts.joined(surface,name,c,area.inner,pos)
 end
 
 -- Each hatchling takes the next spot whose search finds joined ground. A nest
--- keeps one cursor, shared by every clutch it hatches, scouts and role units
+-- keeps one cursor, shared by every clutch it hatches, scouts and fighters
 -- alike, so the hatchlings of one nest start from distinct spots. The cursor
 -- runs through the area's spots in turn, so a spot comes round again only
 -- after a full cycle, and by then an earlier hatchling may still stand on it,
@@ -799,10 +972,10 @@ local function fail(s,j)
   for i=1,j.prices and j.remaining or 0 do s.lost=s.lost+j.prices[i] end
 end
 
--- An assault clutch names its units and their prices; an egg whose role-tier
--- the fairness rule no longer fields fails. A scout clutch hatches the scout
+-- An assault clutch names its units and their prices; what its base learned of the defence
+-- decides which of them resist it as they hatch. A scout clutch hatches the scout
 -- of the current evolution.
-local function hatch(s,jobs,id,tick,rules,fair)
+local function hatch(s,jobs,id,tick,rules,looks)
   local j=jobs[id]
   if not local_nest(j.nest) or tick>j.expires then
     fail(s,j);jobs[id]=nil;return
@@ -811,31 +984,23 @@ local function hatch(s,jobs,id,tick,rules,fair)
   local surface=j.nest.surface
   local area=spawning_area(j.nest)
   if not area then return end
-  if j.units then
-    local kept,prices={},{}
-    for i=1,j.remaining do
-      local branch=units.branch(j.units[i])
-      if branch and not fair(branch) then
-        s.failed,s.lost=s.failed+1,s.lost+j.prices[i]
-      else
-        kept[#kept+1],prices[#prices+1]=j.units[i],j.prices[i]
-      end
-    end
-    j.units,j.prices,j.remaining=kept,prices,#kept
-  end
   local scout=not j.units and units.scout_name(j.nest.force.get_evolution_factor(surface),rules.difficulty=="nightmare")
+  local base=bases.of(storage.fed_combat,j.nest)
+  local fighters=not scout and adaptation.hatchlings(storage.fed_combat,base,j,tick)
   for _=1,j.remaining do
-    local name=scout or j.units[j.remaining]
+    local name=scout or fighters[j.remaining]
     local pos=hatch_position(s,surface,name,j.nest,area)
     if not pos then break end
     -- Other mods hear of hatched units as of any script-built entity; the
     -- Director's own registration handler ignores units.
     local u=surface.create_entity{name=name,position=pos,force=j.nest.force,raise_built=true}
     if not u or not u.valid then break end
-    local base=bases.of(storage.fed_combat,j.nest)
-    s.stock[u.unit_number]={unit=u,origin=id,home=j.nest,base=base and base.id,clutch=j.assault~=nil or nil}
-    units.wait_at_nest(u)
-    s.stock_size=s.stock_size+1;s.local_count[id]=(s.local_count[id] or 0)+1
+    if fighters then adaptation.hatched(name) end
+    local record={unit=u,origin=id,home=j.nest,base=base and base.id,clutch=j.assault~=nil or nil}
+    s.stock[u.unit_number]=record
+    if s.herds then join_herd(s,u.unit_number,record) end
+    wait_at_home(u,record,looks)
+    count_places(s,id,1)
     s.born=s.born+1;j.remaining=j.remaining-1
     if j.branch=="scout" then funnel.count("scouts_hatched_auto",1,"scout") end
   end
@@ -843,11 +1008,11 @@ local function hatch(s,jobs,id,tick,rules,fair)
 end
 
 -- Nest order also determines placement when two hatcheries share open ground.
-local function hatch_all(s,jobs,tick,rules,fair)
+local function hatch_all(s,jobs,tick,rules,looks)
   local ids={}
   for id in pairs(jobs) do ids[#ids+1]=id end
   table.sort(ids)
-  for _,id in ipairs(ids) do hatch(s,jobs,id,tick,rules,fair) end
+  for _,id in ipairs(ids) do hatch(s,jobs,id,tick,rules,looks) end
 end
 
 local function cancel(s,jobs)
@@ -861,13 +1026,36 @@ function brood.suspend()
   s.scout_jobs,s.assault_jobs={},{}
 end
 
+-- With a large factory the animals of so many nests are looked at in one update, every 60 ticks, in turns.
+local LOOKS=6
+
+-- The animals of the stock that have their look in this update, by unit number: with a large factory those of the next
+-- nests, and those whose walk home ended since the last one.
+local function turn(s,rules)
+  if not (rules and rules.large_factory) then
+    s.stock_turn=nil
+    return ordered.keys(s.stock)
+  end
+  local all,nests=herds(s)
+  nests,s.stock_turn=work.share(ordered.keys(all),LOOKS,s.stock_turn or 0)
+  local share={}
+  for id in pairs(s.walked or {}) do share[id]=s.stock[id] and true end
+  s.walked=nil
+  for _,nest in ipairs(nests) do
+    for id in pairs(all[nest]) do share[id]=true end
+  end
+  return ordered.keys(share)
+end
+
 -- Scouts hatch at the given nursery whether or not past experience is used.
 function brood.update(tick,rules,nursery)
   local s=storage.fed_brood
-  local fair=fairness(tech.allowed,game.forces.enemy,true)
+  -- All who look for a post in this update share it (wait_at_home).
+  local looks={}
   if s and (next(s.stock) or next(s.scout_jobs) or next(s.assault_jobs or {})) then
-    prune(s,fairness(tech.kept,game.forces.enemy,true),tick)
-    bring_home(s,tick)
+    local share=turn(s,rules)
+    prune(s,share,tick,looks)
+    bring_home(s,share,tick,looks)
   end
   if not rules or not rules.model_missions then
     brood.suspend()
@@ -876,16 +1064,12 @@ function brood.update(tick,rules,nursery)
   s=state(tick)
   s.assault_jobs=s.assault_jobs or {}
   tidy_cursors(s)
-  hatch_all(s,s.scout_jobs,tick,rules,fair)
-  hatch_all(s,s.assault_jobs,tick,rules,fair)
+  hatch_all(s,s.scout_jobs,tick,rules,looks)
+  hatch_all(s,s.assault_jobs,tick,rules,looks)
   brood.ensure_scouts(tick,rules,nursery)
 end
 
--- The brood's state and the composition trials: of one base's target sector
--- when a base is given, else of every front; none when compact.
-function brood.status(base,sector,tick,compact)
-  local e={}
-  if not compact then e=base and trials.evidence(base,sector,tick) or trials.summary(tick) end
+function brood.status()
   local s=storage.fed_brood or {}
   local queued=0
   for _,jobs in ipairs{s.scout_jobs or {},s.assault_jobs or {}} do
@@ -895,8 +1079,7 @@ function brood.status(base,sector,tick,compact)
     -- scout_stock reads the stock and jobs a brood not yet born lacks (unborn).
     scouts=scout_stock(storage.fed_brood or unborn),
     born=s.born or 0,stock=s.stock_size or 0,spent=s.spent or 0,
-    failed=s.failed or 0,lost=s.lost or 0,retired=s.retired or 0,samples=e.samples,fronts=e.fronts,successes=e.successes,
-    failures=e.failures}
+    failed=s.failed or 0,lost=s.lost or 0}
 end
 
 return brood

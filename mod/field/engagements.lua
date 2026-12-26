@@ -284,6 +284,24 @@ function engagements.death(entity)
   end
 end
 
+-- The nests of the chunk are known from now on.
+local function register(s,surface,chunk,tick)
+  local x,y=chunk.x*32,chunk.y*32
+  for _, nest in ipairs(surface.find_entities_filtered{
+    area={{x,y},{x+32,y+32}},type="unit-spawner",force="enemy",limit=4
+  }) do
+    if observations.is_nest(nest) then remember(s,nest,tick) end
+  end
+end
+
+-- A large factory (rules.large_factory) has thousands of nests around it, and one chunk a second would take hours to
+-- find them. The count of its land comes to every chunk, and those beside the factory without a building are looked at.
+function engagements.survey(chunks,tick)
+  local surface=game.surfaces.nauvis
+  if not surface or surface.peaceful_mode or surface.no_enemies_mode then return end
+  for _,chunk in ipairs(chunks) do register(engagements.state(),surface,chunk,tick) end
+end
+
 local function observe_nest(s,tick,model_missions)
   local surface = game.surfaces.nauvis
   if not surface or surface.peaceful_mode or surface.no_enemies_mode then return end
@@ -291,14 +309,7 @@ local function observe_nest(s,tick,model_missions)
   -- new spawn event. Look in one generated chunk per second to bootstrap them.
   if work.phase(tick)==1 then
     local c = surface.get_random_chunk()
-    if c then
-      local x,y = c.x*32,c.y*32
-      for _, nest in ipairs(surface.find_entities_filtered{
-        area={{x,y},{x+32,y+32}},type="unit-spawner",force="enemy",limit=4
-      }) do
-        if observations.is_nest(nest) then remember(s,nest,tick) end
-      end
-    end
+    if c then register(s,surface,c,tick) end
   end
   if #s.nests > 0 and model_missions and work.phase(tick)==1 then
     local entry=s.new_origin and s.nests[s.index[s.new_origin] or 0]

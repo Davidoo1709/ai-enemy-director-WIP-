@@ -110,6 +110,11 @@ do
   local filed=wave.notes.breaches
   assert(#filed==1 and filed[1].type=='wall' and filed[1].position.y==-1,'the gap in a fence is no breach of a wall')
   assert(not contacts.closed(unit,filed[1].position))
+  -- A beam that belongs to nobody the enemy fights closes nothing.
+  local stray=beam(100,filed[1].position.y)
+  stray.force=f.enemy
+  assert(not contacts.closed(unit,filed[1].position),'a beam of the enemy closes the hole')
+  stray.valid=false
   beam(100,filed[1].position.y)
   assert(contacts.closed(unit,filed[1].position),'a fence that stands again leaves the hole open')
   -- A scout files the same.

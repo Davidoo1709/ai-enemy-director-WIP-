@@ -176,6 +176,25 @@ function bases.near(s,base,radius)
   return list
 end
 
+-- The living nests of the base, in the order of their numbers.
+function bases.nests(s,base)
+  local list={}
+  for i,row in ipairs(places(s,base)) do list[i]=row.nest end
+  return list
+end
+
+-- The bases with a living nest whose anchors lie nearest to the place, at most so many (ties: the lower id).
+function bases.nearest(s,p,count)
+  local rows,list={},{}
+  for id,base in pairs(s and s.bases or {}) do rows[#rows+1]={base=base,id=id,d=distance(base.anchor,p)} end
+  table.sort(rows,function(a,b) return a.d<b.d or (a.d==b.d and a.id<b.id) end)
+  for _,row in ipairs(rows) do
+    if #list==count then break end
+    if places(s,row.base)[1] then list[#list+1]=row.base end
+  end
+  return list
+end
+
 local function new_book() return {cards={},defenses={},visits={},radars={}} end
 
 function bases.assign(s,entry)
@@ -258,11 +277,12 @@ function bases.migrate(s)
   end
 end
 
--- A dated sector of a list {[sector]={seen=tick}} in a party's notes or a book:
--- the 32 newest sectors (ties: the lower name).
-local function note_sector(holder,list,sector,seen)
-  local rows=holder[list] or {}
-  holder[list]=rows
+-- A target sector a wave could not walk to (spec 5.2.3), or where it attacked without
+-- headway (ruling T37-15): a dated sector of the list {[sector]={seen=tick}} in a party's notes or a
+-- book, which holds the 32 newest (ties: the lower name).
+function bases.note_unreachable(holder,sector,seen)
+  local rows=holder.unreachable or {}
+  holder.unreachable=rows
   if rows[sector] and rows[sector].seen>=seen then return end
   rows[sector]={seen=seen}
   local count,last=0
@@ -273,17 +293,10 @@ local function note_sector(holder,list,sector,seen)
   if count>bases.dated_sectors then rows[last]=nil end
 end
 
--- Water a unit saw across the approach to a target sector (spec 5.5.1).
-function bases.note_water(holder,sector,seen) note_sector(holder,'water',sector,seen) end
-
--- A target sector a wave could not walk to (spec 5.2.3), or where it attacked without
--- headway (ruling T37-15).
-function bases.note_unreachable(holder,sector,seen) note_sector(holder,'unreachable',sector,seen) end
-
--- The note of that tick was wrong and goes; a newer one of the sector stays.
+-- The note of that tick was wrong and goes; a newer one of the sector stays. Without a tick any goes.
 function bases.forget_unreachable(holder,sector,seen)
   local rows=holder.unreachable
-  if rows and rows[sector] and rows[sector].seen==seen then rows[sector]=nil end
+  if rows and rows[sector] and (not seen or rows[sector].seen==seen) then rows[sector]=nil end
   if rows and next(rows)==nil then holder.unreachable=nil end
 end
 

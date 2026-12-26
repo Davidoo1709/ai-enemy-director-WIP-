@@ -100,16 +100,19 @@ local function waiting(home)
   table.sort(list)
   return table.concat(list,' ')
 end
-equal(waiting(west),'fed-tank-biter-3 fed-tank-biter-3 fed-tank-biter-3','the fighters of the west nest')
-equal(waiting(east),'fed-runner-biter-3','the fighters of the east nest')
-equal(waiting(far),'fed-runner-biter-3 fed-runner-biter-3 medium-spitter','the fighters of the far nest')
+equal(waiting(west),'big-biter big-biter big-biter','the fighters of the west nest')
+equal(waiting(east),'big-biter','the fighters of the east nest')
+equal(waiting(far),'big-biter big-biter medium-spitter','the fighters of the far nest')
 equal(brood_state.assault_jobs[west.unit_number].assault,1,'the base whose clutch the eggs of the old brood are')
 for id=1,2 do
-  equal(canonical(storage.fed_cycle.bases[id]),canonical{clutch={preset='nests',bought=TICK}},'the first clutch')
+  equal(canonical(storage.fed_cycle.bases[id]),canonical{clutch={bought=TICK}},'the first clutch')
 end
 equal(storage.fed_cycle.bases[3],nil,'a clutch of a base without a nest')
-for _,u in ipairs(tanks) do equal(u.commandable.command.ticks_to_wait,2147480000+u.unit_number%8191,'the wait of a fighter at its nest') end
-equal(held.commandable.command.distraction,defines.distraction.by_enemy,'the wait of a recalled fighter')
+for _,u in ipairs(tanks) do
+  local order=u.commandable.command
+  equal(order.commands[#order.commands].ticks_to_wait,2147480000+u.unit_number%8191,'the wait of a fighter at its nest')
+end
+equal(held.commandable.command.commands[2].distraction,defines.distraction.by_enemy,'the wait of a recalled fighter')
 for _,u in ipairs{raider,marchers[1],marchers[2],marchers[3]} do
   equal(u.commandable.command.type,defines.command.go_to_location,'the command of a fighter left in the field')
 end

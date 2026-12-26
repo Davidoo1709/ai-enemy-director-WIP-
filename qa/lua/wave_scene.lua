@@ -63,9 +63,8 @@ for name in pairs(prototypes.mod_data['fed-roles'].data.units) do prototypes.ent
 prototypes.entity['assembling-machine-1']={name='assembling-machine-1'}
 prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
   attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
--- role_fairness_spec runs the fairness rule on a built supply graph.
-local fielded={['swarm-1']=true,['runner-1']=true,['tank-1']=true,['artillery-1']=true}
-package.loaded['campaign.brood_technology']={allowed=function() return fielded end,kept=function() return fielded end}
+-- defence_supply_spec runs this rule on a built supply graph.
+package.loaded['campaign.brood_technology']={has_answer=function() return true end,invalidate=function() end,researched=function() end}
 
 -- The machine loads the mod: the handlers of control.lua, with no module
 -- loaded before. A machine that joins or reloads does so in mid game.

@@ -1,5 +1,5 @@
 -- The fighters a 0.20.21 save (save_020) keeps at its nests join a wave of
--- their base whatever became of their nest or their tier, and hold no brood
+-- their base whatever became of their nest, and hold no brood
 -- room for ever (spec 5.9.7).
 local f,save
 
@@ -15,7 +15,7 @@ local function stocked(name,x,y,nest) return save.keep(save.standing(save.unit(n
 -- Eleven more runners fill the east nest.
 local function crowd()
   local list={}
-  for i=1,11 do list[i]=stocked('fed-runner-biter-3',12,6+i,save.east) end
+  for i=1,11 do list[i]=stocked('big-biter',12,6+i,save.east) end
   return list
 end
 local function ordered(t) return require('field.ordered').keys(t) end
@@ -156,69 +156,10 @@ equal(#hatchlings,2,'the hatched eggs')
 go_with(hatchlings)
 print('PASS the eggs of a base without fighters are its first clutch')
 
--- A tier that is not unlocked yet waits (T16-R1) while the others go, also
--- when its nest falls, and marches with the first wave adopted once it is
--- unlocked, whether or not the base hatches a clutch by then.
-start()
-local siege={stocked('fed-tank-biter-4',13,4,save.east),stocked('fed-tank-biter-4',13,5,save.east)}
-local other=save.keep(save.standing(save.unit('fed-tank-biter-4',-300,3)),save.far,2)
-save.load()
-play(15)
-local old=go_with{save.tanks[1],save.tanks[2],save.raider,save.held}
-equal(wave_of(siege[1]),nil,'the wave of a fighter whose tier is locked')
-assert(not brought(adopt()),'a wave took a fighter whose tier is locked')
-save.fielded['tank-4']=true
-save.east.valid=false
-assert(not brought(adopt()),'a wave took a fighter whose nest just fell')
-play(2)
-siege[2].commandable.distraction_command={type=defines.command.attack}
-local row=storage.fed_cycle.bases[1]
-row.clutch=nil
-local wave=adopt()
-equal(wave_of(siege[1]),wave,'the wave of a fighter whose tier is unlocked')
-assert(brought(wave) and wave.mix=='nests' and not wave.mix_front,'the wave is no Director wave with its own mix')
-equal(wave_of(siege[2]),nil,'the wave of a fighter in a fight')
-equal(wave_of(other),nil,'the wave of a fighter of another base')
-siege[2].commandable.distraction_command=nil
-row.clutch={preset='breaker',front='open',bought=game.tick,buyer=old.id}
-local jobs=storage.fed_brood.assault_jobs
-jobs[save.west.unit_number]={nest=save.west,units={'medium-biter'},prices={2},remaining=1,due=game.tick+600,expires=game.tick+2400,assault=1}
-wave=adopt()
-equal(wave_of(siege[2]),wave,'the wave of a fighter beside a hatching clutch')
-assert(row.clutch and wave.mix=='nests','the wave took a clutch that still hatches')
--- A wave's survivor that stands at its nest again is stock as any other.
-wave.group.destroy()
-save.standing(siege[2])
-jobs[save.west.unit_number]=nil
-wave=adopt()
-equal(row.clutch,nil,'the hatched clutch')
-assert(not brought(wave) and wave.mix=='nests' and not wave.mix_front,'a wave took a survivor, or the mix of a clutch that died')
-print('PASS a fighter whose tier is unlocked later joins the next wave of its base')
-
--- Fighters of a tier that is not unlocked yet are no clutch by themselves: the next
--- dispatched wave buys one, and they go with it once they are unlocked.
-start()
-for _,u in ipairs{save.tanks[1],save.tanks[2],save.raider,save.held} do kill(u) end
-storage.fed_brood.assault_jobs={}
-local locked=stocked('fed-tank-biter-4',13,4,save.east)
-save.load()
-play(1)
-wave=adopt()
-equal(wave_of(locked),nil,'the wave of a fighter whose tier is locked')
-storage.fed_director.credits=20
-require('campaign.wave_cycle').on_dispatch(storage.fed_combat,wave,game.tick,
-  require('campaign.wave_budget').rules(require('campaign.map_rules').get()))
-row=storage.fed_cycle.bases[1]
-assert(row.order or row.clutch and row.clutch.buyer==wave.id,'a fighter that cannot go keeps its base from buying a clutch')
-save.fielded['tank-4']=true
-repeat play(1) until row.clutch and row.clutch.ready
-go_with{locked}
-print('PASS a base whose only fighters are locked buys a clutch')
-
 -- A walk home that just ended, 40 tiles short, is walked again: the fighter is
 -- not home, so no wave takes it from there, and its walk goes on.
 start()
-local walker=stocked('fed-tank-biter-4',13,4,save.east)
+local walker=stocked('behemoth-biter',13,4,save.east)
 save.load()
 play(15)
 walker.position=save.at(60,4)
@@ -226,7 +167,6 @@ require('campaign.brood').release(walker,game.tick)
 local homing=assert(save.stock[walker.unit_number].homing,'the fighter does not walk home')
 walker.commandable.command=nil
 save.handlers.on_ai_command_completed{unit_number=walker.unit_number,result=defines.behavior_result.fail,was_distracted=false,tick=game.tick}
-save.fielded['tank-4']=true
 adopt()
 equal(wave_of(walker),nil,'the wave of a fighter that is not home')
 equal(save.stock[walker.unit_number].homing,homing,'the walk home of a fighter after a wave was adopted')
@@ -236,9 +176,9 @@ print('PASS a fighter whose walk home just ended joins no wave from there')
 -- A runner that escorts a trip whose party the engine took apart stays with
 -- its trip, and one in a native group with its group.
 start()
-local escort=save.keep(save.unit('fed-runner-biter-3',6,60),save.east,1)
+local escort=save.keep(save.unit('big-biter',6,60),save.east,1)
 save.broken_trip.recruits[escort.unit_number]=true
-local joined=save.keep(save.unit('fed-runner-biter-3',30,0),save.east,1)
+local joined=save.keep(save.unit('big-biter',30,0),save.east,1)
 local natives=save.group_of({save.unit('medium-biter',30,1,save.west),joined},30,0)
 save.load()
 for _,u in ipairs{escort,joined} do
@@ -258,7 +198,7 @@ print('PASS the escort of a trip stays with its trip')
 -- waits for its clutch and a scout are none.
 for _,party in ipairs{'wave','trip','defense'} do
   start()
-  local fighter=stocked('fed-runner-biter-3',12,6,save.east)
+  local fighter=stocked('big-biter',12,6,save.east)
   if party=='trip' then
     fighter.position=save.at(6,60)
     save.broken_trip.recruits[fighter.unit_number]=true
@@ -322,10 +262,10 @@ print('PASS a fighter whose wave, trip or defense ended walks home and joins the
 -- home, and one whose last nest fell, which leaves the stock. A walk home goes on
 -- as it began.
 start()
-local pledged=stocked('fed-runner-biter-3',12,6,save.east)
-local waiting=stocked('fed-runner-biter-3',12,7,save.east)
-local homeless=stocked('fed-runner-biter-3',12,8,save.east)
-local lone=save.keep(save.standing(save.unit('fed-runner-biter-3',-300,5)),save.far,2)
+local pledged=stocked('big-biter',12,6,save.east)
+local waiting=stocked('big-biter',12,7,save.east)
+local homeless=stocked('big-biter',12,8,save.east)
+local lone=save.keep(save.standing(save.unit('big-biter',-300,5)),save.far,2)
 save.load()
 play(15)
 local function wander(u)

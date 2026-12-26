@@ -1,4 +1,112 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.41.21
+Date: 2026-12-26
+  Major Features:
+    - The enemy adapts to your weapons. What kills its waves teaches a base, and every animal of
+      its next waves resists the damage that your defense there deals.
+    - The enemy grows with your factory. From 30 chunks with buildings on, the more land you build
+      on, the more waves come. There is no upper end.
+  Features:
+    - Biters and spitters come in five sizes, Small to Nightmare. The Nightmare biter is new. It
+      hatches on Nightmare from evolution 0.95.
+    - The highest resistance is 25% on Easy, 50% on Medium, 80% on Hard and 90% on Nightmare, and
+      25, 25, 50 and 75% against a defense of three or more damage types.
+    - A weapon that is new to a base works in full until the base has learned it, except as a fourth
+      damage type: against three and more the animals resist all damage.
+    - Damage types of other mods count, too. An adapted animal looks like any other, and its name
+      says what it resists.
+    - The command /enemy-director for admins: status, credits, attack, hunt, scout, pause, resume
+      and calm.
+    - Few animals wait for company before they go at a line they cannot beat, 3 minutes on
+      Nightmare and 5 on the other difficulties at most.
+  Balancing:
+    - Animals of the Director that came home go out again. Before, they kept their places at the
+      nests and never left, so attacks are a little stronger on small maps as well.
+    - On Nightmare the Nightmare sizes hatch without a startup setting.
+    - With a large factory the enemy also knows more nests, sends more scouts and rests less.
+  Changes:
+    - The role units are gone: tank, runner, swarm, artillery, laser- and fire-resistant. In a
+      running save they become biters and spitters of the same size.
+    - The startup setting Role units is gone.
+    - New map settings: Adapt to your weapons and Enemy grows with your factory, both on, and twelve
+      for the highest resistance by difficulty and number of damage types.
+    - Waiting animals stand spread out around their nests, and waiting waves walk about.
+  Bugfixes:
+    - A scout that was shut in by walls could never leave. It has a small bite now and tears a gap
+      into the wall.
+    - A wave beside a railway could try one rail after the other.
+    - On Factorio 2.1 a wave that waited at its nests could lose its order at a building beside them
+      and stand there for good.
+  Modding:
+    - The orders of the command are functions of the remote interface factorio-enemy-director.
+  Gui:
+    - New tab Resistances. It turns the adapted enemies on and off and has a field for each highest
+      resistance, from 0 to 90%.
+    - The tab Settings has the switch for the growth of the enemy.
+  Info:
+    - Tested with Factorio 2.0.77 and 2.1.28.
+    - A turret whose target list ignores all others does not fire at adapted animals. Select it and
+      use "Include enemy variants in selected turret priorities".
+  Compatibility:
+    - Space Age, Quality and Elevated Rails are named as optional mods, on 2.1 also Recycler. The
+      Director plays on Nauvis with each of them.
+    - Saves of 0.40 go on. The bases keep what they know, and the count of your land takes a few
+      minutes.
+---------------------------------------------------------------------------------------------------
+Version: 0.41.20
+Date: 2026-12-26
+  Major Features:
+    - The enemy adapts to your weapons. What kills its waves teaches a base, and every animal of
+      its next waves resists the damage that your defense there deals.
+    - The enemy grows with your factory. From 30 chunks with buildings on, the more land you build
+      on, the more waves come. There is no upper end.
+  Features:
+    - Biters and spitters come in five sizes, Small to Nightmare. The Nightmare biter is new. It
+      hatches on Nightmare from evolution 0.95.
+    - The highest resistance is 25% on Easy, 50% on Medium, 80% on Hard and 90% on Nightmare, and
+      25, 25, 50 and 75% against a defense of three or more damage types.
+    - A weapon that is new to a base works in full until the base has learned it, except as a fourth
+      damage type: against three and more the animals resist all damage.
+    - Damage types of other mods count, too. An adapted animal looks like any other, and its name
+      says what it resists.
+    - The command /enemy-director for admins: status, credits, attack, hunt, scout, pause, resume
+      and calm.
+    - Few animals wait for company before they go at a line they cannot beat, 3 minutes on
+      Nightmare and 5 on the other difficulties at most.
+  Balancing:
+    - Animals of the Director that came home go out again. Before, they kept their places at the
+      nests and never left, so attacks are a little stronger on small maps as well.
+    - On Nightmare the Nightmare sizes hatch without a startup setting.
+    - With a large factory the enemy also knows more nests, sends more scouts and rests less.
+  Changes:
+    - The role units are gone: tank, runner, swarm, artillery, laser- and fire-resistant. In a
+      running save they become biters and spitters of the same size.
+    - The startup setting Role units is gone.
+    - New map settings: Adapt to your weapons and Enemy grows with your factory, both on, and twelve
+      for the highest resistance by difficulty and number of damage types.
+    - Waiting animals stand spread out around their nests, and waiting waves walk about.
+  Bugfixes:
+    - A scout that was shut in by walls could never leave. It has a small bite now and tears a gap
+      into the wall.
+    - A wave beside a railway could try one rail after the other.
+    - On Factorio 2.1 a wave that waited at its nests could lose its order at a building beside them
+      and stand there for good.
+  Modding:
+    - The orders of the command are functions of the remote interface factorio-enemy-director.
+  Gui:
+    - New tab Resistances. It turns the adapted enemies on and off and has a field for each highest
+      resistance, from 0 to 90%.
+    - The tab Settings has the switch for the growth of the enemy.
+  Info:
+    - Tested with Factorio 2.0.77 and 2.1.28.
+    - A turret whose target list ignores all others does not fire at adapted animals. Select it and
+      use "Include enemy variants in selected turret priorities".
+  Compatibility:
+    - Space Age, Quality and Elevated Rails are named as optional mods, on 2.1 also Recycler. The
+      Director plays on Nauvis with each of them.
+    - Saves of 0.40 go on. The bases keep what they know, and the count of your land takes a few
+      minutes.
+---------------------------------------------------------------------------------------------------
 Version: 0.40.21
 Date: 2026-12-24
   Major Features:

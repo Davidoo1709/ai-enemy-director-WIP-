@@ -19,7 +19,7 @@ local function world(change)
     ['biter-spawner']={name='biter-spawner',type='unit-spawner',result_units={{unit='small-biter'},{unit='medium-biter'}}},
     ['gleba-spawner']={name='gleba-spawner',type='unit-spawner',result_units={{unit='wriggler'}}},
     ['small-biter']=unit('small-biter',7),['medium-biter']=unit('medium-biter',15),wriggler=unit('wriggler',9),
-    ['fed-tank-biter-1']=unit('fed-tank-biter-1',8),['pet-robot']=unit('pet-robot',1),
+    ['fed-scout-biter-1']=unit('fed-scout-biter-1',8),['pet-robot']=unit('pet-robot',1),
     ['stone-wall']=health({name='stone-wall',type='wall',resistances={impact={decrease=45,percent=.6}}},350),
     gate=health({name='gate',type='gate'},350),radar={name='radar',type='radar'}}
   if change then change(list,health) end
@@ -44,14 +44,14 @@ local same=read()
 -- The saves of 0.30 to 0.33 hold this value for these turrets.
 assert(same.turrets=='89f34e57','the turrets of a save of 0.33 read otherwise: '..same.turrets)
 local function learned(prior)
-  storage={fed_generation=9,fed_compatibility=prior,fed_brood_trials={fronts={west={trials=2}}}}
-  return storage.fed_brood_trials
+  storage={fed_generation=9,fed_compatibility=prior,fed_brood_observations={west=2}}
+  return storage.fed_brood_observations
 end
 local function keeps(prior,change,startup)
-  local trials=learned(prior)
+  local held=learned(prior)
   local gone=rules.install(read(change,startup),true)
-  assert(gone==(storage.fed_brood_trials==nil) and storage.fed_generation==(gone and 10 or 9)
-    and storage.fed_brood_trials==(not gone and trials or nil),'the answer and the deed differ')
+  assert(gone==(storage.fed_brood_observations==nil) and storage.fed_generation==(gone and 10 or 9)
+    and storage.fed_brood_observations==(not gone and held or nil),'the answer and the deed differ')
   return not gone
 end
 script={active_mods={base='2.1.28',calculator='2.0.0'}}
@@ -63,7 +63,7 @@ for label,change in pairs{
   ['no radar']=function(list) list.radar=nil end} do
   assert(keeps(same,change),label..' discarded the knowledge')
 end
-for _,name in ipairs{'small-biter','fed-tank-biter-1'} do
+for _,name in ipairs{'small-biter','fed-scout-biter-1'} do
   for label,change in pairs{
     health=function(p,health) health(p,76) end,
     speed=function(p) p.speed=.21 end,
@@ -93,19 +93,23 @@ for _,neutral in ipairs{'map-default','medium'} do
   assert(keeps(same,nil,{['fed-native-hatching']={value=neutral}}),'the default native hatching discarded the knowledge')
 end
 assert(not keeps(same,nil,{['fed-native-hatching']={value='hard'}}),'modified birth intervals kept the knowledge')
-local off={['fed-role-units']={value='off'}}
-local prior=read(nil,off)
-assert(keeps(prior,nil,{['fed-role-units']={value='off'},['calculator-rows']={value=7}}),'a setting of another mod discarded the knowledge')
-assert(not keeps(prior,nil,{['fed-role-units']={value='on'}}),'other role units kept the knowledge')
+assert(keeps(read(),nil,{['calculator-rows']={value=7}}),'a setting of another mod discarded the knowledge')
+-- An adapted unit is its parent but for one resistance: which there are says nothing new.
+assert(keeps(same,function(list) list['fed-adapted-small-biter-laser-50']={name='fed-adapted-small-biter-laser-50',type='unit'} end),
+  'an adapted unit discarded the knowledge')
+-- 0.40 held its special units and their setting under units and settings: they went, the knowledge stays.
+local prior=read()
+prior.fighters,prior.hatching,prior.units,prior.settings=nil,nil,'11111111','22222222'
+assert(keeps(prior),'the update from 0.40 discarded the knowledge')
 prior=read()
 prior.revision='0.29'
 assert(not keeps(prior),'other rules of the Director kept the knowledge')
-assert(read().signature==same.signature and read(nil,{['fed-role-units']={value='on'}}).signature~=same.signature,'the signature is not that of the game')
+assert(read().signature==same.signature and read(nil,{['fed-native-hatching']={value='hard'}}).signature~=same.signature,'the signature is not that of the game')
 
 -- A save of 0.30 to 0.33 knows its turrets and nothing else: what it cannot tell does not count
 -- against its knowledge. A save of 0.20 or older knows none, and its knowledge is of other units.
 assert(keeps({signature='p1-00000033',turrets=same.turrets}),'the update from 0.33 discarded the knowledge')
-assert(storage.fed_compatibility.units and storage.fed_compatibility.walls,'the save did not take the new profile up')
+assert(storage.fed_compatibility.fighters and storage.fed_compatibility.walls,'the save did not take the new profile up')
 assert(not keeps({signature='p1-00000033',turrets=same.turrets},function(list) list['gun-turret'].attack_parameters.range=19 end),
   'the update from 0.33 with other turrets kept the knowledge')
 assert(not keeps({signature='p1-00000020',integrations={}}),'a save of 0.20 kept its knowledge')
@@ -148,14 +152,14 @@ print('PASS only another turret, unit, wall or own setting ends what the bases k
 
 local op={trial={front='example'}}
 storage={fed_generation=5,fed_director={credits=91,booked={[42]=60}},
-  fed_combat={operations={[42]=op},nests={},missions={}},fed_brood_trials={fronts={}},
+  fed_combat={operations={[42]=op},nests={},missions={}},
   fed_brood={research=9},fed_compatibility=read()}
 local function stronger(list) list['gun-turret'].attack_parameters.range=19 end
 assert(not rules.install(read()))
 assert(rules.install(read(stronger)))
 assert(storage.fed_director.credits==91 and storage.fed_director.booked[42]==60 and storage.fed_brood.research==9)
 assert(op.legacy_profile)
-assert(storage.fed_generation==6 and not storage.fed_brood_trials)
+assert(storage.fed_generation==6 and not storage.fed_brood_observations)
 
 local colony={id=51,origin=3,sector='nauvis/1,1',cost=2,spec={job='lookout'},group={valid=false}}
 local plasma='G0L0F0W0|plasma=3'
@@ -231,7 +235,7 @@ do
     assert(rules.install(read(change,startup),true) and #held.defenses==0)
     return held
   end
-  local held=installed(before,nil,{['fed-role-units']={value='on'}})
+  local held=installed(before,nil,{['fed-native-hatching']={value='hard'}})
   assert(#held.traps==1 and #held.lost_ways==1,'another setting ended the traps')
   held=installed(before,function(list,health) health(list['stone-wall'],351) end)
   assert(#held.traps==1 and #held.lost_ways==1,'another wall ended the traps')
@@ -273,7 +277,7 @@ do
   local walking={id=8,base=base.id,phase='returning',notes={cards={},defenses={gun(902)},breaches={},deaths={},repair={}}}
   storage.fed_waves={records={[7]=wave,[8]=walking}}
   storage.fed_compatibility=rules.describe({})
-  assert(rules.install(rules.describe({['fed-role-units']={value='on'}}),true))
+  assert(rules.install(rules.describe({['fed-native-hatching']={value='hard'}}),true))
   assert(#wave.notes.defenses==0 and not wave.notes.weak_points,'a wave kept the sightings of the old reaches')
   assert(#wave.notes.cards==1 and wave.notes.cards[1]==kept_card and not kept_card.front and not kept_card.risk and not kept_card.guns,
     'a wave kept the old weapon layout of a card, or a card of a removed prototype')

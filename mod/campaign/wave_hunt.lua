@@ -24,6 +24,8 @@
 --   hunters, or steps into a car and out again, has not got away.
 -- * What he can win with it. A wave hunts for 1,200 ticks in its life, its parts together, those that died included, and nobody again who got
 --   away three times: the others it hunts as before.
+-- * An admin can name one player (wave_hunt.want): for 36,000 ticks every wave that is out goes for him as far as its members
+--   see, also on its way, and none leaves him alone for good. All else holds for him as well.
 -- * After it the party joins its wave again where that is within 32 tiles, else it goes on as a wave of its own with the
 --   steps they shared.
 -- * A turret set down within 16 tiles of a member of a wave that razes a building, or strikes in a factory, is its next target for 600 ticks,
@@ -39,7 +41,7 @@
 -- same in all parts of a wave; wave.shut={[index]=the tick the way to him was found closed}; wave.party=true for hunters
 -- that left their wave; wave.built={{id, name, position, surface, tick, player=index|nil, taken}} are the 8 newest
 -- turrets set down in view, wave.taken how many of them it went for; wave.unshot={from, last} the time it has stood under turrets
--- without a hit. storage.fed_waves.appeared={[index]=tick}. The hunt is an attack step with hunt=index in front of the wave's steps.
+-- without a hit. storage.fed_waves.appeared={[index]=tick}, storage.fed_waves.wanted={player=index, tick}. The hunt is an attack step with hunt=index in front of the wave's steps.
 local dig=require('field.dig')
 local prey=require('field.prey')
 local contacts=require('field.contact_map')
@@ -66,6 +68,7 @@ local LIMITS,LULL,SENT=wave_hunt.limits,wave_steps.lull_ticks,wave_registry.sent
 local CLOSE,AWAY,LEASH,JOIN=10,6,32,32
 local ARMED_TICKS,GRACE,SPARED,AGAIN,SHUT=300,600,1200,300,120
 local HUNT_TICKS,ALL_TICKS,TIRED,LOOK_TICKS=600,1200,180,60
+local WANTED=36000
 -- Fewer than so many are no party.
 local FEW=4
 local SLOTS_A_GUN,UNSHOT=8,120
@@ -173,21 +176,28 @@ local function free(wave,tick)
   return not (gun and tick-gun<=LULL and orders.marches(wave)) or order.within(storage.fed_combat,wave,tick)
 end
 
+local function wanted(index,tick)
+  local row=wave_registry.state().wanted
+  return row~=nil and row.player==index and tick-row.tick<WANTED
+end
+
 -- How far from a member the wave takes notice of the player.
 local function notice(wave,index,limits,tick)
+  if wanted(index,tick) then return ASKED end
   if orders.walks(wave) and not order.within(storage.fed_combat,wave,tick) then return math.min(CLOSE,limits.near) end
   return armed(wave,index,tick) and limits.armed or limits.near
 end
 
 -- The wave leaves him alone for now: it hunted him lately, or he was just born. Or for good: he got away too often.
 local function spared(wave,index,off,limits,tick)
-  if wave.hunts and (wave.hunts.away[index] or 0)>=limits.hunts then return true end
+  local sought=wanted(index,tick)
+  if not sought and wave.hunts and (wave.hunts.away[index] or 0)>=limits.hunts then return true end
   local born=wave_registry.state().appeared
   if born and born[index] and tick-born[index]<GRACE then return true end
   if wave.shut and wave.shut[index] and tick-wave.shut[index]<SHUT then return true end
   local peace=wave.hunts and wave.hunts.peace[index]
   if not peace or armed(wave,index,tick,peace.tick) then return false end
-  return tick-peace.tick<(peace.away and off>CLOSE and SPARED or AGAIN)
+  return tick-peace.tick<(peace.away and off>CLOSE and not sought and SPARED or AGAIN)
 end
 
 -- How many units hunt the player, those of all waves, and whether the wave may send one more party after him.
@@ -420,6 +430,14 @@ function wave_hunt.poll(ids,tick)
       end
     end
   end
+end
+
+-- An admin wants the waves to hunt the player with the index from now on, or nobody any more. False where the difficulty
+-- knows no hunt.
+function wave_hunt.want(index,tick)
+  if index and not LIMITS[settings.global['fed-difficulty'].value] then return false end
+  wave_registry.state().wanted=index and {player=index,tick=tick}
+  return true
 end
 
 -- A player came to life or into the game.

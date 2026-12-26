@@ -19,7 +19,7 @@ f.map.peaceful_mode=false
 f.map.get_pollution=function() return 0 end
 table_size=function(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 script.register_on_object_destroyed=function(object) return object.unique_id end
-prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={['fed-tank-biter-3']={slots=10}}}}}
+prototypes.mod_data={['fed-turret-priors']=f.priors,['fed-roles']={data={units={['fed-biter-5']={slots=10}}}}}
 
 local waves=require('campaign.waves')
 local wave_registry=require('campaign.wave_registry')
@@ -470,10 +470,10 @@ print('PASS clutches and waves that go home, are due for release or lost their g
 -- clutch the wave itself bought, one whose wave left the staging point
 -- before, and one whose group is gone stay as they are.
 do
-  -- Each composition chosen is one started cycle (wave_cycle).
-  local composition,started=require('campaign.composition'),0
-  local choose=composition.choose
-  composition.choose=function(...) started=started+1 return choose(...) end
+  -- Each dispatch the cycle hears of starts the next one (wave_cycle).
+  local cycle,started=require('campaign.wave_cycle'),0
+  local on_dispatch=cycle.on_dispatch
+  cycle.on_dispatch=function(...) started=started+1 return on_dispatch(...) end
   local budget=require('campaign.wave_budget')
   storage.fed_director=budget.new(0)
   local function scene(o)
@@ -505,7 +505,7 @@ do
     local clutch=scene(o)
     assert(clutch.phase==(o.phase or 'staging') and not clutch.breach and clutch.clutch,'a clutch that does not wait for the wave went with it')
   end
-  composition.choose,storage.fed_director=choose,nil
+  cycle.on_dispatch,storage.fed_director=on_dispatch,nil
 end
 print('PASS a clutch waiting for a wave the breach takes goes there with it')
 
@@ -1426,7 +1426,7 @@ do
   local w=wave_at(0,0,5,base.id)
   local t,n1=turret(10,0),turret(10,8)
   saw(w,{t,n1})
-  local h,hg=wave_at(-60,0,16,base.id,{phase='holding',name='fed-tank-biter-3',staging={x=-60,y=0}})
+  local h,hg=wave_at(-60,0,16,base.id,{phase='holding',name='fed-biter-5',staging={x=-60,y=0}})
   assert(h.slots==160 and not h.sent)
   kill(t,100,w.group.members[1])
   waves.field(120,rules())

@@ -57,7 +57,8 @@
 -- leaves.
 local orders=require('campaign.wave_orders')
 local order=require('campaign.target_order')
-local composition=require('campaign.composition')
+local front_picture=require('campaign.front_picture')
+local deaths=require('campaign.death_memory')
 local targets=require('campaign.wave_targets')
 local session=require('inference.map_session')
 local words=require('inference.number_words')
@@ -190,10 +191,10 @@ end
 -- recent losses, 34 slots now", for a target of the base and the turrets the wave counts as
 -- standing. With turrets of every class it stays below the 240 characters the host reads.
 local function attack(s,wave,base,noun,target,seen,tick)
-  local picture=composition.approach(s,base,target,seen,tick)
+  local picture=front_picture.approach(s,base,target,seen,tick)
   local lost=math.floor(picture.deaths+0.5)
   return string.format('Attack the %s (turrets: %s; losses: %s; %s): %s, %s%s, %d slots now',noun,
-    words.turrets(picture.exposure),words.losses(lost),words.slots(wave.slots),composition.seen(picture),losses(lost),
+    words.turrets(picture.exposure),words.losses(lost),words.slots(wave.slots),front_picture.seen(picture),losses(lost),
     way(base,wave,target,seen,tick),wave.slots)
 end
 
@@ -201,8 +202,7 @@ end
 -- losses there, weighed as in the order of the candidates: those of other sectors behind the
 -- same turrets are in the loss that the candidates give its sector.
 local function danger(s,base,target,loss,seen,tick)
-  local picture=composition.approach(s,base,target,seen,tick)
-  local lost=math.max(loss or 0,picture.deaths,(traps.exposure(base.book,{base.anchor,target.goal})))
+  local lost=math.max(loss or 0,deaths.count(s,base.id,target.sector,tick),(traps.exposure(base.book,{base.anchor,target.goal})))
   local guns=turret_cover.near_walk(seen,target.way or {base.anchor,target.goal},0)
   return targets.firepower(base.book,tick)(guns)+targets.death_weight*lost
 end

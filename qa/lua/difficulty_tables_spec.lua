@@ -69,4 +69,5 @@ check(faq,'Scouts walk out where no nest smells smoke',function(r)
   return r.roam and 'after '..(r.roam.after/3600)..' min, up to '..r.roam.tiles..' tiles' or 'no'
 end)
 check(faq,'Attacks where your pollution reaches no nest',function(r) return yes(r.own_cycle) end)
-check(faq,'Bases strike together',function(r) return yes(r.joint_strikes>1) end)
+-- Where bases tell each other, a large factory lets them strike together as well (wave_budget).
+check(faq,'Bases strike together',function(r) return r.joint_strikes<=1 and r.relay_radius and 'with a large factory' or yes(r.joint_strikes>1) end)

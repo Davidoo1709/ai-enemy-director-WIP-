@@ -7,7 +7,7 @@ local enemy={name='enemy',index=2,get_friend=function() return false end,get_cea
 local player={name='player',index=1}
 game={tick=0,forces={enemy=enemy,player=player,neutral={}}}
 prototypes={entity={['small-biter']={collision_mask={layers={player=true}}}},
-  mod_data={['fed-roles']={data={units={['fed-tank-biter-3']={slots=3},['fed-swarm-biter-1']={slots=.5}}}}}}
+  mod_data={['fed-roles']={data={units={['fed-biter-5']={slots=3},['small-mite']={slots=.5}}}}}}
 defines={entity_status={working=1,no_power=2,no_ammo=3},
   command={attack=1,go_to_location=2,compound=3,group=4,attack_area=5,wander=6,build_base=7,flee=8,stop=9},
   distraction={none=0,by_enemy=1,by_anything=3,by_damage=4},compound_command={return_last=2},
@@ -38,13 +38,15 @@ surface.find_entities_filtered=function(q)
   end
   local kinds={}
   for _,k in ipairs(type(q.type)=='table' and q.type or {q.type}) do kinds[k]=true end
+  local forces={}
+  for _,force in ipairs(q.force or {}) do forces[force]=true end
   local found={}
   for _,e in ipairs(world) do
     local inside
     if q.area then
       inside=e.position.x>=q.area[1][1] and e.position.x<=q.area[2][1] and e.position.y>=q.area[1][2] and e.position.y<=q.area[2][2]
     else inside=dist(e.position,q.position)<=q.radius^2 end
-    if e.valid and (not q.type or kinds[e.type]) and inside then
+    if e.valid and (not q.type or kinds[e.type]) and (not next(forces) or forces[e.force]) and inside then
       found[#found+1]=e
       if #found==q.limit then break end
     end
@@ -233,7 +235,9 @@ do
   fall(wave,list,5,100)
   assert(wave.notes.deaths[A].physical==5 and table_size(wave.notes.deaths)==1,'the losses before the target do not count for it')
   move(g,100)
+  base.book.lessons=nil
   assert(notes.deliver(s,wave,130) and filed(130)==A..'=5')
+  assert(math.abs(deaths.lessons(base.book).physical-5/12)<1e-6,'who came home did not teach by the part that fell')
   fall(wave,list,7,140)
   assert(wave.phase=='dead' and filed(160)==A..'=7','the losses delivered before counted again')
   -- With every death delivered no loss is left to file.
@@ -269,7 +273,7 @@ do
   -- tells nothing.
   local function ground_down(x)
     wave,g,list=sent('dispatched',a,4)
-    list[1].name='fed-swarm-biter-1'
+    list[1].name='small-mite'
     move(g,x)
     fall(wave,list,3,600)
     assert(wave.phase=='released' and list[1].valid and not g.valid,'a wave of half a slot goes on')
@@ -407,7 +411,7 @@ print('PASS a breach with a wall or gate in it again is closed')
 -- record: a tank of 3 slots counts 3.
 do
   local wave,g,list=wave_at(5,700)
-  local tank=member(700,'fed-tank-biter-3')
+  local tank=member(700,'fed-biter-5')
   tank.commandable.parent_group=g
   table.insert(g.members,tank)
   waves.unit_added{group=g,unit=tank,tick=1}

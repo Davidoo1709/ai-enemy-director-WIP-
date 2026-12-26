@@ -1,5 +1,5 @@
--- Data stage only. Builds the role units from the role table (design 5.3.6,
--- 5.4): each unit is a deep copy of its vanilla anchor, so ai_settings,
+-- Data stage only. Builds the scouts and the Nightmare tier from the role table (design
+-- 5.3.6, 5.4): each unit is a deep copy of its vanilla anchor, so ai_settings,
 -- steering (2.1), sounds, effects and animations stay the anchor's, and the
 -- table sets stats, mask tints, visual scale, name and description. A unit
 -- that is its own anchor (the vanilla biters and spitters) is left alone.
@@ -58,91 +58,12 @@ local function box(area,factor)
   return {scaled(area[1],factor),scaled(area[2],factor),area[3]}
 end
 
--- sRGB under D65: linear light, CIE XYZ and CIELAB, both ways. The way back
--- inverts the same matrix, so a color survives the round trip.
-local TO_XYZ={{0.4124564,0.3575761,0.1804375},{0.2126729,0.7151522,0.0721750},{0.0193339,0.1191920,0.9503041}}
-local WHITE={0.95047,1,1.08883}
-local function inverse(m)
-  local cofactor={}
-  for row=1,3 do
-    cofactor[row]={}
-    local r1,r2=row%3+1,(row+1)%3+1
-    for column=1,3 do
-      local c1,c2=column%3+1,(column+1)%3+1
-      cofactor[row][column]=m[r1][c1]*m[r2][c2]-m[r1][c2]*m[r2][c1]
-    end
-  end
-  local determinant=m[1][1]*cofactor[1][1]+m[1][2]*cofactor[1][2]+m[1][3]*cofactor[1][3]
-  local result={}
-  for row=1,3 do
-    result[row]={}
-    for column=1,3 do result[row][column]=cofactor[column][row]/determinant end
-  end
-  return result
-end
-local TO_RGB=inverse(TO_XYZ)
-local function apply(m,x,y,z)
-  return m[1][1]*x+m[1][2]*y+m[1][3]*z,m[2][1]*x+m[2][2]*y+m[2][3]*z,m[3][1]*x+m[3][2]*y+m[3][3]*z
-end
-local function linear(c) return c<=0.04045 and c/12.92 or ((c+0.055)/1.055)^2.4 end
-local function encoded(c) return c<=0.0031308 and 12.92*c or 1.055*c^(1/2.4)-0.055 end
-local function lab_curve(t) return t>(6/29)^3 and t^(1/3) or t/(3*(6/29)^2)+4/29 end
-local function inverse_lab_curve(t) return t>6/29 and t^3 or 3*(6/29)^2*(t-4/29) end
-local function lab(c)
-  local x,y,z=apply(TO_XYZ,linear(c.r),linear(c.g),linear(c.b))
-  x,y,z=lab_curve(x/WHITE[1]),lab_curve(y/WHITE[2]),lab_curve(z/WHITE[3])
-  return 116*y-16,500*(x-y),200*(y-z)
-end
--- Linear sRGB channels of a CIELAB color; outside 0..1 when out of gamut.
-local function from_lab(l,a,b)
-  local y=(l+16)/116
-  return apply(TO_RGB,inverse_lab_curve(y+a/500)*WHITE[1],inverse_lab_curve(y)*WHITE[2],
-    inverse_lab_curve(y-b/200)*WHITE[3])
-end
-
--- Icons. An icon tint multiplies the whole picture, not a mask, and the roles
--- of one tier share the vanilla picture, so the tint alone tells the roles
--- apart. A role has one icon color at every tier: the hue and chroma of its
--- accent (the chroma only as far as sRGB allows) at its own lightness, which
--- keeps the accents' lightness order, spread linearly from ICON_FLOOR for the
--- darkest accent to ICON_TOP for the lightest. At L* 70 the darkest icon keeps
--- about 41 % of the vanilla icon's brightness; at 84 the lightest stays clear
--- of the untinted vanilla icon. qa/role_palette.py checks that icons sharing
--- a picture stay at least dE00 10 apart.
-local ICON_FLOOR,ICON_TOP=70,84
-local darkest,lightest=math.huge,-math.huge
-for _,role in ipairs(roles.ROLES) do
-  local five=roles.row(role,5)
-  if five then
-    local l=lab(color(five.tint2,1))
-    darkest,lightest=math.min(darkest,l),math.max(lightest,l)
-  end
-end
-local function icon_tint(role)
-  local l,a,b=lab(color(roles.row(role,5).tint2,1))
-  local lightness=ICON_FLOOR+(ICON_TOP-ICON_FLOOR)*(l-darkest)/(lightest-darkest)
-  local function fits(share)
-    local r,g,bl=from_lab(lightness,a*share,b*share)
-    return math.min(r,g,bl)>=0 and math.max(r,g,bl)<=1
-  end
-  local share=1
-  if not fits(share) then
-    local low,high=0,1
-    for _=1,40 do
-      local middle=(low+high)/2
-      if fits(middle) then low=middle else high=middle end
-    end
-    share=low
-  end
-  local r,g,bl=from_lab(lightness,a*share,b*share)
-  return {r=encoded(r),g=encoded(g),b=encoded(bl),a=1}
-end
-
-local function tint_icons(prototype,role)
+-- An icon tint multiplies the whole picture.
+local function tint_icons(prototype,tint)
   if prototype.icons then
-    for _,layer in ipairs(prototype.icons) do layer.tint=icon_tint(role) end
+    for _,layer in ipairs(prototype.icons) do layer.tint=tint end
   elseif prototype.icon then
-    prototype.icons={{icon=prototype.icon,icon_size=prototype.icon_size or 64,tint=icon_tint(role)}}
+    prototype.icons={{icon=prototype.icon,icon_size=prototype.icon_size or 64,tint=tint}}
     prototype.icon,prototype.icon_size=nil,nil
   end
 end
@@ -157,16 +78,14 @@ local function damages(node,found)
 end
 
 -- Melee: the bite deals the table's damage, shared out like the anchor's
--- effects; a zero-damage bite has no action at all. Spitters: the acid
--- stream stays the anchor's and the table sets its damage_modifier.
+-- effects. Spitters: the acid stream stays the anchor's and the table sets its
+-- damage_modifier.
 local function attack(parameters,role,row)
   parameters.cooldown=row.cooldown
   parameters.range=row.range
   if roles.chassis(role)=="spitter" then
     parameters.damage_modifier=row.damage
     parameters.min_attack_distance=row.min_range
-  elseif row.damage==0 then
-    parameters.ammo_type={target_type="entity"}
   else
     local effects=damages(parameters.ammo_type,{})
     local total=0
@@ -187,29 +106,16 @@ local function resistances(resist)
   return list
 end
 
-local function damage_list(types)
-  local list={""}
-  for index,kind in ipairs(types) do
-    if index>1 then list[#list+1]=", " end
-    list[#list+1]={"damage-type-name."..kind}
-  end
-  return list
-end
-
--- The role summary, then "Strong to" and "Weak to" when the unit has such
--- types, then the attack range for ranged roles.
-local function description(role,tier,row)
+-- The role summary, then the attack range for ranged roles.
+local function description(role,row)
   local text={"",{"fed-role-summary."..role}}
-  local strong,weak=roles.strong(role,tier),roles.weak(role,tier)
-  if #strong>0 then text[#text+1]="\n" text[#text+1]={"fed-role.strong",damage_list(strong)} end
-  if #weak>0 then text[#text+1]="\n" text[#text+1]={"fed-role.weak",damage_list(weak)} end
   if roles.chassis(role)=="spitter" then text[#text+1]="\n" text[#text+1]={"fed-role.range",tostring(row.range)} end
   return text
 end
 
 -- A copy of the anchor's corpse, of the first where it names several; nil without
 -- one.
-local function corpse(raw,anchor,unit,role,row,factor)
+local function corpse(raw,anchor,unit,row,factor)
   local name=type(anchor.corpse)=="table" and anchor.corpse[1] or anchor.corpse
   if not raw.corpse[name] then return end
   local copy=table.deepcopy(raw.corpse[name])
@@ -218,7 +124,7 @@ local function corpse(raw,anchor,unit,role,row,factor)
   paint(copy.animation,row)
   paint(copy.decay_animation,row)
   resize({copy.animation,copy.decay_animation,copy.ground_patch},factor)
-  tint_icons(copy,role)
+  tint_icons(copy,color(row.icon))
   return copy
 end
 
@@ -230,7 +136,7 @@ local function build(raw,role,tier,index)
   local unit=table.deepcopy(anchor)
   unit.name=name
   unit.localised_name={"entity-name."..name:gsub("%-%d$",""),{"fed-tier."..tier}}
-  unit.localised_description=description(role,tier,row)
+  unit.localised_description=description(role,row)
   unit.factoriopedia_description=unit.localised_description
   unit.factoriopedia_simulation=nil
   unit.order=string.format("b-c-%02d-%d",index,tier)
@@ -243,8 +149,6 @@ local function build(raw,role,tier,index)
   -- A unit without an attack cost is a scout: no native attack group may
   -- take it, not even as an idle unit.
   if not row.cost then unit.ai_settings.join_attacks=false end
-  local slots=roles.FACTOR[role]
-  if slots then unit.ai_settings.size_in_group=(unit.ai_settings.size_in_group or 1)*slots end
   attack(unit.attack_parameters,role,row)
   paint(unit.run_animation,row)
   paint(unit.attack_parameters.animation,row)
@@ -260,13 +164,13 @@ local function build(raw,role,tier,index)
   -- box the engine uses that collision box.
   if unit.selection_box then unit.selection_box=box(unit.selection_box,factor) end
   if unit.sticker_box then unit.sticker_box=box(unit.sticker_box,factor) end
-  tint_icons(unit,role)
-  local body=corpse(raw,anchor,unit,role,row,factor)
+  tint_icons(unit,color(row.icon))
+  local body=corpse(raw,anchor,unit,row,factor)
   unit.corpse=body and body.name
   return unit,body
 end
 
--- The role units and their corpses, ready for data:extend.
+-- These units and their corpses, ready for data:extend.
 function generator.units(raw)
   local list={}
   for index,role in ipairs(roles.ROLES) do
@@ -282,10 +186,12 @@ function generator.units(raw)
   return list
 end
 
--- The fed-roles mod-data (plan, Shared interfaces): every role unit, the
--- normal spitter's tiers and the vanilla biters as the final data stage
--- built them. A unit without size_in_group fills the engine's default 1 slot.
-function generator.catalog(raw)
+-- The fed-roles mod-data (plan, Shared interfaces): the scouts, the biters and the spitters
+-- as the final data stage built them, and the adapted ones (adapted_prototypes), which are their
+-- parent in everything but what they resist: {parent=, against=the name of the set of damage types,
+-- step=percent}. all: the damage types of the set of that name.
+-- A unit without size_in_group fills the engine's default 1 slot.
+function generator.catalog(raw,adapted,kinds)
   local units={}
   for _,role in ipairs(roles.ROLES) do
     for tier=1,5 do
@@ -294,11 +200,15 @@ function generator.catalog(raw)
       if unit then
         units[name]={role=role,tier=tier,chassis=roles.chassis(role),
           slots=unit.ai_settings and unit.ai_settings.size_in_group or 1,price=roles.price(role,tier),
-          evolution=roles.UNLOCK[tier],nightmare=tier==5,range=unit.attack_parameters.range,
-          strong=roles.strong(role,tier),weak=roles.weak(role,tier)}
+          evolution=roles.UNLOCK[tier],nightmare=tier==5,range=unit.attack_parameters.range}
       end
     end
   end
-  return {units=units}
+  for name,variant in pairs(adapted) do
+    local row={parent=variant.parent,against=variant.against,step=variant.step}
+    for key,value in pairs(units[variant.parent]) do row[key]=value end
+    units[name]=row
+  end
+  return {units=units,all=kinds}
 end
 return generator

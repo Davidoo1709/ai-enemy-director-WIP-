@@ -19,8 +19,8 @@ from uuid import uuid4
 from zipfile import ZipFile
 
 from compat20_scenarios import (
-    ROOT, PRODUCT, client_package, digest, known_texts, logged, mod_list, native_server, stage, stage_scenario_modules,
-    previous_zip, stage_scenario_prototypes, write_json, install_observer,
+    ROOT, PRODUCT, client_package, digest, expansions, known_texts, logged, mod_list, native_server, stage, stage_scenario_modules,
+    previous_zip, remove_scenario_prototypes, stage_scenario_prototypes, write_json, install_observer,
 )
 from engine_model_run import runtime_settings
 from engines import ENGINES
@@ -69,15 +69,15 @@ def run_variant(engine, scratch, evidence, package, directory, variant, previous
         qa_name = stage_scenario_prototypes(directory, mods, qa_name, '2.1')
         knob = fixture / 'enemy-director-qa-phase.lua'
         knob.write_text('return false\n')
-        space_age = bool(variant.get('spaceAge'))
-        mod_list(mods, qa=qa_name, active=not variant.get('createWithoutMod'), dlc=space_age)
+        dlc = expansions(variant)
+        mod_list(mods, qa=qa_name, active=not variant.get('createWithoutMod'), dlc=dlc)
         if variant.get('runtimeGlobalSettings') or variant.get('startupSettings'):
             (mods/'mod-settings.dat').write_bytes(runtime_settings(ENGINE.version, variant.get('runtimeGlobalSettings', {}),
                 variant.get('startupSettings')))
         save = world / 'saves' / 'initial.zip'
         logged([*command, '--create', save, '--map-gen-seed', '104729'], logs/'create.log')
         if variant.get('createWithoutMod'):
-            mod_list(mods, qa=qa_name, dlc=space_age)
+            mod_list(mods, qa=qa_name, dlc=dlc)
         results = []
         for index, phase in enumerate(phases):
             path = logs / ('test-'+phase+'.log')
@@ -103,7 +103,9 @@ def run_variant(engine, scratch, evidence, package, directory, variant, previous
                 if variant.get('removesProduct') and index + 2 == len(phases):
                     shutil.rmtree(fixture)
                     shutil.copyfile(directory / 'removed.lua', install_observer(mods, '2.1'))
-                    mod_list(mods, qa=PRODUCT + '-qa', dlc=space_age)
+                    mod_list(mods, qa=PRODUCT + '-qa', dlc=dlc)
+                if variant.get('removesPrototypes') and index + 2 == len(phases):
+                    remove_scenario_prototypes(mods, dlc)
         if (world/'script-output').is_dir():
             shutil.copytree(world/'script-output', logs/'write-data/script-output')
         return dict(case=directory.name, variant=name, phases=results)

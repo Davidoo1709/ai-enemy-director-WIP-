@@ -118,6 +118,7 @@ local defences=require('compat.defences')
 local notes=require('campaign.wave_notes')
 local exposure=require('field.walk_exposure')
 local turret_cover=require('field.turret_cover')
+local work=require('campaign.work_phases')
 local crossing=require('field.line_crossing')
 local units=require('campaign.brood_units')
 local wave_cards=require('campaign.wave_cards')
@@ -1004,7 +1005,8 @@ function breach.calls(s,tick,rules)
   if not call then return result end
   local entry=breach.entry(call.entry)
   if not (entry and open(s,entry.base,entry,tick)) then call.waves={} end
-  while #result<CALLS and call.waves[1] do
+  -- With a large factory they set out one after another: each works out its way.
+  while #result<(work.crowded() and 1 or CALLS) and call.waves[1] do
     local wave=storage.fed_waves.records[table.remove(call.waves,1)]
     if wave and reached(s,wave,entry,tick,rules) then result[#result+1]={wave=wave,order=breach.join(wave,entry,tick)} end
   end
