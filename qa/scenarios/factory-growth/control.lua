@@ -103,6 +103,10 @@ local function reload(q)
   local s=storage.fed_factory
   if not q.loaded then
     assert(s and s.count>=SIDE*SIDE-20 and s.chunks,'the save lost the count')
+    -- The game sets the wreck of a new player beside the field, and that is a building of his.
+    for _,e in ipairs(surface().find_entities_filtered{area={{-64,-64},{64,0}},force='player'}) do
+      if e.type~='character' then e.destroy() end
+    end
     q.loaded=s.rounds
     return
   end
