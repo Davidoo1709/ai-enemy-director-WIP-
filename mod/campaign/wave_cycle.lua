@@ -55,7 +55,8 @@
 -- * Mass (ruling WS-1): a clutch never leaves alone. It joins the wave that waits at
 --   its base, also the one that bought it, is called to one on its way, or waits on.
 --   Only an open hole in reach lets it go without a wave, at once and in a pause too:
---   the base bought it before, and the hole closes sooner than a pause ends.
+--   the base bought it before, and the hole closes sooner than a pause ends. In the pause of an admin
+--   (rules.held) it stays.
 --   One exception (ruling WS-6): a clutch that no native group of its base took along
 --   within ALONE_AFTER ticks of its being ready goes alone, a wave like any other, once
 --   the budget does not pause. Its places in the stock are free again once its units are
@@ -360,19 +361,52 @@ end
 -- The tick at which bases were last told to strike now.
 function cycle.last_strike() return storage.fed_cycle and storage.fed_cycle.struck or -math.huge end
 
+-- What the bank must hold at least for a base to buy a clutch that strikes now.
+function cycle.strike_price(rules) return least_slots(rules,target_slots(rules)) end
+
+-- Those of the bases that have a clutch strike now, and those that owe one while the bank can pay one. How many can at most: those
+-- with a clutch, and as many others as the bank holds prices for.
+local function hurry(ids,tick,rules)
+  local rows,able,owing=state().bases,0,0
+  local paid=math.floor(storage.fed_director.credits/cycle.strike_price(rules))
+  for _,id in ipairs(ids) do
+    local row=rows[id]
+    if row and row.clutch then row.clutch.now,able=tick,able+1
+    elseif row and paid>0 and row.owed then row.strike,owing=tick,owing+1 end
+  end
+  return able+math.min(owing,paid)
+end
+
+-- An admin orders the bases, which know a target, to strike (campaign.admin_orders), on every difficulty: one without a cycle begins its
+-- own. How many of them can at most.
+function cycle.order_strike(s,ids,tick,rules)
+  local rows=state().bases
+  for _,id in ipairs(ids) do
+    if not rows[id] or rows[id].closed then open_cycle(s,id,tick) end
+  end
+  return hurry(ids,tick,rules)
+end
+
+-- The clutch stays at its nests: when and with whom it was to leave is forgotten.
+local function stay(clutch)
+  clutch.leaves,clutch.goes,clutch.blow,clutch.walk,clutch.dark=nil,nil,nil,nil,nil
+end
+
+-- No base is told to strike now any more, and no clutch is about to leave.
+function cycle.calm()
+  for _,row in pairs(state().bases) do
+    row.strike=nil
+    if row.clutch then
+      row.clutch.now=nil
+      stay(row.clutch)
+    end
+  end
+end
+
 -- The bases, which know a target, strike now as well as they can. False when none of them has a clutch
 -- and the bank cannot pay one: nobody is told then.
 function cycle.strike_now(ids,tick,rules)
-  local rows,able=state().bases,{}
-  local pays=storage.fed_director.credits>=least_slots(rules,target_slots(rules))
-  for _,id in ipairs(ids) do
-    local row=rows[id]
-    if row and (row.clutch or pays and row.owed) then able[#able+1]=row end
-  end
-  if not able[1] then return false end
-  for _,row in ipairs(able) do
-    if row.clutch then row.clutch.now=tick else row.strike=tick end
-  end
+  if hurry(ids,tick,rules)==0 then return false end
   state().struck=tick
   funnel.count('away_strikes')
   return true
@@ -445,10 +479,14 @@ end
 -- A wave of the base goes (a dispatch, or the first leg of a trail march):
 -- the base orders the next cycle's clutch, unless its clutch still hatches
 -- or waits for its wave.
+-- The building an admin named has had its wave then. A base that may not attack by itself orders none after it.
 function cycle.on_dispatch(s,wave,tick,rules)
   if not wave.base then return end
-  local row=state().bases[wave.base]
-  if row and (row.clutch or row.closed) then return end
+  local row,base=state().bases[wave.base],bases.get(s,wave.base)
+  for _,target in ipairs{wave.target or {},wave.aim} do
+    if base and target.card and target.card.id==base.book.ordered then base.book.ordered=nil end
+  end
+  if row and (row.clutch or row.closed or row.own and not rules.own_cycle) then return end
   order(s,wave,tick,rules,wave.dispatch_slots or wave.slots)
 end
 
@@ -458,7 +496,8 @@ function cycle.on_returned(wave,list,tick)
   brood.wait(list,tick)
   local row=state().bases[wave.base]
   if row and not row.closed then
-    wave.clutch.leaves,wave.clutch.goes,wave.clutch.blow,wave.clutch.walk,wave.clutch.now,wave.clutch.dark=nil,nil,nil,nil,nil,nil
+    wave.clutch.now=nil
+    stay(wave.clutch)
     row.clutch,row.owed=wave.clutch,nil
   end
 end
@@ -537,9 +576,9 @@ function cycle.gathers_for(blow)
   return false
 end
 
--- The ready clutch was told lately to strike now.
+-- The clutch was told lately to strike now, or as it hatched.
 local function hastens(clutch,tick)
-  return clutch.now~=nil and tick-math.max(clutch.now,clutch.ready)<=STRIKE_TICKS
+  return clutch.now~=nil and tick-math.max(clutch.now,clutch.ready or tick)<=STRIKE_TICKS
 end
 
 -- The tick at which the clutch leaves for a target that goes dark (clutch.dark, else false), worked out once, as it is
@@ -562,7 +601,7 @@ end
 local function departs(s,base_id,clutch,tick,rules,looks,sorted,units)
   if hastens(clutch,tick) and not (rules.early or rules.by_day) and targets.known(s,base_id,tick) then return true end
   if rules.defense_only then
-    clutch.leaves,clutch.blow,clutch.walk,clutch.dark=nil,nil,nil,nil
+    stay(clutch)
     return false
   end
   -- A joint strike that began in the dark goes on.
@@ -581,8 +620,8 @@ end
 
 -- The ready clutch leaves its nests with the wave that waits at its base, for an open
 -- hole in reach, when a wave on its way can take it, or alone when the budget does not
--- pause (departs). Alone it goes by the default order (waves start): a
--- breach, a current card, else the pollution trail. A card is current for no longer than
+-- pause (departs). While an admin holds the Director only the first of these is left. Alone it
+-- goes by the default order (waves start): a breach, a current card, else the pollution trail. A card is current for no longer than
 -- ALONE_AFTER, so after that wait one seen before the clutch was ready never is (ruling R3). Without
 -- a waiting wave its free units form a group where the first of them stands.
 local function send(s,base_id,row,tick,rules,looks,sorted)
@@ -594,6 +633,7 @@ local function send(s,base_id,row,tick,rules,looks,sorted)
     row.clutch=nil
     return services.take(waiting,brood.take(base_id,true,sorted))
   end
+  if rules.held then return stay(clutch) end
   local hole=breach.open_near(s,base_id,list[1].position,tick,rules)
   local host=not hole and services.host(base_id,clutch,list,tick)
   local lone=not (hole or host) and (clutch.goes or departs(s,base_id,clutch,tick,rules,looks,sorted,list))
@@ -635,6 +675,12 @@ function cycle.strikes(unit,target)
   return raids and units.origin(unit)~=nil,raids
 end
 
+-- An admin told the base to strike, and its wave has not left yet.
+local function commanded(s,base_id,row,tick,rules)
+  local base=bases.get(s,base_id)
+  return base and base.book.ordered and (hurries(row,tick,rules) or row.clutch and hastens(row.clutch,tick))
+end
+
 -- Every 60 ticks, after the brood hatched: a base that owes a clutch buys it when it
 -- can, a ready clutch leaves with a wave, for a hole or alone, and a base without a cycle
 -- may start its own, which ends when the rules change. A base that left the registry ends
@@ -645,7 +691,7 @@ function cycle.update(s,tick,rules)
   local ids,owing,looking,idle=ordered.keys(root.bases),{},{},{}
   for _,id in ipairs(ids) do
     local row=root.bases[id]
-    if row.own and not row.closed and not rules.own_cycle then close_cycle(row) end
+    if row.own and not (row.closed or rules.own_cycle or commanded(s,id,row,tick,rules)) then close_cycle(row) end
     if row.owed and not cycle.called(id) then owing[#owing+1]=id end
     if row.clutch and row.clutch.ready and tick-row.clutch.ready>=patience(row,rules) then looking[#looking+1]=id end
   end

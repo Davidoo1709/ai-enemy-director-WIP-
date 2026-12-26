@@ -263,10 +263,15 @@ function planner.launch(offer,tick,gate)
     end
   end
   if offer.front_gate and not offer.recon_open then return end
-  for _,v in ipairs(draft(s,offer,tick)) do
+  local list=draft(s,offer,tick)
+  -- The look an admin asked for goes first.
+  local ordered=offer.recon_open and offer.model_missions and intelligence.ordered_scout(s,tick,offer)
+  if ordered then table.insert(list,1,ordered) end
+  for _,v in ipairs(list) do
     if v.kind=='escort' then funnel.count('escorts_offered',1,'escort') end
     local id,count=start(s,v,offer,tick)
     if id then
+      if v.ordered then s.scout_order=nil end
       count_reason(review_window(s,tick),'launched')
       session.assign(id,v.id,tick)
       return id,count,slot_class(v)

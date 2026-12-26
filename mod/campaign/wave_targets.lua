@@ -3,6 +3,8 @@
 --
 -- 1. A breach in reach (5.2.6): an open breach queue entry within the call
 --    radius of the wave, which the wave joins.
+--    Before all that follow comes the building an admin named (intelligence.order_strike), until a wave of the base left
+--    for it. One in a sector out of reach comes last as any other.
 -- 2. A new weaker outpost (5.2.8): a current card of an outpost. The
 --    book's cards chained within 32 tiles of each other form one outpost,
 --    old cards included. It is flagged when every one of its cards lies
@@ -180,9 +182,10 @@ local function before(a,b)
   return a.card.id<b.card.id
 end
 
--- The default order of the candidates: the outposts that keep first place
+-- The default order of the candidates: the building an admin named, the outposts that keep first place
 -- (rows marked first), then the rest, each part in the order of the sectors.
 local function ahead(a,b)
+  if a.named~=b.named then return a.named end
   if a.first~=b.first then return a.first end
   return before(a,b)
 end
@@ -210,14 +213,16 @@ end
 -- Each sector's representative card among the base's current cards, by sector.
 local function representatives(base,tick)
   local rows,lured,alone={},targets.lured(base.book,tick)
-  local elsewhere=taken(base)
+  local elsewhere,named=taken(base),base.book.ordered
   for _,card in ipairs(base.book.cards or {}) do
     if current(card,tick) and card.id~=elsewhere then
       local sector=contacts.sector(card.position)
-      local row={card=card,sector=sector,lured=lured[card.id] or false,alone=alone[card.id] or false,
+      local ordered=card.id==named
+      local row={card=card,sector=sector,ordered=ordered,lured=not ordered and lured[card.id] or false,
+        alone=not ordered and alone[card.id] or false,
         unreachable=unreachable(base.book,sector,tick),score=0,rank=card.purpose_rank or 0,distance=distance(base.anchor,card.position)}
       local old=rows[sector]
-      if not old or before(row,old) then rows[sector]=row end
+      if not old or ordered or not old.ordered and before(row,old) then rows[sector]=row end
     end
   end
   return rows
@@ -343,6 +348,7 @@ function targets.candidates(s,base_id,tick,slots)
     row.score=row.power+DEATH_WEIGHT*row.loss-(row.weak and WEAK_POINT or 0)
     row.first=slots~=nil and not (row.lured or row.unreachable) and not row.guns[1] and open(row.loss,slots)
       and outpost(base.book,row.card,tick,turrets)
+    row.named=row.ordered and not row.unreachable
     row.guarded_belt=row.card.purpose_rank==0 and row.guns[1]~=nil
     rows[#rows+1]=row
   end

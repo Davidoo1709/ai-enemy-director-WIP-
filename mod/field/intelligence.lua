@@ -36,6 +36,8 @@ local kept_breaches,breach_gap=16,24
 local way_margin=24
 -- A base asks this many others for open targets, until told ones fill half of its cards it still goes by.
 local asked_bases,told_cards=8,book_cards/2
+-- The look an admin asked for waits so long for a scout.
+local ordered_ticks=18000
 -- A messenger tells of the turrets this near the building it reports, and of those that reach it.
 local guard_radius=48
 -- A book remembers the 32 cards it heard gone last.
@@ -675,8 +677,12 @@ end
 -- anchor, and beside them the best 12 older ones up to memory_ticks, which
 -- still give a wave its direction (spec 5.2.3). An old card never takes a
 -- current one's place, so a fresh card always finds room. A delivery holds the
--- cards it ties to a gap it files (ruling R7): the limit drops others first.
+-- cards it ties to a gap it files (ruling R7): the limit drops others first. So does the building an admin named (book.ordered).
 local function bound_cards(book,from,tick,held)
+  if book.ordered then
+    held=held and clone(held) or {}
+    held[book.ordered]=true
+  end
   local cards,current,older=book.cards,{},{}
   local lured=contacts.lured(cards,bases.lures(book,tick))
   for _,card in ipairs(cards) do
@@ -828,6 +834,25 @@ function intel.forget_shooters(s,tick)
       base.shelled=nil
     end
   end
+end
+
+-- An admin names a building (campaign.admin_orders): the base knows it from now on as if a scout had just brought it home, and it is
+-- the first target of its next wave (book.ordered, the id of its card; wave_targets).
+function intel.order_strike(s,base,e,tick)
+  local book,nest=base.book,bases.nests(s,base)[1]
+  local card=card_of(e,nest,tick,nest.unit_number)
+  for key,value in pairs(get(book.cards,card.id) or {}) do
+    if card[key]==nil then card[key]=value end
+  end
+  book.ordered=card.id
+  bases.forget_unreachable(book,contacts.sector(card.position))
+  accept(book,card,false,base.anchor,tick)
+end
+
+-- The base forgets its targets, what an admin or a gun made of them, and its dead.
+function intel.calm(base)
+  base.book.cards,base.book.ordered,base.shelled={},nil,nil
+  deaths.forget(base.book)
 end
 
 local function migrate_hits(entry,book,anchor,n,tick)
@@ -1165,6 +1190,25 @@ local function roam(s,n,book,tick,rules)
   return v
 end
 
+-- An admin asked for a look at a place (s.scout_order={position, tick}): the trip there from the nearest of 8 bases that has somebody
+-- to send, or nil. It waits 18,000 ticks for one.
+function intel.ordered_scout(s,tick,rules)
+  local order=s.scout_order
+  if not order then return end
+  if tick-order.tick>=ordered_ticks then
+    s.scout_order=nil
+    return
+  end
+  for _,base in ipairs(bases.nearest(s,order.position,asked_bases)) do
+    local nest=origin_for(s,base,order.position,rules,{})
+    if nest and (has_spare(nest,rules) or brood.take_scout(nest)) then
+      local v=spec(nest,'search',order.position,'ordered:'..order.tick)
+      v.ordered=true
+      return v
+    end
+  end
+end
+
 -- Every member offers what its base knows from the same origin and under the
 -- same identity, so a draft holds each base mission once. A goal the base
 -- already pursues is not offered again.
@@ -1253,6 +1297,7 @@ function intel.eligible(s,v,tick,rules,memo)
   for _,trip in pairs(s.missions or {}) do
     if trip.spec.id==v.id then return false end
   end
+  if v.ordered then return true end
   for _,candidate in ipairs(intel.propose(s,v.nest,tick,rules,memo)) do
     if v.id==candidate.id then return true end
     -- An offered origin stays valid while it can still send: the base still

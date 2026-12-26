@@ -176,6 +176,25 @@ function bases.near(s,base,radius)
   return list
 end
 
+-- The living nests of the base, in the order of their numbers.
+function bases.nests(s,base)
+  local list={}
+  for i,row in ipairs(places(s,base)) do list[i]=row.nest end
+  return list
+end
+
+-- The bases with a living nest whose anchors lie nearest to the place, at most so many (ties: the lower id).
+function bases.nearest(s,p,count)
+  local rows,list={},{}
+  for id,base in pairs(s and s.bases or {}) do rows[#rows+1]={base=base,id=id,d=distance(base.anchor,p)} end
+  table.sort(rows,function(a,b) return a.d<b.d or (a.d==b.d and a.id<b.id) end)
+  for _,row in ipairs(rows) do
+    if #list==count then break end
+    if places(s,row.base)[1] then list[#list+1]=row.base end
+  end
+  return list
+end
+
 local function new_book() return {cards={},defenses={},visits={},radars={}} end
 
 function bases.assign(s,entry)
@@ -274,10 +293,10 @@ function bases.note_unreachable(holder,sector,seen)
   if count>bases.dated_sectors then rows[last]=nil end
 end
 
--- The note of that tick was wrong and goes; a newer one of the sector stays.
+-- The note of that tick was wrong and goes; a newer one of the sector stays. Without a tick any goes.
 function bases.forget_unreachable(holder,sector,seen)
   local rows=holder.unreachable
-  if rows and rows[sector] and rows[sector].seen==seen then rows[sector]=nil end
+  if rows and rows[sector] and (not seen or rows[sector].seen==seen) then rows[sector]=nil end
   if rows and next(rows)==nil then holder.unreachable=nil end
 end
 

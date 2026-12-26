@@ -1417,9 +1417,9 @@ end
 print('PASS a lone clutch does not set out for a place without a staging point again')
 
 -- Only an open hole in reach lets a clutch go without a wave: as soon as it is open, or
--- as soon as the clutch has hatched, and in the budget's pause too. It goes to the hole
--- and its base buys the next one.
-for _,case in ipairs{'waits','hatches','pause','far','old','rebuilt'} do
+-- as soon as the clutch has hatched, and in the rest after an attack too, but not while an
+-- admin holds the Director. It goes to the hole and its base buys the next one.
+for _,case in ipairs{'waits','hatches','pause','held','far','old','rebuilt'} do
   reset()
   wave_steps.dissolve(gathered(vanilla(5,0,5),0),'disabled')
   local tick=hatch(case=='hatches')
@@ -1428,7 +1428,8 @@ for _,case in ipairs{'waits','hatches','pause','far','old','rebuilt'} do
     base.book.defenses[2]=gun(2,100,0)
     base.book.defenses[2].seen=tick+10
   end
-  if case=='pause' then storage.fed_director.grace_until=tick+6000 end
+  if case=='pause' then storage.fed_director.peak_tick=tick end
+  if case=='held' then storage.fed_director.grace_until=tick+6000 end
   if case~='hatches' then tick=tick+60 end
   minute(tick)
   local wave=units_out()[1]
