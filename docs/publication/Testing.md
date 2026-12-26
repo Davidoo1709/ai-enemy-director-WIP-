@@ -45,17 +45,17 @@ Each number is the mean of 8 wars (seeds 17 to 24) on Nightmare and Factorio 2.1
 
 | Value destroyed | Base game | 0.41 | 0.41 against the base game |
 | --- | ---: | ---: | --- |
-| Starter | @@STARTER_BASE@@ | @@STARTER_041@@ | @@STARTER_GAIN_BASE@@ |
-| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_041@@ | @@CLASSIC_GAIN_BASE@@ |
-| Corner | @@CORNER_BASE@@ | @@CORNER_041@@ | @@CORNER_GAIN_BASE@@ |
-| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_041@@ | @@FRONTIER_GAIN_BASE@@ |
-| Woods | @@WOODS_BASE@@ | @@WOODS_041@@ | @@WOODS_GAIN_BASE@@ |
-| Cliffs | @@CLIFFS_BASE@@ | @@CLIFFS_041@@ | @@CLIFFS_GAIN_BASE@@ |
-| Lakes | @@LAKES_BASE@@ | @@LAKES_041@@ | @@LAKES_GAIN_BASE@@ |
-| Outposts | @@OUTPOSTS_BASE@@ | @@OUTPOSTS_041@@ | @@OUTPOSTS_GAIN_BASE@@ |
-| Fortress | @@FORTRESS_BASE@@ | @@FORTRESS_041@@ | @@FORTRESS_GAIN_BASE@@ |
+| Starter | 1,776 | 2,310 | +30% (+8% to +61%) |
+| Classic | 3,648 | 21,907 | +500% (+303% to +794%) |
+| Corner | 620 | 6,702 | +981% (+751% to +1389%) |
+| Frontier | 603 | 6,197 | +927% (+778% to +1151%) |
+| Woods | 445 | 3,947 | +787% (+617% to +1091%) |
+| Cliffs | 1,490 | 9,795 | +557% (+273% to +962%) |
+| Lakes | 1,070 | 8,145 | +661% (+368% to +1203%) |
+| Outposts | 1,802 | 10,417 | +478% (+351% to +646%) |
+| Fortress | 472 | 9,725 | +1961% (+1031% to +4084%) |
 
-0.41 destroys more than the base game on @@MORE_THAN_BASE@@ bases. On @@SURE_BASE@@ the whole interval lies above zero.
+0.41 destroys more than the base game on all nine bases. On all nine the whole interval lies above zero.
 
 ![Nine test bases from above, from a few machines with lone guns to a fortress behind rows of walls, with their walls and turrets marked.](gallery/bases.png)
 
@@ -67,10 +67,10 @@ The same wars on Easy, Medium and Hard, on two of the bases. The columns for the
 
 | Value destroyed | Base game | Easy | Medium | Hard | Nightmare |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Classic | @@CLASSIC_BASE@@ | @@CLASSIC_EASY@@ | @@CLASSIC_MEDIUM@@ | @@CLASSIC_HARD@@ | @@CLASSIC_041@@ |
-| Frontier | @@FRONTIER_BASE@@ | @@FRONTIER_EASY@@ | @@FRONTIER_MEDIUM@@ | @@FRONTIER_HARD@@ | @@FRONTIER_041@@ |
+| Classic | 3,648 | 3,438 | 5,306 | 5,162 | 21,907 |
+| Frontier | 603 | 1,015 | 1,514 | 3,393 | 6,197 |
 
-@@DIFFICULTIES_SAY@@
+On Classic, Medium, Hard and Nightmare destroy more than the base game, and 8 wars cannot tell Easy from the base game. They cannot tell Medium from Hard. On Frontier, Easy, Medium, Hard and Nightmare destroy more than the base game.
 
 ![Bars for the base game and for Easy, Medium, Hard and Nightmare on two test bases: the value destroyed in a war, walls not counted.](gallery/difficulties.png)
 
@@ -114,17 +114,17 @@ With it, the enemy destroyed less on Classic. In two further wars we wrote down 
 
 ### A large factory
 
-The test bases are small. So we also ran 0.41 on the save of a large player-built factory, on Nightmare and Factorio 2.1.28, for @@GROWN_MINUTES@@ minutes of the game on a server without a player. It is one save and one run, and nobody defended it but its turrets, walls and robots. The save is private and not in this repository.
+The test bases are small. So we also ran 0.41 on the save of a large player-built factory, on Nightmare and Factorio 2.1.28, for 25 minutes of the game on a server without a player. It is one save and one run, and nobody defended it but its turrets, walls and robots. The save is private and not in this repository.
 
 | | |
 | --- | ---: |
-| Chunks with buildings, about | @@GROWN_CHUNKS@@ |
-| Strength of the enemy by the rule of growth | @@GROWN_FACTOR@@ times |
-| Animals out in waves at once, at most | @@GROWN_ANIMALS@@ |
-| Script of the mod, ms a tick | @@GROWN_SCRIPT@@ |
-| Whole update of the game, ms | @@GROWN_UPDATE@@ |
-| One working tick in a hundred takes at least, ms | @@GROWN_P99@@ |
-| Longest tick of the script, ms | @@GROWN_LONGEST@@ |
+| Chunks with buildings, about | 1,700 |
+| Strength of the enemy by the rule of growth | 19 times |
+| Animals out in waves at once, at most | 2,575 |
+| Script of the mod, ms a tick | 1.9 |
+| Whole update of the game, ms | 10 |
+| One working tick in a hundred takes at least, ms | 40 |
+| Longest tick of the script, ms | 125 |
 
 At 60 UPS a tick has 16.7 ms, so the longest ones can show as a short stutter. Easy, Medium and Hard were not played on it.
 
@@ -132,7 +132,7 @@ At 60 UPS a tick has 16.7 ms, so the longest ones can show as a short stutter. E
 
 ![A test factory from above: walls, turrets and buildings that fell lie as wrecks on red ground, and orange lines show the recorded ways of the animals that came in.](gallery/breakthrough.png)
 
-Of the 8 wars of 0.41 on @@BREAKTHROUGH_BASE@@, this is the one in which the mod destroyed the most inside the factory. It is no typical one. [`qa/record_ways.py`](../../qa/record_ways.py) played it once more from the same save and wrote down where every animal went; it takes the recording only when the same buildings fall in the same ticks.
+Of the 8 wars of 0.41 on Cliffs, this is the one in which the mod destroyed the most inside the factory. It is no typical one. [`qa/record_ways.py`](../../qa/record_ways.py) played it once more from the same save and wrote down where every animal went; it takes the recording only when the same buildings fall in the same ticks.
 
 <details>
 <summary>Run it yourself</summary>
@@ -165,13 +165,13 @@ We measured 0.41 on our test base Large, on Nightmare and without the model. Lar
 
 | ms | Factorio 2.0.77 | Factorio 2.1.28 |
 | --- | ---: | ---: |
-| Whole update without the mod | @@C20_BASE@@ | @@C21_BASE@@ |
-| Whole update with the mod | @@C20_MOD@@ | @@C21_MOD@@ |
-| Regular work of the script, per tick | @@C20_REGULAR@@ | @@C21_REGULAR@@ |
-| Its event handlers, per tick | @@C20_HANDLERS@@ | @@C21_HANDLERS@@ |
-| One step of the regular work, mean | @@C20_SLOT_MEAN@@ | @@C21_SLOT_MEAN@@ |
-| One step in twenty takes at least | @@C20_SLOT_P95@@ | @@C21_SLOT_P95@@ |
-| Longest step | @@C20_SLOT_MAX@@ | @@C21_SLOT_MAX@@ |
+| Whole update without the mod | 1.9 | 1.8 |
+| Whole update with the mod | 3.4 | 3.3 |
+| Regular work of the script, per tick | 0.44 | 0.44 |
+| Its event handlers, per tick | 0.14 | 0.16 |
+| One step of the regular work, mean | 2.2 | 2.2 |
+| One step in twenty takes at least | 8.1 | 7.7 |
+| Longest step | 41 | 44 |
 
 The script does its regular work in one step every 15 ticks. The first row of the script spreads it over all ticks. The handlers answer the game's events, such as hits, deaths and births. The whole update holds all that the mod brings: its script, the units it leads with their paths, and what they do to the factory. At 60 UPS a tick has 16.7 ms.
 

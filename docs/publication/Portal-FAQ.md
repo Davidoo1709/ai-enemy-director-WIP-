@@ -294,14 +294,14 @@ We measured it on our largest test base: more than 30,000 buildings and twelve e
 
 | ms | Factorio 2.0.77 | Factorio 2.1.28 |
 | --- | ---: | ---: |
-| Script of the mod, per tick | @@C20_SCRIPT@@ | @@C21_SCRIPT@@ |
-| Longest step of its regular work | @@C20_SLOT_MAX@@ | @@C21_SLOT_MAX@@ |
-| Whole update without the mod | @@C20_BASE@@ | @@C21_BASE@@ |
-| Whole update with the mod | @@C20_MOD@@ | @@C21_MOD@@ |
+| Script of the mod, per tick | 0.57 | 0.59 |
+| Longest step of its regular work | 41 | 44 |
+| Whole update without the mod | 1.9 | 1.8 |
+| Whole update with the mod | 3.4 | 3.3 |
 
 At 60 UPS a tick has 16.7 ms. The script does its regular work in steps, one every 15 ticks. With a large factory it spreads a step over more ticks.
 
-**A very large factory costs more,** because the enemy sends more waves at it. On a large player-built factory of about @@GROWN_CHUNKS@@ chunks, on Nightmare and Factorio 2.1.28, the enemy was @@GROWN_FACTOR@@ times as strong, and the script took @@GROWN_SCRIPT@@ ms a tick on average and @@GROWN_LONGEST@@ ms in its longest tick. That was a server without a player. A long tick can show as a short stutter. If your game falls below 60 UPS, switch **Enemy grows with your factory** off or choose a lower difficulty.
+**A very large factory costs more,** because the enemy sends more waves at it. On a large player-built factory of about 1,700 chunks, on Nightmare and Factorio 2.1.28, the enemy was 19 times as strong, and the script took 1.9 ms a tick on average and 125 ms in its longest tick. That was a server without a player. A long tick can show as a short stutter. If your game falls below 60 UPS, switch **Enemy grows with your factory** off or choose a lower difficulty.
 
 The mod's own work, the groups and their pathfinding use part of the time of each tick. To measure it on your factory, compare two copies of the same save with and without the Director.
 

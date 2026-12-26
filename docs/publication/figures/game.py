@@ -60,6 +60,9 @@ for _,path in ipairs{"core/lualib/dataloader","core/data","base/data"} do run(pa
 folders[1]="mod/campaign"
 roles=require("campaign.roles")
 data:extend(require("campaign.role_prototypes").units(data.raw))
+-- Recorded waves hold adapted animals. They look like their parents.
+local resisting=require("campaign.adapted_prototypes").build(data.raw,require("campaign.turret_priors").loads(data.raw))
+data:extend(resisting)
 highest={}
 for _,setting in ipairs(require("campaign.resistance_settings").list) do
   highest[setting.difficulty]=highest[setting.difficulty] or {}
