@@ -13,8 +13,8 @@ spec = spec_from_file_location("publication_archives", ROOT / "qa/publication_ar
 archives = module_from_spec(spec)
 spec.loader.exec_module(archives)
 
-STATEMENT = ("Made for the base game and adapted to mods for industry, logistics, terrain and weapons: checked with "
-             "synthetic tests, not played together with them. Mods with enemies or enemy AI of their own are not supported.")
+STATEMENT = ("Works on Nauvis with the base game, and with Space Age, Quality and Elevated Rails. Adapted to mods for "
+             "industry, logistics, terrain and weapons: checked with synthetic tests, not played together with them. Mods with enemies or enemy AI of their own are not supported.")
 # They only change what hostiles target or where expansion parties build.
 NOT_BLOCKED = ("Biters_Ignore_Infrastructure", "WePlayPeaceInOurTime", "WePlayStayOffMyLawn")
 EDITIONS = (("mod/info.json", "2.0"), ("packaging/Factorio-2.0.json", "2.0"), ("packaging/Factorio-2.1.json", "2.1"))
