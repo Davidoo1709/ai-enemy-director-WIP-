@@ -831,6 +831,18 @@ local function rejoin(id,record,tick,looks)
   brood.release(u,tick,nil,looks)
 end
 
+-- The animals of a wave that ended at home or in the field. Where the stock is looked at in turns they go to their nests
+-- at once: they would stand in a block until the turn of their nests.
+function brood.disband(list,tick)
+  local s=storage.fed_brood
+  if not (s and s.stock_turn) then return end
+  local looks={}
+  for _,unit in ipairs(list) do
+    local record=unit.valid and s.stock[unit.unit_number]
+    if record then rejoin(unit.unit_number,record,tick,looks) end
+  end
+end
+
 -- A stocked animal belongs to its home's base. When the home dies it moves
 -- to the living member of that base nearest to it and, outside a party,
 -- walks there; with no member left it leaves the stock once it is in no party,

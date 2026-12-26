@@ -31,6 +31,7 @@ local breach=require('field.breach')
 local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
 local cycle=require('campaign.wave_cycle')
+local brood=require('campaign.brood')
 local roster=require('campaign.wave_roster')
 local chain=require('campaign.wave_chain')
 local wave_search=require('campaign.wave_search')
@@ -149,12 +150,13 @@ function wave_steps.dissolve(wave,reason)
   chain.finish(wave_registry.state(),wave,'dissolved')
   if reason=='home_unreachable' then blameless(wave) end
   if DISSOLVED[reason] then notes.file_loss(storage.fed_combat,wave,game.tick) end
-  local returning=wave.clutch and reason=='home_unreachable' and roster.units(wave)
+  local units=roster.units(wave)
+  local returning=wave.clutch and reason=='home_unreachable'
   if not returning then cycle.on_outcome(wave,DISSOLVED[reason] or 'dissolved',game.tick) end
   wave.phase='released'
   wave_registry.remove(wave)
   if wave.group.valid then wave.group.destroy() end
-  if returning then cycle.on_returned(wave,returning,game.tick) end
+  if returning then cycle.on_returned(wave,units,game.tick) else brood.disband(units,game.tick) end
 end
 
 function wave_steps.release(wave,reason)

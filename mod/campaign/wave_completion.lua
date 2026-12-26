@@ -12,6 +12,7 @@ local orders=require('campaign.wave_orders')
 local notes=require('campaign.wave_notes')
 local wave_trail=require('campaign.wave_trail')
 local cycle=require('campaign.wave_cycle')
+local brood=require('campaign.brood')
 local roster=require('campaign.wave_roster')
 local wave_log=require('campaign.wave_log')
 local wave_registry=require('campaign.wave_registry')
@@ -26,7 +27,7 @@ local SPACING,RESTAGES=limits.spacing,wave_dispatch.restages
 local HOME_REISSUES=1
 
 -- Arrived home: the wave delivers its notes, the group is unlinked and its
--- units stand idle. A clutch that came back waits at its nests again.
+-- units stand idle, those of the stock wait at their nests again (brood), and so does a clutch that came back.
 local function finish(wave,tick)
   notes.deliver(storage.fed_combat,wave,tick)
   if not wave.clutch then cycle.on_outcome(wave,'done',tick) end
@@ -34,7 +35,7 @@ local function finish(wave,tick)
   wave_registry.remove(wave)
   local units=roster.units(wave)
   wave.group.destroy()
-  if wave.clutch then cycle.on_returned(wave,units,tick) end
+  if wave.clutch then cycle.on_returned(wave,units,tick) else brood.disband(units,tick) end
 end
 
 -- The wave tears down a wall on its way in (wave_dig): its order goes on after that.

@@ -165,6 +165,25 @@ do
 end
 print('PASS the herds follow the stock')
 
+-- The animals of a wave that ended go to their posts at once where the stock is looked at in turns. Else the next update
+-- does that for all.
+do
+  for _,turns in ipairs{false,true} do
+    local _,_,records=colony(1,3)
+    local list={}
+    for i,record in ipairs(records[1]) do
+      list[i],record.clutch,record.unit.commandable.command=record.unit,nil,nil
+    end
+    storage.fed_brood.stock_turn=turns and 0 or nil
+    brood.disband(list,60)
+    for _,record in ipairs(records[1]) do
+      assert((record.inherited==true)==turns and (record.post~=nil)==turns
+        and (units.standby(record.unit,record.unit.commandable.command) or false)==turns,'an animal of a wave that ended stands where it was')
+    end
+  end
+end
+print('PASS the animals of a wave that ended go to their posts')
+
 -- An animal that the engine gave a spawner after it came home is still the stock's while it waits there. One that has
 -- another order is the engine's.
 do
