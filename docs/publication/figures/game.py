@@ -1,7 +1,7 @@
 """The installed game as a source of pictures: its prototypes, its sprites and its way to blend them.
 
 The data stage of core and base runs in lupa, so every size, shift, tint and direction comes from the game's own
-prototypes, and the role units and what a scout sees come from the mod's own files. Nothing is written to the installation.
+prototypes, and the units of the mod, what a scout sees and how the enemy grows come from the mod's own files. Nothing is written to the installation.
 """
 from collections import namedtuple
 from functools import lru_cache
@@ -54,13 +54,18 @@ mods={core="",base=""}
 settings={startup={}}
 feature_flags=setmetatable({},{__index=function() return false end})
 for _,path in ipairs{"core/lualib/dataloader","core/data","base/data"} do run(path) end
-package.loaded["campaign.roles"]=load(read_roles(),"@campaign.roles")()
-loaded["campaign/roles"]=package.loaded["campaign.roles"]
+-- From here on for the mod: its units, then those of them that resist what turrets and ammunition deal.
 folders[1]="mod/campaign"
-local generator=load(read_generator(),"@campaign.role_prototypes")()
-data:extend(generator.units(data.raw))
-roles=package.loaded["campaign.roles"]
-far_sight=load(read_units(),"@campaign.brood_units")().far_sight
+roles=require("campaign.roles")
+data:extend(require("campaign.role_prototypes").units(data.raw))
+local resisting,variants=require("campaign.adapted_prototypes").build(data.raw,require("campaign.turret_priors").loads(data.raw))
+data:extend(resisting)
+adapted=variants
+far_sight=require("campaign.brood_units").far_sight
+-- How many times as strong the enemy is on a difficulty, by the chunks with buildings.
+function growth(difficulty,chunks)
+  return require("field.factory_size").factor({factory_growth=true,difficulty=difficulty},chunks)
+end
 '''
 
 
@@ -163,14 +168,14 @@ class Game:
             raise SystemExit(f"--game-dir must point to the data folder of a Factorio installation, not to {folder}")
         lua = runtime()
         read = lambda path: path.read_text(encoding="utf-8") if path.is_file() else None
-        lua.globals().read_file = lambda path: read(self.folder / path)
-        lua.globals().read_roles = lambda: read(ROOT / "mod/campaign/roles.lua")
-        lua.globals().read_generator = lambda: read(ROOT / "mod/campaign/role_prototypes.lua")
-        lua.globals().read_units = lambda: read(ROOT / "mod/campaign/brood_units.lua")
+        lua.globals().read_file = lambda path: read((ROOT if path.startswith("mod/") else self.folder) / path)
         lua.execute(STAGE)
         self.raw, self.roles = lua.globals().data.raw, lua.globals().roles
         # How far a scout makes out turrets and important buildings: farther than the vision of its prototype.
         self.far_sight = lua.globals().far_sight
+        # The units that resist a type of damage: {name: {parent, against, step}}.
+        self.adapted = plain(lua.globals().adapted)
+        self.growth = lua.globals().growth
 
     @lru_cache(None)
     def prototype(self, kind, name):
