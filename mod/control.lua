@@ -385,8 +385,9 @@ local function update(event)
   if phase==0 and due(1) and (rules.model_missions or storage.fed_brood) then
     brood.update(event.tick,rules,planner.scout_nursery(event.tick,rules))
   end
-  -- Ready Director clutches leave their nests after the brood's work.
-  if commanding and phase==0 and due(1) then
+  -- Ready Director clutches leave their nests after the brood's work. With a large factory they have a slot of their own
+  -- (send_off), and what the bases buy has another one: the brood alone fills its tick.
+  if commanding and phase==(crowded and 3 or 0) and due(1) then
     away_strike.update(engagements.state(),event.tick,wave_rules)
     cycle.update(engagements.state(),event.tick,wave_rules)
   end
