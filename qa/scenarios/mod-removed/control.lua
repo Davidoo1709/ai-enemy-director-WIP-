@@ -88,6 +88,8 @@ local function lane(s,row,tick)
   for i=0,3 do
     local b=at(o,24.5,4+i*7)
     boilers[#boilers+1]=build(s,'boiler',b)
+    -- Animals that wait at their nests for company would bite it.
+    boilers[#boilers].destructible=false
     build(s,'infinity-pipe',at(b,2,0.5)).set_infinity_pipe_filter{name='water',percentage=1,mode='at-least'}
     build(s,'infinity-pipe',at(b,0,-1.5)).set_infinity_pipe_filter{name='steam',percentage=0,mode='exactly'}
   end

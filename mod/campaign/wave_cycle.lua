@@ -1028,6 +1028,11 @@ function cycle.send_off(s,tick,rules)
     end
     if (visits[id] or looks[id]) and ready(row,id,tick,sorted) then send(s,id,row,tick,rules,looks[id],sorted) end
   end
+  -- The base that has just worked out its target leaves in its next turn, and has it at once: after a round of many
+  -- others the choice would be too old, would be made again, and nobody would ever leave.
+  local leaver=share[1]
+  local clutch=leaver and root.bases[leaver].clutch
+  if clutch and clutch.view and clutch.view.weighed and clutch.view.weighed.tick==tick then root.leaver=leaver-1 end
 end
 
 -- A wave the operation model turned to another target (wave_decisions)

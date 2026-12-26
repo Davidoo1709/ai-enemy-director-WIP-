@@ -107,6 +107,8 @@ local function lose(combat,id,kind,waves)
 end
 
 variants.exchange={}
+-- The scene is about the exchange: its base has every step at once.
+for percent in pairs(adaptation.climb or {}) do adaptation.climb[percent]=0 end
 -- The script time of the exchanges, which control.lua starts every tick.
 local spent
 if adaptation.work then

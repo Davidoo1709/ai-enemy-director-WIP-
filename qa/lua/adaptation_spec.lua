@@ -507,7 +507,7 @@ do
   is(steps(1000,{0,14399,14400,25199,25200,32399,32400}),'25 25 50 50 70 70 80','the climb on Hard')
   fresh()
   lose({physical=8},HERE,0)
-  is(steps(0,{0,19800}),'25 90','a base that sends nothing meanwhile')
+  is(steps(0,{0,19800,19801}),'25 50 50','a base that sends nothing meanwhile')
   for _=1,8 do deaths.learn(s,1,{laser=wave_size()},0) end
   is(adaptation.plan(s,base,FAR,19801)[1].step,25,'another kind of defence begins below')
   fresh()
@@ -518,6 +518,17 @@ do
   is(steps(60000,{1,5400}),'50 70','the first laser could be built')
   deaths.forget(base.book)
   assert(not base.book.climbed,'calm leaves a step')
+  -- One that goes to two places, guns alone here and lasers beside them there, keeps what it has reached.
+  fresh()
+  lose({physical=4},HERE,0)
+  lose({laser=4},FAR,0)
+  deaths.record(s,1,FAR,'physical',4*wave_size(),0)
+  local reached=0
+  for tick=0,19800,600 do
+    adaptation.plan(s,base,HERE,tick)
+    for _,row in ipairs(adaptation.plan(s,base,FAR,tick)) do reached=row.kind=='physical' and row.step or reached end
+  end
+  is(reached,80,'two places')
 end
 print('PASS a base climbs one step after the other')
 return true

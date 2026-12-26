@@ -27,7 +27,7 @@
 -- asked={the ids of bases that want to hear their neighbours}, exchanged={[type]={[step]=n}},
 -- hatched={[type]={[step]=n}}}
 -- base.heard = {tick=, lessons={[type]=waves}}: what its neighbours told it last.
--- book.climbed = {[type]={step=percent, tick=}}: the step the base has reached, and since when.
+-- book.climbed = {[type]={step=percent, tick=}}: the step the base has reached, and since when it climbs on.
 local map_rules=require('campaign.map_rules')
 local budget=require('campaign.wave_budget')
 local units=require('campaign.brood_units')
@@ -158,7 +158,8 @@ local function step_of(steps,waves)
   return percent
 end
 
--- The step the base has reached against the type, on its way to the given one.
+-- The step the base has reached against the type, on its way to the given one. It climbs one at a time, however
+-- long nobody asked.
 local function climb(book,kind,step,rules,tick)
   book.climbed=book.climbed or {}
   local at=book.climbed[kind] or {step=0,tick=tick}
@@ -167,7 +168,7 @@ local function climb(book,kind,step,rules,tick)
     if next_step.percent>at.step and next_step.percent<=step then
       local ticks=CLIMB[next_step.percent]*(HASTE[rules.difficulty] or 1)
       if tick-at.tick<ticks then break end
-      at={step=next_step.percent,tick=at.tick+ticks}
+      at={step=next_step.percent,tick=tick}
     end
   end
   -- Its time runs only while there is a higher step to climb to.
@@ -194,12 +195,18 @@ function adaptation.plan(s,base,sector,tick)
     local share=((here[kind] or 0)+prior*learned[kind])/dead
     if share>=KIND_SHARE then plan[#plan+1]={kind=kind,share=share} end
   end
+  -- The kinds among its lessons, wherever they come from: what a base has learned does not depend on where it goes.
+  local kinds=0
+  for _,kind in ipairs(ordered.keys(learned)) do
+    if learned[kind]>=KIND_SHARE*known then kinds=kinds+1 end
+  end
   local most=HIGHEST[rules.difficulty][math.min(3,math.max(1,#plan))]
   for _,row in ipairs(plan) do
     -- Two kinds share the waves between them: each is judged as if it had its even part of them all.
     local step=step_of(STEPS[rules.difficulty],math.min(known,learned[row.kind]*#plan))
-    if step>FAIR and not technology.has_answer(row.kind) then step=FAIR end
-    row.step=math.min(most,climb(base.book,row.kind,step,rules,tick))
+    local reach=math.max(step,step_of(STEPS[rules.difficulty],math.min(known,learned[row.kind]*kinds)))
+    if reach>FAIR and not technology.has_answer(row.kind) then reach=FAIR end
+    row.step=math.min(most,step,climb(base.book,row.kind,reach,rules,tick))
   end
   table.sort(plan,function(a,b) return a.share>b.share or a.share==b.share and a.kind<b.kind end)
   return plan

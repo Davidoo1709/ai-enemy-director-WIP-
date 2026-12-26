@@ -479,6 +479,30 @@ do
 end
 print('PASS the stock is looked at in turns')
 
+-- Many far apart that may leave at once, told to strike or after a long pause, leave one after the other and do not wait
+-- for each other for good.
+do
+  weight=nil
+  for _,paused in ipairs{false,true} do
+    local r=rules(2500)
+    local places={}
+    for i=1,20 do places[i]=(i-1)*3000 end
+    colony(places,9)
+    local ids={}
+    for id=1,20 do ids[id],known[id]=id,card(id,0) s.bases[id].book.cards={known[id]} end
+    local from=1215
+    if paused then
+      r.held,r.early,r.defense_only=true,true,true
+      play(from,from+54000,r)
+      assert(#started==0,'one left in a pause')
+      r.held,r.early,r.defense_only,from=false,false,false,from+54060
+    else game.tick=from cycle.order_strike(s,ids,from,r) end
+    play(from,from+18000,r)
+    assert(#started==20,(paused and 'after a pause ' or 'told ')..#started..' of 20 left in five minutes')
+  end
+end
+print('PASS many leave one after the other')
+
 -- Of many trips three have their look in an update, and all of them within a round. Those of a small factory, three at
 -- most, have it in each.
 do
