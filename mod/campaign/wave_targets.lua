@@ -426,12 +426,16 @@ function targets.inquire(s,party,tick)
   return not party.asks
 end
 
--- The same where one decision asks again: the list the wave keeps from this tick, with a large factory from the last
--- KEPT ticks (the wave of a clutch leaves some seconds after its base chose for it), else a new one.
+-- The list the wave or party keeps, if one decision may still go by it: from this tick, with a large factory from the last
+-- KEPT ticks (the wave of a clutch leaves some seconds after its base chose for it), and for as many slots.
+function targets.kept(party,tick)
+  local kept=party.weighed
+  return kept and tick-kept.tick<=(work.crowded() and KEPT or 0) and kept.slots==party.slots and kept.list or nil
+end
+
+-- That list where one decision asks again, else a new one.
 function targets.weighed(s,wave,tick)
-  local kept=wave.weighed
-  if kept and tick-kept.tick<=(work.crowded() and KEPT or 0) and kept.slots==wave.slots then return kept.list end
-  return targets.weigh(s,wave,tick)
+  return targets.kept(wave,tick) or targets.weigh(s,wave,tick)
 end
 
 -- The wave's target under the wave rules: a breach in reach, the first
