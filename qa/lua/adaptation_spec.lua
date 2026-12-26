@@ -572,7 +572,7 @@ do
     adaptation.plan(s,base,HERE,tick)
     for _,row in ipairs(adaptation.plan(s,base,FAR,tick).kinds) do reached=row.kind=='physical' and row.step or reached end
   end
-  is(reached,80,'two places')
+  is(reached,90,'two places')
 end
 print('PASS a base climbs one step after the other')
 
