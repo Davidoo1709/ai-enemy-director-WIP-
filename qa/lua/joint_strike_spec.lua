@@ -19,6 +19,8 @@ package.loaded['campaign.wave_decisions']={}
 local events={}
 package.loaded['campaign.wave_log']={event=function(wave,what,_,n) events[#events+1]=wave.id..' '..what..' '..n end}
 package.loaded['campaign.composition']={}
+-- The slots of each unit: two of them are a quarter of the target size, unless a case says otherwise.
+local weight=100
 -- The first target of each base: {x, y, way or nil}. One place for all, if none is given.
 local places={}
 -- In an update one base works out a way, for the time it takes or as its clutch leaves alone.
@@ -30,7 +32,7 @@ end
 package.loaded['campaign.wave_targets']={known=function(_,id) return not blind[id] and {id=id,position={x=0,y=0}} or nil end,
   candidates=function(_,id,_,slots)
     work('the way of base '..id)
-    assert(slots==1,'a base looks for a place for '..slots..' slots')
+    assert(slots==weight,'a base looks for a place for '..slots..' slots')
     local c=places[id] or {0,0}
     return {{goal={x=c[1],y=c[2]},way=c.way},{goal={x=0,y=9000}}}
   end}
@@ -45,7 +47,7 @@ package.loaded['campaign.brood']={
   take=function(id) return free(id) end}
 local cycle=require('campaign.wave_cycle')
 local started={}
-cycle.bind{stands=function(blow) return stands~=nil and blow==1 and game.tick>=stands end,waiting=function() end,host=function() end,slots_of=function() return 1 end,register=function(_,id) return {id=id} end,
+cycle.bind{stands=function(blow) return stands~=nil and blow==1 and game.tick>=stands end,waiting=function() end,host=function() end,slots_of=function() return weight end,register=function(_,id) return {id=id} end,
   start=function(wave,tick) work('the wave of base '..wave.id) started[wave.id]={wave=wave,tick=tick} end}
 -- Woods on the way: each tile between y=500 and y=600 takes as long as three.
 f.map.count_entities_filtered=function(q)
@@ -63,7 +65,7 @@ local function party(since,fronts,without,busy)
   for id,tick in ipairs(since) do rows[id]={clutch={preset='nests',bought=0,ready=tick}} end
   storage.fed_cycle={bases=rows,bought=0,alone=0,ended={},outcomes={}}
   storage.fed_director,worked={},nil
-  local rules={joint_strikes=fronts,alone_ticks=1200,own_cycle=false}
+  local rules={difficulty='nightmare',joint_strikes=fronts,alone_ticks=1200,own_cycle=false}
   for tick=1800,1980,60 do
     game.tick=tick
     cycle.update({},tick,rules)
@@ -86,6 +88,13 @@ expect('two fronts, the longest wait first','1 3 together',{600,740,650},2,{})
 expect('the units of the one that waited longest fight','1 3 together',{600,0,1140},2,{},{2})
 expect('nobody else knows a target','1',{600,700,800},3,{2,3})
 expect('one front','1',{600,700,800},1,{})
+-- The target size is 70 at this evolution, a quarter 17.5: the members are weighed together.
+game.map_settings.unit_group.max_unit_group_size=200
+weight=9
+expect('each below a quarter, together above it','1 2 together',{600,0},3,{})
+weight=8
+expect('below a quarter together, each by itself','1 2',{600,0},3,{})
+weight=100
 print('PASS a base that cannot go takes no place in a joint strike')
 
 -- Both bases are ready when the wait of base 1 is over. Small biters walk 0.1 tiles a tick, and each
@@ -98,7 +107,7 @@ local function strike(o)
   storage.fed_director,worked={},nil
   for tick=1200,o.till or 4800,60 do
     game.tick=tick
-    cycle.update({},tick,{joint_strikes=3,alone_ticks=1200,own_cycle=false,defense_only=o.pause==tick})
+    cycle.update({},tick,{difficulty='nightmare',joint_strikes=3,alone_ticks=1200,own_cycle=false,defense_only=o.pause==tick})
     if o.each then o.each(tick) end
   end
   return rows
@@ -145,7 +154,7 @@ for _,row in ipairs{{2400,{},2580,true},{3660,{},1200},{2400,{[2]=true},1200}} d
   storage.fed_director,worked={},nil
   for tick=1200,3000,60 do
     game.tick=tick
-    cycle.update({},tick,{joint_strikes=3,alone_ticks=1200,own_cycle=false})
+    cycle.update({},tick,{difficulty='nightmare',joint_strikes=3,alone_ticks=1200,own_cycle=false})
   end
   assert(started[1] and started[1].tick==left and (started[1].wave.blow~=nil)==(together or false),
     'hatched at '..due..': base 1 left at '..tostring(started[1] and started[1].tick))

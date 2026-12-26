@@ -22,6 +22,7 @@ local roster=require('campaign.wave_roster')
 local wave_registry=require('campaign.wave_registry')
 local wave_steps=require('campaign.wave_steps')
 local wave_meeting=require('campaign.wave_meeting')
+local brood=require('campaign.brood')
 local nest_posts=require('campaign.nest_posts')
 local wave_dispatch={}
 
@@ -31,8 +32,9 @@ wave_dispatch.hold_ticks={easy=1800,medium=3600,hard=5400,nightmare=7200}
 -- again at most twice for one target.
 local STAGING_TARGETS=3
 wave_dispatch.restages=2
--- A wave below this part of its target size leaves its base only for a target it can take (takes).
-local FEW=1/4
+-- A wave below a quarter of its target size (budget.few) leaves its base for a target it can take (takes). Without one
+-- it waits for company, so long after its wait at home began at most, and then goes all the same.
+local COMPANY={easy=18000,medium=18000,hard=18000,nightmare=10800}
 -- A wave that waits for the others of a joint strike walks STROLL tiles back toward its base and to its staging
 -- point again, and rests for REST ticks at each end.
 local STROLL,REST=20,240
@@ -250,23 +252,14 @@ function wave_dispatch.go(wave,tick,rules,checked)
   launch(wave,tick,rules)
 end
 
--- A base of the map knows a turret that stands.
-local function armed(s)
-  for _,book in ipairs(bases.books(s)) do
-    for _,d in ipairs(book.defenses or {}) do
-      if bases.standing(d) then return true end
-    end
-  end
-  return false
-end
-
--- A few animals do not go at a line that kills them (FEW). The first of the base's candidates, at most three, on
+-- A few animals do not go at a line that kills them. The first of the base's candidates, at most three, on
 -- whose way they have a fair chance by what the base knows, as on one without guns. Where it knows no target it is
--- the pollution trail, while no base knows a turret at its end. Nil without one.
+-- the pollution trail, while they know no turret: the trail keeps clear of those, but ends with an attack on the
+-- weakest (wave_trail). One that only bases out of its reach know does not count. Nil without one.
 local function takes(wave,tick)
   local s=storage.fed_combat
   local list=targets.weighed(s,wave,tick)
-  if not list[1] then return not armed(s) and {kind='trail'} or nil end
+  if not list[1] then return not order.seen(s,wave)[1] and {kind='trail'} or nil end
   for i=1,math.min(STAGING_TARGETS,#list) do
     wave.target=list[i]
     local corridor=list[i].last~='unreachable' and order.corridors(s,wave,tick)[1]
@@ -274,19 +267,34 @@ local function takes(wave,tick)
   end
 end
 
+-- The wave waits on at its base, on the prowl, for the next group or clutch that joins it (wave_home.gathers). Its
+-- animals give their places at the nests free and the base orders its next clutch, as when a wave leaves: else the
+-- animals of a base with one nest would wait for nobody.
+local function await_company(wave,tick,rules)
+  wave.gathers=wave.gathers or tick
+  wave.company=wave.gathers+COMPANY[rules.difficulty]
+  wave.target,wave.phase=nil,'gathering'
+  brood.make_room(roster.units(wave))
+  cycle.on_dispatch(storage.fed_combat,wave,tick,rules)
+  wave.steps,wave.step={{type='stop',ticks=60,distraction='by_enemy'}},1
+  wave_steps.advance(wave,tick)
+end
+
 -- The default order (5.2.3) as the wave leaves its base: a breach in reach, which
 -- the wave joins at once, a new weaker outpost, the base's weakest
--- witnessed sector, or the pollution trail. A few animals that can take none of them go home: they are inhabitants of
--- their base again, and go with its next group.
+-- witnessed sector, or the pollution trail. A few animals that can take none of them wait for company, once. A wave of a
+-- joint strike does not: its members were weighed together (wave_cycle).
 function wave_dispatch.start(wave,tick,rules)
   local target=targets.choose(storage.fed_combat,wave,tick,rules)
   if target.kind=='breach' then
     wave.target=target
     return wave_dispatch.to_breach(wave,breach.join(wave,breach.entry(target.entry),tick),tick,rules)
   end
-  if wave.slots<FEW*budget.target_slots(rules,game.forces.enemy.get_evolution_factor(game.surfaces.nauvis)) then
+  if not (wave.company or wave.blow) and tick<(wave.gathers or tick)+COMPANY[rules.difficulty]
+      and bases.get(storage.fed_combat,wave.base)
+      and budget.few(wave.slots,rules,game.forces.enemy.get_evolution_factor(game.surfaces.nauvis)) then
     target=takes(wave,tick)
-    if not target then return wave_steps.release(wave,'few') end
+    if not target then return await_company(wave,tick,rules) end
   end
   if target.kind~='trail' then return stage(wave,target,tick,rules) end
   wave.target=target

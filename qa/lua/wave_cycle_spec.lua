@@ -882,6 +882,9 @@ do
     -- The bases that work out their targets in one update.
     local targets=require('campaign.wave_targets')
     local weigh,asked=targets.candidates,{}
+    -- One animal stands for a whole clutch (joint_strike_spec weighs them).
+    local few=budget.few
+    budget.few=function() return false end
     targets.candidates=function(s,id,tick,slots)
       asked[id]=true
       return weigh(s,id,tick,slots)
@@ -899,7 +902,7 @@ do
         if not left[i] and not rows[b.id].clutch then left[i]=tick end
       end
     end
-    targets.candidates=weigh
+    targets.candidates,budget.few=weigh,few
     local blow=storage.fed_director.blow
     f.map.ticks_per_day,f.map.daytime=nil,nil
     for _,b in ipairs(homes) do b.book.industry=nil end
@@ -3609,3 +3612,88 @@ do
   bases.get,bases.members,brood.places=get,members,places
 end
 print('PASS bases that owe a clutch take turns')
+
+-- A few animals before a line they cannot beat wait at their base for company, and go all the same after a time: a base
+-- sends about as many as if each few went alone.
+do
+  local function hits(amount)
+    return {{type='direct',action_delivery={{type='instant',target_effects={{type='damage',damage={amount=amount,type='physical'}}}}}}}
+  end
+  prototypes.entity['gun-turret']={name='gun-turret',type='ammo-turret',get_max_health=function() return 400 end,
+    attack_parameters={cooldown=6,damage_modifier=1,ammo_categories={'bullet'},range=18,min_range=0,turn_range=1}}
+  local function armed(u)
+    u.health,u.prototype.speed=75,.24
+    u.prototype.attack_parameters={cooldown=35,damage_modifier=1,range=1,ammo_type={action=hits(15)}}
+    u.prototype.resistances={physical={decrease=4,percent=.1}}
+    return u
+  end
+  local create=f.map.create_entity
+  f.map.create_entity=function(q) return armed(create(q)) end
+  -- What leaves the base in the ticks: the slots of each wave and all animals. Every order is carried out at once, and a
+  -- wave that was sent dies in the same minute. every: the base game sends a group of o.size so often.
+  local function play(o)
+    local wall={}
+    for y=-300,300,10 do
+      wall[#wall+1]=gun(1000+#wall,150,y)
+      wall[#wall+1]=gun(1000+#wall,154,y)
+    end
+    reset{difficulty=o.level,evolution=o.evolution,credits=o.credits,defenses=wall}
+    f.awaited()
+    storage.fed_cycle={bases={[base.id]={own=true,owed={from=base.anchor,last=0,tick=0}}},bought=0,alone=0,ended={},outcomes={}}
+    local sent,animals,longest={},0,0
+    for tick=60,o.ticks,60 do
+      storage.fed_director.credits=o.credits
+      base.book.cards,base.book.unreachable,base.book.fire={card(60,200,0,tick)},nil,{gun={rate=420,tick=tick}}
+      if o.every and tick%o.every==60 then
+        local g=vanilla(5,0,o.size)
+        for _,u in ipairs(g.members) do armed(u) end
+        musters(g,tick)
+      end
+      minute(tick)
+      for _,w in ipairs(units_out()) do
+        if w.phase=='gathering' then longest=math.max(longest,tick-w.gathers) end
+        local c=w.group.valid and w.group.command
+        if w.sent then
+          sent[#sent+1],animals=w.slots,animals+#w.group.members
+          for _,u in ipairs(w.group.members) do u.valid=false end
+          w.group.members={}
+          wave_registry.remove(w)
+        elseif c and c.type~=defines.command.stop then
+          if c.type==defines.command.compound then c=c.commands[#c.commands] end
+          if c.destination then move(w.group,c.destination) end
+          w.group.command=nil
+          waves.on_command_completed{unit_number=w.group.unique_id,result=defines.behavior_result.success,tick=tick}
+        end
+      end
+    end
+    return table.concat(sent,' '),animals,longest
+  end
+  -- One nest holds 14 fighters, a quarter is 16.5: two clutches leave together. Alone seven of 14 would.
+  local sent,animals,longest=play{level='nightmare',evolution=.45,credits=400,ticks=36000}
+  assert(animals>=84 and animals<=112 and not (' '..sent):find(' 14'),'a base with a full nest sent '..animals..': '..sent)
+  assert(longest<=10800,'a clutch waited '..longest)
+  -- The places in the stock are those of the living again.
+  local living,placed=0,0
+  brood.update(36060,rules(),home)
+  for _,r in pairs(storage.fed_brood.stock) do living=living+(r.placeless and 0 or 1) end
+  for _,n in pairs(storage.fed_brood.local_count) do placed=placed+n end
+  assert(storage.fed_brood.stock_size==living and placed==living,'the stock counts '..storage.fed_brood.stock_size..' and '..placed..' of '..living)
+  -- Rare groups of three on Easy, a quarter is 3.8.
+  sent,animals,longest=play{level='easy',evolution=.3,credits=0,ticks=36000,every=6000,size=3}
+  assert(sent=='6 6 6' and longest<=18000,'groups of three: '..sent..', the longest wait '..longest)
+  -- Nobody comes: it goes after five minutes in all, three on Nightmare.
+  for level,wait in pairs{easy=18000,hard=18000,nightmare=10800} do
+    sent,animals,longest=play{level=level,evolution=.3,credits=0,ticks=wait+9000,every=1e9,size=3}
+    assert(sent=='3' and longest==wait-60,level..': '..sent..' after '..longest)
+  end
+  -- One whose base falls meanwhile has no place to wait at: it goes.
+  reset{difficulty='nightmare',evolution=.3,credits=0}
+  local wave=musters(vanilla(5,0,3),0)
+  assert(wave.phase=='gathering')
+  s.bases[base.id]=nil
+  minute(60)
+  s.bases[base.id]=base
+  assert(wave.sent and wave.group.valid,'a few animals without a base are '..wave.phase)
+  f.map.create_entity=create
+end
+print('PASS a few animals wait for company, and not for ever')

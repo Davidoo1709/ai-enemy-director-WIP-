@@ -8,6 +8,8 @@
 --   One whose target is known to go dark soon waits for that, up to a minute more (night.departure).
 --   For all that waited by day (wave.by_day) the wait ends at once, and each weighs its targets and works
 --   out its way as it leaves: of those one leaves in a decision.
+-- * Company: a wave that would leave with less than a quarter of its target size at a line it cannot beat waits
+--   on for more, in all three minutes on Nightmare and five else (wave.company, wave_dispatch.start).
 -- * On the prowl: a wave that waits does not stand in a block beside its nests. It walks from one side of them to
 --   another, on ways out of the reach of the turrets its base knows, and rests a few seconds at each place.
 -- * At home (update 0.33, topic E): a wave that gathers answers a fight at a nest near it
@@ -83,14 +85,20 @@ local function awaits_dark(s,wave,tick,rules)
   return wave.leaves and tick<wave.leaves
 end
 
--- The wave waits on at its base: it is below 0.8 of its target size and its wait is not
--- over, or it waits for the dark or then for its turn to leave, and no hole in reach is open.
+-- The wave is too small to leave and its time is not over: it is below 0.8 of its target size, or, once it waits for
+-- company, still only a few animals.
+local function too_small(wave,tick,rules)
+  if wave.company then return tick<wave.company and budget.few(wave.slots,rules,evolution()) end
+  return wave.slots<MASS*budget.target_slots(rules,evolution())
+    and tick<wave.gathers+GATHER_WINDOWS[rules.difficulty]*HOLD_TICKS[rules.difficulty]
+end
+
+-- The wave waits on at its base: it is too small, or it waits for the dark or then for its turn to leave, and no hole
+-- in reach is open.
 function wave_home.gathers(wave,tick,rules)
   local s=storage.fed_combat
   local turn=not wave.by_day or wave_registry.state().left~=tick
-  return bases.get(s,wave.base)~=nil and (rules.by_day or not turn or wave.slots<MASS*budget.target_slots(rules,evolution())
-    and tick<wave.gathers+GATHER_WINDOWS[rules.difficulty]*HOLD_TICKS[rules.difficulty]
-    or awaits_dark(s,wave,tick,rules))
+  return bases.get(s,wave.base)~=nil and (rules.by_day or not turn or too_small(wave,tick,rules) or awaits_dark(s,wave,tick,rules))
     and not breach.open_near(s,wave.base,wave.group.position,tick,rules)
 end
 

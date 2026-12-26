@@ -547,7 +547,8 @@ end
 -- waited longest (ties to the lowest base id). One that cannot go takes no place from them.
 -- The one with the longest walk leaves now, and nobody waits for it longer than JOINT_TICKS after
 -- it should be there (clutch.blow={id, ends}). While another base hatches a clutch that can come along
--- (comes_along) they wait for it.
+-- (comes_along) they wait for it. Together they are weighed as one wave: fewer than a quarter of the target size open no
+-- joint strike, and the one that has waited longest leaves by itself.
 local function strike_together(s,base_id,tick,rules,sorted)
   if not targets.known(s,base_id,tick) then return end
   local rows,ids=state().bases,{}
@@ -563,13 +564,16 @@ local function strike_together(s,base_id,tick,rules,sorted)
     return x<y or (x==y and a<b)
   end)
   table.insert(ids,1,base_id)
-  local party,longest={},0
+  local party,longest,slots={},0,0
   for _,id in ipairs(ids) do
     if #party==rules.joint_strikes then break end
     local list=brood.free(id,true,sorted)
-    if #list>0 and targets.known(s,id,tick) then party[#party+1]={id=id,clutch=rows[id].clutch,units=list} end
+    if #list>0 and targets.known(s,id,tick) then
+      party[#party+1]={id=id,clutch=rows[id].clutch,units=list}
+      slots=slots+party_of(list,rules).slots
+    end
   end
-  if not party[2] then
+  if not party[2] or budget.few(slots,rules,evolution()) then
     party[1].clutch.leaves=tick
     return
   end

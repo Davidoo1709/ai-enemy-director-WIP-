@@ -26,7 +26,7 @@ local function start(wave)
   gone[#gone+1]=wave.base
   if started then started(wave) end
 end
-cycle.bind{stands=function() return false end,waiting=function() end,host=function(id) return host==id or nil end,start=start,call=function(wave) called=wave end,slots_of=function() return 1 end,
+cycle.bind{stands=function() return false end,waiting=function() end,host=function(id) return host==id or nil end,start=start,call=function(wave) called=wave end,slots_of=function() return 20 end,
   register=function(group,id) return {base=id,group=group} end}
 
 -- Bases of one nest each that all hold a ready clutch of so many units. Returns the rows of
@@ -65,7 +65,7 @@ local function colony(count,size)
 end
 local function update(tick,alone,pause)
   game.tick,lookups=tick,0
-  cycle.update(s,tick,{joint_strikes=3,alone_ticks=alone or 36000,defense_only=pause})
+  cycle.update(s,tick,{difficulty='nightmare',joint_strikes=3,alone_ticks=alone or 36000,defense_only=pause})
 end
 
 -- The looks of clutches that wait on cost one pass over the stock, and so do those of
