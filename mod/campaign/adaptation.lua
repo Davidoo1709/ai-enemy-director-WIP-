@@ -8,8 +8,10 @@
 --   last waves count, whatever their size and however long ago. Those of the bases that a messenger
 --   reaches count as well. One base after another hears them (hear), as that takes time.
 -- * Step: by beaten waves (STEPS). Each further step takes fewer of them than the one before, so that
---   a defence of one kind fails faster and faster. The highest of a difficulty comes with the sixth or
---   seventh, half of it with the third.
+--   a defence of one kind fails faster and faster. The highest of a difficulty takes six or seven,
+--   half of it three.
+-- * Climb: however many waves are beaten at once, a base climbs one step at a time (CLIMB), so that who
+--   sees them resist can still build something else. The first step comes at once, a fall too.
 -- * Kinds of defence: the types that kill at the target, each with at least KIND_SHARE of the dead.
 --   Until enough died there the lessons fill in for it. The more kinds, the lower the highest
 --   step (HIGHEST): guns alone are answered to the full, a mixed line holds.
@@ -25,6 +27,7 @@
 -- asked={the ids of bases that want to hear their neighbours}, exchanged={[type]={[step]=n}},
 -- hatched={[type]={[step]=n}}}
 -- base.heard = {tick=, lessons={[type]=waves}}: what its neighbours told it last.
+-- book.climbed = {[type]={step=percent, tick=}}: the step the base has reached, and since when.
 local map_rules=require('campaign.map_rules')
 local budget=require('campaign.wave_budget')
 local units=require('campaign.brood_units')
@@ -41,6 +44,11 @@ local adaptation={}
 -- Percent, and the beaten waves from which on it is reached.
 local HEAVY={{percent=25,from=1.6},{percent=50,from=3},{percent=70,from=4.3},{percent=80,from=5.5},{percent=90,from=6.5}}
 local STEPS={easy={{percent=25,from=5.5}},medium={{percent=25,from=2.8},{percent=50,from=5.5}},hard=HEAVY,nightmare=HEAVY}
+-- The ticks a base stays on the step before it climbs to that of the percent: ever fewer. On Nightmare
+-- half of them.
+local CLIMB={[25]=0,[50]=14400,[70]=10800,[80]=7200,[90]=7200}
+local HASTE={nightmare=.5}
+adaptation.climb=CLIMB
 -- The highest step against one, two, and three or more kinds of defence.
 local HIGHEST={easy={25,25,0},medium={50,50,25},hard={80,70,50},nightmare={90,80,70}}
 local KIND_SHARE,FAIR=0.15,50
@@ -141,13 +149,31 @@ local function sum(list)
   return total
 end
 
--- The highest step of the beaten waves, no higher than the given percent; 0 below the first.
-local function step_of(steps,waves,most)
+-- The highest step of the beaten waves; 0 below the first.
+local function step_of(steps,waves)
   local percent=0
   for _,step in ipairs(steps) do
-    if waves>=step.from and step.percent<=most then percent=step.percent end
+    if waves>=step.from then percent=step.percent end
   end
   return percent
+end
+
+-- The step the base has reached against the type, on its way to the given one.
+local function climb(book,kind,step,rules,tick)
+  book.climbed=book.climbed or {}
+  local at=book.climbed[kind] or {step=0,tick=tick}
+  if step<at.step then at={step=step} end
+  for _,next_step in ipairs(STEPS[rules.difficulty]) do
+    if next_step.percent>at.step and next_step.percent<=step then
+      local ticks=CLIMB[next_step.percent]*(HASTE[rules.difficulty] or 1)
+      if tick-at.tick<ticks then break end
+      at={step=next_step.percent,tick=at.tick+ticks}
+    end
+  end
+  -- Its time runs only while there is a higher step to climb to.
+  if at.step==step then at.tick=tick end
+  book.climbed[kind]=at.step>0 and at or nil
+  return at.step
 end
 
 -- How the base answers the defence at the target's sector, or that of all it fought without one:
@@ -171,8 +197,9 @@ function adaptation.plan(s,base,sector,tick)
   local most=HIGHEST[rules.difficulty][math.min(3,math.max(1,#plan))]
   for _,row in ipairs(plan) do
     -- Two kinds share the waves between them: each is judged as if it had its even part of them all.
-    row.step=step_of(STEPS[rules.difficulty],math.min(known,learned[row.kind]*#plan),most)
-    if row.step>FAIR and not technology.has_answer(row.kind) then row.step=FAIR end
+    local step=step_of(STEPS[rules.difficulty],math.min(known,learned[row.kind]*#plan))
+    if step>FAIR and not technology.has_answer(row.kind) then step=FAIR end
+    row.step=math.min(most,climb(base.book,row.kind,step,rules,tick))
   end
   table.sort(plan,function(a,b) return a.share>b.share or a.share==b.share and a.kind<b.kind end)
   return plan
