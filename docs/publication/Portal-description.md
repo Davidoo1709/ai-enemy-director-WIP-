@@ -32,7 +32,11 @@ The aliens on Nauvis attack together. Scouts search your walls, waves strike one
 5. **Inside, they destroy what keeps you running.** Buildings without turret cover come first, and among them power and running production. When nothing is left around them, they search on.
 6. **They remember.** A later attack can use the hole again for ten minutes, or until an alien sees it closed. A hole that only killed them is a trap, and their base avoids it until one of its units sees that the guns there are gone.
 
-## What is new in 0.43
+## What is new in 0.44
+
+- **A crash on large factories is fixed.** The game could stop with "LuaCommandable was invalid" when everyone at the front of a wave died in the moment before the wave changed its plan. It came with 0.42. The save goes on.
+
+**New in 0.43:**
 
 - **Factorio+ is supported** on Factorio 2.1. The Director leads its nests and animals, and everything else in Factorio+ stays as it is.
 - **Ruins are left alone.** Only what belongs to players is a target and counts for the growth of the enemy. The ruins that a mod puts on the map are not, but a wave still tears down their walls where they stand in its way, and it keeps clear of their turrets once they have fired.
@@ -132,10 +136,10 @@ Admins find the map settings below in the mod's window, on the tabs **Settings**
 
 **With the model, solo or as host on Windows x64:** back up your save, close Factorio, extract the matching host ZIP and run `Start.cmd`. It installs the mod, downloads the model (1.1 GB) with its runtime and starts Factorio through Steam. Wait for **The model is ready** on the tab **Model and help**.
 
-- **Factorio 2.0.77** · [Game and Windows host 0.43.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.43.20)
-- **Factorio 2.1.28 and later 2.1 patches** · [Game and Windows host 0.43.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.43.21)
+- **Factorio 2.0.77** · [Game and Windows host 0.44.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.44.20)
+- **Factorio 2.1.28 and later 2.1 patches** · [Game and Windows host 0.44.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.44.21)
 
-**Updating?** Back up your save. It goes on in 0.43, but it cannot go back to an older version. If you use the host, take the new host ZIP, too.
+**Updating?** Back up your save. It goes on in 0.44, but it cannot go back to an older version. If you use the host, take the new host ZIP, too.
 
 [How the Director works](https://github.com/Davidoo1709/ai-enemy-director-WIP-/blob/main/docs/How-the-director-works.md) · [FAQ: setup, difficulty, data](https://mods.factorio.com/mod/factorio-enemy-director/faq)
 

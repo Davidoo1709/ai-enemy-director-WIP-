@@ -66,8 +66,13 @@ end
 -- at walls, or for a target behind them, is not over for a long time: its units tear at one wall after
 -- another, or wait for their way. In a new group the same units do what it is told. A group that
 -- does not fight stays as it is. The order comes from the given
--- function, and the new group sets out on it.
+-- function, and the new group sets out on it. A wave whose front has died has nobody to give it to: it keeps the group
+-- the engine still has, and the next poll settles it.
 function wave_groups.pull_out(wave,command)
+  if not roster.led(wave) then
+    wave_registry.state().marked[wave.id]=true
+    return
+  end
   if not roster.fights(wave.group) then return command() end
   anew(wave,roster.among(wave,{wave.group}),nil,command)
 end

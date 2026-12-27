@@ -1,6 +1,7 @@
 -- The whole life of waves through mod/control.lua, with everything at once: they gather, wait for the dark, stage, march
 -- under fire, break in, search, hunt and go home, while a player walks about, shoots and builds, power fails, groups come
--- apart and settings change at random. No single rule is judged here: every slot has to end without a script error, and no
+-- apart and settings change at random. In every second run the factory is a large one, so the waves have turns in the ticks
+-- between the slots, and in any of them a whole group may have died the moment before. No single rule is judged here: every slot has to end without a script error, and no
 -- field of a record may have two meanings, as wave.dark had in 0.40 (a tick for one module, a place for another).
 -- The chance is that of a seed: a run that fails is played again as it was.
 module_dir,qa_dir='mod','qa/lua'
@@ -64,6 +65,7 @@ local function story(seed)
     end
 
     scene.start()
+    if seed%2==0 then require('field.factory_size').large=function() return true end end
     for _,n in ipairs(nests) do
       for i=1,6 do raise('on_entity_spawned',{spawner=n,entity=scene.unit('small-biter',n.position.x+2,n.position.y-i,n)}) end
     end
@@ -184,6 +186,17 @@ local function story(seed)
         news()
       end}}
     news()
+    -- Before a turn of the waves everyone in the front, in the support group or in both dies, one that fights sooner.
+    function before_turn()
+      if chance(200)>1 then return end
+      local w=wave()
+      if not w or w.group.state~=defines.group_state.attacking_target and chance(4)>1 then return end
+      local support,how=w.support and w.support.group,chance(4)
+      for _,g in ipairs{how<4 and w.group or support or w.group,how==3 and support or nil} do
+        reached[g==support and 'support_dies' or 'front_dies']=true
+        for _,u in ipairs{table.unpack(g.members)} do scene.die(u,artillery) end
+      end
+    end
     function before_slot()
       map.daytime=(game.tick/25000+seed*.17)%1
       for _,row in ipairs(EVENTS) do
@@ -213,14 +226,14 @@ end
 
 -- Four runs, and more until waves came to all of this, ten at most.
 local WANTED='gathering leaves holding staging dispatched support answers breaks_in replan dig breach dark barred inside further '..
-  'searches hunts gave_up home'
+  'searches hunts gave_up home front_dies support_dies'
 local function missing()
   for what in WANTED:gmatch('%S+') do if not reached[what] then return what end end
 end
 local seed=0
 while seed<4 or seed<10 and missing() do
   seed=seed+1
-  storage,before_slot=nil,nil
+  storage,before_slot,before_turn=nil,nil,nil
   scene_of=story(seed)
   local ok,why=xpcall(function() dofile('qa/lua/wave_scene.lua') end,debug.traceback)
   assert(ok,'seed '..seed..' at tick '..tostring(game.tick)..': '..tostring(why))

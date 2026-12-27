@@ -323,11 +323,11 @@ local function turned(wave)
 end
 
 -- What every slot does with a wave that is out: over walls, under fire, and in a fight, for which it returns the follow
--- steps it gave.
-local function watch_walls(wave,tick) if wave and wave.group.valid then wave_dig.watch(wave,tick) end end
-local function watch_fire(wave,tick) if wave and wave.group.valid then wave_march.watch(wave,tick) end end
+-- steps it gave. Its front may have died since the poll: then it has no turn before that has settled it.
+local function watch_walls(wave,tick) if wave and roster.led(wave) then wave_dig.watch(wave,tick) end end
+local function watch_fire(wave,tick) if wave and roster.led(wave) then wave_march.watch(wave,tick) end end
 local function watch_fight(wave,tick)
-  if not (wave and wave.group.valid) then return 0 end
+  if not (wave and roster.led(wave)) then return 0 end
   if roster.fights(wave.group) then
     if not wave.engaged or tick-(wave.fought or 0)>wave_steps.lull_ticks then wave.engaged=tick end
     wave.fought=tick
@@ -441,7 +441,7 @@ end
 -- that it leaves a fight that is none (idles); a
 -- holding one under a turret moves off, out of its fight as well. One that defends a nest leaves the fight once that
 -- is over, and its way back once it waits no longer. A called clutch follows its wave. One whose
--- group is gone waits for its check. With a large factory each has its turn in one of the steps, by its unique_id: the
+-- group is gone, or whose animals died, waits for its check. With a large factory each has its turn in one of the steps, by its unique_id: the
 -- first one chooses the holding ones that are asked (s.asked).
 function waves.decide(tick,rules,step)
   local s=wave_registry.state()
@@ -456,15 +456,16 @@ function waves.decide(tick,rules,step)
   for _,id in ipairs(s.asked or {}) do asked[id]=true end
   for _,id in ipairs(ids) do
     local wave=(not step or id%work.decides==step-1) and s.records[id]
-    if wave and wave.clutch and STAYING[wave.phase] and wave.group.valid then wave_meeting.follow(wave,tick)
-    elseif wave and wave.phase=='gathering' and wave.group.valid and not wave.release_due then
+    if wave and not roster.led(wave) then wave=nil end
+    if wave and wave.clutch and STAYING[wave.phase] then wave_meeting.follow(wave,tick)
+    elseif wave and wave.phase=='gathering' and not wave.release_due then
       if idles(wave,tick) then wave_groups.pull_out(wave,function() wave_home.gather(wave,tick,rules,true) end)
       else wave_home.gather(wave,tick,rules) end
-    elseif wave and wave.phase=='defending' and wave.group.valid and not wave.release_due then
+    elseif wave and wave.phase=='defending' and not wave.release_due then
       if wave.defense.base then
         if not wave_home.defends(wave,tick) then wave_home.turn_back(wave,tick) end
       elseif not wave_home.gathers(wave,tick,rules) then wave_home.gather(wave,tick,rules,true) end
-    elseif wave and wave.phase=='holding' and asked[id] and wave.group.valid then
+    elseif wave and wave.phase=='holding' and asked[id] then
       wave_dispatch.refresh(wave,rules)
       if wave.hold_deadline then
         if wave_dispatch.waits(wave,tick,rules) then wave_dispatch.stay(wave,tick,rules)
@@ -474,13 +475,15 @@ function waves.decide(tick,rules,step)
   end
 end
 
--- A called wave takes its order, out of the fight it is in.
+-- A called wave takes its order, out of the fight it is in. One that lost its front since the poll is settled first, so
+-- that its support group hears the call.
 local function take_call(row,tick,rules)
+  if not roster.led(row.wave) and not wave_groups.settle(row.wave,tick) then return end
   wave_groups.pull_out(row.wave,function() wave_dispatch.to_breach(row.wave,row.order,tick,rules) end)
 end
 
--- Each chain takes its follow step when 120 ticks have passed since its last, with a large factory FOLLOWED of them in
--- a slot. Returns how many did.
+-- Each chain of which both groups live takes its follow step when 120 ticks have passed since its last, with a large
+-- factory FOLLOWED of them in a slot. Returns how many did.
 local function follow(tick)
   local s,due=wave_registry.state(),{}
   for _,id in ipairs(ordered.keys(s.records)) do
@@ -491,7 +494,7 @@ local function follow(tick)
   local steps=0
   for _,id in ipairs(due) do
     local wave=s.records[id]
-    if wave and wave.support then
+    if wave and wave.support and wave.support.group.valid and roster.led(wave) then
       chain.follow(s,wave,tick)
       steps=steps+1
     end
