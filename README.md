@@ -11,7 +11,11 @@ Factorio 2.0 and 2.1 · Nauvis, with or without Space Age, Quality and Elevated 
 
 > **The mod is still in development.** It is complete without an AI model: its own rules play the enemy. One small local model, Liquid d1-2B, can be added on a Windows host. In 16 test wars with 0.40 it was asked at most five times a war, and we could not show that it makes the enemy more dangerous. It is there to be tested further.
 
-## What is new in 0.43
+## What is new in 0.44
+
+- **A crash on large factories is fixed.** The game could stop with "LuaCommandable was invalid" when everyone at the front of a wave died in the moment before the wave changed its plan. It came with 0.42. The save goes on.
+
+**New in 0.43:**
 
 - **Factorio+ is supported** on Factorio 2.1. The Director leads its nests and animals, and everything else in Factorio+ stays as it is.
 - **Ruins are left alone.** Only what belongs to players is a target and counts for the growth of the enemy. The ruins that a mod puts on the map are not, but a wave still tears down their walls where they stand in its way, and it keeps clear of their turrets once they have fired.
@@ -151,8 +155,8 @@ Without the host program the rules answer everything. With it, Liquid d1-2B runs
 
 | Your Factorio | Mod release |
 | --- | --- |
-| 2.0.77 | [AI Enemy Director 0.43.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.43.20) |
-| 2.1.28 and later 2.1 patches | [AI Enemy Director 0.43.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.43.21) |
+| 2.0.77 | [AI Enemy Director 0.44.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.44.20) |
+| 2.1.28 and later 2.1 patches | [AI Enemy Director 0.44.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/tag/v0.44.21) |
 
 - **Every player** needs the game mod, on Windows or Linux. Guests get it by syncing with the server.
 - **The map** needs hostile nests on Nauvis and peaceful mode off. It works with base Factorio and with Space Age, Quality and Elevated Rails. Other planets are left alone.
@@ -169,7 +173,7 @@ Without the host program the rules answer everything. With it, Liquid d1-2B runs
 2. Extract the whole matching `-host_` ZIP from the release and run `Start.cmd`. It installs the game mod, downloads the model and starts Factorio through Steam.
 3. Load the map, open the window with the mod's symbol at the top left and wait for **The model is ready** on the tab **Model and help**.
 
-**Updating?** Back up your save. It goes on in 0.43, but it cannot go back to an older version. Coming from 0.30 or later, the bases keep what they know, and waves under way go on. If you use the host, take the new host ZIP: mod and host belong together. [Details, also for 0.20](docs/publication/Portal-FAQ.md#how-do-i-update-and-what-happens-to-my-save)
+**Updating?** Back up your save. It goes on in 0.44, but it cannot go back to an older version. Coming from 0.30 or later, the bases keep what they know, and waves under way go on. If you use the host, take the new host ZIP: mod and host belong together. [Details, also for 0.20](docs/publication/Portal-FAQ.md#how-do-i-update-and-what-happens-to-my-save)
 
 [Mod Portal](https://mods.factorio.com/mod/factorio-enemy-director) · [Windows host guide](packaging/Windows-Host-Guide.txt) · [FAQ](docs/publication/Portal-FAQ.md)
 

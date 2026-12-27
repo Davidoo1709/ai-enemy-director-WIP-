@@ -4,7 +4,11 @@ No. The mod is complete without it: its own rules gather the waves, choose the t
 
 A host program for Windows adds one small model, Liquid d1-2B. It may answer two questions: where a wave strikes, and what a group that defends a nest does. In 16 test wars with 0.40 it was asked at most five times a war, and we could not show that it makes the enemy more dangerous. It stays in the mod so that it can be tested further.
 
-## What is new in 0.43?
+## What is new in 0.44?
+
+- **A crash on large factories is fixed.** The game could stop with "LuaCommandable was invalid" when everyone at the front of a wave died in the moment before the wave changed its plan. It came with 0.42. The save goes on.
+
+**New in 0.43:**
 
 - **Factorio+ is supported** on Factorio 2.1. The Director leads its nests and animals, and everything else in Factorio+ stays as it is.
 - **Ruins are left alone.** Only what belongs to players is a target and counts for the growth of the enemy. The ruins that a mod puts on the map are not, but a wave still tears down their walls where they stand in its way, and it keeps clear of their turrets once they have fired.
@@ -195,7 +199,7 @@ More settings change the native enemies and the map. The first two start at the 
 
 ## How do I update, and what happens to my save?
 
-Back up the save first. It goes on in 0.43, but it cannot go back to an older version. Update the game mod in the Mods menu, and the Windows host with the new ZIP if you use it: mod and host must have the same version.
+Back up the save first. It goes on in 0.44, but it cannot go back to an older version. Update the game mod in the Mods menu, and the Windows host with the new ZIP if you use it: mod and host must have the same version.
 
 **From 0.41.** Everything the bases know stays, waves under way go on, and scouts and credits stay, too.
 
@@ -234,8 +238,8 @@ One known limit: a small group of spitters can stay where its last order ended. 
 
 **Playing solo or hosting with the model?** Use the Windows x64 host package for your Factorio series. It includes the matching game mod.
 
-- **Factorio 2.0.77** · [Game mod 0.43.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.43.20/factorio-enemy-director_0.43.20.zip) · [Windows host 0.43.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.43.20/factorio-enemy-director-host_0.43.20.zip)
-- **Factorio 2.1.28 and later 2.1 patches** · [Game mod 0.43.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.43.21/factorio-enemy-director_0.43.21.zip) · [Windows host 0.43.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.43.21/factorio-enemy-director-host_0.43.21.zip)
+- **Factorio 2.0.77** · [Game mod 0.44.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.44.20/factorio-enemy-director_0.44.20.zip) · [Windows host 0.44.20](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.44.20/factorio-enemy-director-host_0.44.20.zip)
+- **Factorio 2.1.28 and later 2.1 patches** · [Game mod 0.44.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.44.21/factorio-enemy-director_0.44.21.zip) · [Windows host 0.44.21](https://github.com/Davidoo1709/ai-enemy-director-WIP-/releases/download/v0.44.21/factorio-enemy-director-host_0.44.21.zip)
 
 ## How do I set up the model?
 

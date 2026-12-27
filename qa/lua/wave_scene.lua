@@ -9,7 +9,8 @@
 -- often this machine loads the game anew at the tick, as a client that joins does.
 -- before_slot, where a spec gives it, runs before every slot with the nests of the scene. A spec with a story of its own
 -- gives scene_of: that gets the services of this engine and plays instead of the two bases. barred(from, to), where it is given,
--- tells that a group does not get from the one place to the other.
+-- tells that a group does not get from the one place to the other. before_turn, where it is given, runs before every tick between
+-- two slots; those ticks are played while the mod has turns in them (a large factory).
 package.path=module_dir..'/?.lua;'..package.path
 local f=dofile(qa_dir..'/front_fixture.lua')()
 local canonical=dofile(qa_dir..'/canonical.lua')
@@ -114,6 +115,19 @@ local function disband(g)
   g.valid,g.members=false,{}
   raise('on_object_destroyed',{registration_number=g.log.id})
 end
+-- A group whose last unit is gone stays valid, in both engines (measured on 2.0.77 and 2.1.28): it reads as before in that
+-- tick, a fight too, is finished from the next one on, and the engine deletes it with the full second.
+local emptied={}
+local function empties(g) if #g.members==0 then emptied[g]=game.tick end end
+local function clear_emptied()
+  for _,g in ipairs(groups) do
+    if g.valid and #g.members==0 then
+      emptied[g]=emptied[g] or game.tick
+      if game.tick>emptied[g] then g.state=defines.group_state.finished end
+      if game.tick>emptied[g] and game.tick%60==0 then disband(g) end
+    else emptied[g]=nil end
+  end
+end
 local function group_at(x,y,scripted)
   next_group=next_group+1
   local g=f.group{unique_id=next_group,valid=true,is_unit_group=true,is_script_driven=scripted or false,force=f.enemy,
@@ -180,7 +194,7 @@ local function die(u,cause)
     for i,e in ipairs(g.members) do if e==u then table.remove(g.members,i) break end end
   end
   u.valid=false
-  if g and g.valid and #g.members==0 then disband(g) end
+  if g and g.valid then empties(g) end
 end
 local function shoot()
   for _,e in ipairs(turrets) do
@@ -335,12 +349,26 @@ local function shoot_nest()
       force=f.player,damage_type={name='physical'}})
   end
 end
+-- The engine reports a destroyed group after the tick that destroyed it.
+local function next_tick()
+  game.tick=game.tick+1
+  for i=1,#destroyed do raise('on_object_destroyed',{registration_number=destroyed[i]}) end
+  destroyed={}
+  clear_emptied()
+end
+-- The ticks up to the next slot, in which the mod has turns with a large factory.
+local function turns()
+  for _=1,14 do
+    next_tick()
+    if before_turn then before_turn() end
+    if game.tick%5==0 then nth[5]{tick=game.tick} end
+    nth[1]{tick=game.tick}
+  end
+end
 local function play(to)
   while game.tick<to do
-    game.tick=game.tick+15
-    -- The engine reports a destroyed group after the tick that destroyed it.
-    for i=1,#destroyed do raise('on_object_destroyed',{registration_number=destroyed[i]}) end
-    destroyed={}
+    if storage.fed_work and storage.fed_work.crowded then turns() else game.tick=game.tick+14 end
+    next_tick()
     move()
     shoot()
     shoot_nest()

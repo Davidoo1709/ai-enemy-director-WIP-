@@ -121,6 +121,20 @@ function roster.free(wave)
   return ordered.units(list)
 end
 
+-- True while a tracked unit of the wave stands in its group. The engine keeps a group whose last unit died for up to a
+-- second, and in the first tick it still reads as in its fight (2.0.77 and 2.1.28): group.valid alone does not tell.
+function roster.led(wave)
+  local group=wave.group
+  if not group.valid then return false end
+  for _,unit in pairs(wave.members) do
+    if unit~=true and unit.valid then
+      local own=unit.commandable.parent_group
+      if own and own.valid and own.unique_id==group.unique_id then return true end
+    end
+  end
+  return false
+end
+
 -- The engine's state of the group: it attacks its target or what distracted it.
 function roster.fights(group)
   return group.valid and (group.state==defines.group_state.attacking_target or group.state==defines.group_state.attacking_distraction)

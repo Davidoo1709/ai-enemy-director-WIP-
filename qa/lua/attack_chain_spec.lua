@@ -2122,6 +2122,70 @@ do
   g.state=G.attacking_distraction
   for tick=315,375,15 do wave_dig.watch(wave,tick) end
   assert(wave.group~=g and digging(wave.group),'a front that something distracts got the order')
+  -- The front dies while it tears at a wall that holds, in the tick before its turn. The engine keeps its group for a while,
+  -- which still reads as in its fight (2.0.77 and 2.1.28): nobody is there for a new group, so it keeps that one without an
+  -- order, and the next check goes on with the support group, or ends the wave without one.
+  for _,how in ipairs{'support','alone'} do
+    wave,g,support=before_walls(180)
+    fights(wave,315,390)
+    assert(digging(wave.group),'the wave is not on its way in')
+    if how=='alone' then for _,u in ipairs{table.unpack(support.members)} do die(u,400) end waves.poll(405,{}) end
+    front=wave.group
+    local orders_given,groups_made,plan=#front.log,#made,#wave.steps
+    for _,u in ipairs{table.unpack(front.members)} do die(u,900) end
+    front.state=G.attacking_target
+    game.tick=900
+    storage.fed_work={counts={},crowded=true}
+    wave_registry.state().turns={watch={wave.id},check={}}
+    waves.turn(900,1)
+    assert(wave.group==front and front.valid and #front.log==orders_given and #made==groups_made,'a front that is dead got an order or a new group: '..how)
+    assert(#wave.steps==plan and wave.steps[wave.step].dig,'a front that is dead gave up its way in: '..how)
+    storage.fed_work=nil
+    waves.poll(915,{})
+    if how=='alone' then assert(wave.phase=='dead' and not wave_registry.state().records[wave.id],'the dead wave goes on')
+    else assert(wave.group==support and support.command and not wave.support and #support.log>0,'the support group did not take over') end
+  end
+  -- So it is with every order that would come between the polls: whoever gives it finds nobody, and the poll settles the wave.
+  do
+    local wave_groups=require('campaign.wave_groups')
+    local function dead_front()
+      wave,g,support=before_walls(180)
+      for _,u in ipairs{table.unpack(g.members)} do die(u,400) end
+      g.state,wave_registry.state().marked[wave.id]=G.attacking_target,nil
+    end
+    dead_front()
+    wave_groups.pull_out(wave,function() error('an order for a front that is dead') end)
+    assert(wave.group==g and g.valid and wave_registry.state().marked[wave.id],'a wave whose front is dead is not settled next')
+    -- Its chain has no step, nor has one whose support group the engine has deleted since the poll.
+    local step=chain.follow
+    local function no_step()
+      wave.support.followed=0
+      chain.follow=function() error('a step for a chain that is none') end
+      field(420)
+      chain.follow=step
+    end
+    no_step()
+    wave,g,support=before_walls(180)
+    delete(support)
+    no_step()
+    -- One that waits is asked nothing.
+    dead_front()
+    wave.phase,wave.hold_deadline='holding',0
+    local dispatch=require('campaign.wave_dispatch')
+    local refresh=dispatch.refresh
+    dispatch.refresh=function() error('a wave whose front is dead decides') end
+    waves.decide(420,{})
+    dispatch.refresh=refresh
+    -- A breach that calls it is heard by its support group.
+    dead_front()
+    local called,to_breach=nil,dispatch.to_breach
+    dispatch.to_breach=function(one) called=one.group end
+    local calls=breach.calls
+    breach.calls=function() return {{wave=wave,order={}}} end
+    waves.call(420,{})
+    breach.calls,dispatch.to_breach=calls,to_breach
+    assert(called and called==wave.group and called~=g and #called.members>0,'the support group did not hear the call')
+  end
   -- Without a wall on the way it waits for the engine, and asks once in 300 ticks.
   local search,asked=require('field.dig').way,{}
   require('field.dig').way=function(...) asked[#asked+1]=game.tick return search(...) end

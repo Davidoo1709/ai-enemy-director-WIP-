@@ -1,4 +1,26 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.44.21
+Date: 2026-12-27
+  Bugfixes:
+    - The game no longer stops with "LuaCommandable was invalid" on a large factory, when the front
+      of a wave dies in the moment before the wave changes its plan. The crash came with 0.42.
+    - Nor does it stop when a whole wave dies in the moment before it leaves its base.
+  Info:
+    - Tested with Factorio 2.0.77 and 2.1.28.
+  Compatibility:
+    - Saves of 0.43 go on, also one that was saved before the crash.
+---------------------------------------------------------------------------------------------------
+Version: 0.44.20
+Date: 2026-12-27
+  Bugfixes:
+    - The game no longer stops with "LuaCommandable was invalid" on a large factory, when the front
+      of a wave dies in the moment before the wave changes its plan. The crash came with 0.42.
+    - Nor does it stop when a whole wave dies in the moment before it leaves its base.
+  Info:
+    - Tested with Factorio 2.0.77 and 2.1.28.
+  Compatibility:
+    - Saves of 0.43 go on, also one that was saved before the crash.
+---------------------------------------------------------------------------------------------------
 Version: 0.43.21
 Date: 2026-12-27
   Major Features:
